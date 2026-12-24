@@ -175,6 +175,7 @@ setting_ids! {
     ShowNotifications = "show-notifications",
     MessageSound = "message-sound",
     CallSound = "call-sound",
+    Ringtone = "ringtone",
     RingInPanel = "ring-in-panel",
     EchoCancellation = "echo-cancellation",
     NoiseSuppression = "noise-suppression",
@@ -443,7 +444,21 @@ pub const ROWS: &[SettingRow] = &[
         group: Some(SOUNDS),
         // Translators: words that find the sound for Incoming Calls in Go To, comma separated, as for Sign Out…
         // ("ring" is Start Call's).
-        keywords: Some(crate::to_translate_in!("keywords", "ringtone")),
+        keywords: Some(crate::to_translate_in!("keywords", "ringing, call sound")),
+        platforms: BOTH,
+        shown: Shown::Always,
+    },
+    SettingRow {
+        id: SettingId::Ringtone,
+        page: Page::Notifications,
+        // Translators: the setting for which sound an incoming call rings with, in Preferences, Notifications (the
+        // Mac's Settings too): the sound theme's, one of the app's own, or a sound file one chose.
+        title: to_translate("Ringtone"),
+        plasma_title: None,
+        mac_title: None,
+        group: Some(SOUNDS),
+        // Translators: words that find Ringtone in Go To, comma separated, as for Sign Out….
+        keywords: Some(crate::to_translate_in!("keywords", "melody, tune")),
         platforms: BOTH,
         shown: Shown::Always,
     },

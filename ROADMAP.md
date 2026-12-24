@@ -853,8 +853,8 @@ or in work. Kept current: a change that adds or changes a user-facing feature up
 with a recommendation each, are at its top; those proposed as items are below ("Proposed from the feature parity
 list") and in M2 and M4, for the maintainer to decide.
 
-Steps 1 to 4 are built; the rest is to come. The design is `docs/mac-design.md` (second draft, December 2026, after the UX review; its two open
-questions, the merged accounts and the ringtone, are to be settled before the steps they touch). The steps, in order; each is checked on the macOS test VM against the lab
+Steps 1 to 4 are built; the rest is to come. The design is `docs/mac-design.md` (second draft, December 2026, after the UX review; its open
+question, the merged accounts, is to be settled before the steps it touches). The steps, in order; each is checked on the macOS test VM against the lab
 server before the next:
 
 1. **Built: Verso's Mac setup brought over** (ARCHITECTURE.md, "The Mac"): `shared/vox-bridge` with a first slice
@@ -1511,12 +1511,13 @@ server before the next:
     - **Copies:** each picture is copied between I420 and NV12 once each way; the decoder's own pixel buffers handed to
       the view, and the camera's to the encoder, without the copy, are open. VP9 and AV1 through VideoToolbox are not
       offered (H.264 alone; libvpx and the core's AV1 cover them in software).
-    - **The ring's sound is a placeholder,** two tones the app makes (`Devices.ring`), until the maintainer's ringtone
-      (`docs/mac-design.md`, "Open questions", 2). While the app is active the panel rings alone; in the background the
-      notification is posted too, silently, so the call waits in Notification Center if the panel is missed.
+    - **The ring** is the chosen ringtone ("Ringtones (both apps)", below). While the app is active the panel rings
+      alone; in the background the notification is posted too, silently, so the call waits in Notification Center if
+      the panel is missed.
     - **Settings changed during a call** apply to the next one, except devices, which apply at once.
     - **Without Ring in a Panel the ring is a banner** under the system's default style and goes after a few seconds;
-      it stays in Notification Center with its actions until the ring ends.
+      it stays in Notification Center with its actions until the ring ends. The ringtone rings with it, from the app;
+      the banner itself is silent.
     - **The sandbox needs `network.server`** for WebRTC's UDP sockets; macOS asks for Local Network access at the
       first call that reaches a LAN address.
     - **macOS 27 deprecates** `installTap`, `connect(_:to:format:)` and `auAudioUnit` for throwing forms
@@ -1661,7 +1662,7 @@ picker without the Screen Recording permission, what `INFocusStatusCenter` repor
 Dock badge and the system's Badges switch, `inspector` at narrow widths, context menus' icons on macOS 27, which
 Talk versions before 25 filter message search by person and conversation (Talk 25 does), whether Talk's push proxy could serve a third-party
 Mac app, and how Messages, FaceTime and Mail look on macOS 27. Decided by the maintainer and still to come: more
-than one account (M2) and the ringtone.
+than one account (M2).
 
 ### Thread rename and Reply Privately on the Mac
 
@@ -1986,6 +1987,39 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
 - When built, these change with it: DESIGN.md ("Search", "Keyboard shortcuts"), `docs/mac-design.md` (⌘K in
   "Conversation windows", "The sidebar" and the menu bar; Raise Hand in the Call menu and both key tables), and
   `shortcuts.rs`.
+
+### Ringtones (both apps)
+
+Built (December 2026, SPEC.md, "Sounds"): the Ringtone choice on both apps, with Play and Stop, the sound theme's
+(Linux's default), the system's ringtones on the Mac (Opening by default), four tones of our own
+(`shared/assets/ringtones/`), and one imported sound file of at most 30 seconds, with the fallback to the sound
+theme's (Linux) or the first own tone (the Mac). A new own tone is a pair of files there and an entry in the list on
+each platform (its README, "Adding a tone").
+
+Not done:
+- **Tones made with Stable Audio Open** (approved by the maintainer, December 2026; parked): the model is Stable Audio
+  Open Small (`stabilityai/stable-audio-open-small`, about 340M parameters, on the CPU, clips of up to 11 s, under
+  the Stability AI Community License), run locally, so nothing is hosted. Its Hugging Face repository is gated: the
+  download needs an account that has agreed to its terms and a read token, which waits for the maintainer. Then: 30
+  to 50 candidates across styles (marimba, bells, plucks, soft chimes, a classic double ring),
+  several seeds each, into `~/developer/Private/Default/shots/ringtone-candidates/`, trimmed to a few seconds and set
+  to the same loudness, with a manifest of each file's prompt, seed and model version; only broken ones (silent,
+  clipped, cut off) dropped. The maintainer listens and picks; only the picked tones are converted and added, marked
+  CC0, with their origin in the tones' README.
+- **FaceTime's own default not seen:** FaceTime's and Phone's settings on the test VM need an Apple Account. "Opening"
+  is the default named in ToneLibrary's table (`RINGTONE_PICKER_DEFAULT_RINGTONE_NAME`); iPhones have rung with
+  Reflection by default since 2017, so the maintainer may prefer that one.
+- **Apple's names for its tones** come from the file names, in English. ToneLibrary keeps localized names (Danish
+  too) in its private tables, not read; a system of another language shows the English names.
+- **The Mac's new texts are in English,** as all its texts until it has catalogs ("Translations", below); the
+  names of the own tones and the import's refusals come translated from the core. Linux's Danish is complete but was
+  not looked at in the app.
+- **A long menu on the Mac:** macOS 27 has 78 ringtones, so the Ringtone menu scrolls. A sheet with a list, as
+  iPhone's Sounds settings have, would fit better if it bothers.
+- **Not checked:** an import in the Flatpak (the file chooser portal; the GNOME VM runs the plain build); the Mac's
+  ring on speakers other than the default (the test VM has one output); Decline in the Mac's panel while it rings (the
+  test VM's synthetic clicks do nothing on the panel's buttons; the ring stopped with the call's end and its 45 s
+  ring-out); the Mac's banner without the panel on screen (logged as posted, silent, while the tone rang).
 
 ## M4. Calls
 

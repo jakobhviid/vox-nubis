@@ -2152,7 +2152,7 @@ impl Window {
             picture: picture.as_ref(),
             buttons: [(decline, crate::ring_notification::Action::Decline), (with_video, crate::ring_notification::Action::AnswerWithVideo), (answer, crate::ring_notification::Action::Answer)],
         };
-        crate::sounds::ring(&conversation.token, audible);
+        crate::sounds::ring(&conversation.token, audible, &self.store);
         // The top bar icon shows the ring while it lasts (it shows it from the refresh that started it).
         let weak = Rc::downgrade(self);
         crate::sounds::when_stopped(&conversation.token, move || {

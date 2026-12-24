@@ -870,6 +870,27 @@ holds a status code, a URL, a library's words or an "Error:".
   each refresh of the conversation list, so one set elsewhere counts. Sounds come from the desktop's sound theme by
   their freedesktop.org names (`message-new-instant`, `phone-incoming-call`); with none found, nothing plays. The
   Flatpak brings freedesktop.org's own theme, as the sandbox sees none of the host's.
+- **The ringtone** (`vox_core::ringtones`) is chosen in Preferences (Linux) or Settings (the Mac), each platform's own
+  setting (`ringtone`), as the systems' tones differ:
+  - **Linux:** From the Sound Theme (the default, the theme's `phone-incoming-call`), or one of Vox Nubis's own tones.
+  - **The Mac:** the system's ringtones, found when Settings opens in macOS's tone library
+    (`/System/Library/PrivateFrameworks/ToneLibrary.framework/.../Ringtones/*.m4r`), named by their files without
+    `-EncoreInfinitum` (of two files with one name, the one without it), and played where macOS keeps them, never
+    copied or bundled. A Mac without that folder lists none. Opening, FaceTime's default, is the default where it is
+    there (marked "(Default)"), else the first own tone. Then Vox Nubis's own tones.
+  - **Vox Nubis's own tones,** the same on both: Driftwood, Lantern, Meadow and Landline, made for the app
+    (`shared/assets/ringtones/`, MIT), named in the person's language, by identifiers shared between the platforms.
+  - **A sound file of one's own:** Choose a Sound… (GNOME's file chooser, the portal's in a Flatpak; the Mac's open
+    panel: M4A, M4R, MP3, WAV, AIFF, CAF), checked to play sound (GStreamer; AVFoundation) for at most 30 seconds.
+    A longer file, or one with no sound, is refused in a dialog that says why ("“Song.mp3” plays for 201 seconds. A
+    ringtone can be at most 30 seconds long."). It is copied into the app's data folder (`ringtone/`, kept through
+    signing out), so it survives the original moving, chosen, and listed by its name; one at a time, replaced by the
+    next, and removed with the trash button (Linux) or Remove (the Mac), which brings a choice of it back to the
+    default.
+  - A Play button beside the choice plays it once; it becomes Stop while it plays.
+  - **Never silent by accident:** a chosen tone that is gone, or will not play, rings with the sound theme's on
+    Linux and the first own tone on the Mac, and the log says so. The ring loops (each own tone has its own pause)
+    while the call rings, on the chosen speakers on the Mac, as the Ring setting and the status allow.
 - One sound for however many conversations alert at once.
 - A conversation marked important sounds through do not disturb too, unless sounds are off (Never).
 - A call rings while its notification shows, until the person joins it here, dismisses it, or it ends; at most 45

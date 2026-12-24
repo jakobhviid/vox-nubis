@@ -3,6 +3,7 @@
 // its own test), the tabs in the Mac's order and names, the app's settings kept through the core and read back, and
 // the mornings' titles in the core's words with the system's clock.
 
+import AVFoundation
 import Foundation
 import VoxCore
 
@@ -67,9 +68,25 @@ struct SettingsChecks {
         var settings = account.settings()
         expect(settings.showInMenuBar && settings.stayInDock && settings.sendSmallerPictures, "the Mac's defaults: \(settings)")
         expect(settings.noiseSuppression == .system && settings.ring == .unlessFocus, "the system's noise suppression, the ring unless a Focus")
+        expect(settings.ringtone == "", "the default ringtone: \(settings.ringtone)")
+
+        // The own ringtones, in their order, each a file AVFoundation plays, of 3 to 4 seconds (the bundle carries them).
+        let own = ownRingtones()
+        expect(own.map(\.file) == ["driftwood", "lantern", "meadow", "landline"] && own.allSatisfy { $0.key == "own:" + $0.file }, "the own tones: \(own)")
+        for tone in own {
+            let url = URL(filePath: "../shared/assets/ringtones/\(tone.file).m4a")
+            let file = try? AVAudioFile(forReading: url)
+            let seconds = file.map { Double($0.length) / $0.fileFormat.sampleRate } ?? 0
+            expect(seconds > 2.9 && seconds < 4.1, "\(tone.file).m4a plays for 3 to 4 seconds: \(seconds)")
+        }
+        let playable = own.map(\.key) + systemRingtones(files: ["Opening"]).map(\.key)
+        expect(resolveRingtone(key: "", playable: playable).key == "system:Opening", "Opening by default")
+        expect(resolveRingtone(key: "", playable: own.map(\.key)).key == "own:driftwood", "the first own tone without the system's")
+        expect(ringtoneRefusal(name: "Long.mp3", seconds: 31.5) != nil && ringtoneRefusal(name: "Short.m4a", seconds: 6) == nil, "at most 30 seconds")
         settings.sendSmallerPictures = false
         settings.ring = .never
         settings.speakers = "External Headphones"
+        settings.ringtone = "own:lantern"
         expect(account.saveSettings(settings: settings), "the settings are kept")
         let again = Account(paths: paths, listener: NoListener(), keeper: NoKeeper())
         expect(again.settings() == settings, "read back at the next launch: \(again.settings())")

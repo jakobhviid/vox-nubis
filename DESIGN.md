@@ -948,8 +948,12 @@ says it is `Passive`, which GNOME's AppIndicator extension hides at once.
     Previews Here, Check Spelling: "Underline misspelt words in the message field, with corrections in its menu", on
     by default, where the system has libspelling) and Archived Conversations (Unarchive on New Messages: Off, Mentions Only, All Messages, where the
     server has it, "on every device"; Count Every Unread Conversation, for the Archived badge, off by default).
-  - **Notifications:** Show Notifications, and Sounds (New Messages and Incoming Calls: Always, Unless Do Not Disturb,
-    Never).
+  - **Notifications:** Show Notifications, and Sounds: New Messages ("From the desktop's sound theme") and Incoming
+    Calls (Always, Unless Do Not Disturb, Never); Ringtone, a combo row (From the Sound Theme, Driftwood, Lantern,
+    Meadow, Landline, and the sound file chosen, by its name) with a flat Play button at its end that turns to Stop
+    while it plays; and Sound File, its line the file's name or "A sound of your own, at most 30 seconds long", with
+    Choose a Sound… and, once there is one, a flat trash button (Remove Sound File). A file refused says why in an
+    `AdwAlertDialog` ("Cannot Use This Sound", Close).
   - **Calls:** Echo Cancellation ("Removes your speakers' sound from the microphone") and Noise Suppression, two
     switches, on by default, under "Echo cancellation and noise suppression change from the next call", and Push to
     Talk, a switch, on by default ("Hold

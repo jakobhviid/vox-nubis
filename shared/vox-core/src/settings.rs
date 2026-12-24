@@ -61,6 +61,10 @@ pub struct Settings {
     /// only the ring (its Ring): a message's sound is its notification's.
     pub message_sound: String,
     pub call_sound: String,
+    /// The ringtone an incoming call rings with (`vox_core::ringtones::Ringtone::key`): empty for the platform's
+    /// default, the sound theme's on Linux and FaceTime's on the Mac. Each platform's own, as the system's tones
+    /// differ; the own tones' identifiers are the same on both.
+    pub ringtone: String,
     /// Starts at login with the window hidden (Linux's `autostart`; it needs `run_in_background`), the Mac's Open at
     /// Login.
     pub start_at_login: bool,
@@ -150,6 +154,7 @@ impl Default for Settings {
             send_smaller_pictures: true,
             message_sound: "unless-dnd".into(),
             call_sound: "unless-dnd".into(),
+            ringtone: String::new(),
             start_at_login: false,
             conversation_order: "latest".into(),
             manual_order: Default::default(),

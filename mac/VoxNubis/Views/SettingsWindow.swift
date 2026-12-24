@@ -148,10 +148,16 @@ struct GeneralSettings: View {
 
 // MARK: Notifications
 
-/// Notifications: whether macOS allows them, the ring and its panel. A message's sound is its notification's, under
-/// System Settings, so Linux's New Messages sound has no row here.
+/// Notifications: whether macOS allows them, the ring, its ringtone and its panel. A message's sound is its
+/// notification's, under System Settings, so Linux's New Messages sound has no row here.
 struct NotificationSettings: View {
     private let settings = SettingsModel.shared
+    private let preview = RingtonePreview.shared
+    /// The ringtones listed, read as the tab shows and after an import or a removal.
+    @State private var system: [RingtoneChoice] = []
+    @State private var own: [RingtoneChoice] = []
+    @State private var imported: ImportedRingtone?
+    @State private var defaultKey = ""
 
     var body: some View {
         Form {
@@ -173,11 +179,87 @@ struct NotificationSettings: View {
                     Text(settings.title("call-sound"))
                     Text("When someone calls you.")
                 }
+                LabeledContent {
+                    HStack {
+                        Picker(settings.title("ringtone"), selection: ringtone) {
+                            if !system.isEmpty {
+                                Section("macOS") {
+                                    ForEach(system, id: \.key) { tone in Text(named(tone)).tag(tone.key) }
+                                }
+                            }
+                            Section("Vox Nubis") {
+                                ForEach(own, id: \.key) { tone in Text(named(tone)).tag(tone.key) }
+                            }
+                            if let imported {
+                                Section("Your Sound") {
+                                    Text(imported.name).tag("imported")
+                                }
+                            }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                        Button {
+                            preview.toggle(ringtone.wrappedValue)
+                        } label: {
+                            Image(systemName: preview.playing ? "stop.fill" : "play.fill")
+                                .frame(width: 14)
+                        }
+                        .help(preview.playing ? "Stop" : "Play")
+                        .accessibilityLabel(preview.playing ? "Stop" : "Play")
+                    }
+                } label: {
+                    Text(settings.title("ringtone"))
+                }
+                LabeledContent {
+                    HStack {
+                        if imported != nil {
+                            Button("Remove") {
+                                preview.stop()
+                                Ringtones.removeImported()
+                                reload()
+                            }
+                        }
+                        Button("Choose a Sound…") {
+                            preview.stop()
+                            Ringtones.choose { reload() }
+                        }
+                    }
+                } label: {
+                    Text("Sound File")
+                    Text(imported?.name ?? "A sound of your own, at most 30 seconds long.")
+                }
                 SettingToggle(title: settings.title("ring-in-panel"),
                               line: "A small window at the top of the screen with Answer and Decline. Off, a ringing call is a time-sensitive notification only.",
                               isOn: Binding(get: { settings.app.ringInPanel }, set: { on in settings.change { $0.ringInPanel = on } }))
             }
         }
+        .onAppear { reload() }
+        .onDisappear { preview.stop() }
+    }
+
+    /// The chosen ringtone, as the menu shows it: the default's own key where none is chosen, the fallback's where
+    /// the chosen one is gone. Choosing the default's tone keeps the default.
+    private var ringtone: Binding<String> {
+        Binding(get: {
+            let chosen = settings.app.ringtone
+            let listed = (system + own).map(\.key) + (imported != nil ? ["imported"] : [])
+            return listed.contains(chosen) ? chosen : (chosen.isEmpty ? defaultKey : Ringtones.fallbackKey)
+        }, set: { key in
+            preview.stop()
+            settings.change { $0.ringtone = key == defaultKey ? "" : key }
+        })
+    }
+
+    /// A tone's name, the default's marked as the system's pickers mark it.
+    private func named(_ tone: RingtoneChoice) -> String {
+        tone.key == defaultKey ? "\(tone.name) (Default)" : tone.name
+    }
+
+    private func reload() {
+        system = Ringtones.system()
+        own = Ringtones.own()
+        imported = Ringtones.imported
+        defaultKey = Ringtones.defaultKey
     }
 
     private var allowed: String {

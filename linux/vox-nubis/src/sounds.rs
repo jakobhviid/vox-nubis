@@ -4,12 +4,19 @@
 //! the call is answered here, ends, is answered or declined elsewhere, is dismissed, or rings out, as the core's
 //! account driver says (`vox_core::ringing`). A call rings silently where its sound is off, so that it ends the same
 //! way.
+//!
+//! **The ringtone** is the person's choice (Preferences, Ringtone; `vox_core::ringtones`): the sound theme's ring by
+//! default, one of Vox Nubis's own tones, or the sound file they imported. One that is gone rings with the sound
+//! theme's, and one GStreamer cannot play switches to it as it fails, so a call never rings silently by accident.
 
 use gtk::prelude::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use vox_linux::playback::Sound;
+use vox_core::ringtones::Ringtone;
+use vox_core::settings_rows::Platform;
+use vox_linux::playback::{Playback, Sound};
+use vox_linux::store::Store;
 
 thread_local! {
     /// The calls ringing, by conversation.
@@ -25,6 +32,26 @@ fn theme() -> Option<String> {
 
 fn sound_file(name: &str) -> Option<PathBuf> {
     vox_linux::sounds::find(name, theme().as_deref())
+}
+
+/// The file a ringtone plays from, where it is there: the sound theme's ring, an own tone (written to the cache from
+/// the program), or the imported file. The system's tones are the Mac's: none here.
+pub fn ringtone_file(tone: &Ringtone, store: &Store) -> Option<PathBuf> {
+    match tone {
+        Ringtone::Default | Ringtone::SoundTheme => sound_file(vox_linux::sounds::INCOMING_CALL),
+        Ringtone::Own(own) => vox_linux::sounds::own_tone(*own, &store.cache_folder("ringtones")),
+        Ringtone::Imported => vox_core::ringtones::imported(&store.data_folder()),
+        Ringtone::System(_) => None,
+    }
+}
+
+/// The file the chosen ringtone (its settings key) rings with, or the sound theme's where it is gone; logged.
+fn ring_file(key: &str, store: &Store) -> Option<PathBuf> {
+    let resolved = vox_core::ringtones::resolve(&Ringtone::parse(key), Platform::Linux, |tone| ringtone_file(tone, store).is_some());
+    if resolved.fell_back {
+        eprintln!("the ring: the ringtone {key:?} is not there, ringing with the sound theme's");
+    }
+    ringtone_file(&resolved.tone, store)
 }
 
 /// The new message sound, once.
@@ -44,13 +71,18 @@ struct Ring {
 
 /// Rings for the call in a conversation until it is stopped ([`stop_ringing`]). When it stops is the core's
 /// (`vox_core::ringing`, through the window). `audible`: the sound plays (the person's choice and status allow it); a
-/// silent ring still ends as a sounding one does, so whatever shows the call goes when it should.
-pub fn ring(token: &str, audible: bool) {
+/// silent ring still ends as a sounding one does, so whatever shows the call goes when it should. It rings with the
+/// chosen ringtone (`store`'s settings), the sound theme's in its place where that will not play.
+pub fn ring(token: &str, audible: bool, store: &Store) {
     if RINGS.with(|rings| rings.borrow().contains_key(token)) {
         return;
     }
-    let path = audible.then(|| sound_file(vox_linux::sounds::INCOMING_CALL)).flatten();
-    let sound = path.and_then(|path| Sound::looping(&path, None).map_err(|error| eprintln!("the ring: {error}")).ok());
+    let path = audible.then(|| ring_file(&store.settings().ringtone, store)).flatten();
+    let theme = sound_file(vox_linux::sounds::INCOMING_CALL);
+    if let Some(path) = &path {
+        eprintln!("the ring: {}", path.display());
+    }
+    let sound = path.and_then(|path| Sound::looping_or(&path, theme.as_deref(), None).map_err(|error| eprintln!("the ring: {error}")).ok());
     RINGS.with(|rings| rings.borrow_mut().insert(token.to_string(), Ring { sound, stopped: Vec::new() }));
 }
 
@@ -85,4 +117,27 @@ pub fn stop_ringing(token: &str) -> bool {
         done();
     }
     true
+}
+
+/// A ringtone played once from Preferences (its Play button), until it ends or is stopped (dropped).
+pub struct Preview(Playback);
+
+impl Preview {
+    /// Plays the ringtone's file once; `None` where it is not there or cannot be opened.
+    pub fn start(tone: &Ringtone, store: &Store) -> Option<Self> {
+        let path = ringtone_file(tone, store)?;
+        let playback = Playback::open(&path, std::env::var("VOX_NUBIS_SPEAKER").ok().as_deref()).map_err(|error| eprintln!("the ringtone's preview: {error}")).ok()?;
+        playback.play().ok()?;
+        eprintln!("the ringtone's preview: {}", path.display());
+        Some(Self(playback))
+    }
+
+    /// Whether it played to its end (or stopped on an error): then the Play button shows again.
+    pub fn ended(&self) -> bool {
+        let progress = self.0.progress();
+        if let Some(error) = &progress.error {
+            eprintln!("the ringtone's preview: {error}");
+        }
+        progress.ended
+    }
 }

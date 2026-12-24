@@ -26,6 +26,8 @@ fn gst_error(error: impl std::fmt::Display) -> MediaError {
 enum Command {
     State(gst::State),
     Seek(gst::ClockTime),
+    /// Plays another file from its start in place of this one (a ring's fallback).
+    Replace(String),
     /// The end: to `Null`, counted until it is there (`crate::teardown`), and the thread ends.
     Finish(crate::teardown::Stopping),
 }
@@ -62,6 +64,13 @@ fn spawn(playbin: gst::Element) -> Result<(mpsc::Sender<Command>, std::thread::J
                     }
                     Command::Seek(to) => {
                         let _ = playbin.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, to);
+                    }
+                    Command::Replace(uri) => {
+                        let _ = playbin.set_state(gst::State::Null);
+                        playbin.set_property("uri", uri.as_str());
+                        if let Err(error) = playbin.set_state(gst::State::Playing) {
+                            eprintln!("playback: the fallback: {error}");
+                        }
                     }
                     Command::Finish(stopping) => {
                         stop(&playbin);
@@ -130,6 +139,19 @@ impl Playback {
         duration.map(|time| Duration::from_nanos(time.nseconds()))
     }
 
+    /// How long the sound in the file at `path` plays, without playing it; `None` where it has no sound GStreamer can
+    /// play (a picture, a text, a damaged file). It blocks, as [`Playback::duration_of`] does.
+    pub fn sound_duration_of(path: &Path) -> Option<Duration> {
+        let playbin = playbin(path, Some("fakesink")).ok()?;
+        let duration = playbin.set_state(gst::State::Paused).ok().and_then(|_| {
+            let (changed, _, _) = playbin.state(gst::ClockTime::from_seconds(5));
+            changed.ok()?;
+            (playbin.property::<i32>("n-audio") > 0).then(|| playbin.query_duration::<gst::ClockTime>()).flatten()
+        });
+        let _ = playbin.set_state(gst::State::Null);
+        duration.map(|time| Duration::from_nanos(time.nseconds()))
+    }
+
     fn send(&self, command: Command) -> Result<(), MediaError> {
         self.commands.send(command).map_err(|_| MediaError::GStreamer("the playback stopped".into()))
     }
@@ -188,12 +210,19 @@ pub struct Sound {
 impl Sound {
     /// Plays the file at `path` over and over, from now until the sound is dropped.
     pub fn looping(path: &Path, sink: Option<&str>) -> Result<Self, MediaError> {
-        Ok(Self { commands: start(path, sink, true)?.0 })
+        Ok(Self { commands: start(path, sink, true, None)?.0 })
+    }
+
+    /// Plays the file at `path` over and over, as [`Sound::looping`]; where GStreamer cannot play it (a damaged file),
+    /// the file at `fallback` in its place, so a ring is never silent by accident.
+    pub fn looping_or(path: &Path, fallback: Option<&Path>, sink: Option<&str>) -> Result<Self, MediaError> {
+        let fallback = fallback.filter(|fallback| *fallback != path).map(|fallback| gst::glib::filename_to_uri(fallback, None).map_err(gst_error)).transpose()?;
+        Ok(Self { commands: start(path, sink, true, fallback.map(String::from))?.0 })
     }
 
     /// Plays the file at `path` once (a new message's sound); its thread ends with it.
     pub fn once(path: &Path, sink: Option<&str>) -> Result<(), MediaError> {
-        start(path, sink, false).map(|_| ())
+        start(path, sink, false, None).map(|_| ())
     }
 }
 
@@ -203,20 +232,38 @@ impl Drop for Sound {
     }
 }
 
-/// Starts a sound: at its end it starts again (`looping`) or finishes, as it does on an error. Its bus's messages are
-/// read as they are posted (nothing polls it) and none is kept.
-fn start(path: &Path, sink: Option<&str>, looping: bool) -> Result<(mpsc::Sender<Command>, std::thread::JoinHandle<()>), MediaError> {
+/// Starts a sound: at its end it starts again (`looping`) or finishes, as it does on an error, unless a `fallback`
+/// (a URI) is given: the first error plays that in its place. Its bus's messages are read as they are posted (nothing
+/// polls it) and none is kept.
+fn start(path: &Path, sink: Option<&str>, looping: bool, fallback: Option<String>) -> Result<(mpsc::Sender<Command>, std::thread::JoinHandle<()>), MediaError> {
     let playbin = playbin(path, sink)?;
     let bus = playbin.bus().ok_or_else(|| MediaError::GStreamer("no bus".into()))?;
     let (commands, thread) = spawn(playbin)?;
     let at_end = commands.clone();
+    let fallback = std::sync::Mutex::new(fallback);
+    // Between the switch to the fallback and its stream's start, the errors are the first file's still on their way
+    // (one failure posts more than one): they are not the fallback's.
+    let switching = std::sync::atomic::AtomicBool::new(false);
     bus.set_sync_handler(move |_, message| {
+        use std::sync::atomic::Ordering;
         let command = match message.view() {
             gst::MessageView::Eos(_) if looping => Some(Command::Seek(gst::ClockTime::ZERO)),
             gst::MessageView::Eos(_) => Some(Command::Finish(crate::teardown::Stopping::new())),
+            gst::MessageView::StreamStart(_) => {
+                switching.store(false, Ordering::Relaxed);
+                None
+            }
+            gst::MessageView::Error(_) if switching.load(Ordering::Relaxed) => None,
             gst::MessageView::Error(error) => {
                 eprintln!("sound: {}", error.error());
-                Some(Command::Finish(crate::teardown::Stopping::new()))
+                match fallback.lock().ok().and_then(|mut fallback| fallback.take()) {
+                    Some(uri) => {
+                        eprintln!("sound: playing {uri} in its place");
+                        switching.store(true, Ordering::Relaxed);
+                        Some(Command::Replace(uri))
+                    }
+                    None => Some(Command::Finish(crate::teardown::Stopping::new())),
+                }
             }
             _ => None,
         };
@@ -273,7 +320,7 @@ mod tests {
             eprintln!("no GStreamer here: skipped");
             return;
         }
-        let (_commands, thread) = start(&path, Some("fakesink sync=false"), false).unwrap();
+        let (_commands, thread) = start(&path, Some("fakesink sync=false"), false, None).unwrap();
         assert!(ends_within(&thread, Duration::from_secs(5)), "finished at its end");
     }
 
@@ -288,7 +335,7 @@ mod tests {
             return;
         }
         // In time: a second of silence takes a second, so three seconds pass its end twice.
-        let (commands, thread) = start(&path, Some("fakesink sync=true"), true).unwrap();
+        let (commands, thread) = start(&path, Some("fakesink sync=true"), true, None).unwrap();
         let sound = Sound { commands };
         std::thread::sleep(Duration::from_secs(3));
         assert!(!thread.is_finished(), "its end does not finish it");
@@ -296,6 +343,44 @@ mod tests {
         drop(sound);
         assert!(dropped.elapsed() < Duration::from_millis(50), "the caller does not wait for the state change");
         assert!(ends_within(&thread, Duration::from_secs(5)), "it ends once dropped");
+    }
+
+    #[test]
+    fn a_ring_that_will_not_play_plays_its_fallback_and_goes_on() {
+        let _settled = crate::teardown::SettleAtEnd;
+        let folder = tempfile::tempdir().unwrap();
+        let (damaged, fallback) = (folder.path().join("damaged.ogg"), folder.path().join("theme.wav"));
+        std::fs::write(&damaged, b"OggS but nothing more").unwrap();
+        silent_wav(&fallback);
+        if init().is_err() {
+            eprintln!("no GStreamer here: skipped");
+            return;
+        }
+        let uri = gst::glib::filename_to_uri(&fallback, None).unwrap().to_string();
+        let (commands, thread) = start(&damaged, Some("fakesink sync=true"), true, Some(uri)).unwrap();
+        std::thread::sleep(Duration::from_secs(2));
+        assert!(!thread.is_finished(), "the error played the fallback rather than finishing");
+        drop(Sound { commands });
+        assert!(ends_within(&thread, Duration::from_secs(5)));
+
+        // Without a fallback, the error finishes it.
+        let (_commands, thread) = start(&damaged, Some("fakesink sync=true"), true, None).unwrap();
+        assert!(ends_within(&thread, Duration::from_secs(5)), "finished on the error");
+    }
+
+    #[test]
+    fn only_a_file_with_sound_has_a_sound_duration() {
+        let folder = tempfile::tempdir().unwrap();
+        let (wav, text) = (folder.path().join("tone.wav"), folder.path().join("notes.mp3"));
+        silent_wav(&wav);
+        std::fs::write(&text, "not a sound at all").unwrap();
+        if init().is_err() {
+            eprintln!("no GStreamer here: skipped");
+            return;
+        }
+        assert_eq!(Playback::sound_duration_of(&wav).map(|duration| duration.as_millis()), Some(1_000));
+        assert_eq!(Playback::sound_duration_of(&text), None);
+        assert_eq!(Playback::sound_duration_of(&folder.path().join("missing.wav")), None);
     }
 
     #[test]

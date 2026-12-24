@@ -92,6 +92,7 @@ pub mod reactions;
 pub mod reading_place;
 pub mod replying;
 pub mod ringing;
+pub mod ringtones;
 pub mod rows;
 pub mod send_later;
 pub mod sidebar;

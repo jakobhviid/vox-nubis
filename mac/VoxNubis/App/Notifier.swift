@@ -115,7 +115,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// (`IncomingCallPanel`); while the app is in the background the notification is posted too, silently, so the call
     /// waits in Notification Center with its actions should the panel be missed, and is not heard twice. Without the
     /// panel, a time-sensitive notification with Answer and Decline (Join and Dismiss for a group's call) announces it,
-    /// with its sound.
+    /// silently, while the chosen ringtone rings (`Ringer`) as it does with the panel.
     func ring(_ call: RingingCall) {
         if call.decline != declineTitle || call.answer != answerTitle || call.answerWithVideo != videoTitle {
             declineTitle = call.decline
@@ -125,10 +125,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                                                                             answerWithVideo: videoTitle))
         }
         let content = NotificationContent.ringing(call)
+        content.sound = nil
         if SettingsModel.shared.app.ringInPanel {
             IncomingCallPanel.shared.show(call)
             guard !NSApp.isActive else { return }
-            content.sound = nil
+        } else if call.audible {
+            Ringer.shared.start(call.token)
         }
         Task { await add(NotificationContent.identifier(ringing: call.token), content, what: "a ring") }
     }

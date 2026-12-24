@@ -842,9 +842,12 @@ Accounts, Notifications, Audio and Video, Appearance, Privacy.
   puts the focus on the list, never on −. + signs in another account once more than one is decided (open question 1); until then it is dimmed
   while signed in.
 - **Notifications:** whether macOS allows them (System Settings decides on the Mac: "Allowed", or "Turned off in
-  System Settings" with Open Notification Settings…); **Ring** (Always, Unless a Focus or Do Not Disturb, Never), and
-  a ringtone to choose once there are more than one; **Ring in a Panel** (on; off, a ringing call is a time-sensitive
-  notification only). A message's sound is its notification's (`UNNotificationSound`), so System Settings'
+  System Settings" with Open Notification Settings…); **Ring** (Always, Unless a Focus or Do Not Disturb, Never);
+  **Ringtone**, a pop-up menu in sections, macOS (the system's ringtones, Opening marked "(Default)"), Vox Nubis (the
+  own tones) and Your Sound (the imported file, by its name), with a Play button beside it that turns to Stop; **Sound
+  File**, its line the imported file's name or "A sound of your own, at most 30 seconds long.", with Choose a Sound…
+  (an open panel) and, once there is one, Remove; a file refused says why in an alert ("Cannot Use This Sound");
+  **Ring in a Panel** (on; off, a ringing call is a time-sensitive notification, silent, while the ringtone rings). A message's sound is its notification's (`UNNotificationSound`), so System Settings'
   Notifications, Play Sound for Notifications, turns it off, as for every Mac app; Linux's New Messages sound setting
   has no place here.
 - **Audio and Video:** Microphone with a live level meter, Speakers with Play Test Sound, Camera with a live preview
@@ -1022,13 +1025,13 @@ sits (`incoming-call.png`):
   VO-F2 or the window chooser. Once clicked it may become key (`becomesKeyOnlyIfNeeded`), and then Return answers and
   Escape declines. The Call menu's keys (⇧⌘↩, ⇧⌘D) work only while Vox Nubis is the active app, as every menu key does;
   there is no global key.
-- It rings with the app's own ringtone (ours, never Apple's), as the Ring setting and the status allow, at most 45
-  seconds, and goes when the call stops ringing, as Linux's dialog does (`call-notification-state-api`). With a Focus
+- It rings with the chosen ringtone (SPEC.md, "Sounds"; Opening by default), looping on the chosen speakers, as the
+  Ring setting and the status allow, at most 45 seconds, and goes when the call stops ringing, as Linux's dialog does (`call-notification-state-api`). With a Focus
   on, it shows silently unless the conversation is important (`INFocusStatusCenter`, which a Dev build without the
   entitlement reads on the VM).
 - **No notification while the panel rings,** so the call is not said twice (ROADMAP.md lists that as Linux's open
   issue). With Ring in a Panel off, the call is a time-sensitive notification with Answer, Answer with Video and
-  Decline instead.
+  Decline instead, posted silently while the ringtone rings, so the ring is the same either way.
 - **Answering with no window open** opens the call window alone, as on Linux.
 
 Ringing a Mac where Vox Nubis is not running is not possible: Nextcloud's push proxy pushes, as far as is known, only
@@ -1055,8 +1058,7 @@ call bar, the toolbar's capsule, "You are muted" and push to talk are as below; 
 - **The mini window** shows when the call window closes, when a share starts, or from More > Show Mini Window; not
   for a call window minimized, hidden, covered or on another Space. It is at the bottom right at first, moved by
   dragging; a click on its picture, or its arrow, brings the call window back.
-- **The incoming call panel** says "Vox Nubis · Call", and rings with two tones the app makes until the ringtone
-  (Open questions, 2). While the app is in the background, the ring's notification is posted too, silently, so the
+- **The incoming call panel** says "Vox Nubis · Call", and rings with the chosen ringtone (`Ringer`). While the app is in the background, the ring's notification is posted too, silently, so the
   call waits in Notification Center should the panel be missed; with the app active, the panel alone.
 - **The camera** sends 360 lines in its own shape and a share 720 lines at 15 a second.
 - **The call bar's Join** is a green button with a small chevron menu beside it holding Join with Video (a menu
@@ -1306,13 +1308,15 @@ Only what the maintainer still decides:
 1. **More than one account: how the list merges them** (ROADMAP.md, M2, shared with Linux). One list with every
    account's conversations, or one account at a time with a switch? The Mac's places are fixed above ("More than one
    account") and work for either; until it is decided, Accounts' + is dimmed while signed in.
-2. **The ringtone's source.** The app rings with a sound of its own, never Apple's. Linux plays the sound theme's
-   `phone.oga` (`vox-linux`'s `sounds.rs`), which a Mac does not have. Bundle that one (its licence to be checked),
-   take one from a free library under a licence that allows it in the app, or have one made. Settings offers a choice
-   once there is more than one.
 
 ### Decided
 
+- **The ringtones** (December 2026): the system's own, played where macOS keeps them (its tone library, not public
+  API, so a Mac without it lists none and nothing fails), never copied or bundled; Opening, FaceTime's default, by
+  default; four tones of our own, synthesized by a script in the repository (`shared/assets/ringtones/`), the
+  fallback when a chosen tone is gone or will not play; and one imported sound file of at most 30 seconds, copied
+  into the container. Names from the files (`-EncoreInfinitum` dropped), in English: macOS's own translations of them
+  are in a private table, not read.
 - **The oldest macOS is 26:** the design is 26's look and APIs; a second path for 15 would cost every view.
 - **⌘Q quits,** asking only during a call ("Leave the call and quit?", Quit the default, "Don't ask again"); the menu
   bar item's Quit the same.

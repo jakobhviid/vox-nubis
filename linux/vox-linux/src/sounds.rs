@@ -2,8 +2,12 @@
 //! `phone-incoming-call`), found in the sound theme the person chose, else in `freedesktop`'s, as the specification's
 //! lookup does: each data folder's `sounds/<theme>/stereo/`, and a name that is not there tried without its last
 //! part (`message-new-instant`, then `message-new`, then `message`).
+//!
+//! Vox Nubis's own ringtones (`vox_core::ringtones::OwnTone`, made in `shared/assets/ringtones/`) are carried in the
+//! program and written out as files where first played ([`own_tone`]), as GStreamer plays files.
 
 use std::path::{Path, PathBuf};
+use vox_core::ringtones::OwnTone;
 
 /// A new message arrived.
 pub const MESSAGE: &str = "message-new-instant";
@@ -31,6 +35,26 @@ fn find_in(name: &str, theme: Option<&str>, folders: &[PathBuf]) -> Option<PathB
         }
         candidate = &candidate[..candidate.rfind('-')?];
     }
+}
+
+/// Each own tone's Ogg Vorbis file, by its identifier.
+const OWN_TONES: [(OwnTone, &[u8]); 4] = [
+    (OwnTone::Driftwood, include_bytes!("../../../shared/assets/ringtones/driftwood.oga")),
+    (OwnTone::Lantern, include_bytes!("../../../shared/assets/ringtones/lantern.oga")),
+    (OwnTone::Meadow, include_bytes!("../../../shared/assets/ringtones/meadow.oga")),
+    (OwnTone::Landline, include_bytes!("../../../shared/assets/ringtones/landline.oga")),
+];
+
+/// The file an own tone plays from, in `folder` (the app's cache), written there from the program the first time or
+/// where it differs; `None` where it cannot be written.
+pub fn own_tone(tone: OwnTone, folder: &Path) -> Option<PathBuf> {
+    let (_, bytes) = OWN_TONES.iter().find(|(own, _)| *own == tone)?;
+    let path = folder.join(format!("{}.oga", tone.id()));
+    if std::fs::metadata(&path).is_ok_and(|kept| kept.len() == bytes.len() as u64) {
+        return Some(path);
+    }
+    std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&path, bytes)).inspect_err(|error| eprintln!("the ringtone {}: {error}", tone.id())).ok()?;
+    Some(path)
 }
 
 /// `$XDG_DATA_HOME` (or `~/.local/share`), then `$XDG_DATA_DIRS` (or `/usr/local/share:/usr/share`).
@@ -64,5 +88,20 @@ mod tests {
         assert_eq!(find_in(INCOMING_CALL, Some("ocean"), &folders), Some(root.join("sounds/freedesktop/stereo/phone.oga")));
         assert_eq!(find_in("bell", None, &folders), None);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn own_tones_are_written_once_and_again_where_damaged() {
+        let folder = tempfile::tempdir().unwrap();
+        let ringtones = folder.path().join("ringtones");
+        for tone in OwnTone::ALL {
+            let path = own_tone(tone, &ringtones).unwrap();
+            assert_eq!(path, ringtones.join(format!("{}.oga", tone.id())));
+            assert!(std::fs::read(&path).unwrap().starts_with(b"OggS"));
+        }
+        let lantern = ringtones.join("lantern.oga");
+        std::fs::write(&lantern, b"cut short").unwrap();
+        own_tone(OwnTone::Lantern, &ringtones).unwrap();
+        assert!(std::fs::metadata(&lantern).unwrap().len() > 1_000, "written again");
     }
 }

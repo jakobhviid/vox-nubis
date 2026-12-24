@@ -523,12 +523,15 @@ fn notifications_page(window: &Rc<Window>) -> adw::PreferencesPage {
     notifications.add(&setting_switch(window, SettingId::ShowNotifications, to_translate("For new messages in conversations you are not reading"), settings.notifications, |settings, on| settings.notifications = on));
     page.add(&notifications);
 
-    let sounds = adw::PreferencesGroup::builder().title(vox_core::settings_rows::SOUNDS.title(false)).description(tr("From the desktop's sound theme")).build();
+    let sounds = adw::PreferencesGroup::builder().title(vox_core::settings_rows::SOUNDS.title(false)).build();
     for (id, current, keep) in [
         (SettingId::MessageSound, settings.message_sound.clone(), (|settings: &mut vox_linux::store::Settings, key: String| settings.message_sound = key) as fn(&mut vox_linux::store::Settings, String)),
         (SettingId::CallSound, settings.call_sound.clone(), |settings: &mut vox_linux::store::Settings, key: String| settings.call_sound = key),
     ] {
         let row = searchable(adw::ComboRow::builder().model(&gtk::StringList::new(&SOUND_CHOICES.map(|(_, label)| tr(label)))).build(), id);
+        if id == SettingId::MessageSound {
+            row.set_subtitle(tr("From the desktop's sound theme"));
+        }
         let chosen = vox_core::sounds::SoundChoice::parse(&current);
         row.set_selected(SOUND_CHOICES.iter().position(|(choice, _)| *choice == chosen).unwrap_or(1) as u32);
         row.connect_selected_notify(glib::clone!(
@@ -543,8 +546,218 @@ fn notifications_page(window: &Rc<Window>) -> adw::PreferencesPage {
         ));
         sounds.add(&row);
     }
+    ringtone_rows(window, &sounds);
     page.add(&sounds);
     page
+}
+
+/// The Ringtone row (SPEC.md, "Sounds"): the sound theme's ring (the default), Vox Nubis's own tones, and the sound
+/// file imported, if any, with a Play button that plays the chosen one once; and the row that imports a sound file
+/// (Choose a Sound…, GNOME's file chooser, the portal's in a sandbox) or removes it.
+fn ringtone_rows(window: &Rc<Window>, group: &adw::PreferencesGroup) {
+    use vox_core::ringtones::{OwnTone, Ringtone};
+    let row = searchable(adw::ComboRow::new(), SettingId::Ringtone);
+    // Translators: Play and Stop on the Ringtone row in Preferences: plays the chosen ringtone once.
+    let play = gtk::Button::builder().icon_name("media-playback-start-symbolic").tooltip_text(tr("Play")).valign(gtk::Align::Center).css_classes(["flat"]).build();
+    row.add_suffix(&play);
+    // Translators: the row in Preferences, Notifications, for a sound file of one's own as the ringtone.
+    let own = adw::ActionRow::builder().title(tr("Sound File")).build();
+    // Translators: the button that opens the file chooser for a ringtone of one's own.
+    let choose = gtk::Button::builder().label(tr("Choose a Sound…")).valign(gtk::Align::Center).build();
+    // Translators: the tooltip of the button that removes the sound file chosen as a ringtone.
+    let remove = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text(tr("Remove Sound File")).valign(gtk::Align::Center).css_classes(["flat"]).build();
+    own.add_suffix(&choose);
+    own.add_suffix(&remove);
+    group.add(&row);
+    group.add(&own);
+
+    // The choices the row lists, in its order; `filling` while the list is rebuilt, so it is not taken as a choice.
+    let choices: Rc<RefCell<Vec<Ringtone>>> = Rc::default();
+    let filling = Rc::new(Cell::new(false));
+    let preview: Rc<RefCell<Option<crate::sounds::Preview>>> = Rc::default();
+    let stop_preview = {
+        let (preview, play) = (preview.clone(), play.clone());
+        Rc::new(move || {
+            preview.borrow_mut().take();
+            play.set_icon_name("media-playback-start-symbolic");
+            play.set_tooltip_text(Some(tr("Play")));
+        })
+    };
+    let fill = {
+        let (window, row, own, remove, choices, filling, stop_preview) = (window.clone(), row.clone(), own.clone(), remove.clone(), choices.clone(), filling.clone(), stop_preview.clone());
+        Rc::new(move || {
+            stop_preview();
+            let imported = vox_core::ringtones::imported(&window.store.data_folder());
+            let mut listed = vec![Ringtone::SoundTheme];
+            listed.extend(OwnTone::ALL.map(Ringtone::Own));
+            // Translators: the first choice of Ringtone in Preferences: the ring of the desktop's sound theme.
+            let mut labels: Vec<String> = vec![tr("From the Sound Theme").to_string()];
+            labels.extend(OwnTone::ALL.map(|tone| tone.name().to_string()));
+            if let Some(path) = &imported {
+                listed.push(Ringtone::Imported);
+                labels.push(vox_core::ringtones::imported_name(path));
+            }
+            // Translators: under Sound File in Preferences when none is chosen: what may be chosen.
+            own.set_subtitle(&imported.as_deref().map_or_else(|| tr("A sound of your own, at most 30 seconds long").to_string(), vox_core::ringtones::imported_name));
+            remove.set_visible(imported.is_some());
+            let chosen = vox_core::ringtones::resolve(&Ringtone::parse(&window.store.settings().ringtone), Platform::Linux, |tone| listed.contains(tone)).tone;
+            filling.set(true);
+            row.set_model(Some(&gtk::StringList::new(&labels.iter().map(String::as_str).collect::<Vec<_>>())));
+            row.set_selected(listed.iter().position(|tone| *tone == chosen).unwrap_or(0) as u32);
+            filling.set(false);
+            *choices.borrow_mut() = listed;
+        })
+    };
+    fill();
+    row.connect_selected_notify(glib::clone!(
+        #[weak]
+        window,
+        #[strong]
+        choices,
+        #[strong]
+        filling,
+        #[strong]
+        stop_preview,
+        move |row| {
+            if filling.get() {
+                return;
+            }
+            stop_preview();
+            let Some(tone) = choices.borrow().get(row.selected() as usize).cloned() else { return };
+            let mut settings = window.store.settings();
+            // The sound theme's is the default: kept as such, so it follows the default.
+            settings.ringtone = if tone == Ringtone::SoundTheme { String::new() } else { tone.key() };
+            let _ = window.store.save_settings(&settings);
+        }
+    ));
+    play.connect_clicked(glib::clone!(
+        #[weak]
+        window,
+        #[weak]
+        row,
+        #[strong]
+        choices,
+        #[strong]
+        preview,
+        #[strong]
+        stop_preview,
+        move |play| {
+            if preview.borrow().is_some() {
+                return stop_preview();
+            }
+            let Some(tone) = choices.borrow().get(row.selected() as usize).cloned() else { return };
+            let Some(started) = crate::sounds::Preview::start(&tone, &window.store) else {
+                return toast(&window, tr("This ringtone cannot be played"));
+            };
+            *preview.borrow_mut() = Some(started);
+            play.set_icon_name("media-playback-stop-symbolic");
+            play.set_tooltip_text(Some(tr("Stop")));
+            // Back to Play once it ends: asked a few times a second, only while it plays.
+            glib::timeout_add_local(Duration::from_millis(250), glib::clone!(
+                #[strong]
+                preview,
+                #[strong]
+                stop_preview,
+                move || {
+                    let ended = match preview.borrow().as_ref() {
+                        Some(playing) => playing.ended(),
+                        None => return glib::ControlFlow::Break,
+                    };
+                    if ended {
+                        stop_preview();
+                        return glib::ControlFlow::Break;
+                    }
+                    glib::ControlFlow::Continue
+                }
+            ));
+        }
+    ));
+    // Closing Preferences stops it.
+    row.connect_unrealize(glib::clone!(
+        #[strong]
+        stop_preview,
+        move |_| stop_preview()
+    ));
+    choose.connect_clicked(glib::clone!(
+        #[weak]
+        window,
+        #[strong]
+        fill,
+        move |button| choose_ringtone(&window, button.root().and_downcast::<gtk::Window>(), fill.clone())
+    ));
+    remove.connect_clicked(glib::clone!(
+        #[weak]
+        window,
+        #[strong]
+        fill,
+        move |_| {
+            if let Err(error) = vox_core::ringtones::remove_imported(&window.store.data_folder()) {
+                eprintln!("the imported ringtone: {error}");
+            }
+            let mut settings = window.store.settings();
+            if Ringtone::parse(&settings.ringtone) == Ringtone::Imported {
+                settings.ringtone = String::new();
+                let _ = window.store.save_settings(&settings);
+            }
+            eprintln!("the imported ringtone: removed");
+            fill();
+        }
+    ));
+}
+
+/// Choose a Sound…: a sound file from GNOME's file chooser, checked (GStreamer plays sound from it, for at most 30
+/// seconds), copied into the app's data folder in place of the one before, and chosen as the ringtone. A file refused
+/// says why in a dialog.
+fn choose_ringtone(window: &Rc<Window>, parent: Option<gtk::Window>, done: Rc<dyn Fn()>) {
+    let filter = gtk::FileFilter::new();
+    // Translators: the file chooser's filter for sound files, choosing a ringtone.
+    filter.set_name(Some(tr("Sound Files")));
+    filter.add_mime_type("audio/*");
+    let filters = gtk::gio::ListStore::new::<gtk::FileFilter>();
+    filters.append(&filter);
+    // Translators: the file chooser's title, choosing a sound file as the ringtone.
+    let dialog = gtk::FileDialog::builder().title(tr("Choose a Sound")).filters(&filters).default_filter(&filter).modal(true).build();
+    let parent_for_alert = parent.clone();
+    dialog.open(parent.as_ref(), None::<&gtk::gio::Cancellable>, glib::clone!(
+        #[weak]
+        window,
+        move |result| {
+            let Ok(file) = result else { return };
+            let Some(path) = file.path() else { return toast(&window, tr("Choose a sound file on this computer")) };
+            let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+            let data = window.store.data_folder();
+            crate::tasks::run(
+                async move {
+                    tokio::task::spawn_blocking(move || {
+                        let duration = vox_linux::playback::Playback::sound_duration_of(&path);
+                        vox_core::ringtones::check_import(duration).map_err(|refusal| refusal.message(&name))?;
+                        // Translators: shown when a sound file chosen as the ringtone could not be copied; {name} is
+                        // the file's name, {error} the system's words.
+                        vox_core::ringtones::keep_imported(&data, &path).map_err(|error| fill(tr("“{name}” could not be copied: {error}"), &[("name", &name), ("error", &error)]))?;
+                        eprintln!("the imported ringtone: {name}, {:.1} s", duration.unwrap_or_default().as_secs_f64());
+                        Ok::<(), String>(())
+                    })
+                    .await
+                    .unwrap_or_else(|error| Err(error.to_string()))
+                },
+                move |kept| match kept {
+                    Ok(()) => {
+                        let mut settings = window.store.settings();
+                        settings.ringtone = vox_core::ringtones::Ringtone::Imported.key();
+                        let _ = window.store.save_settings(&settings);
+                        done();
+                    }
+                    Err(message) => {
+                        eprintln!("the imported ringtone: refused: {message}");
+                        // Translators: the heading of the dialog saying why a sound file cannot be the ringtone.
+                        let alert = adw::AlertDialog::new(Some(tr("Cannot Use This Sound")), Some(&message));
+                        alert.add_response("close", tr("Close"));
+                        alert.present(parent_for_alert.as_ref());
+                    }
+                },
+            );
+        }
+    ));
 }
 
 /// Calls: echo cancellation, noise suppression and push to talk, the microphone, speakers and camera (the same choice

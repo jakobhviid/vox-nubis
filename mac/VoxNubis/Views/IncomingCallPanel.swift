@@ -9,16 +9,13 @@ import VoxCore
 /// Video and Join. It shows on every Space and over full-screen apps, and never takes the keyboard as it appears (a
 /// non-activating panel), so a Return typed in another app never answers; once clicked, Return answers and Escape
 /// declines. VoiceOver announces it at high priority. It goes when the call stops ringing (the core's ring, through
-/// `Notifier.ringEnded`), and rings with the app's own sound while the call is audible, never during a call.
+/// `Notifier.ringEnded`), and rings with the chosen ringtone (`Ringer`) while the call is audible, never during a call.
 @MainActor
 final class IncomingCallPanel {
     static let shared = IncomingCallPanel()
 
     private var panel: NSPanel?
     private(set) var token: String?
-    private var sound: NSSound?
-    private var ringTimer: Timer?
-    private var ringStarted = Date.distantPast
 
     var isShown: Bool { token != nil }
 
@@ -35,17 +32,15 @@ final class IncomingCallPanel {
         NSAccessibility.post(element: panel, notification: .announcementRequested,
                              userInfo: [.announcement: announcement, .priority: NSAccessibilityPriorityLevel.high.rawValue])
         Log.app.info("notifications: a call rings in the panel, audible \(call.audible, privacy: .public)")
-        startRinging(audible: call.audible && !CallModel.shared.active)
+        if call.audible { Ringer.shared.start(call.token) } else { Ringer.shared.stop() }
     }
 
     /// The call in `token` stopped ringing, was answered or declined: the panel goes.
+    /// The ring stops with it, and without a panel (Ring in a Panel off) too.
     func hide(_ token: String? = nil) {
+        Ringer.shared.stop(token)
         guard let shown = self.token, token == nil || token == shown else { return }
         self.token = nil
-        ringTimer?.invalidate()
-        ringTimer = nil
-        sound?.stop()
-        sound = nil
         panel?.orderOut(nil)
     }
 
@@ -63,35 +58,6 @@ final class IncomingCallPanel {
         Notifier.shared.withdrawRing(token)
         let rang = AppModel.shared.account.account.stopRinging(token: token)
         Log.app.info("notifications: declined in the panel, it rang \(rang, privacy: .public)")
-    }
-
-    /// The app's own ring (`Devices.ring`), again every two seconds, at most for the core's 45 seconds of ringing.
-    private func startRinging(audible: Bool) {
-        ringTimer?.invalidate()
-        ringTimer = nil
-        sound?.stop()
-        guard audible else { return }
-        ringStarted = Date()
-        ring()
-        ringTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
-            MainActor.assumeIsolated { IncomingCallPanel.shared.ringAgain() }
-        }
-    }
-
-    private func ringAgain() {
-        guard Date().timeIntervalSince(ringStarted) <= 45, !CallModel.shared.active else {
-            ringTimer?.invalidate()
-            ringTimer = nil
-            return
-        }
-        ring()
-    }
-
-    private func ring() {
-        guard let sound = NSSound(data: Devices.ring) else { return }
-        sound.playbackDeviceIdentifier = Devices.speakers(named: SettingsModel.shared.app.speakers)
-        sound.play()
-        self.sound = sound
     }
 
     private func make() -> NSPanel {

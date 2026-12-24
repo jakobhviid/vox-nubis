@@ -139,6 +139,9 @@ pub struct AppSettings {
     /// Count Every Unread Conversation: the Archived badge counts every unread archived conversation.
     pub count_every_unread: bool,
     pub ring: Ring,
+    /// The ringtone, as `vox_core::ringtones::Ringtone::key` writes it: empty for the default (FaceTime's, Opening,
+    /// where the system has it), `system:<file>`, `own:<id>` or `imported`.
+    pub ringtone: String,
     pub ring_in_panel: bool,
     /// The devices by name; empty for System Default.
     pub microphone: String,
@@ -160,6 +163,7 @@ impl From<&Settings> for AppSettings {
             look_up_link_previews: settings.local_link_previews,
             count_every_unread: settings.archived_badge_all,
             ring: SoundChoice::parse(&settings.call_sound).into(),
+            ringtone: settings.ringtone.clone(),
             ring_in_panel: settings.ring_in_panel,
             microphone: settings.microphone.clone(),
             speakers: settings.speakers.clone(),
@@ -186,6 +190,7 @@ impl AppSettings {
         settings.local_link_previews = self.look_up_link_previews;
         settings.archived_badge_all = self.count_every_unread;
         settings.call_sound = SoundChoice::from(self.ring).key().to_string();
+        settings.ringtone = self.ringtone.clone();
         settings.ring_in_panel = self.ring_in_panel;
         settings.microphone = self.microphone.clone();
         settings.speakers = self.speakers.clone();
@@ -260,6 +265,69 @@ pub fn settings_rows() -> Vec<SettingsRowTitle> {
     rows_on(Platform::Mac)
         .map(|row| SettingsRowTitle { key: row.id.key().to_string(), tab: row.page.into(), title: row.mac().to_string(), group: row.mac_group().map(str::to_string) })
         .collect()
+}
+
+/// A ringtone the Ringtone menu lists (Settings, Notifications): its key in the settings, its name, and the file it
+/// plays from where the app knows it (the system's file's name, or an own tone's identifier, its bundle resource).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RingtoneChoice {
+    pub key: String,
+    pub name: String,
+    pub file: String,
+}
+
+/// Vox Nubis's own tones (`vox_core::ringtones::OwnTone`), in their order, named in the person's language; each plays
+/// from the bundle's `<file>.m4a`. The first is the fallback.
+#[uniffi::export]
+pub fn own_ringtones() -> Vec<RingtoneChoice> {
+    use vox_core::ringtones::{OwnTone, Ringtone};
+    OwnTone::ALL.iter().map(|tone| RingtoneChoice { key: Ringtone::Own(*tone).key(), name: tone.name().to_string(), file: tone.id().to_string() }).collect()
+}
+
+/// The system's ringtones from their files' names without the extension (macOS's tone library), named and ordered by
+/// the core (`vox_core::ringtones::system_tones`).
+#[uniffi::export]
+pub fn system_ringtones(files: Vec<String>) -> Vec<RingtoneChoice> {
+    use vox_core::ringtones::{system_tones, Ringtone};
+    system_tones(files).into_iter().map(|tone| RingtoneChoice { key: Ringtone::System(tone.file.clone()).key(), name: tone.name, file: tone.file }).collect()
+}
+
+/// What a ring plays: a ringtone's key, and whether it stands in for a chosen one that cannot be played.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ResolvedRingtone {
+    pub key: String,
+    pub fell_back: bool,
+}
+
+/// The ringtone a ring plays for the chosen one (`key`), given the keys that can be played now (`playable`: the
+/// system's tones found, the imported one if it is there, the own tones): the default is FaceTime's where the system
+/// has it, and one that cannot be played falls back to the first own tone (`vox_core::ringtones::resolve`).
+#[uniffi::export]
+pub fn resolve_ringtone(key: String, playable: Vec<String>) -> ResolvedRingtone {
+    use vox_core::ringtones::{resolve, Ringtone};
+    let resolved = resolve(&Ringtone::parse(&key), Platform::Mac, |tone| playable.contains(&tone.key()));
+    ResolvedRingtone { key: resolved.tone.key(), fell_back: resolved.fell_back }
+}
+
+/// Why a sound file cannot be imported as the ringtone, in the person's language; none where it can. `seconds`: how
+/// long it plays, none where AVFoundation found no sound to play in it.
+#[uniffi::export]
+pub fn ringtone_refusal(name: String, seconds: Option<f64>) -> Option<String> {
+    let duration = seconds.filter(|seconds| seconds.is_finite() && *seconds >= 0.0).map(std::time::Duration::from_secs_f64);
+    vox_core::ringtones::check_import(duration).err().map(|refusal| refusal.message(&name))
+}
+
+/// The imported ringtone: where its copy is, and the name it shows by.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ImportedRingtone {
+    pub path: String,
+    pub name: String,
+}
+
+impl ImportedRingtone {
+    fn of(path: &Path) -> Self {
+        Self { path: path.to_string_lossy().into_owned(), name: vox_core::ringtones::imported_name(path) }
+    }
 }
 
 /// Unarchive on New Messages' choices (`talk_api::settings::Unarchive`).
@@ -406,6 +474,39 @@ impl Account {
     /// The account's own settings page on its server (Open Account Settings in Browser); none before signing in.
     pub fn account_settings_page(&self) -> Option<String> {
         self.details().map(|details| format!("{}index.php/settings/user", details.server))
+    }
+
+    /// The imported ringtone, kept in the app's data folder; none before one is imported.
+    pub fn imported_ringtone(&self) -> Option<ImportedRingtone> {
+        vox_core::ringtones::imported(&self.files.paths().data).as_deref().map(ImportedRingtone::of)
+    }
+
+    /// Keeps a copy of the sound file at `source` (checked by the app first) as the imported ringtone, in place of the
+    /// one before; none, logged, where it could not be copied.
+    pub fn keep_imported_ringtone(&self, source: String) -> Option<ImportedRingtone> {
+        match vox_core::ringtones::keep_imported(&self.files.paths().data, Path::new(&source)) {
+            Ok(kept) => {
+                log::info!("the imported ringtone: kept");
+                Some(ImportedRingtone::of(&kept))
+            }
+            Err(error) => {
+                log::error!("the imported ringtone could not be copied: {error}");
+                None
+            }
+        }
+    }
+
+    /// Removes the imported ringtone; a choice of it falls back to the default.
+    pub fn remove_imported_ringtone(&self) {
+        if let Err(error) = vox_core::ringtones::remove_imported(&self.files.paths().data) {
+            log::error!("the imported ringtone could not be removed: {error}");
+        }
+        self.settings.change(|settings| {
+            if vox_core::ringtones::Ringtone::parse(&settings.ringtone) == vox_core::ringtones::Ringtone::Imported {
+                settings.ringtone.clear();
+            }
+        });
+        log::info!("the imported ringtone: removed");
     }
 
     /// Forget What Go To Has Learned (Settings, Privacy): Go To shows the conversations as on its first run again.
@@ -580,6 +681,30 @@ mod tests {
         let small = root.join("small.png");
         image::RgbImage::new(200, 100).save(&small).unwrap();
         assert!(smaller_picture(small.to_str().unwrap(), "small.png", &Paths, &outgoing).is_none());
+    }
+
+    #[test]
+    fn ringtones_for_the_mac() {
+        let own = own_ringtones();
+        assert_eq!(own.iter().map(|tone| (tone.key.as_str(), tone.file.as_str())).collect::<Vec<_>>()[0], ("own:driftwood", "driftwood"));
+        assert_eq!(own.len(), 4);
+        let system = system_ringtones(vec!["Opening".into(), "Arpeggio-EncoreInfinitum".into()]);
+        assert_eq!(system.iter().map(|tone| (tone.key.as_str(), tone.name.as_str())).collect::<Vec<_>>(), [("system:Arpeggio-EncoreInfinitum", "Arpeggio"), ("system:Opening", "Opening")]);
+        let playable: Vec<String> = system.iter().chain(&own).map(|tone| tone.key.clone()).collect();
+        assert_eq!(resolve_ringtone(String::new(), playable.clone()), ResolvedRingtone { key: "system:Opening".into(), fell_back: false });
+        assert_eq!(resolve_ringtone("imported".into(), playable), ResolvedRingtone { key: "own:driftwood".into(), fell_back: true });
+        assert_eq!(ringtone_refusal("Tone.m4a".into(), Some(12.0)), None);
+        assert_eq!(ringtone_refusal("Song.mp3".into(), Some(200.2)).as_deref(), Some("“Song.mp3” plays for 201 seconds. A ringtone can be at most 30 seconds long."));
+        assert!(ringtone_refusal("notes.txt".into(), None).is_some());
+        assert!(ringtone_refusal("odd.wav".into(), Some(f64::NAN)).is_some());
+
+        let config = folder();
+        let keeper = SettingsKeeper::open(&config);
+        let mut chosen = AppSettings::from(&keeper.get());
+        assert_eq!(chosen.ringtone, "", "the default");
+        chosen.ringtone = "system:Silk".into();
+        assert!(keeper.change(|settings| chosen.apply(settings)));
+        assert_eq!(SettingsKeeper::open(&config).get().ringtone, "system:Silk");
     }
 
     #[test]

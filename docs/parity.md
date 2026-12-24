@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 217 | 204 |
-| Partly | 3 | 19 |
+| Built | 219 | 207 |
+| Partly | 3 | 18 |
 | Not built | 21 | 35 |
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 2 | 30 |
 
-Of the 276 rows, 133 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-34 are **not yet** (a step brings it), 87 **on purpose**, 20 **gaps** and 2 **unclear**, counted from the rows' first
+Of the 278 rows, 135 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+33 are **not yet** (a step brings it), 88 **on purpose**, 20 **gaps** and 2 **unclear**, counted from the rows' first
 words and last column. The 20 gap rows make the 18 items below.
 
 ### The gaps, with a recommendation
@@ -493,7 +493,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | A ring's Answer and Decline | Built [8] | Built [8] | |
 | Missed calls, with Join | Built | Built [7] | |
 | A message's sound | Built (a setting) | Built [3] | on purpose |
-| The ring's sound | Built | Partly [4] | not yet: the ringtone |
+| The ring's sound: a ringtone | Built [4] | Built [4] | on purpose (the default) |
 | Do Not Disturb or a Focus | Built (the status) | Built (the Focus) | |
 | Messages and rings at once (Client Push) | Built | Built (unchecked) [9] | |
 | A notification while not running | Not built | Not built | (M1: push proxy) |
@@ -505,8 +505,10 @@ Both take what notifies from the core (`vox_core::notifications`).
    newer button purposes, or Plasma's own, is unclear.
 3. On the Mac a message's sound is its notification's, played as the core decides and under System Settings' switches;
    Settings has only the ring.
-4. The Mac's panel rings with two tones the app makes, a placeholder until its ringtone (`docs/mac-design.md`, "Open
-   questions", 2); without the panel, with the notification's sound.
+4. Linux rings by default with the sound theme's `phone-incoming-call`, the Mac with Opening, FaceTime's default
+   among the system's ringtones. Both offer the app's four own tones and one sound file of one's own, and fall back
+   (Linux to the sound theme's, the Mac to Driftwood) when the chosen one is gone or will not play (SPEC.md, "Sounds").
+   The Mac rings with the tone with the panel or without it; its notification is silent.
 5. Time-sensitive needs its entitlement, which the app's entitlements do not have: an important conversation's
    notification, and a ring's, is active.
 6. Linux opens the conversation, not the message.
@@ -533,6 +535,8 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Show Notifications | Built | Built (System Settings') [8] | on purpose |
 | Sounds for messages and calls | Built | Built (Ring) [3] | on purpose |
 | Ring in a Panel | N/A | Partly [3] | not yet (step 12) |
+| Ringtone, with Play | Built [11] | Built [11] | |
+| A sound file of one's own for the ring | Built [11] | Built [11] | |
 | Echo and noise switches | Built | Built (a choice) [4] | on purpose |
 | Push to talk switch | Built | N/A [5] | on purpose |
 | Devices | Built | Partly [9] | not yet (step 12) |
@@ -565,6 +569,9 @@ Both take what notifies from the core (`vox_core::notifications`).
 10. The system's menus, for the camera and microphone Settings' preview runs. The preview's camera runs on a format
    that takes the effects (the menu lists only what the active format supports), and the app is made active first.
    Not checked: the test VM has no camera.
+11. Linux's Notifications page and the Mac's Notifications tab list the same own tones under the same identifiers; the
+   sound file (at most 30 seconds, refused with the reason otherwise) is copied into the app's data and kept through
+   Sign Out. Linux lists the sound theme's first, the Mac the system's ringtones (`docs/mac-design.md`, "Settings").
 
 ## Accounts and sign-in
 

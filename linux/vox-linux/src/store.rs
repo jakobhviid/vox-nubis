@@ -75,7 +75,7 @@ impl Store {
     /// device's (`vox_core::palette`), and from which the window drops the account's places.
     pub fn forget_account(&self) -> std::io::Result<()> {
         self.drafts.lock().expect("not poisoned").clear();
-        self.files.forget_account(&[ICONS, vox_core::palette::STORE_FILE])
+        self.files.forget_account(&[ICONS, vox_core::palette::STORE_FILE, vox_core::ringtones::IMPORTED_FOLDER])
     }
 
     /// Where what Go To learned is kept: the app's data folder, beside the account's files.
@@ -119,6 +119,12 @@ impl Store {
     }
 
     /// A folder of the cache, by its name (`vox_core::playing::PLAYING_FOLDER`, say).
+    /// The app's data folder (`$XDG_DATA_HOME/vox-nubis`), where the imported ringtone is kept
+    /// (`vox_core::ringtones::imported`).
+    pub fn data_folder(&self) -> PathBuf {
+        self.paths().data.clone()
+    }
+
     pub fn cache_folder(&self, name: &str) -> PathBuf {
         self.paths().cache.join(name)
     }

@@ -771,7 +771,7 @@ impl Account {
                 });
             }
         }
-        if let Err(error) = self.files.forget_account(&[vox_core::palette::STORE_FILE]) {
+        if let Err(error) = self.files.forget_account(&[vox_core::palette::STORE_FILE, vox_core::ringtones::IMPORTED_FOLDER]) {
             log::error!("the account's files could not all be removed: {error}");
         }
         self.shared.refused().clear();
