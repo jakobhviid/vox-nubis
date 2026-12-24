@@ -936,7 +936,9 @@ menu:
 
 The window an item shows (Show Call, Open Vox Nubis, New Messages, Preferences…) comes to the front with the focus,
 with the activation token the tray sends before the click (StatusNotifierItem's `ProvideXdgActivationToken`, which
-GNOME's AppIndicator extension sends); from a tray that sends none, GNOME says "'…' is ready" instead.
+GNOME's AppIndicator extension sends); from a tray that sends none, GNOME says "'…' is ready" instead. Answer's token
+raises the main window where it shows, so the call's window opens over it with the focus (a new window of the app in
+front takes it); with the main window closed, the call's window takes the token itself.
 
 What counts, which badge shows and the menu's words for them are the core's (`vox_core::background`), as the Mac's
 menu bar item has them: a breakout room counts in its main conversation, so a room and its main conversation with

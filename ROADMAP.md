@@ -642,8 +642,8 @@ Built (`fix/linux-sweep-5`; DESIGN.md, "The timeline"):
   takes the activation token GNOME's AppIndicator extension sends before each click (`ProvideXdgActivationToken`,
   kept 5 s, used once), and GTK raises the window with it rather than GNOME saying "'Call: …' is ready". Not
   checked: KDE Plasma's tray (it sends a token before `Activate`; whether before a menu item's click is unknown), an
-  older AppIndicator extension without the method (the menu then works as before, the window not raised), Answer in
-  the menu (the call window it opens takes no token), the Flatpak.
+  older AppIndicator extension without the method (the menu then works as before, the window not raised), the
+  Flatpak. Answer takes the token too (the sixth Linux sweep).
 - **Back to Full View fits its monitor:** the size it returns to is at most the monitor's less 64 pixels each way
   (`SCREEN_ROOM`, room for GNOME's top bar or Ubuntu's dock; GDK has no work area on Wayland), so a size from a larger
   monitor stays within this one's edges. Not checked: two monitors (the case the clamp is for; the VM has
@@ -679,6 +679,11 @@ Built (`fix/linux-sweep-6`; `docs/parity.md`'s Linux gaps):
   has it, at its reading place; started at login, with the window; a conversation opened before that list (a
   notification's) wins. Not checked: that last race (a notification clicked before the list), KDE Plasma, the
   Flatpak, the Mac (a build for the core's new key, which it does not read).
+- **Answer in the top bar menu takes the click's activation token** (DESIGN.md, "Running in the background"): with
+  the main window shown behind another app's, Answer raised nothing and GNOME said "'Vox Nubis' is ready" (the call's
+  window, new, took the focus by itself); the token now raises the main window, and the call's window opens over it
+  with the focus. With the main window closed the call's window takes it. Not checked: KDE Plasma's tray, the
+  Flatpak.
 - **The lab's `browser-peer.sh users`** merges `.env.peers.local` rather than writing it anew, refuses a first number
   above the last, asks the server whether each user exists and whether it takes the kept app password (rather than
   trust `state.env`), takes users by name for an agent's own (`users ls6-ann`), and `drop` deletes users with their

@@ -85,8 +85,10 @@ fn run(window: &Rc<Window>, command: Command) {
     let app = window.window.application();
     // The window a click shows takes the focus with the click's token, which GNOME's AppIndicator extension sends:
     // without one, GNOME says "'…' is ready" rather than raising it. Taken for every click, so none is left over.
+    // Answer's goes to the main window where it shows (raised behind the call's), else to the call's window; a new
+    // window of the app in front takes the focus by itself.
     let token = take_activation_token();
-    if let Some(token) = token.filter(|_| matches!(command, Command::Open | Command::OpenConversation(_) | Command::Preferences | Command::ShowCall)) {
+    if let Some(token) = token.filter(|_| matches!(command, Command::Open | Command::OpenConversation(_) | Command::Preferences | Command::ShowCall | Command::Answer(_))) {
         crate::util::focus_next_with(&token);
     }
     match command {
