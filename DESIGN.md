@@ -53,8 +53,9 @@ On the Mac (`mac/make-icons.py`), the same cloud stands without the Linux tile o
 Composer document (`mac/VoxNubis/AppIcon.icon`): the square's fill light grey (white to a warm grey) in the light
 appearance and charcoal in the dark, the cloud blue in both; the waveform, the cloud's body and its rim are layers,
 the waveform and the body in glass, so macOS 26 and later light them and make the tinted and clear looks from them.
-Vox Nubis Dev's (`AppIconDev.icon`) adds an orange DEV tag at the lower right. A pale sky fill
-(`--background sky`) was drawn as the alternative.
+Vox Nubis Dev's (`AppIconDev.icon`) adds an orange DEV tag at the lower right. The same cloud on a pale sky fill
+(`--background sky`) is Settings' alternative, Sky, shown in the Dock while the app runs (`docs/mac-design.md`,
+"Settings").
 
 ## Symbolic icons
 

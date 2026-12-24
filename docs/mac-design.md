@@ -7,7 +7,7 @@ says why, so it can be argued with. ROADMAP.md, M3, has the steps to build it.
 
 **The mockups** in `docs/mac-design/` are mockups, drawn for this document in HTML and CSS
 (`docs/mac-design/src/`, `render.sh` draws them again): Inter stands in for SF Pro, simple drawings of our own for SF
-Symbols, Noto's emoji for Apple's, and the Linux tiles for the Mac's app icons, which are still to be drawn. They show
+Symbols, Noto's emoji for Apple's, and the Linux tiles for the Mac's app icons (drawn since: DESIGN.md). They show
 layout, hierarchy and words, not pixels. The macOS test VM was off while this was written, so nothing here was checked
 against macOS 27 itself: claims about macOS that are not from Apple's documentation or Verso's own Mac app are marked
 **unverified**, to be checked on the VM before the design rests on them (PRINCIPLES.md, 8).
@@ -814,17 +814,21 @@ Accounts, Notifications, Audio and Video, Appearance, Privacy.
 - **Privacy:** Share Read Status and Share When You Are Typing, under the line that they are the account's settings in
   Talk, the same on every device. Hidden where the server has neither, and while signed out.
 
-**App Icon,** as Verso's Mac does it (`AppIconChoice`): a row for Light Mode and one for Dark Mode, each the drawings
-side by side at 48 points, the chosen one ringed in the accent round its square, its name under it. The Dock and the
-app switcher show the choice while Vox Nubis runs (`applicationIconImage`, set at launch and when the appearance or
-the choice changes); Finder and Launchpad show the bundle's own icon, whose Icon Composer document has its light and
-dark looks. The drawings are **Day** (the cloud on the light tile) and **Night** (the cloud on the charcoal tile), drawn
-again on Apple's grid with a Dev variant; Linux's tile-less clouds are left out, as macOS 26 puts any icon that does
-not fill its rounded square on a grey tile of its own. Day by day and Night by night unless chosen, as on Linux.
+**App Icon,** as Verso's Mac does it (`AppIconChoice`): **Grey** (the default) and **Sky**, side by side at 48 points,
+the chosen one ringed in the accent round its square as System Settings marks its Appearance, its name under it; the
+line under them says that Finder and Launchpad keep Grey. Each look follows the system's light and dark appearance:
+Grey is the bundle's Icon Composer document (DESIGN.md, "The icon"), Sky the same cloud on a pale sky fill by day and
+on charcoal by night. macOS has no alternate app icons for Finder, and a new bundle icon would break the signature, so
+the Dock and the app switcher show the choice while Vox Nubis runs (`applicationIconImage`, set at launch and when
+the appearance or the choice changes; nil for Grey, the bundle's own). Sky's pictures are PNG sets drawn from its
+Icon Composer documents by Icon Composer's `ictool` on a Mac, with macOS 27's glass, and compiled as alternate app
+icons (`ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES`; `mac/make-icons.py --render`), release and Dev. The choice is
+a user default of the app's, not a setting of the core's file. Linux's tile-less clouds are left out, as macOS 26
+puts any icon that does not fill its rounded square on a grey tile of its own.
 
 As built (step 9): the settings are kept in the core's settings file (`vox_core::settings`, the Mac's defaults with the
 system's noise suppression), the tabs and rows named by its catalog (`settings_rows`). Where
-the build differs from the above: App Icon is left out until its drawings exist; Trusted Certificates are rows (host,
+the build differs from the above: Trusted Certificates are rows (host,
 subject, expiry, fingerprint) each with Remove, not a table; Status Message's Edit… opens a sheet with the text only
 (no emoji, suggestions or Clear After); the account's colour is not there (one account); Notifications says "Not asked
 yet" before the app has asked; the camera's preview says "No camera connected" without one; and Privacy also has
@@ -1163,7 +1167,7 @@ with the call's length brings the call window forward.
 13. **Background blur and video effects** are the system's; Linux has none yet.
 14. **Noise suppression** defaults to the system's voice processing.
 15. **Sounds:** a message's sound is its notification's, under System Settings; Settings has only the ring.
-16. **The app icon** offers the two tiles, not the tile-less clouds.
+16. **The app icon** offers Grey and Sky, each following the appearance, not the tile-less clouds.
 17. **The call window** has a mini window, a chat inspector and hiding controls.
 18. **Settings** is a tabbed window.
 
@@ -1244,7 +1248,7 @@ Only what the maintainer still decides:
 - **Noise suppression's default is the system's voice processing,** RNNoise and WebRTC's as choices until M5 measures
   them; our own audio processing off while the system's is on.
 - **Gesture reactions are not sent as Talk reactions;** Video Effects… stays one click away in the call.
-- **No third app icon drawing yet:** Day and Night, and the Icon Composer looks.
+- **Two app icon looks, Grey and Sky,** each light and dark, and the Icon Composer looks (tinted, clear).
 - **Sandboxed from the start,** released with Developer ID; Sparkle and the login item helper work in the sandbox
   (measured in M3's first step).
 - **Conversation windows are in,** with ⌘K.

@@ -25,9 +25,7 @@ final class NoListener: AccountListener {
 }
 
 /// Rows the catalog has for the Mac that the window does not show yet, each with its reason.
-let notShownYet = [
-    // The Mac's app icons are the maintainer's to draw (ROADMAP.md, M3, step 9): no drawings, no choice.
-    "app-icon",
+let notShownYet: [String] = [
 ]
 
 @main

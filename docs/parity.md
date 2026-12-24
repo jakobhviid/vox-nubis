@@ -449,7 +449,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Devices | Built | Partly [9] | not yet (step 12) |
 | People strip | Built | Partly [9] | not yet (step 12) |
 | Video Effects…, Mic Mode… | N/A | Built (unchecked) [10] | on purpose |
-| App icon | Built [6] | Not built | not yet (step 9's icons); on purpose |
+| App icon | Built [6] | Built [6] | on purpose |
 | Top bar or menu bar icon | Built (on) | Built (on) | |
 | Stay in the Dock without a Window | N/A | Built | on purpose |
 | Read status, typing privacy | Built | Built | |
@@ -465,7 +465,8 @@ Both take what notifies from the core (`vox_core::notifications`).
    starts: macOS's voice processing for the first two (with RNNoise after it for the second), AEC3 with WebRTC's or
    no noise suppression for the others.
 5. Push to talk on the Mac is ⌥Space held in the call window, always there; the catalog's switch is Linux's only.
-6. Not offered in the Flatpak (ARCHITECTURE.md, "The app icon's choice"). The Mac's offers its two tiles only.
+6. Not offered in the Flatpak (ARCHITECTURE.md, "The app icon's choice"). The Mac's offers Grey and Sky, each in the
+   light and dark appearance, in the Dock while it runs (`docs/mac-design.md`, "Settings").
 7. Linux has none (`LANGUAGE` chooses; ROADMAP.md, "Translations"); the Mac gets the system's per-app language once it
    has catalogs.
 8. The Mac says whether macOS allows its notifications, with Open Notification Settings…; the switch is the system's.

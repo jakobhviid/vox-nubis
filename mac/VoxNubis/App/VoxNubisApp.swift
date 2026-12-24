@@ -83,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setPictureReader(reader: PictureReading())
         AppModel.shared.account.start()
         Background.shared.start()
+        AppIconChoice.applyAtLaunch()
         TextSize.followCommandEquals()
         // Files fetched to open elsewhere (Open With of a large video fetches it whole) kept to the core's limits.
         let files = TimelineTable.filesFolder

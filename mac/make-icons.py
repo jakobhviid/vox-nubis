@@ -13,10 +13,21 @@ icons, and make the tinted and clear looks from its layers. Writes, beside this 
     mac/make-icons.py                       write both documents
     mac/make-icons.py --background sky      the same on a light sky blue fill, in place of the light grey
     mac/make-icons.py --out DIR             write them into DIR instead (for trying a variant)
+    mac/make-icons.py --render              on the Mac that builds: the PNG sets of Settings' App Icon (below)
 
-The deployment target is macOS 26, so the documents are all the app needs: no PNG sets. Icon Composer's ictool
-renders them on a Mac (`ictool AppIcon.icon --export-image --platform macOS --rendition Default ...`), which is how
-they were looked at. Needs python3 alone; run it again when the drawing changes.
+The deployment target is macOS 26, so the documents are the app's icon: Finder, Launchpad and the Dock show them,
+in the light and the dark appearance. Settings, Appearance, App Icon offers Grey (the documents, the default) and
+Sky, which the Dock and the app switcher show while the app runs (`applicationIconImage`, AppIconChoice.swift), as
+Verso's Mac app does: a picture of each look in each appearance, in PNG sets the asset catalog compiles as
+alternate app icons (ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES in project.yml): AppIcon-Sky and
+AppIcon-SkyDark, and AppIconDev-Sky and AppIconDev-SkyDark for Vox Nubis Dev. Grey needs none: it is the bundle's
+icon, which Settings shows as its tile. `--render` writes the Sky documents into mac/build/icons/ and has Icon Composer's ictool
+(in Xcode) draw each at every size a Mac icon set has, with the system's glass, as macOS 27 draws them, at 8 bits
+(`ictool DOC --export-image --output-file F --platform macOS --rendition Default|Dark --width W --height W --scale
+S --design-generation 27`), into VoxNubis/Assets.xcassets, and packs them into mac/build/icons/sets.tar to be
+fetched (`ci/mac.sh sh 'python3 mac/make-icons.py --render'`, then `ci/mac.sh get mac/build/icons/sets.tar DIR`).
+The PNGs are committed, as Linux has no ictool. Needs python3 alone, and Xcode for --render; run both again when
+the drawing changes.
 
 What changes from the Linux drawing, so the cloud sits on Apple's square:
 - No tile of its own, no drop shadow and no inset filter: the system's square is the tile, and the system adds the
@@ -194,11 +205,78 @@ def write(folder, dev, background):
     (folder / "icon.json").write_text(json.dumps(document(dev, background), indent=2) + "\n")
 
 
+ICTOOL = Path("/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool")
+CATALOG = HERE / "VoxNubis/Assets.xcassets"
+# The sizes of a Mac icon set, in points, each at 1x and 2x.
+POINT_SIZES = (16, 32, 128, 256, 512)
+# ictool writes 16 bits a channel, four times what a Dock picture needs: this redraws each PNG at 8 (sRGB).
+EIGHT_BITS = """
+import AppKit
+for path in CommandLine.arguments.dropFirst() {
+    let url = URL(fileURLWithPath: path)
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+          let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+          let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { exit(1) }
+    context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    guard let eight = context.makeImage(),
+          let out = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { exit(1) }
+    CGImageDestinationAddImage(out, eight, nil)
+    if !CGImageDestinationFinalize(out) { exit(1) }
+}
+"""
+
+
+def render_sets():
+    """Settings' App Icon looks as PNG sets, drawn by ictool on the Mac (the module's docstring)."""
+    import subprocess
+    import tarfile
+    work = HERE / "build/icons"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+    written = []
+    for dev in (False, True):
+        build = "AppIconDev" if dev else "AppIcon"
+        for background in sorted(set(FILLS) - {"grey"}):
+            look = background.capitalize()
+            document_folder = work / f"{build}-{look}.icon"
+            write(document_folder, dev, background)
+            for rendition, suffix in (("Default", ""), ("Dark", "Dark")):
+                folder = CATALOG / f"{build}-{look}{suffix}.appiconset"
+                if folder.exists():
+                    shutil.rmtree(folder)
+                folder.mkdir(parents=True)
+                images = []
+                for points in POINT_SIZES:
+                    for scale in (1, 2):
+                        name = f"icon_{points}x{points}{'@2x' if scale == 2 else ''}.png"
+                        subprocess.run([str(ICTOOL), str(document_folder), "--export-image", "--output-file", str(folder / name),
+                                        "--platform", "macOS", "--rendition", rendition, "--width", str(points),
+                                        "--height", str(points), "--scale", str(scale), "--design-generation", "27"],
+                                       check=True, stdout=subprocess.DEVNULL)
+                        images.append({"filename": name, "idiom": "mac", "scale": f"{scale}x", "size": f"{points}x{points}"})
+                (folder / "Contents.json").write_text(json.dumps({"images": images, "info": {"author": "xcode", "version": 1}}, indent=2) + "\n")
+                written.append(folder)
+    (work / "eight-bits.swift").write_text(EIGHT_BITS)
+    subprocess.run(["swift", str(work / "eight-bits.swift"), *[str(png) for folder in written for png in sorted(folder.glob("*.png"))]],
+                   check=True)
+    with tarfile.open(work / "sets.tar", "w") as tar:
+        for folder in written:
+            tar.add(folder, arcname=folder.name)
+    print(f"wrote {len(written)} icon sets into {CATALOG}, packed in {work / 'sets.tar'}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--background", choices=sorted(FILLS), default="grey")
     parser.add_argument("--out", type=Path, default=HERE / "VoxNubis")
+    parser.add_argument("--render", action="store_true", help="the PNG sets of Settings' App Icon, with ictool on a Mac")
     args = parser.parse_args()
+    if args.render:
+        render_sets()
+        return
     write(args.out / "AppIcon.icon", False, args.background)
     write(args.out / "AppIconDev.icon", True, args.background)
     print(f"wrote {args.out / 'AppIcon.icon'} and {args.out / 'AppIconDev.icon'}")

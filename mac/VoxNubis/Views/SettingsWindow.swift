@@ -192,13 +192,29 @@ struct NotificationSettings: View {
 
 // MARK: Appearance
 
-/// Appearance: the menu bar item (off by default). App Icon comes with the Mac's icons, drawn on Apple's grid.
+/// Appearance: the app icon's look (Grey or Sky) and the menu bar item (on by default).
 struct AppearanceSettings: View {
     private let settings = SettingsModel.shared
+    @AppStorage(AppIconChoice.key) private var look = AppIconLook.grey
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Form {
             SettingsProblem(settings: settings)
+            Section {
+                LabeledContent(settings.title("app-icon")) {
+                    HStack(alignment: .top, spacing: 4) {
+                        ForEach(AppIconLook.allCases) { each in
+                            AppIconChoiceTile(look: each, chosen: each == look, dark: colorScheme == .dark) { look = each }
+                        }
+                    }
+                }
+            } footer: {
+                Text("The Dock and the app switcher show it while Vox Nubis runs, in the light or dark appearance. Finder and Launchpad keep Grey.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .onChange(of: look) { AppIconChoice.apply() }
             Section(settings.group("top-bar-icon-colour") ?? "") {
                 SettingToggle(title: settings.title("show-in-top-bar"),
                               line: "The cloud in the menu bar, with its badges and a menu of calls, status and more.",
