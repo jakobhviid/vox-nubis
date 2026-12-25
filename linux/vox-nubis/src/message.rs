@@ -76,7 +76,8 @@ fn drag_message(view: &Rc<ConversationView>, widget: &impl IsA<gtk::Widget>, mes
         gdk::ContentProvider::for_value(&text.to_value()),
     ]);
     let source = gtk::DragSource::builder().actions(gdk::DragAction::COPY).build();
-    // A drag that starts on a link card, a file or a picture in the bubble is theirs, not the message's.
+    // A drag that starts on a link card, a file, a voice message's player or a picture in the bubble is theirs, not
+    // the message's.
     source.connect_prepare(move |source, x, y| {
         let bubble = source.widget()?;
         let mut picked = bubble.pick(x, y, gtk::PickFlags::DEFAULT);
@@ -84,7 +85,7 @@ fn drag_message(view: &Rc<ConversationView>, widget: &impl IsA<gtk::Widget>, mes
             if widget == bubble {
                 break;
             }
-            if widget.has_css_class("link-card") || widget.has_css_class("file-card") || widget.is::<gtk::Picture>() {
+            if ["link-card", "file-card", "voice-player"].iter().any(|class| widget.has_css_class(class)) || widget.is::<gtk::Picture>() {
                 return None;
             }
             picked = widget.parent();

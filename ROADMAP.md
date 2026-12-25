@@ -768,6 +768,14 @@ Built (`fix/linux-sweep-8`), each checked in the GNOME VM against the lab with a
   (`AccountDriver::leave_through_call`), on Quit too; the bridge does the same, so **the Mac needs a build**. Checked:
   SIGTERM in a call three times and a Leave once, one line each, where the build before showed two at one SIGTERM.
   Not checked: the Mac, the HPB (its goodbye tells Talk too, after the leave).
+- **A voice message's player drags as its file** (DESIGN.md, "Drag and drop"): a drag that started on it went as the
+  message, its file name quoted as text. Forward… and a drag of the player onto a row, for a voice message another
+  user sent through Talk's attachments (read only), say "voice.mp3 was not shared: its owner does not let it be
+  shared." and send nothing; Forward… of one with a caption sends the caption and says the file was not shared.
+  Left open from it:
+  - **A drag elsewhere on a file's bubble forwards the message's text,** for a file with no caption its name alone
+    ("Forwarded from Ben: > voice.mp3"), as DESIGN.md has it for any message. Recommend: for a message that is only a
+    file, the bubble's drag is the file's, as Messages drags a file's bubble; a small change in `message.rs`.
 
 ### Drag and drop (GNOME)
 

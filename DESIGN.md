@@ -696,9 +696,9 @@ What a drag carries (ROADMAP.md, "Drag and drop", lists each case and whether it
   Name:" with its text quoted; a toast says where it went. A row dragged onto another, in Manual order, moves; only
   the app's own row drags (`application/x-vox-nubis-conversation`) move rows.
 - **Out of the app:** a file or picture is the file itself, fetched into the cache as the drag starts (a file over
-  20 MB offers its link instead); a link card is its address; a message is its text. A drag that starts on a card or
-  a picture in a bubble is that item's, elsewhere on the bubble the message's; text in a bubble still selects by
-  dragging.
+  20 MB offers its link instead); a link card is its address; a message is its text. A drag that starts on a card, a
+  voice message's player or a picture in a bubble is that item's, elsewhere on the bubble the message's; text in a
+  bubble still selects by dragging.
 
 ### Keyboard shortcuts
 
