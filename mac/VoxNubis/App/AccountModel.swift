@@ -52,9 +52,10 @@ final class AccountModel {
     /// could not keep the credential.
     var notice: String?
 
-    /// Vox Nubis's default for Unarchive on New Messages was just given as the account connected: the sidebar's note
-    /// says so until closed (`UnarchiveNote`).
-    var unarchiveNote = false
+    /// Vox Nubis's default for Unarchive on New Messages was just given as the account's first list came in, or is
+    /// asked about where the account has archived conversations: the sidebar's note says so, or asks, until answered
+    /// or closed (`UnarchiveNote`).
+    var unarchiveNote: UnarchiveNoteKind?
 
     /// A certificate the system does not trust, shown in the certificate sheet until the person answers.
     var certificate: Certificate?
@@ -231,7 +232,7 @@ final class AccountModel {
     private func afterSignOut() {
         // The next sign-in may be another person's: their pictures are drawn anew, not the last one's.
         Pictures.shared.forgetAll()
-        unarchiveNote = false
+        unarchiveNote = nil
         guard let server = details?.server, AppModel.shared.typedAddress.isEmpty else { return }
         AppModel.shared.typedAddress = server.hasSuffix("/") ? String(server.dropLast()) : server
     }
@@ -349,8 +350,11 @@ final class AccountModel {
             notice = text
             Log.app.info("account: a call's notice")
         case .unarchiveDefaultGiven:
-            unarchiveNote = true
+            unarchiveNote = .given
             Log.app.info("account: the default for Unarchive on New Messages was given; the sidebar says so")
+        case .unarchiveDefaultAsk:
+            unarchiveNote = .ask
+            Log.app.info("account: the default for Unarchive on New Messages is asked about; the sidebar asks")
         }
     }
 
@@ -376,4 +380,10 @@ private final class Listener: AccountListener {
     func event(event: AccountEvent) {
         continuation.yield(event)
     }
+}
+
+/// The sidebar's note about Unarchive on New Messages: the default given, or the question where the account has
+/// archived conversations.
+enum UnarchiveNoteKind {
+    case given, ask
 }

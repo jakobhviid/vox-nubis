@@ -293,16 +293,21 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   phone) arriving in the open timeline, nor a reaction, an edit or a deletion.
   Talk's "Unarchive on New Messages" (Off, Mentions Only, All Messages; the account's setting, the same on every
   device) is in Preferences, General, where the server has it (Talk 25.0.6), to see and change. Vox Nubis's default
-  is All Messages, so an archived conversation comes back when someone writes. As an account connects with the
-  setting at Off, Vox Nubis turns it to All Messages and says so once (Linux: a toast, "Unarchive on New Messages is
-  set to All Messages", whose Change… opens Preferences at the setting; the Mac: the same words in a note at the
-  sidebar's top, with Change… opening Settings at General, until closed), unless this install chose the setting in
-  Preferences (`unarchiveChosen`), gave the default already on the account (`unarchiveGiven`), or an earlier
-  version's first archive decided it (`archivedBefore`); failing, it is tried at the next connection. Those marks
-  are this install's own, and Talk's Off is the same whether chosen or the server's default, so an install that has
-  not given it yet (a second computer, Vox Nubis Dev beside the release, a reinstall) turns an Off chosen in Talk Web
-  or in another install back to All Messages, once, with the notice (ROADMAP.md, "Waiting for the maintainer"). Once
-  an install has given it, Off or Mentions Only chosen anywhere stays for that install.
+  is All Messages, so an archived conversation comes back when someone writes. It is settled once per account, as
+  its first list comes in with the setting at Off (`vox_core::settings::UnarchiveDefault`), unless this install chose
+  the setting in Preferences (`unarchiveChosen`), settled it already on the account (`unarchiveGiven`), or an earlier
+  version's first archive decided it (`archivedBefore`). Talk's Off is the same whether chosen or the server's
+  default, and those marks are this install's own, so the archive in use tells them apart: where the account has no
+  archived conversation, Vox Nubis turns the setting to All Messages and says so once (Linux: a toast, "Unarchive on
+  New Messages is set to All Messages", whose Change… opens Preferences at the setting; the Mac: the same words in a
+  note at the sidebar's top, with Change… opening Settings at General, until closed); failing, it is tried at the
+  next connection. Where the account has archived conversations, an Off is likely chosen, so nothing changes and the
+  person is asked once (Linux: a dialog, "Bring Back Archived Conversations on New Messages?", with Keep Off and All
+  Messages; the Mac: the note at the sidebar's top, "Unarchive on New Messages is Off. Bring an archived conversation
+  back when someone writes in it?", with All Messages and Keep Off). Either answer is kept as a choice made in
+  Preferences; closed without one, the setting stays Off and is not asked about again. So a second install (another
+  computer, Vox Nubis Dev beside the release, a reinstall) on an account that archives asks rather than overriding an
+  Off chosen elsewhere; once settled, Off or Mentions Only chosen anywhere stays for that install.
   On the Mac, which has no toasts, an archive says nothing, as Mail's does, and Edit > Undo Archive
   (⌘Z) takes it back; the open archived conversation has a bar under the toolbar with Unarchive (docs/mac-design.md,
   "The sidebar").

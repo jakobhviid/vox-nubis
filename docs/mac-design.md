@@ -825,9 +825,12 @@ and the core makes them square; another image (HEIC from Photos, TIFF) becomes a
   itself, shown in place, for what needs no word ("Pinned" shows as the pin); a short banner at the top of the
   conversation for a failure ("Could not pin the message: the server refused."), gone after a while or on a click;
   and, for what the person should hear of once and may want to change, a note among the sidebar's notices until
-  closed. The one such note: after an account connects and Vox Nubis turns Talk's Unarchive on New Messages to All
-  Messages (SPEC.md, "Archived conversations"), "Unarchive on New Messages is set to All Messages" with Change…, which
-  opens Settings at General, where the setting is (Linux's toast, with its Change…). A note rather than a
+  closed. The one such note is about Talk's Unarchive on New Messages (SPEC.md, "Archived conversations"), once per
+  account as its first list comes in: where nothing is archived and Vox Nubis turned it to All Messages, "Unarchive
+  on New Messages is set to All Messages" with Change…, which opens Settings at General, where the setting is
+  (Linux's toast, with its Change…); where the account has archived conversations, nothing is changed and the note
+  asks, "Unarchive on New Messages is Off. Bring an archived conversation back when someone writes in it?", with All
+  Messages and Keep Off, either kept as a choice made in Settings (Linux asks in a dialog). A note rather than a
   notification: it is about the app's own setting, said while the window is in front after signing in, and a
   notification would stay in Notification Center long after it mattered.
 
@@ -1423,7 +1426,8 @@ conversation (SPEC.md, "Archived conversations"), and the bar goes at once; the 
 1. **The menu bar** holds every command; Linux's header bar menus and its shortcuts dialog have no counterpart (the
    help has a page of keys).
 2. **No toasts:** Undo is ⌘Z in the Edit menu; outcomes show in place; failures in a short banner; the one notice
-   to hear once (Unarchive on New Messages given its default) a note at the sidebar's top until closed.
+   to hear once (Unarchive on New Messages given its default, or asked about) a note at the sidebar's top until
+   answered or closed.
 3. **Closing the window never quits;** ⌘Q always does, asking first only during a call. No Run in Background setting,
    no first-close notification; Open at Login is offered once after the first sign-in.
 4. **An open archived conversation** has a bar under the toolbar with Unarchive, where Linux's subtitle says it.

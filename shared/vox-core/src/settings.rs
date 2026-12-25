@@ -17,6 +17,31 @@ use crate::files::{read_json, write_json};
 use crate::product::AppIcon;
 use crate::settings_rows::Platform;
 
+/// What Vox Nubis does about Talk's Unarchive on New Messages as an account's first list comes in, where the default
+/// is due ([`Settings::unarchive_default_due`]; SPEC.md, "Archived conversations"). Talk's Off is the same whether
+/// chosen or the server's default, so the archive in use tells them apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnarchiveDefault {
+    /// Not due: the setting stays as it is.
+    Leave,
+    /// Due, and nothing is archived: All Messages is set, and the person told once, with the way to the setting.
+    Give,
+    /// Due, with archived conversations: an Off with an archive in use is likely chosen, so nothing changes, and the
+    /// person is asked once, All Messages or Off.
+    Ask,
+}
+
+impl UnarchiveDefault {
+    /// `due`: the default is still to be settled on the account; `archived`: it has archived conversations.
+    pub fn decide(due: bool, archived: bool) -> Self {
+        match (due, archived) {
+            (false, _) => Self::Leave,
+            (true, false) => Self::Give,
+            (true, true) => Self::Ask,
+        }
+    }
+}
+
 /// The file's name in the config folder.
 const FILE: &str = "settings.json";
 
@@ -104,8 +129,9 @@ pub struct Settings {
     pub archived_before: Vec<String>,
     /// The person chose Unarchive on New Messages in Preferences, by account key: the default leaves it be.
     pub unarchive_chosen: Vec<String>,
-    /// Vox Nubis's default for Unarchive on New Messages, All Messages, was given on the account, by key
-    /// ([`Settings::unarchive_default_due`]): not again, so Off chosen later, anywhere, stays.
+    /// Vox Nubis's default for Unarchive on New Messages, All Messages, was given on the account, or the person was
+    /// asked about it, by key ([`Settings::unarchive_default_due`], [`UnarchiveDefault`]): not again, so Off chosen
+    /// later, anywhere, stays.
     pub unarchive_given: Vec<String>,
     /// Where a call's strip of people goes (`vox_core::call_layout::StripPlacement::key`): `auto`, `side` or `below`.
     pub call_strip: String,
@@ -148,11 +174,11 @@ impl Settings {
         !matches!(self.noise_suppression.as_str(), "off" | "platform")
     }
 
-    /// Whether Vox Nubis's default for Talk's Unarchive on New Messages, All Messages, is still to be given on the
-    /// account `key`, whose setting is `unarchive` (SPEC.md, "Archived conversations"): once per account, as it
-    /// connects, where the setting is still the server's default (Off), was not chosen in the app, and no earlier
-    /// version's first archive decided it (`archived_before`). Mentions Only or All Messages chosen anywhere stays, and
-    /// so does Off chosen after the default was given.
+    /// Whether Vox Nubis's default for Talk's Unarchive on New Messages, All Messages, is still to be settled on the
+    /// account `key`, whose setting is `unarchive` (SPEC.md, "Archived conversations"): once per account, as its
+    /// first list comes in, where the setting is still the server's default (Off), was not chosen in the app, and no
+    /// earlier version's first archive decided it (`archived_before`); [`UnarchiveDefault::decide`] says how. Mentions
+    /// Only or All Messages chosen anywhere stays, and so does Off chosen after the default was settled.
     pub fn unarchive_default_due(&self, key: &str, unarchive: Option<talk_api::settings::Unarchive>) -> bool {
         let kept = |list: &[String]| list.iter().any(|kept| kept == key);
         !kept(&self.unarchive_given)
@@ -161,7 +187,8 @@ impl Settings {
             && unarchive == Some(talk_api::settings::Unarchive::Never)
     }
 
-    /// Vox Nubis's default for Unarchive on New Messages was given on the account `key`. Whether that changed.
+    /// Vox Nubis's default for Unarchive on New Messages was settled on the account `key` (given, or asked about).
+    /// Whether that changed.
     pub fn unarchive_default_given(&mut self, key: &str) -> bool {
         if self.unarchive_given.iter().any(|kept| kept == key) {
             return false;
@@ -329,6 +356,14 @@ mod tests {
         settings.archived_before.push("cid@lab".into());
         assert!(!settings.unarchive_default_due("cid@lab", Some(Unarchive::Never)), "an earlier version's first archive decided it");
         assert!(settings.unarchive_default_due("dan@lab", Some(Unarchive::Never)), "each account has its own");
+    }
+
+    #[test]
+    fn the_unarchive_default_is_given_where_nothing_is_archived_and_asked_where_something_is() {
+        assert_eq!(UnarchiveDefault::decide(true, false), UnarchiveDefault::Give);
+        assert_eq!(UnarchiveDefault::decide(true, true), UnarchiveDefault::Ask, "an Off with an archive in use is likely chosen");
+        assert_eq!(UnarchiveDefault::decide(false, true), UnarchiveDefault::Leave);
+        assert_eq!(UnarchiveDefault::decide(false, false), UnarchiveDefault::Leave);
     }
 
     #[test]

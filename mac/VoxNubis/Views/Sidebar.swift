@@ -44,7 +44,7 @@ struct Sidebar: View {
         List(selection: $list.selection) {
             // The connection's banner and a failure's notice: rows of the source list, not boxes of a colour of
             // their own over it (docs/mac-design.md, "macOS 27's look").
-            if account.banner != nil || list.failure != nil || account.unarchiveNote {
+            if account.banner != nil || list.failure != nil || account.unarchiveNote != nil {
                 Section {
                     if let banner = account.banner {
                         ConnectionBanner(banner: banner, retry: account.retry)
@@ -54,12 +54,16 @@ struct Sidebar: View {
                         NoticeView(text: failure) { list.failure = nil }
                             .selectionDisabled()
                     }
-                    if account.unarchiveNote {
-                        UnarchiveNote(change: {
-                            account.unarchiveNote = false
+                    if let note = account.unarchiveNote {
+                        UnarchiveNote(asking: note == .ask, change: {
+                            account.unarchiveNote = nil
                             UserDefaults.standard.set("general", forKey: SettingsWindow.tabKey)
                             openSettings()
-                        }) { account.unarchiveNote = false }
+                        }, choose: { choice in
+                            account.unarchiveNote = nil
+                            SettingsModel.shared.showTalk { $0.unarchive = choice }
+                            SettingsModel.shared.setUnarchive(choice)
+                        }) { account.unarchiveNote = nil }
                             .selectionDisabled()
                     }
                 }
@@ -339,28 +343,42 @@ struct FilterTitle: View {
     }
 }
 
-/// Said once, after the account connected and Vox Nubis gave its default for Talk's Unarchive on New Messages, All
-/// Messages (SPEC.md, "Archived conversations"): the Mac has no toasts (docs/mac-design.md), so a note in the
-/// sidebar's top, as the connection's banner and a failure's notice are, until closed or Change… is chosen, which
-/// opens Settings at General, where the setting is. It does not come back at the next start.
+/// Said once, as the account's first list comes in, about Vox Nubis's default for Talk's Unarchive on New Messages,
+/// All Messages (SPEC.md, "Archived conversations"): the Mac has no toasts (docs/mac-design.md), so a note in the
+/// sidebar's top, as the connection's banner and a failure's notice are. With nothing archived the default was given,
+/// and the note says so, with Change…, which opens Settings at General, where the setting is. With archived
+/// conversations (`asking`) nothing was changed, and it asks: All Messages or Keep Off, either kept as a choice made in
+/// Settings. It stays until answered or closed, and does not come back at the next start.
 struct UnarchiveNote: View {
+    let asking: Bool
     let change: () -> Void
+    let choose: (UnarchiveChoice) -> Void
     let close: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "archivebox").foregroundStyle(.secondary)
-                Text(tr("Unarchive on New Messages is set to All Messages", comment: "A note in the sidebar once, after signing in, when Vox Nubis turned on the Talk setting that brings an archived conversation back with each new message. The setting's name and choice as Settings, General shows them.")).lineLimit(3)
+                Text(asking
+                     ? tr("Unarchive on New Messages is Off. Bring an archived conversation back when someone writes in it?", comment: "A note in the sidebar once, after signing in, where the account has archived conversations and the Talk setting that brings one back with each new message is off. The setting's name and choice as Settings, General shows them.")
+                     : tr("Unarchive on New Messages is set to All Messages", comment: "A note in the sidebar once, after signing in, when Vox Nubis turned on the Talk setting that brings an archived conversation back with each new message. The setting's name and choice as Settings, General shows them."))
+                    .lineLimit(4)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button(tr("Close", comment: "The button that closes a notice in the window."), systemImage: "xmark", action: close)
                     .labelStyle(.iconOnly).buttonStyle(.borderless)
                     .help(tr("Close", comment: "The button that closes a notice in the window."))
             }
-            Button(tr("Change…", comment: "The note about Unarchive on New Messages in the sidebar: opens Settings where the setting is."), action: change)
-                .controlSize(.small)
-                .padding(.leading, 24)
+            HStack(spacing: 6) {
+                if asking {
+                    Button(tr("All Messages", comment: "The note about Unarchive on New Messages in the sidebar: sets it to All Messages.")) { choose(.allMessages) }
+                    Button(tr("Keep Off", comment: "The note about Unarchive on New Messages in the sidebar: leaves it off.")) { choose(.off) }
+                } else {
+                    Button(tr("Change…", comment: "The note about Unarchive on New Messages in the sidebar: opens Settings where the setting is."), action: change)
+                }
+            }
+            .controlSize(.small)
+            .padding(.leading, 24)
         }
     }
 }

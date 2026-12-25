@@ -120,9 +120,13 @@ pub enum AccountEvent {
     OwnStatus { status: Option<StatusType>, message: Option<String>, icon: Option<String>, offered: bool },
     /// A leave told again at a refresh was answered; `notice`: what to tell the person, once.
     LeaveAnswered { generation: Generation, notice: Option<&'static str> },
-    /// Vox Nubis's default for Talk's Unarchive on New Messages, All Messages, was just given on the account, as it
-    /// connected (SPEC.md, "Archived conversations"): tell the person once, with the way to the setting.
+    /// Vox Nubis's default for Talk's Unarchive on New Messages, All Messages, was just given on the account, as its
+    /// first list came in with nothing archived (SPEC.md, "Archived conversations"): tell the person once, with the
+    /// way to the setting.
     UnarchiveDefaultGiven,
+    /// The default is due, but the account has archived conversations, so its Off is likely chosen: nothing was
+    /// changed; ask the person once, All Messages or Off (each through the app's own way of choosing the setting).
+    UnarchiveDefaultAsk,
 }
 
 /// What only the platform knows, and where the driver's events go.
@@ -131,13 +135,14 @@ pub trait AccountPlatform: Send + Sync + 'static {
     fn event(&self, event: AccountEvent);
     /// What the person chose about alerts, read as a notification or a call comes.
     fn alerting(&self) -> Alerting;
-    /// Whether Vox Nubis's default for Talk's Unarchive on New Messages (All Messages) is still to be given on the
+    /// Whether Vox Nubis's default for Talk's Unarchive on New Messages (All Messages) is still to be settled on the
     /// account `key`, whose setting is `unarchive`: the platform's settings decide
     /// (`Settings::unarchive_default_due`). Never, where a platform keeps no settings.
     fn unarchive_default_due(&self, _key: &str, _unarchive: Option<talk_api::settings::Unarchive>) -> bool {
         false
     }
-    /// The default was given on the account `key`: kept, so it is not given again (`Settings::unarchive_default_given`).
+    /// The default was settled on the account `key` (given, or asked about): kept, so it is not settled again
+    /// (`Settings::unarchive_default_given`).
     fn unarchive_default_given(&self, _key: &str) {}
 }
 
@@ -192,6 +197,9 @@ struct State {
     /// The first list of this session has been answered (or failed): the list then holds the account's
     /// conversations.
     listed: bool,
+    /// The default for Unarchive on New Messages was looked at in this session, with its first list in
+    /// ([`AccountDriver::settle_unarchive_default`]).
+    unarchive_looked: bool,
     list: AccountList,
     inbox: Inbox,
     fetching_notifications: bool,
@@ -246,6 +254,7 @@ impl AccountDriver {
             pending: None,
             connecting: false,
             listed: false,
+            unarchive_looked: false,
             list: AccountList::default(),
             inbox: Inbox::default(),
             fetching_notifications: false,
@@ -419,6 +428,7 @@ impl AccountDriver {
                     state.session = Some(session.clone());
                     state.connecting = false;
                     state.listed = false;
+                    state.unarchive_looked = false;
                     state.list.signed_in();
                     state.fetching_notifications = false;
                     state.notifications_again = false;
@@ -432,7 +442,6 @@ impl AccountDriver {
                 self.fetch_notifications();
                 self.follow_updates(&session);
                 self.keep_status_alive();
-                self.give_unarchive_default(&session);
                 return;
             }
             Err(talk_api::Error::UntrustedCertificate(certificate)) => {
@@ -667,6 +676,7 @@ impl AccountDriver {
         let alerting = self.inner.platform.alerting();
         let mut events = Vec::new();
         let mut unnamed = Vec::new();
+        let mut unarchive_due = None;
         let (capabilities_changed, rings, retries, audible) = {
             let mut state = self.state();
             if state.connection.answered() {
@@ -709,6 +719,11 @@ impl AccountDriver {
                 .collect();
             let call_over = state.calls.list_answered(number, has_call);
             events.push(AccountEvent::ListUpdated { removed: changes.removed, call_over });
+            // The session's first list in: whether anything is archived settles the Unarchive default.
+            if !std::mem::replace(&mut state.unarchive_looked, true) {
+                let archived = list.all().any(|conversation| conversation.is_archived);
+                unarchive_due = state.session.clone().map(|session| (session, archived));
+            }
             (changes.capabilities_changed, rings, retries, audible)
         };
         if capabilities_changed {
@@ -730,6 +745,9 @@ impl AccountDriver {
         }
         self.refresh_own_status();
         self.tell(events);
+        if let Some((session, archived)) = unarchive_due {
+            self.settle_unarchive_default(&session, archived);
+        }
         for conversation in unnamed {
             self.ring_named(conversation, audible);
         }
@@ -1431,14 +1449,23 @@ impl AccountDriver {
     }
 
     /// Vox Nubis's default for Talk's Unarchive on New Messages, All Messages (SPEC.md, "Archived conversations"),
-    /// given once per account as it connects, where the platform says it is still due; the capabilities, which carry
-    /// the setting, fetched again after, so Preferences show it, and the person told
-    /// ([`AccountEvent::UnarchiveDefaultGiven`]). Failing, it is tried at the next connection.
-    fn give_unarchive_default(&self, session: &Session) {
+    /// settled once per account as its first list comes in, where the platform says it is still due
+    /// ([`crate::settings::UnarchiveDefault`]): with nothing archived it is given, the capabilities, which carry the
+    /// setting, fetched again after, so Preferences show it, and the person told
+    /// ([`AccountEvent::UnarchiveDefaultGiven`]); failing, it is tried at the next connection. With archived
+    /// conversations nothing changes, and the person is asked ([`AccountEvent::UnarchiveDefaultAsk`]), once.
+    fn settle_unarchive_default(&self, session: &Session, archived: bool) {
+        use crate::settings::UnarchiveDefault;
         let key = session.account.key();
         let unarchive = session.capabilities.talk.as_ref().and_then(TalkCapabilities::unarchive);
-        if !self.inner.platform.unarchive_default_due(&key, unarchive) {
-            return;
+        match UnarchiveDefault::decide(self.inner.platform.unarchive_default_due(&key, unarchive), archived) {
+            UnarchiveDefault::Leave => return,
+            UnarchiveDefault::Ask => {
+                self.inner.platform.unarchive_default_given(&key);
+                self.tell(vec![AccountEvent::UnarchiveDefaultAsk]);
+                return;
+            }
+            UnarchiveDefault::Give => {}
         }
         let (driver, client) = (self.clone(), session.client.clone());
         self.spawn(async move {
@@ -1627,6 +1654,89 @@ mod tests {
         assert_eq!(*noted.lock().unwrap(), ["GET /ocs/v2.php/apps/spreed/api/v1/chat/t/schedule", "DELETE /ocs/v2.php/apps/spreed/api/v4/room/t/archive"]);
         assert!(!driver.list().get("t").unwrap().is_archived);
         driver.sign_out();
+    }
+
+    /// A platform on which the Unarchive default is due until settled, noting the events.
+    struct Unsettled {
+        events: Mutex<Vec<String>>,
+        settled: Mutex<Vec<String>>,
+    }
+
+    impl AccountPlatform for Unsettled {
+        fn event(&self, event: AccountEvent) {
+            self.events.lock().unwrap().push(format!("{event:?}"));
+        }
+        fn alerting(&self) -> Alerting {
+            Alerting::default()
+        }
+        fn unarchive_default_due(&self, key: &str, _unarchive: Option<talk_api::settings::Unarchive>) -> bool {
+            !self.settled.lock().unwrap().iter().any(|settled| settled == key)
+        }
+        fn unarchive_default_given(&self, key: &str) {
+            self.settled.lock().unwrap().push(key.to_string());
+        }
+    }
+
+    /// A server whose conversation list has one conversation, archived or not, that takes a Talk setting, and notes
+    /// what is asked of it (method and path, without the query).
+    async fn listing_server(archived: bool) -> (String, Arc<Mutex<Vec<String>>>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/", listener.local_addr().unwrap());
+        let noted = Arc::new(Mutex::new(Vec::new()));
+        let noting = noted.clone();
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let mut request = [0u8; 8192];
+                let read = socket.read(&mut request).await.unwrap_or(0);
+                let head = String::from_utf8_lossy(&request[..read]);
+                let line = head.lines().next().unwrap_or_default().split(' ').take(2).collect::<Vec<_>>().join(" ");
+                let line = line.split('?').next().unwrap_or_default().to_string();
+                noting.lock().unwrap().push(line.clone());
+                let conversation = serde_json::json!({ "id": 1, "token": "t", "type": 2, "displayName": "t", "participantType": 3, "lastActivity": 5, "isArchived": archived });
+                let (status, data) = match line.as_str() {
+                    "GET /ocs/v2.php/apps/spreed/api/v4/room" => (200, serde_json::json!([conversation])),
+                    "POST /ocs/v2.php/apps/spreed/api/v1/settings/user" => (200, serde_json::json!([])),
+                    _ => (404, serde_json::json!({})),
+                };
+                let body = serde_json::json!({ "ocs": { "meta": { "status": "ok", "statuscode": status }, "data": data } }).to_string();
+                let answer = format!("HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                let _ = socket.write_all(answer.as_bytes()).await;
+            }
+        });
+        (address, noted)
+    }
+
+    /// The Unarchive default as the first list comes in with `archived`: what was asked of the server, and the events
+    /// about it, after a first list and a second.
+    async fn unarchive_default_with(archived: bool) -> (Vec<String>, Vec<String>) {
+        let (server, noted) = listing_server(archived).await;
+        let platform = Arc::new(Unsettled { events: Mutex::new(Vec::new()), settled: Mutex::new(Vec::new()) });
+        let driver = AccountDriver::new(Handle::current(), platform.clone(), Arc::new(MemoryCredentials::default()), "test");
+        let client = driver.watching(Client::new(&server, "test").unwrap().signed_in(talk_api::Credentials { login_name: "ann".into(), app_password: "none".into() }));
+        let server_version = talk_api::capabilities::ServerVersion { major: 35, minor: 0, micro: 0, string: "35.0.0".into() };
+        let capabilities = Capabilities { server: server_version, talk: None, reference_api: false, push: None, user_status: None };
+        let account = Account { server: server.clone(), login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), trusted_certificates: Vec::new() };
+        driver.state().session = Some(Session { account, client, capabilities, network: NetworkWatch::default() });
+        driver.refresh();
+        settle().await;
+        driver.refresh_fully();
+        settle().await;
+        let asked: Vec<String> = noted.lock().unwrap().iter().filter(|line| line.contains("/settings/user")).cloned().collect();
+        let events: Vec<String> = platform.events.lock().unwrap().iter().filter(|event| event.starts_with("Unarchive")).cloned().collect();
+        assert_eq!(platform.settled.lock().unwrap().len(), 1, "settled once");
+        driver.sign_out();
+        (asked, events)
+    }
+
+    #[tokio::test]
+    async fn the_unarchive_default_is_given_where_nothing_is_archived_and_asked_about_where_something_is() {
+        let (asked, events) = unarchive_default_with(false).await;
+        assert_eq!(asked, ["POST /ocs/v2.php/apps/spreed/api/v1/settings/user"], "set to All Messages, once");
+        assert_eq!(events, ["UnarchiveDefaultGiven"]);
+        let (asked, events) = unarchive_default_with(true).await;
+        assert!(asked.is_empty(), "with an archive in use, nothing changed");
+        assert_eq!(events, ["UnarchiveDefaultAsk"]);
     }
 
     struct Recorder(Mutex<Vec<String>>);

@@ -336,9 +336,13 @@ pub enum AccountEvent {
     RingEnded { token: String, missed: Option<crate::notifications::MissedCall> },
     /// About this client's call, once: a leave the server did not confirm, tried again by itself (`crate::calls`).
     CallNotice { text: String },
-    /// Vox Nubis's default for Talk's Unarchive on New Messages, All Messages, was just given on the account as it
-    /// connected: the app says so once, with the way to the setting (SPEC.md, "Archived conversations").
+    /// Vox Nubis's default for Talk's Unarchive on New Messages, All Messages, was just given on the account as its
+    /// first list came in with nothing archived: the app says so once, with the way to the setting (SPEC.md,
+    /// "Archived conversations").
     UnarchiveDefaultGiven,
+    /// The default is due but the account has archived conversations: nothing was changed, and the app asks once,
+    /// All Messages or Off (Settings' own way of choosing it, `Account::set_unarchive`).
+    UnarchiveDefaultAsk,
 }
 
 /// Where the account's events go: Swift's, which takes each to the main actor in order.
@@ -519,6 +523,10 @@ impl AccountPlatform for Platform {
             CoreEvent::UnarchiveDefaultGiven => {
                 log::info!("the default for Unarchive on New Messages was given");
                 AccountEvent::UnarchiveDefaultGiven
+            }
+            CoreEvent::UnarchiveDefaultAsk => {
+                log::info!("the default for Unarchive on New Messages is asked about: the account has archived conversations");
+                AccountEvent::UnarchiveDefaultAsk
             }
         };
         self.listener.event(event);

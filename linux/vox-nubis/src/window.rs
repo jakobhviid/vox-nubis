@@ -1652,6 +1652,56 @@ impl Window {
         self.toasts.add_toast(toast);
     }
 
+    /// Vox Nubis's default for Unarchive on New Messages is due, but the account has archived conversations, so its
+    /// Off is likely chosen (SPEC.md, "Archived conversations"): nothing was changed, and this asks once, All
+    /// Messages or Off, either kept as a choice made in Preferences. Closed without an answer, it stays Off and is
+    /// not asked again; Preferences has it.
+    fn unarchive_default_ask(self: &Rc<Self>) {
+        use vox_core::talk_api::settings::Unarchive;
+        // Translators: a question once, after signing in, where the account has archived conversations and Talk's
+        // Unarchive on New Messages is Off. "Unarchive on New Messages" and "All Messages" are the setting's name and
+        // choice in Preferences.
+        let dialog = adw::AlertDialog::builder()
+            .heading(tr("Bring Back Archived Conversations on New Messages?"))
+            .body(tr("Unarchive on New Messages is Off for this account. All Messages brings an archived conversation back to the list when someone writes in it. You can change it later in Preferences."))
+            .close_response("off")
+            .default_response("all")
+            .build();
+        // Translators: the answers to the question about Unarchive on New Messages: keep the setting at Off, or set
+        // it to All Messages.
+        dialog.add_responses(&[("off", tr("Keep Off")), ("all", tr("All Messages"))]);
+        dialog.set_response_appearance("all", adw::ResponseAppearance::Suggested);
+        dialog.connect_response(None, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, response| this.choose_unarchive(if response == "all" { Unarchive::Always } else { Unarchive::Never })
+        ));
+        dialog.present(Some(&self.window));
+    }
+
+    /// Talk's Unarchive on New Messages chosen (the question above): kept as the person's choice, so the default
+    /// leaves it be, and set on the server, which says so where it refuses.
+    fn choose_unarchive(self: &Rc<Self>, choice: vox_core::talk_api::settings::Unarchive) {
+        let Some(session) = self.session() else { return };
+        let mut settings = self.store.settings();
+        let account = session.account.key();
+        if !settings.unarchive_chosen.contains(&account) {
+            settings.unarchive_chosen.push(account);
+            let _ = self.store.save_settings(&settings);
+        }
+        let client = session.client.clone();
+        tasks::run(async move { client.set_talk_setting(vox_core::talk_api::settings::TalkSetting::Unarchive(choice)).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                this.refresh_capabilities();
+                if let Err(error) = result {
+                    this.toast(&failure::say(Action::ChangePreference, &error));
+                }
+            }
+        ));
+    }
+
     /// A toast with Undo, for an action the person may take back at once.
     pub fn toast_with_undo(self: &Rc<Self>, text: &str, undo: impl Fn(&Rc<Self>) + 'static) {
         let toast = adw::Toast::builder().title(text).button_label(tr("Undo")).build();
@@ -2075,6 +2125,7 @@ impl Window {
             AccountEvent::OwnStatus { status, message, offered, .. } => self.own_status_changed(status, message.as_deref(), offered),
             AccountEvent::LeaveAnswered { notice, .. } => self.leave_told(notice),
             AccountEvent::UnarchiveDefaultGiven => self.unarchive_default_toast(),
+            AccountEvent::UnarchiveDefaultAsk => self.unarchive_default_ask(),
         }
     }
 

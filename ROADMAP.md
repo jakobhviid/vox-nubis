@@ -641,10 +641,9 @@ Built, not yet seen where it matters.
 
 - The window heard throughout (the rows, messages, chips and badges have names); the call's recording changes, the
   call window's Chat panel (its header, the badge's description), the Compact View's line, the list's filter button
-  (its name with the Archived badge, the radio items, the title's Show All), the Threads pill and counts, the App
-  Icon choice and Preferences, a favourite tile, the bell, the status message dialog, the alert before removing a
-  person, the words after the details panel closes, a poll's results after Vote and End Poll, the Up step in the
-  sidebar.
+  (its name with the Archived badge, the radio items, the title's Show All), the Threads pill and counts, the App Icon choice and Preferences, a favourite tile, the bell, the status
+  message dialog, the alert before removing a person, the words after the details panel closes, a poll's results after
+  Vote and End Poll, the Up step in the sidebar.
 - Orca started by hand rather than by GNOME's switch, with the controls over video (they should stay).
 - Low priority announcements through a real voice. In the lab VM Orca stops answering after a few events (the speech
   log ends inside an AT-SPI call to the app): whether the app or Orca waits, and whether it happens on a real desktop.
@@ -732,7 +731,9 @@ Built, not yet seen where it matters.
 Seen, not explained, not reproduced. Note the time when it shows and read the logs then.
 
 - **"Cannot reach the server" for about 30 s on the macOS test VM,** after a send, a search, an unarchive or Finder
-  coming forward, with the lab answering at once from Linux. The banner shows when the list's refresh fails with no
+  coming forward, with the lab answering at once from Linux. Once a Talk setting too: the Unarchive note's All
+  Messages, answered 40 s after a first sign-in, failed with "the server cannot be reached" (2026-12-25); Settings a
+  minute later and a second account's note worked. The banner shows when the list's refresh fails with no
   answer at all and goes with the next refresh (every 30 s). The VM reaches the lab through `ssh -R` into this
   machine's tunnel, one `incus exec` per connection, and that tunnel's log has connections reset after `incus exec`
   timed out: read `$XDG_RUNTIME_DIR/vox-lab-tunnel/ind-vox-nc-1/8280.log` at the time it shows.
@@ -754,17 +755,6 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
   use.
 
 ## Waiting for the maintainer
-
-- **The Unarchive default across installs.** As an account connects with Talk's Unarchive on New Messages at Off and
-  this install has not given it, Vox Nubis turns it to All Messages and says so once (SPEC.md, "Archived
-  conversations"). Talk's Off is the same whether chosen or its default, and the marks are this install's, so another
-  install (a second computer, Vox Nubis Dev beside the release, a reinstall) turns an explicit Off back to All Messages
-  once, with the notice. The options: (a) a marker on the server: Nextcloud 35's user preferences API refuses a key no
-  server app allows (`config/users/<app>/<key>` answered 400 for both `vox_nubis` and `spreed`), and Talk's own user
-  settings take only Talk's keys, so there is none a client may write today; (b) ask once, at the first connect,
-  instead of giving it; (c) give it only where the account has no archived conversations yet, and ask where it has
-  some, as an Off with archives in use is likely chosen. Recommend (c): the default stays on for the new accounts it
-  is for, and nobody who archives finds the setting changed without being asked.
 
 - **An important conversation through a Focus, on the test VM.** Checked on 2026-12-25: the signed Dev build carries
   the Time Sensitive entitlement (in its signature and its profile), System Settings lists Vox Nubis Dev with Time
