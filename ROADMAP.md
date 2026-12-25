@@ -272,6 +272,10 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### The sidebar, the details and Go To
 
+- (Mac) **The title's pill hangs below the toolbar** (`TitleHang`, `ConversationTitle`): macOS 26's toolbar stays 52
+  points high, so the 40-point picture fills it and the pill sits over the conversation's top, with a hidden copy
+  there taking its clicks. It assumes the 52 points; a toolbar of another height (a later macOS, a compact toolbar)
+  needs it measured instead.
 - (both) **A one-to-one's details show the person** (status, status message, profile), not "Participants · 2". Design
   review 3.4.
 - (Linux) **The newest shared pictures and the first avatars** on the details' first page. Design review 3.5.
@@ -533,6 +537,13 @@ Built, not yet seen where it matters.
 
 ### On the macOS test VM
 
+- The Mac design round of 2026-12-25 (the favourites' whole-tile selection, the title's pill, New Conversation over
+  the conversation, no sidebar button), not yet seen: dragging the divider to bring back a hidden sidebar; New
+  Conversation while writing to a person (`PersonComposer`); the white unread mark on a chosen favourite; Increase
+  Contrast. Seen there and not explained: the sidebar dragged to about 190 and 460 points, past its 220 to 400 limits
+  (at 190 the 56-point pictures touch); after ⌃⌘S hides and shows the sidebar, the search field sits about 8 points
+  higher; with the sidebar hidden, the filter joins New Conversation at the leading edge; Threads and Details show in
+  the toolbar with no conversation open.
 - The restart for an update during a call (SPEC.md, "A new version installed"): Sparkle's update ready while a call
   is going waits for its end (`UpdateRestart.callChanged`), then installs and relaunches. Checked on 2026-12-25
   without a call only, with the window and in the background, with Dev builds from a local feed.
