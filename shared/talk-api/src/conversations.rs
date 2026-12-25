@@ -296,7 +296,7 @@ impl From<Listable> for u8 {
 }
 
 /// A conversation, as the account sees it. The fields the apps use; Talk sends more.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Conversation {
     pub id: i64,

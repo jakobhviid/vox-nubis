@@ -9,7 +9,9 @@
 //! message along with the one field changed; a field keeps only itself, and the server's value moves under it.
 
 use super::clock::Clock;
-use super::intents::{IntentId, IntentState};
+use super::intents::{AttendeeField, FieldValue, IntentId, IntentState};
+use std::collections::BTreeMap;
+use talk_api::conversations::Conversation;
 
 /// A value an intent set, with where that intent stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -108,6 +110,85 @@ impl<T: Clone> Field<T> {
             self.server = value;
             self.fetched = at;
         }
+    }
+}
+
+/// One conversation's attendee fields with intents over them (`Action::pending`): only those an intent touched,
+/// each a [`Field`] over the server's value. Whole conversations are never held: the server's snapshot keeps moving
+/// under these fields (docs/store.md, F2).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Attendee {
+    fields: BTreeMap<AttendeeField, Field<FieldValue>>,
+}
+
+impl Attendee {
+    /// An intent set these fields on `server` (the conversation as the server has it, fetched at `fetched`).
+    pub fn change(&mut self, intent: IntentId, values: Vec<(AttendeeField, FieldValue)>, server: Option<&Conversation>, fetched: Clock) {
+        for (field, value) in values {
+            let entry = self.fields.entry(field).or_insert_with(|| {
+                let known = server.map_or_else(|| value.clone(), |server| field.read(server));
+                Field::new(known, fetched)
+            });
+            entry.change(value, intent);
+        }
+    }
+
+    pub fn sent(&mut self, intent: IntentId, sent: Clock) {
+        for field in self.fields.values_mut() {
+            field.sent(intent, sent);
+        }
+    }
+
+    /// The intent was answered at `finished`; `answer`, the conversation where the answer carries it. Its fields take
+    /// the answer's values; the others pending see it as a fetch that left at `sent`, the intent's own request.
+    pub fn answered(&mut self, intent: IntentId, sent: Clock, finished: Clock, answer: Option<&Conversation>) {
+        for (field, value) in &mut self.fields {
+            let own = value.pending().is_some_and(|pending| pending.intent == intent);
+            match answer {
+                Some(answer) if own => value.answered(intent, finished, Some(field.read(answer))),
+                Some(answer) => value.fetched(field.read(answer), sent),
+                None => value.answered(intent, finished, None),
+            }
+        }
+        self.tidy();
+    }
+
+    pub fn failed(&mut self, intent: IntentId) {
+        for field in self.fields.values_mut() {
+            field.failed(intent);
+        }
+        self.tidy();
+    }
+
+    /// The server's conversation, fetched by a request that left at `sent`: a pending value goes where it yields.
+    pub fn fetched(&mut self, server: &Conversation, sent: Clock) {
+        for (field, value) in &mut self.fields {
+            value.fetched(field.read(server), sent);
+        }
+        self.tidy();
+    }
+
+    /// The fields pending, over `conversation`.
+    pub fn show(&self, conversation: &mut Conversation) {
+        for (field, value) in &self.fields {
+            if let Some(pending) = value.pending() {
+                field.show(&pending.value, conversation);
+            }
+        }
+    }
+
+    /// Whether any field is still pending.
+    pub fn is_empty(&self) -> bool {
+        self.fields.is_empty()
+    }
+
+    /// The pending value of one field, with where its intent stands.
+    pub fn pending(&self, field: AttendeeField) -> Option<&Pending<FieldValue>> {
+        self.fields.get(&field).and_then(Field::pending)
+    }
+
+    fn tidy(&mut self) {
+        self.fields.retain(|_, field| field.pending().is_some());
     }
 }
 

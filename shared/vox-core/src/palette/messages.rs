@@ -240,7 +240,7 @@ mod tests {
             let conversation = serde_json::from_value(serde_json::json!({ "id": 1, "token": "t1", "type": kind, "displayName": "Plans",
                 "participantType": 3, "permissions": 502, "lastActivity": 1 }))
             .unwrap();
-            Here::of(&conversation, &talk)
+            Here::of(&conversation, &crate::allowed::ConversationCapabilities::of(&talk, &conversation))
         };
         assert_eq!(actions(&found, Some(&here(2)), "ann"), vec![FoundAction::Show, FoundAction::ReplyPrivately]);
         assert_eq!(actions(&found, Some(&here(2)), "ben"), vec![FoundAction::Show], "one's own message");

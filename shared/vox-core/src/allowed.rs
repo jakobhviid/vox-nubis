@@ -115,6 +115,30 @@ pub fn call(conversation: &Conversation) -> Offer {
     }
 }
 
+/// The capabilities that apply in one conversation (docs/store.md, 9): the account's, narrowed for a federated
+/// conversation to what its host allows once `talk_api` reads `remoteServer`. [`Here`] is worked out from these and
+/// never from the session's alone: the store makes them from the conversation (`AccountDriver::capabilities_for`,
+/// `AccountDriver::here` by its key), so a second account or a federated conversation cannot be judged by another
+/// server's capabilities.
+#[derive(Clone, Debug)]
+pub struct ConversationCapabilities(TalkCapabilities);
+
+impl ConversationCapabilities {
+    /// The capabilities in `conversation` on an account whose server has `account`'s. One account, no federation
+    /// read yet: the account's as they are.
+    pub fn of(account: &TalkCapabilities, _conversation: &Conversation) -> Self {
+        Self(account.clone())
+    }
+}
+
+impl std::ops::Deref for ConversationCapabilities {
+    type Target = TalkCapabilities;
+
+    fn deref(&self) -> &TalkCapabilities {
+        &self.0
+    }
+}
+
 /// What the person may do in a conversation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Here {
@@ -156,8 +180,8 @@ pub struct Here {
 }
 
 impl Here {
-    /// The answer for `conversation`, on a server with `talk`'s capabilities.
-    pub fn of(conversation: &Conversation, talk: &TalkCapabilities) -> Self {
+    /// The answer for `conversation`, with the capabilities that apply in it.
+    pub fn of(conversation: &Conversation, talk: &ConversationCapabilities) -> Self {
         let moderator = conversation.participant_type.is_moderator();
         let read_only = conversation.read_only != 0;
         let in_lobby = held_in_lobby(conversation);
@@ -284,17 +308,17 @@ mod tests {
     const DEFAULT: u32 = ALL & !permissions::CUSTOM & !permissions::IGNORE_LOBBY;
     const NOW: i64 = 1_800_000_000;
 
-    fn talk(features: &[&str]) -> TalkCapabilities {
-        TalkCapabilities {
+    fn talk(features: &[&str]) -> ConversationCapabilities {
+        ConversationCapabilities(TalkCapabilities {
             version: "25.0.10".into(),
             features: features.iter().map(|feature| feature.to_string()).collect(),
             chat: talk_api::capabilities::ChatConfig { max_length: 32000, read_privacy_private: false, typing_privacy_private: false },
             attachments: talk_api::capabilities::AttachmentsConfig { allowed: true, folder: "/Talk".into(), conversation_subfolders: false },
             config: serde_json::Value::Null,
-        }
+        })
     }
 
-    fn server() -> TalkCapabilities {
+    fn server() -> ConversationCapabilities {
         talk(&["reactions", "react-permission", "edit-messages", "edit-messages-note-to-self", "delete-messages-unlimited", "pinned-messages", "threads", "private-reply"])
     }
 
@@ -428,8 +452,8 @@ mod tests {
         assert!(reading.threads() && !reading.start_thread(), "a read-only conversation's threads are read, not started");
         assert!(!Here::of(&user_in_group(DEFAULT), &talk(&["reactions"])).threads(), "a server without threads");
         let mut with_rooms = server();
-        with_rooms.features.insert("breakout-rooms-v1".into());
-        with_rooms.config = serde_json::json!({"call": {"breakout-rooms": true}});
+        with_rooms.0.features.insert("breakout-rooms-v1".into());
+        with_rooms.0.config = serde_json::json!({"call": {"breakout-rooms": true}});
         assert!(Here::of(&conversation(2, 2, ALL), &with_rooms).breakout_rooms);
         assert!(!Here::of(&conversation(2, 2, ALL), &server()).breakout_rooms, "the server has them off");
         assert!(!Here::of(&conversation(1, 1, ALL), &with_rooms).breakout_rooms, "not in a one-to-one");

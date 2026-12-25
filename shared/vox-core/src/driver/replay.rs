@@ -2,10 +2,11 @@
 //! server that notes every request and a client that notes every write's ticket. `observing_never_writes` runs a
 //! fixed trace and seeded random ones through it; each later stage adds its new kinds of event as steps.
 //!
-//! What the driver observes, as steps: lists (incremental and full), a conversation fetched again, the
-//! notifications, Client Push's events (which name nothing, so they are a fetch of the notifications or of the list),
-//! the open conversation's newest messages, the conversation opened, shown beside a call or left, the window in use or
-//! not, the network, the threads' unseen replies, and the heartbeat's timer. Between steps the server's state moves on
+//! What the driver observes, as steps: lists (incremental and full), a conversation marked stale and fetched alone,
+//! the notifications, Client Push's events (which name nothing, so they are a fetch of the notifications or of the
+//! list), the open conversation's timeline (whose new messages mark it stale where they change it: stage 1's targeted
+//! refresh), the conversation opened, shown beside a call or left, the window in use or not, the network, the threads'
+//! unseen replies, a list feed taken, and the heartbeat's timer. Between steps the server's state moves on
 //! as another device and other people would move it: messages, archives, favourites, reads, calls, notifications,
 //! conversations made and gone.
 
@@ -19,6 +20,8 @@ struct World {
     conversations: BTreeMap<String, serde_json::Value>,
     notifications: Vec<serde_json::Value>,
     next_id: i64,
+    /// The server refuses every change (403), as it does what the account may no longer do.
+    refuses: bool,
 }
 
 impl World {
@@ -28,9 +31,14 @@ impl World {
     }
 
     fn message(&mut self, token: &str, actor: &str) -> serde_json::Value {
+        self.system_message(token, actor, "")
+    }
+
+    fn system_message(&mut self, token: &str, actor: &str, system: &str) -> serde_json::Value {
         let id = self.id();
+        let kind = if system.is_empty() { "comment" } else { "system" };
         serde_json::json!({ "id": id, "token": token, "actorType": "users", "actorId": actor, "actorDisplayName": actor,
-            "timestamp": 1000 + id, "message": "Hi", "systemMessage": "", "messageType": "comment" })
+            "timestamp": 1000 + id, "message": "Hi", "systemMessage": system, "messageType": kind })
     }
 
     fn add_conversation(&mut self, token: &str) {
@@ -57,6 +65,14 @@ impl World {
                         // Talk unarchives on a new message where the account's unarchive mode says so.
                         conversation["isArchived"] = false.into();
                     }
+                    conversation["lastMessage"] = message;
+                }
+            }
+            Change::ReadOnly { token } => {
+                let message = self.system_message(token, "ben", "read_only");
+                if let Some(conversation) = self.conversations.get_mut(token) {
+                    conversation["readOnly"] = 1.into();
+                    conversation["lastActivity"] = message["timestamp"].clone();
                     conversation["lastMessage"] = message;
                 }
             }
@@ -101,9 +117,25 @@ impl World {
         }
     }
 
-    /// The answer to a request, by its method and path (the query left out): a status and the OCS data.
-    fn answer(&self, line: &str) -> (u16, serde_json::Value) {
+    /// The answer to a request, by its method and path (the query left out): a status and the OCS data. The
+    /// intents' writes change the world as Talk would.
+    fn answer(&mut self, line: &str) -> (u16, serde_json::Value) {
         let room = "GET /ocs/v2.php/apps/spreed/api/v4/room";
+        let setting = |line: &str, field: &str| -> Option<(String, bool)> {
+            let (method, path) = line.split_once(' ')?;
+            let token = path.strip_prefix("/ocs/v2.php/apps/spreed/api/v4/room/")?.strip_suffix(&format!("/{field}"))?;
+            Some((token.to_string(), method == "POST"))
+        };
+        for (field, key) in [("archive", "isArchived"), ("favorite", "isFavorite")] {
+            if let Some((token, on)) = setting(line, field) {
+                if self.refuses {
+                    return (403, serde_json::json!({}));
+                }
+                self.set(&token, key, on.into());
+                let answer = if field == "favorite" { serde_json::Value::Null } else { self.conversations.get(&token).cloned().unwrap_or_default() };
+                return (200, answer);
+            }
+        }
         match line {
             _ if line == room => (200, serde_json::Value::Array(self.conversations.values().cloned().collect())),
             _ if line.starts_with(&format!("{room}/")) => {
@@ -124,6 +156,8 @@ impl World {
 #[derive(Clone, Debug)]
 enum Change {
     Message { token: String, actor: &'static str },
+    /// A moderator made the conversation read-only: a system message that changes it.
+    ReadOnly { token: String },
     Archive { token: String, archived: bool },
     Favourite { token: String, favourite: bool },
     ReadElsewhere { token: String },
@@ -140,15 +174,19 @@ enum Step {
     Server(Change),
     List,
     FullList,
-    /// A conversation fetched again (what the apps hand the driver after a system message that changes it).
+    /// A conversation marked stale (what the apps tell the driver after the server refused something there), and
+    /// fetched alone.
     Fetched(String),
     Notifications,
     /// Client Push's `notify_notification`: the notifications are fetched.
     PushNotification,
     /// Client Push's `notify_activity`: the list is fetched.
     PushActivity,
-    /// The open conversation's newest message, as its timeline has it.
+    /// The open conversation's timeline with its newest message, as the server gave it: the row follows it, and a
+    /// message that changes the conversation, or someone else's in an archived one, fetches it alone.
     Newest(String),
+    /// A list feed taken, as an app takes it when woken.
+    Feed,
     Open(Option<String>),
     Beside(Option<String>),
     InUse(bool),
@@ -179,6 +217,8 @@ impl AccountPlatform for Platform {
 
 struct Replay {
     driver: AccountDriver,
+    feed: Arc<crate::store::feed::ListFeed<crate::store::views::Row>>,
+    _watcher: Arc<dyn Fn() + Send + Sync>,
     world: Arc<Mutex<World>>,
     requests: Arc<Mutex<Vec<String>>>,
     tickets: Arc<Mutex<Vec<IntentTicket>>>,
@@ -210,7 +250,15 @@ impl Replay {
         let capabilities = Capabilities { server: server_version, talk: Some(talk), reference_api: false, push: None, user_status };
         let account = Account { server, login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), trusted_certificates: Vec::new() };
         driver.state().session = Some(Session { account, client, capabilities, network: NetworkWatch::default() });
-        Self { driver, world, requests, tickets }
+        struct Quiet;
+        impl crate::store::feed::Listener for Quiet {
+            fn changed(&self) {}
+        }
+        let feed = Arc::new(crate::store::feed::ListFeed::new(Box::new(Quiet), crate::store::views::ListView::default()));
+        let woken = feed.clone();
+        let watcher: Arc<dyn Fn() + Send + Sync> = Arc::new(move || woken.wake());
+        driver.watch_list(Arc::downgrade(&watcher));
+        Self { driver, feed, _watcher: watcher, world, requests, tickets }
     }
 
     fn message(&self, token: &str) -> Option<Message> {
@@ -219,27 +267,22 @@ impl Replay {
         serde_json::from_value(last).ok()
     }
 
-    fn conversation(&self, token: &str) -> Option<Conversation> {
-        let world = self.world.lock().unwrap();
-        serde_json::from_value(world.conversations.get(token)?.clone()).ok()
-    }
-
     async fn run(&self, step: &Step) {
         let driver = &self.driver;
         match step {
             Step::Server(change) => self.world.lock().unwrap().apply(change),
             Step::List | Step::PushActivity => driver.refresh(),
             Step::FullList => driver.refresh_fully(),
-            Step::Fetched(token) => {
-                if let Some(conversation) = self.conversation(token) {
-                    driver.hold_change(conversation);
-                }
-            }
+            Step::Fetched(token) => driver.stale(token),
             Step::Notifications | Step::PushNotification => driver.fetch_notifications(),
             Step::Newest(token) => {
                 if let Some(message) = self.message(token) {
-                    driver.timeline_newest(token, &message);
+                    driver.timeline_held(token, [&message], false);
                 }
+            }
+            Step::Feed => {
+                let list = driver.list();
+                self.feed.take(|view, shown| crate::store::views::rows(&list, view, shown));
             }
             Step::Open(token) => drop(driver.set_open(token.as_deref())),
             Step::Beside(token) => drop(driver.set_beside(token.as_deref())),
@@ -323,10 +366,13 @@ fn fixed_trace() -> Vec<Step> {
         Step::Newest(token("a")),
         Step::Server(Archive { token: token("b"), archived: true }),
         Step::PushActivity,
+        Step::Feed,
         Step::Server(Message { token: token("b"), actor: "ann" }),
         Step::Fetched(token("b")),
         Step::Open(Some(token("b"))),
         Step::Newest(token("b")),
+        Step::Server(Archive { token: token("b"), archived: true }),
+        Step::List,
         Step::Server(Message { token: token("b"), actor: "ben" }),
         Step::Server(Notify { token: token("b") }),
         Step::PushNotification,
@@ -336,6 +382,9 @@ fn fixed_trace() -> Vec<Step> {
         Step::List,
         Step::Server(Favourite { token: token("c"), favourite: true }),
         Step::Fetched(token("c")),
+        Step::Server(ReadOnly { token: token("b") }),
+        Step::Newest(token("b")),
+        Step::Feed,
         Step::ThreadsUnread(token("b"), 2),
         Step::Server(Call { token: token("c"), on: true }),
         Step::List,
@@ -344,6 +393,7 @@ fn fixed_trace() -> Vec<Step> {
         Step::FullList,
         Step::Beside(None),
         Step::Server(Gone { token: token("a") }),
+        Step::Fetched(token("a")),
         Step::Server(New { token: token("d") }),
         Step::FullList,
         Step::Server(NotificationGone),
@@ -381,7 +431,9 @@ fn random_trace(seed: u64, length: usize) -> Vec<Step> {
         .map(|_| {
             let token = tokens[random.below(tokens.len())].to_string();
             let yes = random.below(2) == 0;
-            match random.below(20) {
+            match random.below(22) {
+                20 => Step::Server(Change::ReadOnly { token }),
+                21 => Step::Feed,
                 0 => Step::Server(Change::Message { token, actor: if yes { "ann" } else { "ben" } }),
                 1 => Step::Server(Change::Archive { token, archived: yes }),
                 2 => Step::Server(Change::Favourite { token, favourite: yes }),
@@ -426,6 +478,11 @@ async fn observing_never_writes() {
         }
         let asked = replay.check(&name);
         assert!(asked > 0, "{name}: the driver asked the server nothing");
+        if name == "the fixed trace" {
+            let requests = replay.requests.lock().unwrap().clone();
+            let fetched = |token: &str| requests.contains(&format!("GET /ocs/v2.php/apps/spreed/api/v4/room/{token}"));
+            assert!(fetched("b") && fetched("a"), "the new events fetched their conversations alone: {requests:?}");
+        }
         // Signing out is the person's: its revocation comes after the check.
         replay.driver.sign_out();
     }
@@ -447,5 +504,105 @@ async fn the_harness_sees_a_write_and_its_ticket() {
     let _ = client.set_favorite(&IntentTicket::person(), "a", true).await;
     let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| replay.check("a favourite")));
     assert!(refused.is_err(), "the check catches a write that is not the protocol's");
+    replay.driver.sign_out();
+}
+
+// The intents, on the same harness: what the person does goes through `act`, and its outcome is the server's.
+
+impl Replay {
+    fn key(&self, token: &str) -> ConversationKey {
+        self.driver.key(token).unwrap()
+    }
+
+    /// The writes but the protocol's.
+    fn writes(&self) -> Vec<String> {
+        let protocol = |line: &String| ALLOWED.iter().any(|(allowed, _)| allowed == line);
+        self.requests.lock().unwrap().iter().filter(|line| !line.starts_with("GET ") && !protocol(line)).cloned().collect()
+    }
+
+    fn asked(&self, line: &str) -> usize {
+        self.requests.lock().unwrap().iter().filter(|asked| *asked == line).count()
+    }
+}
+
+const LIST: &str = "GET /ocs/v2.php/apps/spreed/api/v4/room";
+
+#[tokio::test]
+async fn an_archive_refused_shows_the_server_value_and_says_why() {
+    let replay = Replay::new(&["a"]).await;
+    replay.run(&Step::List).await;
+    replay.world.lock().unwrap().refuses = true;
+    let origin = Origin::Person(crate::store::Gesture::Menu);
+    let archive = Action::SetArchived { conversation: replay.key("a"), archived: true };
+    let refused = replay.driver.act_and_wait(origin, archive).await.unwrap_err();
+    assert_eq!(refused.status(), Some(403));
+    assert!(!replay.driver.conversation("a").unwrap().is_archived, "the server's value shows again");
+    let words = crate::failure::say(crate::failure::Action::Archive, &refused);
+    assert_eq!(words, "Only moderators can change this.", "the core's words for a refusal");
+    replay.driver.sign_out();
+}
+
+#[tokio::test]
+async fn a_refusal_fetches_the_conversation_not_the_list() {
+    let replay = Replay::new(&["a", "b"]).await;
+    replay.run(&Step::List).await;
+    let lists = replay.asked(LIST);
+    replay.world.lock().unwrap().refuses = true;
+    let favourite = Action::SetFavorite { conversation: replay.key("a"), favorite: true };
+    let _ = replay.driver.act_and_wait(Origin::Person(crate::store::Gesture::Click), favourite).await;
+    replay.quiet().await;
+    assert_eq!(replay.asked(&format!("{LIST}/a")), 1, "the conversation, alone");
+    assert_eq!(replay.asked(LIST), lists, "not the list");
+    assert!(!replay.driver.conversation("a").unwrap().is_favorite);
+    replay.driver.sign_out();
+}
+
+#[tokio::test]
+async fn two_archives_before_the_first_left_send_only_the_last() {
+    let replay = Replay::new(&["a"]).await;
+    replay.run(&Step::List).await;
+    let origin = || Origin::Person(crate::store::Gesture::Menu);
+    // Archived, and taken back at once, before the first request left (this runtime runs one task at a time).
+    replay.driver.act(origin(), Action::SetArchived { conversation: replay.key("a"), archived: true });
+    assert!(replay.driver.conversation("a").unwrap().is_archived, "shown at once");
+    let undone = replay.driver.act_and_wait(origin(), Action::SetArchived { conversation: replay.key("a"), archived: false }).await;
+    assert!(undone.is_ok());
+    assert_eq!(replay.writes(), ["DELETE /ocs/v2.php/apps/spreed/api/v4/room/a/archive"], "the first went unsent");
+    assert!(!replay.driver.conversation("a").unwrap().is_archived);
+    let tickets = replay.tickets.lock().unwrap().clone();
+    let whys: Vec<talk_api::Why> = tickets.iter().map(|ticket| ticket.why()).filter(|why| !matches!(why, talk_api::Why::Protocol(_))).collect();
+    assert_eq!(whys, [talk_api::Why::Person], "the intent's ticket");
+    replay.driver.sign_out();
+}
+
+#[tokio::test]
+async fn a_message_from_someone_else_in_an_archived_conversation_fetches_it() {
+    let replay = Replay::new(&["a"]).await;
+    replay.world.lock().unwrap().apply(&Change::Archive { token: "a".into(), archived: true });
+    replay.run(&Step::List).await;
+    replay.run(&Step::Open(Some("a".into()))).await;
+    assert!(replay.driver.conversation("a").unwrap().is_archived);
+    // Ben writes; Talk unarchives as it posts it. The open timeline hears it at once, the list not until its poll.
+    replay.world.lock().unwrap().apply(&Change::Message { token: "a".into(), actor: "ben" });
+    replay.run(&Step::Newest("a".into())).await;
+    assert_eq!(replay.asked(&format!("{LIST}/a")), 1);
+    assert!(!replay.driver.conversation("a").unwrap().is_archived, "back in Conversations without waiting for the list");
+    replay.check("an archived conversation brought back");
+    replay.driver.sign_out();
+}
+
+#[tokio::test]
+async fn a_message_of_ones_own_in_an_archived_conversation_fetches_nothing() {
+    let replay = Replay::new(&["a"]).await;
+    replay.world.lock().unwrap().apply(&Change::Archive { token: "a".into(), archived: true });
+    replay.run(&Step::List).await;
+    replay.run(&Step::Open(Some("a".into()))).await;
+    // Written in another client of the account's: Talk keeps it archived, and nothing is fetched.
+    replay.world.lock().unwrap().apply(&Change::Message { token: "a".into(), actor: "ann" });
+    replay.world.lock().unwrap().apply(&Change::Archive { token: "a".into(), archived: true });
+    replay.run(&Step::Newest("a".into())).await;
+    assert_eq!(replay.asked(&format!("{LIST}/a")), 0);
+    assert!(replay.driver.conversation("a").unwrap().is_archived);
+    replay.check("one's own message");
     replay.driver.sign_out();
 }

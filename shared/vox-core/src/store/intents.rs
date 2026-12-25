@@ -1,13 +1,14 @@
 //! Every change to the server's state as a typed intent: what is asked ([`Action`]), who asked ([`Origin`]), and
 //! where it stands ([`IntentState`]) (docs/store.md, 3 and 5).
 //!
-//! Stage 0 has the conversation list's own actions, the row's: favourite, archive, the notifications, Mark Read,
-//! Mark Unread, moving the read marker, Leave. The rest of the design's table comes with the stages that move each
-//! write into the store. Nothing runs intents yet: the apps still write through the driver and the client, each
-//! write with an [`talk_api::IntentTicket`] saying why.
+//! Stage 1 has every attendee-level change on a conversation (favourite, archive, important, sensitive, the
+//! notifications, call notifications, tags, Mark Read, Mark Unread, moving the read marker), leaving or deleting a
+//! conversation, and starting a one-to-one. The account's driver runs them (`AccountDriver::act`): the fields each
+//! one changes show at once as pending ([`Action::pending`]), and its request carries the ticket the intent gives
+//! ([`Intent::ticket`]). The rest of the design's table comes with the stages that move each write into the store.
 
 use super::clock::Clock;
-use super::keys::ConversationKey;
+use super::keys::{AccountKey, ConversationKey};
 use crate::failure::Kind;
 use talk_api::conversations::{Conversation, NotificationLevel};
 use talk_api::{ConsequenceRule, IntentTicket, ProtocolWrite, Why};
@@ -55,8 +56,9 @@ pub enum Origin {
     /// An agent, through MCP's Act, confirmed by the person where the action needs it. Reserved: MCP's Act comes
     /// after the store.
     Agent { client: String, confirmed_by_person: bool },
-    /// A consequence of an intent the person made, by one of the listed rules.
-    Consequence { of: IntentId, rule: ConsequenceRule },
+    /// A consequence of something the person did, by one of the listed rules: `of` the intent it follows, none
+    /// while what it follows is not an intent yet (a message sent, until stage 4a moves sends into the store).
+    Consequence { of: Option<IntentId>, rule: ConsequenceRule },
     /// What the protocol needs, not a change of state the person sees.
     Protocol(ProtocolWrite),
 }
@@ -94,7 +96,15 @@ pub enum Gesture {
 pub enum Action {
     SetFavorite { conversation: ConversationKey, favorite: bool },
     SetArchived { conversation: ConversationKey, archived: bool },
+    /// Important conversations notify even on Do Not Disturb.
+    SetImportant { conversation: ConversationKey, important: bool },
+    /// Sensitive conversations show no message preview in the list or in notifications.
+    SetSensitive { conversation: ConversationKey, sensitive: bool },
     SetNotificationLevel { conversation: ConversationKey, level: NotificationLevel },
+    /// Whether calls ring for the account here.
+    SetCallNotifications { conversation: ConversationKey, on: bool },
+    /// The account's own tags on the conversation: exactly these.
+    SetTags { conversation: ConversationKey, tag_ids: Vec<String> },
     /// The read marker up to a message: from a row, a notification, or what the timeline shows.
     MarkRead { conversation: ConversationKey, up_to: i64 },
     /// The read marker to a message, back or forth: Mark Unread from Here, and undoing a read.
@@ -103,6 +113,11 @@ pub enum Action {
     MarkUnread { conversation: ConversationKey },
     /// Leave the conversation for good.
     Leave { conversation: ConversationKey },
+    /// Delete the conversation for everyone (a moderator's).
+    DeleteConversation { conversation: ConversationKey },
+    /// The one-to-one with a user on the account's server: the one there is, or a new one (Talk answers the one
+    /// there is).
+    StartOneToOne { account: AccountKey, user_id: String },
 }
 
 /// Where an intent waits its turn: intents in one lane go in order; lanes go side by side.
@@ -112,23 +127,123 @@ pub enum Lane {
     Messages(ConversationKey),
     /// Everything else on a conversation: per field, the newest wins.
     State(ConversationKey),
+    /// The account's own: its status, Talk's settings, a conversation not made yet.
+    Account(AccountKey),
+}
+
+/// An attendee's field of a conversation that an intent changes before the server answers (D6): the person's own
+/// view of the conversation, shown at once. Room settings and participants wait for the answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum AttendeeField {
+    Favorite,
+    Archived,
+    Important,
+    Sensitive,
+    NotificationLevel,
+    CallNotifications,
+    Tags,
+    /// The read marker a row's Mark as Read set: the conversation read up to it, while the server has not taken it.
+    ReadMarker,
+}
+
+/// A pending field's value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FieldValue {
+    Flag(bool),
+    Level(u8),
+    Tags(Vec<String>),
+    Marker(i64),
+}
+
+impl AttendeeField {
+    /// The field's value in a conversation as the server has it.
+    pub fn read(self, conversation: &Conversation) -> FieldValue {
+        match self {
+            Self::Favorite => FieldValue::Flag(conversation.is_favorite),
+            Self::Archived => FieldValue::Flag(conversation.is_archived),
+            Self::Important => FieldValue::Flag(conversation.is_important),
+            Self::Sensitive => FieldValue::Flag(conversation.is_sensitive),
+            Self::NotificationLevel => FieldValue::Level(conversation.notification_level),
+            Self::CallNotifications => FieldValue::Level(conversation.notification_calls),
+            Self::Tags => FieldValue::Tags(conversation.tag_ids.clone()),
+            Self::ReadMarker => FieldValue::Marker(conversation.last_read_message),
+        }
+    }
+
+    /// Shows `value` in `conversation`. A read marker shows only where it knows better than the server's
+    /// (`ReadMark::lowers`): the server had not taken it, and has nothing newer than it.
+    pub fn show(self, value: &FieldValue, conversation: &mut Conversation) {
+        match (self, value) {
+            (Self::Favorite, FieldValue::Flag(on)) => conversation.is_favorite = *on,
+            (Self::Archived, FieldValue::Flag(on)) => conversation.is_archived = *on,
+            (Self::Important, FieldValue::Flag(on)) => conversation.is_important = *on,
+            (Self::Sensitive, FieldValue::Flag(on)) => conversation.is_sensitive = *on,
+            (Self::NotificationLevel, FieldValue::Level(level)) => conversation.notification_level = *level,
+            (Self::CallNotifications, FieldValue::Level(on)) => conversation.notification_calls = *on,
+            (Self::Tags, FieldValue::Tags(tags)) => conversation.tag_ids = tags.clone(),
+            (Self::ReadMarker, FieldValue::Marker(marker)) => {
+                let mark = super::account_list::ReadMark { marker: *marker, left: 0, newest: *marker };
+                if mark.lowers(conversation) {
+                    mark.apply(conversation);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 impl Action {
-    pub fn conversation(&self) -> &ConversationKey {
+    /// The conversation it is on; none for a conversation not made yet.
+    pub fn conversation(&self) -> Option<&ConversationKey> {
         match self {
             Action::SetFavorite { conversation, .. }
             | Action::SetArchived { conversation, .. }
+            | Action::SetImportant { conversation, .. }
+            | Action::SetSensitive { conversation, .. }
             | Action::SetNotificationLevel { conversation, .. }
+            | Action::SetCallNotifications { conversation, .. }
+            | Action::SetTags { conversation, .. }
             | Action::MarkRead { conversation, .. }
             | Action::MoveReadMarker { conversation, .. }
             | Action::MarkUnread { conversation }
-            | Action::Leave { conversation } => conversation,
+            | Action::Leave { conversation }
+            | Action::DeleteConversation { conversation } => Some(conversation),
+            Action::StartOneToOne { .. } => None,
+        }
+    }
+
+    /// The account it is on.
+    pub fn account(&self) -> &AccountKey {
+        match self {
+            Action::StartOneToOne { account, .. } => account,
+            other => &other.conversation().expect("on a conversation").account,
         }
     }
 
     pub fn lane(&self) -> Lane {
-        Lane::State(self.conversation().clone())
+        match self.conversation() {
+            Some(conversation) => Lane::State(conversation.clone()),
+            None => Lane::Account(self.account().clone()),
+        }
+    }
+
+    /// What it does, in a few words, for the log and a signed-out error ("archiving").
+    pub fn what(&self) -> &'static str {
+        match self {
+            Action::SetFavorite { .. } => "a favourite",
+            Action::SetArchived { .. } => "archiving",
+            Action::SetImportant { .. } => "marking important",
+            Action::SetSensitive { .. } => "marking sensitive",
+            Action::SetNotificationLevel { .. } => "the notifications",
+            Action::SetCallNotifications { .. } => "the call notifications",
+            Action::SetTags { .. } => "tagging",
+            Action::MarkRead { .. } => "marking read",
+            Action::MoveReadMarker { .. } => "moving the read marker",
+            Action::MarkUnread { .. } => "marking unread",
+            Action::Leave { .. } => "leaving",
+            Action::DeleteConversation { .. } => "deleting the conversation",
+            Action::StartOneToOne { .. } => "starting a conversation",
+        }
     }
 
     /// Nothing queued after this one merges with what was queued before it: moving the marker by hand.
@@ -136,16 +251,40 @@ impl Action {
         matches!(self, Action::MoveReadMarker { .. })
     }
 
+    /// The fields it shows at once, before the server answers (D6): an attendee's own. Mark as Unread, leaving,
+    /// deleting and a new one-to-one show nothing until the answer.
+    pub fn pending(&self) -> Vec<(AttendeeField, FieldValue)> {
+        use AttendeeField as F;
+        use FieldValue as V;
+        match self {
+            Action::SetFavorite { favorite, .. } => vec![(F::Favorite, V::Flag(*favorite))],
+            Action::SetArchived { archived, .. } => vec![(F::Archived, V::Flag(*archived))],
+            Action::SetImportant { important, .. } => vec![(F::Important, V::Flag(*important))],
+            Action::SetSensitive { sensitive, .. } => vec![(F::Sensitive, V::Flag(*sensitive))],
+            Action::SetNotificationLevel { level, .. } => vec![(F::NotificationLevel, V::Level(level_value(*level)))],
+            Action::SetCallNotifications { on, .. } => vec![(F::CallNotifications, V::Level(u8::from(*on)))],
+            Action::SetTags { tag_ids, .. } => vec![(F::Tags, V::Tags(tag_ids.clone()))],
+            Action::MarkRead { up_to, .. } => vec![(F::ReadMarker, V::Marker(*up_to))],
+            Action::MoveReadMarker { .. } | Action::MarkUnread { .. } | Action::Leave { .. } | Action::DeleteConversation { .. } | Action::StartOneToOne { .. } => {
+                Vec::new()
+            }
+        }
+    }
+
     /// This newer action and an `older` one not yet sent, as the one to send in their place, where they coalesce:
     /// a newer setting of one field replaces the older; two reads go to the further.
     pub fn coalesce(&self, older: &Action) -> Option<Action> {
-        if self.conversation() != older.conversation() {
+        if self.conversation().is_none() || self.conversation() != older.conversation() {
             return None;
         }
         match (self, older) {
             (Action::SetFavorite { .. }, Action::SetFavorite { .. })
             | (Action::SetArchived { .. }, Action::SetArchived { .. })
-            | (Action::SetNotificationLevel { .. }, Action::SetNotificationLevel { .. }) => Some(self.clone()),
+            | (Action::SetImportant { .. }, Action::SetImportant { .. })
+            | (Action::SetSensitive { .. }, Action::SetSensitive { .. })
+            | (Action::SetNotificationLevel { .. }, Action::SetNotificationLevel { .. })
+            | (Action::SetCallNotifications { .. }, Action::SetCallNotifications { .. })
+            | (Action::SetTags { .. }, Action::SetTags { .. }) => Some(self.clone()),
             (Action::MarkRead { conversation, up_to }, Action::MarkRead { up_to: before, .. }) => {
                 Some(Action::MarkRead { conversation: conversation.clone(), up_to: (*up_to).max(*before) })
             }
@@ -156,18 +295,112 @@ impl Action {
     /// The action that undoes this one, from the conversation as it was before: a new intent of the person's,
     /// never a rollback of this one's request. None where nothing undoes it.
     pub fn undo(&self, before: &Conversation) -> Option<Action> {
-        let conversation = self.conversation().clone();
+        let conversation = self.conversation()?.clone();
         match self {
             Action::SetFavorite { .. } => Some(Action::SetFavorite { conversation, favorite: before.is_favorite }),
             Action::SetArchived { .. } => Some(Action::SetArchived { conversation, archived: before.is_archived }),
+            Action::SetImportant { .. } => Some(Action::SetImportant { conversation, important: before.is_important }),
+            Action::SetSensitive { .. } => Some(Action::SetSensitive { conversation, sensitive: before.is_sensitive }),
             Action::SetNotificationLevel { .. } => {
                 Some(Action::SetNotificationLevel { conversation, level: NotificationLevel::from(before.notification_level) })
             }
+            Action::SetCallNotifications { .. } => Some(Action::SetCallNotifications { conversation, on: before.notification_calls != 0 }),
+            Action::SetTags { .. } => Some(Action::SetTags { conversation, tag_ids: before.tag_ids.clone() }),
             Action::MarkRead { .. } | Action::MoveReadMarker { .. } | Action::MarkUnread { .. } => {
                 Some(Action::MoveReadMarker { conversation, to: before.last_read_message })
             }
-            Action::Leave { .. } => None,
+            Action::Leave { .. } | Action::DeleteConversation { .. } | Action::StartOneToOne { .. } => None,
         }
+    }
+}
+
+/// The intents' queue (docs/store.md, 3.5): intents in one lane go one at a time, in order; a newer one replaces an
+/// older one still waiting where they coalesce ([`Action::coalesce`]), but never across a barrier
+/// ([`Action::is_barrier`]). `W` is what waits for each one's outcome (the driver's answer channel).
+#[derive(Debug)]
+pub struct Queue<W> {
+    last: u64,
+    entries: Vec<Queued<W>>,
+}
+
+/// An intent in the queue.
+#[derive(Debug)]
+pub struct Queued<W> {
+    pub intent: Intent,
+    pub state: IntentState,
+    pub waiter: Option<W>,
+}
+
+impl<W> Default for Queue<W> {
+    fn default() -> Self {
+        Self { last: 0, entries: Vec::new() }
+    }
+}
+
+impl<W> Queue<W> {
+    /// A number for a new intent.
+    pub fn next_id(&mut self) -> IntentId {
+        self.last += 1;
+        IntentId(self.last)
+    }
+
+    /// Queues `intent`, waiting. Where it coalesces with an older one still waiting in its lane, that one goes unsent
+    /// and the new one carries both (two reads, the further). The intent as queued, and those it replaced.
+    pub fn push(&mut self, mut intent: Intent, waiter: Option<W>) -> (Intent, Vec<Queued<W>>) {
+        let lane = intent.action.lane();
+        let mut replaced = Vec::new();
+        let mut index = self.entries.len();
+        while index > 0 {
+            index -= 1;
+            let older = &self.entries[index];
+            if older.intent.action.lane() != lane {
+                continue;
+            }
+            if older.state != IntentState::Waiting || older.intent.action.is_barrier() || intent.action.is_barrier() {
+                break;
+            }
+            if let Some(merged) = intent.action.coalesce(&older.intent.action) {
+                intent.action = merged;
+                replaced.push(self.entries.remove(index));
+            }
+        }
+        self.entries.push(Queued { intent: intent.clone(), state: IntentState::Waiting, waiter });
+        (intent, replaced)
+    }
+
+    /// The next intent to send in `lane`: the oldest waiting, unless one there is on its way.
+    pub fn next(&self, lane: &Lane) -> Option<Intent> {
+        let mut in_lane = self.entries.iter().filter(|queued| queued.intent.action.lane() == *lane);
+        let first = in_lane.next()?;
+        (first.state == IntentState::Waiting).then(|| first.intent.clone())
+    }
+
+    /// The intent's request left at `sent`.
+    pub fn sent(&mut self, intent: IntentId, sent: Clock) {
+        if let Some(queued) = self.entries.iter_mut().find(|queued| queued.intent.id == intent) {
+            queued.state = IntentState::InFlight { sent };
+        }
+    }
+
+    /// The intent ended, answered or not: out of the queue, with what waits for it.
+    pub fn finish(&mut self, intent: IntentId) -> Option<Queued<W>> {
+        let index = self.entries.iter().position(|queued| queued.intent.id == intent)?;
+        Some(self.entries.remove(index))
+    }
+
+    /// Every intent queued, oldest first.
+    pub fn entries(&self) -> &[Queued<W>] {
+        &self.entries
+    }
+}
+
+/// A notification level as Talk keeps it in `notificationLevel`.
+fn level_value(level: NotificationLevel) -> u8 {
+    match level {
+        NotificationLevel::Default => 0,
+        NotificationLevel::Always => 1,
+        NotificationLevel::Mention => 2,
+        NotificationLevel::Never => 3,
     }
 }
 
@@ -202,6 +435,60 @@ mod tests {
         assert!(moved.is_barrier());
         assert_eq!(read(9).coalesce(&moved), None);
         assert_eq!(moved.lane(), Lane::State(key("a")));
+        let tags = |ids: &[&str]| Action::SetTags { conversation: key("a"), tag_ids: ids.iter().map(|id| id.to_string()).collect() };
+        assert_eq!(tags(&["1"]).coalesce(&tags(&["2"])), Some(tags(&["1"])));
+        let start = Action::StartOneToOne { account: key("a").account, user_id: "bob".into() };
+        assert_eq!(start.coalesce(&start.clone()), None, "each new one-to-one goes");
+        assert_eq!(start.lane(), Lane::Account(key("a").account));
+    }
+
+    #[test]
+    fn two_archives_before_the_first_left_send_only_the_last() {
+        let mut queue: Queue<()> = Queue::default();
+        let archive = |queue: &mut Queue<()>, archived| {
+            let id = queue.next_id();
+            queue.push(Intent { id, origin: Origin::Person(Gesture::Menu), action: Action::SetArchived { conversation: key("a"), archived } }, None)
+        };
+        let (first, _) = archive(&mut queue, true);
+        let (second, replaced) = archive(&mut queue, false);
+        assert_eq!(replaced.iter().map(|queued| queued.intent.id).collect::<Vec<_>>(), [first.id], "the first goes unsent");
+        let lane = Lane::State(key("a"));
+        assert_eq!(queue.next(&lane).map(|intent| intent.id), Some(second.id));
+        queue.sent(second.id, Clock::START);
+        // On its way, the next one waits behind it and does not replace it.
+        let (third, replaced) = archive(&mut queue, true);
+        assert!(replaced.is_empty());
+        assert_eq!(queue.next(&lane), None, "one at a time in a lane");
+        queue.finish(second.id);
+        assert_eq!(queue.next(&lane).map(|intent| intent.id), Some(third.id));
+        // Another conversation's lane goes beside it.
+        let id = queue.next_id();
+        queue.push(Intent { id, origin: Origin::Person(Gesture::Menu), action: Action::SetFavorite { conversation: key("b"), favorite: true } }, None);
+        assert_eq!(queue.next(&Lane::State(key("b"))).map(|intent| intent.id), Some(id));
+    }
+
+    #[test]
+    fn reads_merge_but_not_across_moving_the_marker() {
+        let mut queue: Queue<()> = Queue::default();
+        let mut push = |action| {
+            let id = queue.next_id();
+            queue.push(Intent { id, origin: Origin::Person(Gesture::Seen), action }, None)
+        };
+        push(Action::MarkRead { conversation: key("a"), up_to: 5 });
+        let (merged, replaced) = push(Action::MarkRead { conversation: key("a"), up_to: 3 });
+        assert_eq!((replaced.len(), merged.action), (1, Action::MarkRead { conversation: key("a"), up_to: 5 }));
+        push(Action::MoveReadMarker { conversation: key("a"), to: 2 });
+        let (_, replaced) = push(Action::MarkRead { conversation: key("a"), up_to: 9 });
+        assert!(replaced.is_empty(), "a barrier");
+    }
+
+    #[test]
+    fn undo_of_archive_is_an_intent_of_the_persons() {
+        let before = conversation(false, false, 7);
+        let archive = Action::SetArchived { conversation: key("a"), archived: true };
+        let undo = Intent { id: IntentId(2), origin: Origin::Person(Gesture::Undo), action: archive.undo(&before).unwrap() };
+        assert_eq!(undo.action, Action::SetArchived { conversation: key("a"), archived: false }, "a new action, not a rollback");
+        assert_eq!(undo.ticket().why(), Why::Person, "the toast's Undo is the person's gesture");
     }
 
     #[test]
@@ -225,7 +512,7 @@ mod tests {
         assert_eq!(intent(Origin::Person(Gesture::Seen)).ticket().why(), Why::Seen);
         let agent = Origin::Agent { client: "an agent".into(), confirmed_by_person: false };
         assert_eq!(intent(agent).ticket().why(), Why::Agent);
-        let consequence = Origin::Consequence { of: IntentId(3), rule: ConsequenceRule::UnarchiveAfterWriting };
+        let consequence = Origin::Consequence { of: Some(IntentId(3)), rule: ConsequenceRule::UnarchiveAfterWriting };
         assert_eq!(intent(consequence).ticket().why(), Why::Consequence(ConsequenceRule::UnarchiveAfterWriting));
         assert_eq!(intent(Origin::Protocol(ProtocolWrite::StatusHeartbeat)).ticket().intent(), Some(4));
     }

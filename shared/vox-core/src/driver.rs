@@ -20,6 +20,9 @@
 
 use crate::account::{Account, CredentialStore};
 use crate::store::account_list::{AccountList, ReadMark};
+use crate::store::intents::{Lane, Queue};
+use crate::store::refresh::Refresh;
+use crate::store::{AccountKey, Action, Clock, ConversationKey, Intent, IntentId, Origin};
 use crate::calls::{CallControls, Generation, LeaveFailure};
 use crate::connection::{Banner, Connection};
 use crate::conversations::ConversationList;
@@ -77,6 +80,12 @@ impl NetworkWatch {
 impl Session {
     pub fn talk(&self) -> TalkCapabilities {
         self.capabilities.talk.clone().expect("checked at sign-in")
+    }
+
+    /// The capabilities that apply in `conversation` (`allowed::ConversationCapabilities`): what `allowed::Here` and
+    /// the palette work out what may be done there from.
+    pub fn capabilities(&self, conversation: &Conversation) -> crate::allowed::ConversationCapabilities {
+        crate::allowed::ConversationCapabilities::of(&self.talk(), conversation)
     }
 }
 
@@ -226,6 +235,51 @@ struct State {
     capabilities_asked: u64,
     /// The messages scheduled from this app, followed until Talk posts them (`send_later::ScheduledHere`).
     scheduled_here: crate::send_later::ScheduledHere,
+    /// The intents queued and on their way, with what waits for each one's outcome.
+    intents: Queue<Waiter>,
+    /// The conversations to fetch alone (`store::refresh`).
+    refresh: Refresh,
+    /// The list's feeds, woken as the list changes.
+    watchers: Vec<std::sync::Weak<dyn Fn() + Send + Sync>>,
+}
+
+/// What waits for an intent's outcome ([`AccountDriver::act_and_wait`]).
+type Waiter = tokio::sync::oneshot::Sender<talk_api::Result<Acted>>;
+
+/// An intent's outcome, answered.
+#[derive(Clone, Debug, Default)]
+pub struct Acted {
+    /// The conversation as the server answered it, where the answer carries it (a new one-to-one's).
+    pub conversation: Option<Conversation>,
+    /// Notifications Mark as Read took off the desktop: dismissed on the server too.
+    pub withdraw: Vec<i64>,
+}
+
+/// Sends an intent's request, with its ticket: the conversation where the answer carries it.
+async fn send(client: &Client, intent: &Intent) -> talk_api::Result<Option<Conversation>> {
+    let ticket = intent.ticket();
+    match &intent.action {
+        Action::SetFavorite { conversation, favorite } => client.set_favorite(&ticket, &conversation.token, *favorite).await.map(|()| None),
+        Action::SetArchived { conversation, archived } => client.set_archived(&ticket, &conversation.token, *archived).await.map(Some),
+        Action::SetImportant { conversation, important } => client.set_important(&ticket, &conversation.token, *important).await.map(Some),
+        Action::SetSensitive { conversation, sensitive } => client.set_sensitive(&ticket, &conversation.token, *sensitive).await.map(Some),
+        Action::SetNotificationLevel { conversation, level } => client.set_notification_level(&ticket, &conversation.token, *level).await.map(Some),
+        Action::SetCallNotifications { conversation, on } => client.set_call_notifications(&ticket, &conversation.token, *on).await.map(Some),
+        Action::SetTags { conversation, tag_ids } => client.assign_tags(&ticket, &conversation.token, tag_ids).await.map(Some),
+        Action::MarkRead { conversation, up_to } => client.mark_read(&ticket, &conversation.token, *up_to).await,
+        Action::MoveReadMarker { conversation, to } => client.mark_read(&ticket, &conversation.token, *to).await,
+        Action::MarkUnread { conversation } => client.mark_unread(&ticket, &conversation.token).await,
+        Action::Leave { conversation } => client.remove_self(&ticket, &conversation.token).await.map(|()| None),
+        Action::DeleteConversation { conversation } => client.delete_conversation(&ticket, &conversation.token).await.map(|()| None),
+        Action::StartOneToOne { user_id, .. } => {
+            let new = talk_api::conversations::NewConversation {
+                room_type: talk_api::conversations::ConversationType::OneToOne,
+                invite: Some(user_id.clone()),
+                room_name: None,
+            };
+            client.create_conversation(&ticket, &new).await.map(Some)
+        }
+    }
 }
 
 struct Inner {
@@ -275,6 +329,9 @@ impl AccountDriver {
             status_asked: 0,
             capabilities_asked: 0,
             scheduled_here: Default::default(),
+            intents: Queue::default(),
+            refresh: Refresh::default(),
+            watchers: Vec::new(),
         };
         let inner = Inner {
             runtime,
@@ -294,8 +351,13 @@ impl AccountDriver {
     }
 
     fn tell(&self, events: Vec<AccountEvent>) {
+        let mut list_changed = false;
         for event in events {
+            list_changed |= matches!(event, AccountEvent::ListUpdated { .. });
             self.inner.platform.event(event);
+        }
+        if list_changed {
+            self.wake_watchers();
         }
     }
 
@@ -434,6 +496,8 @@ impl AccountDriver {
                     state.listed = false;
                     state.unarchive_looked = false;
                     state.list.signed_in();
+                    state.intents = Queue::default();
+                    state.refresh.clear();
                     state.fetching_notifications = false;
                     state.notifications_again = false;
                     state.connection.connected();
@@ -565,6 +629,8 @@ impl AccountDriver {
             state.list = AccountList::default();
             state.inbox = Inbox::default();
             state.scheduled_here.clear();
+            state.intents = Queue::default();
+            state.refresh.clear();
             state.session.take()
         };
         self.inner.signin.send_modify(|signin| *signin += 1);
@@ -596,6 +662,8 @@ impl AccountDriver {
             state.list = AccountList::default();
             state.inbox = Inbox::default();
             state.scheduled_here.clear();
+            state.intents = Queue::default();
+            state.refresh.clear();
             state.connection.answered().then(|| state.connection.banner())
         };
         self.inner.signin.send_modify(|signin| *signin += 1);
@@ -807,15 +875,12 @@ impl AccountDriver {
         });
     }
 
-    /// A conversation as a change made here left it (the server's answer, or what was asked, shown at once): into
-    /// the list, held against lists asked for before it.
-    pub fn hold_change(&self, conversation: Conversation) {
-        self.state().list.hold_change(conversation);
-    }
-
-    /// A conversation the account is no longer in, left or deleted here: out of the list, and kept out.
-    pub fn gone(&self, token: &str) {
-        self.state().list.gone(token);
+    /// A conversation a write outside the intents answered with (a room setting, a conversation made or found by a
+    /// link): the server's snapshot as of now, newer than lists that left before. What was done here over it stays.
+    /// The platform and the list's feeds hear.
+    pub fn answer(&self, conversation: Conversation) {
+        self.state().list.answer(conversation);
+        self.list_touched();
     }
 
     /// The conversation open in the app (`None`: none is). Opening one reads it: the notifications about it to take
@@ -861,7 +926,7 @@ impl AccountDriver {
         read
     }
 
-    /// The person marked the conversation unread: its count is the server's again.
+    /// The person marked the conversation unread from its timeline: its count is the server's again.
     pub fn forget_read_mark(&self, token: &str) {
         self.state().list.forget_read_mark(token);
     }
@@ -908,28 +973,15 @@ impl AccountDriver {
     }
 
     /// Unarchives the conversation the person wrote in, where it is archived (`conversations::unarchives_after_writing`):
-    /// the row comes back at once, and the server's answer has the last word; refused, the whole list is fetched
-    /// again, which puts the row back.
+    /// an intent, a consequence of the writing, so the row comes back at once and a refusal fetches the
+    /// conversation, which puts it back.
     fn unarchive_after_writing(&self, token: &str) {
-        let client = {
-            let mut state = self.state();
-            let Some(conversation) = state.list.get(token).filter(|conversation| crate::conversations::unarchives_after_writing(conversation)).cloned() else { return };
-            let Some(client) = state.session.as_ref().map(|session| session.client.clone()) else { return };
-            state.list.hold_change(Conversation { is_archived: false, ..conversation });
-            client
-        };
-        self.tell(vec![AccountEvent::ListUpdated { removed: Vec::new(), call_over: None }]);
-        let (driver, token) = (self.clone(), token.to_string());
-        self.spawn(async move {
-            match client.set_archived(&IntentTicket::consequence(ConsequenceRule::UnarchiveAfterWriting), &token, false).await {
-                Ok(conversation) => driver.hold_change(conversation),
-                Err(error) => {
-                    eprintln!("vox-nubis: unarchiving after a message failed: {error}");
-                    driver.refresh_fully();
-                }
-            }
-            driver.tell(vec![AccountEvent::ListUpdated { removed: Vec::new(), call_over: None }]);
-        });
+        let Some(key) = self.key(token) else { return };
+        let archived = self.state().list.get(token).is_some_and(crate::conversations::unarchives_after_writing);
+        if archived {
+            let origin = Origin::Consequence { of: None, rule: ConsequenceRule::UnarchiveAfterWriting };
+            self.act(origin, Action::SetArchived { conversation: key, archived: false });
+        }
     }
 
     /// Asks after the messages scheduled here whose time has passed in conversations that had activity since
@@ -961,111 +1013,292 @@ impl AccountDriver {
         }
     }
 
-    // The row's actions (the row menu, swipes, the Conversation menu), as Linux's window does them: each shows its
-    // result in the list at once, held against lists asked for before it (`AccountList::hold_change`), from the
-    // server's answer where it gives the conversation. A refusal fetches the whole list again, which puts the row
-    // back. The platform renders the list again once each returns, and says why where one failed.
+    // The intents (ARCHITECTURE.md, "The store"): every change the person makes to a conversation's row, from either
+    // app, goes through `act`. Its pending fields show at once (`Action::pending`), its request leaves in its lane's
+    // turn with the intent's ticket, and its answer or refusal ends it; a refusal fetches that conversation alone,
+    // never the whole list (docs/store.md, F5).
 
-    fn client(&self, what: &'static str) -> talk_api::Result<Client> {
-        self.state().session.as_ref().map(|session| session.client.clone()).ok_or(talk_api::Error::SignedOut { what })
+    /// The account signed in, by its key.
+    pub fn account_key(&self) -> Option<AccountKey> {
+        self.state().session.as_ref().map(|session| AccountKey::of(&session.account))
     }
 
-    /// Favourite or not: the row moves at once, and back if the server refuses (its answer has no conversation).
-    pub async fn set_favorite(&self, token: &str, favorite: bool) -> talk_api::Result<()> {
-        let client = self.client("a favourite")?;
-        let before = self.conversation(token);
-        if let Some(mut conversation) = before.clone() {
-            conversation.is_favorite = favorite;
-            self.hold_change(conversation);
-        }
-        let result = client.set_favorite(&IntentTicket::person(), token, favorite).await;
-        if result.is_err() {
-            // Back where it was until the whole list says otherwise.
-            if let Some(before) = before {
-                self.hold_change(before);
+    /// One of the signed-in account's conversations, by its key.
+    pub fn key(&self, token: &str) -> Option<ConversationKey> {
+        self.account_key().map(|account| account.conversation(token))
+    }
+
+    /// Queues an intent: what it changes shows at once, and it is sent in its turn. Its outcome goes to nobody (the
+    /// list shows it); [`AccountDriver::act_and_wait`] waits for it.
+    pub fn act(&self, origin: Origin, action: Action) -> IntentId {
+        self.queue(origin, action, None)
+    }
+
+    /// Queues an intent and waits for its outcome: the server's answer (the conversation where it carries one; a new
+    /// one-to-one's), or its refusal, whose words the caller shows. An intent a newer one replaced before it was sent
+    /// ends as answered, with nothing.
+    pub async fn act_and_wait(&self, origin: Origin, action: Action) -> talk_api::Result<Acted> {
+        let what = action.what();
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        self.queue(origin, action, Some(sender));
+        // Dropped unanswered: signed out meanwhile.
+        receiver.await.unwrap_or(Err(talk_api::Error::SignedOut { what }))
+    }
+
+    fn queue(&self, origin: Origin, action: Action, waiter: Option<Waiter>) -> IntentId {
+        let what = action.what();
+        let (intent, replaced, changed) = {
+            let mut state = self.state();
+            let state = &mut *state;
+            let id = state.intents.next_id();
+            if state.session.is_none() {
+                if let Some(waiter) = waiter {
+                    let _ = waiter.send(Err(talk_api::Error::SignedOut { what }));
+                }
+                return id;
             }
-            self.refresh_fully();
-        }
-        result
-    }
-
-    /// Archives a conversation or brings it back: the server's answer goes into the list. Archiving only tidies the
-    /// list; the notifications stay as set.
-    pub async fn set_archived(&self, token: &str, archived: bool) -> talk_api::Result<()> {
-        let client = self.client("archiving")?;
-        let conversation = client.set_archived(&IntentTicket::person(), token, archived).await?;
-        self.hold_change(conversation);
-        Ok(())
-    }
-
-    /// Mark as Read: the row reads at once up to the last message, its notifications go (dismissed on the server,
-    /// [`AccountDriver::read`]); the server's answer then has the last word. The notifications to take off the
-    /// desktop are in the answer.
-    pub async fn mark_read(&self, token: &str) -> talk_api::Result<Read> {
-        let client = self.client("marking read")?;
-        let Some(last) = self.conversation(token).and_then(|conversation| conversation.last_message.map(|message| message.id)) else {
-            return Ok(Read::default());
+            let (intent, replaced) = state.intents.push(Intent { id, origin, action }, waiter);
+            let mut changed = state.list.change(&intent);
+            match &intent.action {
+                // Marking unread or moving the marker by hand: the open conversation's read marks no longer hold.
+                Action::MarkUnread { conversation } | Action::MoveReadMarker { conversation, .. } => {
+                    changed |= state.list.forget_read_mark(&conversation.token);
+                }
+                _ => {}
+            }
+            (intent, replaced, changed)
         };
-        let read = self.read(token, ReadMark { marker: last, left: 0, newest: last });
-        // Held like a change answered, as the read marks hold only the open conversation's.
-        if let Some(conversation) = self.conversation(token) {
-            self.hold_change(conversation);
-        }
-        match client.mark_read(&IntentTicket::person(), token, last).await {
-            Ok(Some(conversation)) => self.hold_change(conversation),
-            Ok(None) => {}
-            Err(error) => {
-                self.refresh_fully();
-                return Err(error);
+        for queued in replaced {
+            if let Some(waiter) = queued.waiter {
+                let _ = waiter.send(Ok(Acted::default()));
             }
         }
-        Ok(read)
-    }
-
-    /// Mark as Unread: the count is the server's answer; without the conversation in it (servers without
-    /// `federation-v1`), the whole list again.
-    pub async fn mark_unread(&self, token: &str) -> talk_api::Result<()> {
-        let client = self.client("marking unread")?;
-        self.forget_read_mark(token);
-        match client.mark_unread(&IntentTicket::person(), token).await? {
-            Some(conversation) => self.hold_change(conversation),
-            None => self.refresh_fully(),
+        if changed {
+            self.list_touched();
         }
-        Ok(())
+        self.run_lane(intent.action.lane());
+        intent.id
     }
 
-    /// The conversation's notifications: All Messages, Mentions Only or Off; the server's answer goes into the list.
-    pub async fn set_notification_level(&self, token: &str, level: talk_api::conversations::NotificationLevel) -> talk_api::Result<()> {
-        let client = self.client("the notifications")?;
-        let conversation = client.set_notification_level(&IntentTicket::person(), token, level).await?;
-        self.hold_change(conversation);
-        Ok(())
+    /// Sends the intents of one lane, one at a time, in order, until none waits there.
+    fn run_lane(&self, lane: Lane) {
+        let (driver, signin) = (self.clone(), self.signin());
+        self.spawn(async move {
+            loop {
+                let (intent, sent, client) = {
+                    let mut state = driver.state();
+                    if !driver.current(signin) {
+                        return;
+                    }
+                    let Some(intent) = state.intents.next(&lane) else { return };
+                    let Some(client) = state.session.as_ref().map(|session| session.client.clone()) else { return };
+                    let sent = state.list.tick();
+                    state.intents.sent(intent.id, sent);
+                    state.list.intent_sent(&intent, sent);
+                    (intent, sent, client)
+                };
+                let withdraw = if let Action::MarkRead { conversation, up_to } = &intent.action { driver.read_notifications(&conversation.token, *up_to) } else { Vec::new() };
+                let result = send(&client, &intent).await;
+                if !driver.current(signin) {
+                    return;
+                }
+                driver.finish(intent, sent, result, withdraw);
+            }
+        });
     }
 
-    /// Leaves a conversation for good: out of the list at once, and kept out of lists asked for before; the whole
-    /// list follows either way.
-    pub async fn leave(&self, token: &str) -> talk_api::Result<()> {
-        let client = self.client("leaving")?;
-        let result = client.remove_self(&IntentTicket::person(), token).await;
-        if result.is_ok() {
-            self.gone(token);
-        }
-        self.refresh_fully();
-        result
-    }
-
-    /// Starts a one-to-one with a user, or finds the one there is (Talk answers the existing one): into the list,
-    /// held against lists asked for before it.
-    pub async fn one_to_one(&self, user_id: &str) -> talk_api::Result<Conversation> {
-        let client = self.client("starting a conversation")?;
-        let new = talk_api::conversations::NewConversation {
-            room_type: talk_api::conversations::ConversationType::OneToOne,
-            invite: Some(user_id.to_string()),
-            room_name: None,
+    /// The notifications about a conversation up to a message, read by the person's Mark as Read: taken off here and
+    /// dismissed on the server, on every device (history and waiting never mark them read).
+    fn read_notifications(&self, token: &str, up_to: i64) -> Vec<i64> {
+        let (withdraw, client) = {
+            let mut state = self.state();
+            let withdraw = state.inbox.read_up_to(token, up_to);
+            for id in &withdraw {
+                state.inbox.dismissed(*id);
+            }
+            (withdraw, state.session.as_ref().map(|session| session.client.clone()))
         };
-        let conversation = client.create_conversation(&IntentTicket::person(), &new).await?;
-        self.hold_change(conversation.clone());
-        Ok(conversation)
+        if let (false, Some(client)) = (withdraw.is_empty(), client) {
+            let ids = withdraw.clone();
+            self.spawn(async move {
+                for id in ids {
+                    let _ = client.delete_notification(&IntentTicket::consequence(ConsequenceRule::DismissReadNotifications), id).await;
+                }
+            });
+        }
+        withdraw
+    }
+
+    /// An intent's request came back: answered, its answer is the server's word from then on; refused, its pending
+    /// fields go and the conversation is fetched alone (docs/store.md, 3.4).
+    fn finish(&self, intent: Intent, sent: Clock, result: talk_api::Result<Option<Conversation>>, withdraw: Vec<i64>) {
+        if matches!(&result, Err(error) if error.status() == Some(401)) {
+            self.state().intents.finish(intent.id);
+            return self.signed_out_by_server();
+        }
+        let mut removed = Vec::new();
+        let (waiter, reply) = {
+            let mut state = self.state();
+            let state = &mut *state;
+            let waiter = state.intents.finish(intent.id).and_then(|queued| queued.waiter);
+            let key = intent.action.conversation().cloned();
+            let reply = match result {
+                Ok(answer) => {
+                    match (&intent.action, &key) {
+                        (Action::Leave { .. } | Action::DeleteConversation { .. }, Some(key)) => {
+                            state.list.gone(&key.token);
+                            removed.push(key.token.clone());
+                        }
+                        _ => {
+                            state.list.intent_answered(&intent, sent, answer.clone());
+                        }
+                    }
+                    // Mark as Unread and moving the marker answer the conversation only with `federation-v1`: without
+                    // it, the conversation is fetched alone, not the whole list.
+                    if let (Action::MarkUnread { .. } | Action::MoveReadMarker { .. }, None, Some(key)) = (&intent.action, &answer, &key) {
+                        state.refresh.mark(key.clone());
+                    }
+                    Ok(Acted { conversation: answer, withdraw })
+                }
+                Err(error) => {
+                    state.list.intent_failed(&intent);
+                    if let Some(key) = key {
+                        state.refresh.mark(key);
+                    }
+                    Err(error)
+                }
+            };
+            (waiter, reply)
+        };
+        if let Err(error) = &reply {
+            eprintln!("vox-nubis: {} failed: {}", intent.action.what(), crate::failure::redact(&error.to_string()));
+        }
+        if let Some(waiter) = waiter {
+            let _ = waiter.send(reply);
+        }
+        self.tell(vec![AccountEvent::ListUpdated { removed, call_over: None }]);
+        self.plan_refresh();
+    }
+
+    // Targeted refresh (`store::refresh`).
+
+    /// The conversation is stale: it is fetched alone, rather than wait for the next list (a refusal elsewhere, a
+    /// conversation the server said changed).
+    pub fn stale(&self, token: &str) {
+        let Some(key) = self.key(token) else { return };
+        self.state().refresh.mark(key);
+        self.plan_refresh();
+    }
+
+    /// Fetches each stale conversation not on its way already.
+    fn plan_refresh(&self) {
+        let (due, client) = {
+            let mut state = self.state();
+            let Some(client) = state.session.as_ref().map(|session| session.client.clone()) else { return };
+            (state.refresh.take(), client)
+        };
+        for key in due {
+            let (driver, client, signin) = (self.clone(), client.clone(), self.signin());
+            let sent = self.state().list.tick();
+            self.spawn(async move {
+                let result = client.conversation(&key.token).await;
+                if !driver.current(signin) {
+                    return;
+                }
+                driver.fetched_alone(&key, sent, result);
+            });
+        }
+    }
+
+    fn fetched_alone(&self, key: &ConversationKey, sent: Clock, result: talk_api::Result<Conversation>) {
+        let answer = match result {
+            Ok(conversation) => Some(Some(conversation)),
+            Err(error) if error.status() == Some(401) => return self.signed_out_by_server(),
+            // Gone: deleted, or the account removed from it.
+            Err(error) if error.status() == Some(404) => Some(None),
+            // Not answered: the next list brings it.
+            Err(_) => None,
+        };
+        let (changed, again) = {
+            let mut state = self.state();
+            let changed = answer.map(|answer| (answer.is_none(), state.list.fetched_alone(&key.token, sent, answer)));
+            (changed, state.refresh.back(key))
+        };
+        if let Some((gone, true)) = changed {
+            let removed = if gone { vec![key.token.clone()] } else { Vec::new() };
+            self.tell(vec![AccountEvent::ListUpdated { removed, call_over: None }]);
+        }
+        if again {
+            self.plan_refresh();
+        }
+    }
+
+    /// The open conversation's timeline holds these messages (`cached`: as kept on this device, not yet from the
+    /// server): its row follows the newest, and those new since the last look mark the conversation stale where they
+    /// change it (`store::refresh::arrival_marks_stale`: a system message that changes it, or someone else's
+    /// message while it is archived), so it is fetched at once. True when the row changed.
+    pub fn timeline_held<'a>(&self, token: &str, held: impl IntoIterator<Item = &'a Message>, cached: bool) -> bool {
+        let held: Vec<&Message> = held.into_iter().collect();
+        // Looked at before the row follows them, so the list's own last message is the one it fetched.
+        let marked = !cached && {
+            let mut state = self.state();
+            let state = &mut *state;
+            match state.session.as_ref() {
+                Some(session) => {
+                    let key = AccountKey::of(&session.account).conversation(token);
+                    let own_user = session.account.user_id.clone();
+                    let listed = state.list.get(token).cloned();
+                    state.refresh.arrived(&key, listed.as_ref(), held.iter().copied(), &own_user)
+                }
+                None => false,
+            }
+        };
+        let changed = held.iter().max_by_key(|message| message.id).is_some_and(|newest| self.timeline_newest(token, newest));
+        if marked {
+            self.plan_refresh();
+        }
+        changed
+    }
+
+    // What the person may do.
+
+    /// The capabilities that apply in `conversation`: the account's, narrowed for a federated one
+    /// (`allowed::ConversationCapabilities`). None while signed out.
+    pub fn capabilities_for(&self, conversation: &Conversation) -> Option<crate::allowed::ConversationCapabilities> {
+        self.state().session.as_ref().map(|session| session.capabilities(conversation))
+    }
+
+    /// What the person may do in the conversation `key` now: the store's conversation with its own capabilities, the
+    /// only way the apps work it out (docs/store.md, 9).
+    pub fn here(&self, key: &ConversationKey) -> Option<crate::allowed::Here> {
+        let state = self.state();
+        let session = state.session.as_ref().filter(|session| AccountKey::of(&session.account) == key.account)?;
+        let conversation = state.list.get(&key.token)?;
+        Some(crate::allowed::Here::of(conversation, &session.capabilities(conversation)))
+    }
+
+    // The list's feeds.
+
+    /// Wakes `watcher` each time the list changes (a feed: `store::feed::ListFeed::wake`), while it lives.
+    pub fn watch_list(&self, watcher: std::sync::Weak<dyn Fn() + Send + Sync>) {
+        self.state().watchers.push(watcher);
+    }
+
+    /// Something a row shows changed outside the store (a draft, a message sent): the platform and the list's feeds
+    /// hear, as after any change of the list.
+    pub fn list_touched(&self) {
+        self.tell(vec![AccountEvent::ListUpdated { removed: Vec::new(), call_over: None }]);
+    }
+
+    fn wake_watchers(&self) {
+        let watchers: Vec<Arc<dyn Fn() + Send + Sync>> = {
+            let mut state = self.state();
+            state.watchers.retain(|watcher| watcher.strong_count() > 0);
+            state.watchers.iter().filter_map(std::sync::Weak::upgrade).collect()
+        };
+        for watcher in watchers {
+            watcher();
+        }
     }
 
     // Notifications.
@@ -1632,7 +1865,7 @@ mod tests {
         {
             let mut state = driver.state();
             state.session = Some(Session { account, client: client.clone(), capabilities, network: NetworkWatch::default() });
-            state.list.hold_change(archived);
+            state.list.answer(archived);
         }
         (driver, client)
     }
@@ -1658,7 +1891,7 @@ mod tests {
         // a message of one's own written in another client, arriving in the open timeline.
         driver.timeline_newest("t", &own_message(4));
         let refreshed = Conversation { last_message: None, ..driver.list().get("t").unwrap().clone() };
-        driver.hold_change(refreshed);
+        driver.answer(refreshed);
         driver.timeline_newest("t", &own_message(4));
         driver.timeline_newest("t", &own_message(6));
         settle().await;

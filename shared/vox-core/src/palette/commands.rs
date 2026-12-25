@@ -10,7 +10,6 @@
 use crate::i18n::{to_translate, tr};
 use quickpick::{Command, Entry, Kind, Registry};
 use crate::allowed::{Here, Offer};
-use talk_api::capabilities::TalkCapabilities;
 use talk_api::conversations::{Conversation, ConversationType};
 
 /// Which app the registry is for: titles, keys and a few commands differ. The settings catalog's, so both tables
@@ -68,7 +67,7 @@ pub struct ConversationContext {
 impl ConversationContext {
     /// What the conversation and the server say; the app adds what it knows besides (scheduled messages, breakout
     /// rooms).
-    pub fn of(conversation: &Conversation, talk: &TalkCapabilities) -> Self {
+    pub fn of(conversation: &Conversation, talk: &crate::allowed::ConversationCapabilities) -> Self {
         let here = Here::of(conversation, talk);
         let group = matches!(conversation.kind, ConversationType::Group | ConversationType::Public);
         // Files and polls are written, and wait with writing; where they can never be, they are not offered.
@@ -401,14 +400,16 @@ mod tests {
         assert!(!shown.contains(&"Start Call".to_string()), "already in a call");
     }
 
-    fn talk() -> TalkCapabilities {
-        TalkCapabilities {
+    fn talk() -> crate::allowed::ConversationCapabilities {
+        let talk = talk_api::capabilities::TalkCapabilities {
             version: "25.0.10".into(),
             features: ["reactions", "react-permission", "threads", "archived-conversations-v2"].iter().map(|feature| feature.to_string()).collect(),
             chat: talk_api::capabilities::ChatConfig { max_length: 32000, read_privacy_private: false, typing_privacy_private: false },
             attachments: talk_api::capabilities::AttachmentsConfig { allowed: true, folder: "/Talk".into(), conversation_subfolders: false },
             config: serde_json::Value::Null,
-        }
+        };
+        let conversation = serde_json::from_value(serde_json::json!({ "id": 1, "token": "t", "type": 2, "displayName": "C", "participantType": 3, "lastActivity": 1 })).unwrap();
+        crate::allowed::ConversationCapabilities::of(&talk, &conversation)
     }
 
     /// A member's group conversation, as the server gives it (Talk 25's default permissions).

@@ -396,7 +396,7 @@ pub enum MessageType {
 }
 
 /// A chat message, as Talk sends it.
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Message {
     pub id: i64,
@@ -514,7 +514,7 @@ impl Pin {
 }
 
 /// A reply's original: the message, or only its id when it was deleted.
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(untagged)]
 pub enum Parent {
     Message(Box<Message>),
