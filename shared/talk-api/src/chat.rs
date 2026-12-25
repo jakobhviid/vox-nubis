@@ -124,7 +124,9 @@ impl Client {
     pub async fn send_message(&self, token: &str, message: &SendMessage) -> Result<Message> {
         self.require_credentials("sending a message")?;
         let request = self.request(reqwest::Method::POST, &format!("{BASE}/chat/{token}"))?.json(message);
-        Ok(ocs::send(request, "sending a message").await?.data)
+        let sent = ocs::send(request, "sending a message").await?.data;
+        self.wrote(crate::Writing::Posted { token });
+        Ok(sent)
     }
 
     /// Edits one's own message (or any, as a moderator) within 24 hours (capability `edit-messages`). Answers the
@@ -264,7 +266,9 @@ impl Client {
             body["referenceId"] = reference_id.into();
         }
         let request = self.request(reqwest::Method::POST, &format!("{BASE}/chat/{token}/share"))?.json(&body);
-        Ok(ocs::send(request, "sharing an object").await?.data)
+        let shared = ocs::send(request, "sharing an object").await?.data;
+        self.wrote(crate::Writing::Posted { token });
+        Ok(shared)
     }
 }
 

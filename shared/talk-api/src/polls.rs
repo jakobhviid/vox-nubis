@@ -19,7 +19,11 @@ impl Client {
     /// Posts a poll, or keeps it as a draft for the account (not posted).
     pub async fn create_poll(&self, token: &str, poll: &NewPoll) -> Result<Poll> {
         let request = self.request(reqwest::Method::POST, &format!("{BASE}/poll/{token}"))?.json(poll);
-        Ok(ocs::send(request, "making a poll").await?.data)
+        let made = ocs::send(request, "making a poll").await?.data;
+        if !poll.draft {
+            self.wrote(crate::Writing::Posted { token });
+        }
+        Ok(made)
     }
 
     /// Changes a draft (capability `edit-draft-poll`). `poll.draft` is ignored: it stays a draft.

@@ -84,7 +84,7 @@ msgid "Mute"
 msgstr ""
 
 #: linux/vox-linux/src/tray.rs:177
-#: linux/vox-nubis/src/conversation.rs:3707
+#: linux/vox-nubis/src/conversation.rs:3710
 #: shared/vox-core/src/palette/commands.rs:237
 msgid "Show Call"
 msgstr ""
@@ -92,7 +92,7 @@ msgstr ""
 #: linux/vox-linux/src/tray.rs:178
 #: linux/vox-nubis/src/call_window.rs:1034
 #: linux/vox-nubis/src/compact.rs:89
-#: linux/vox-nubis/src/conversation.rs:444
+#: linux/vox-nubis/src/conversation.rs:445
 #: shared/vox-core/src/palette/commands.rs:242
 msgid "Leave Call"
 msgstr ""
@@ -113,7 +113,7 @@ msgstr "設定…"
 #. the conversation's menu, shown to those who may manage breakout rooms there.
 #. The title of the sheet that manages breakout rooms.
 #: linux/vox-nubis/src/breakout_rooms.rs:296
-#: linux/vox-nubis/src/conversation.rs:1515
+#: linux/vox-nubis/src/conversation.rs:1516
 #: mac/VoxNubis/Views/BreakoutRooms.swift:33
 msgid "Breakout Rooms"
 msgstr ""
@@ -251,7 +251,7 @@ msgstr ""
 #: mac/VoxNubis/Views/BreakoutRooms.swift:157
 #: mac/VoxNubis/Views/PersonComposer.swift:29
 #: mac/VoxNubis/Views/ScheduledMessages.swift:173
-#: mac/VoxNubis/Views/ThreadPane.swift:537
+#: mac/VoxNubis/Views/ThreadPane.swift:544
 msgid "Message"
 msgstr ""
 
@@ -285,22 +285,22 @@ msgstr ""
 #: linux/vox-nubis/src/breakout_rooms.rs:595
 #: linux/vox-nubis/src/call_window.rs:1614
 #: linux/vox-nubis/src/certificates.rs:108
-#: linux/vox-nubis/src/conversation.rs:3059
+#: linux/vox-nubis/src/conversation.rs:3062
 #: linux/vox-nubis/src/details.rs:1030
 #: linux/vox-nubis/src/details.rs:1378
 #: linux/vox-nubis/src/details.rs:1409
 #: linux/vox-nubis/src/details.rs:2065
 #: linux/vox-nubis/src/details.rs:2110
 #: linux/vox-nubis/src/forward_dialog.rs:20
-#: linux/vox-nubis/src/message.rs:2154
+#: linux/vox-nubis/src/message.rs:2159
 #: linux/vox-nubis/src/poll_dialog.rs:386
 #: linux/vox-nubis/src/preferences.rs:1004
 #: linux/vox-nubis/src/send_later_dialog.rs:20
 #: linux/vox-nubis/src/status_dialog.rs:89
-#: linux/vox-nubis/src/threads_panel.rs:407
-#: linux/vox-nubis/src/window.rs:1775
-#: linux/vox-nubis/src/window.rs:2948
-#: linux/vox-nubis/src/window.rs:3149
+#: linux/vox-nubis/src/threads_panel.rs:424
+#: linux/vox-nubis/src/window.rs:1791
+#: linux/vox-nubis/src/window.rs:2965
+#: linux/vox-nubis/src/window.rs:3166
 #: mac/VoxNubis/App/VoxNubisApp.swift:141
 #: mac/VoxNubis/Views/AccountFoot.swift:183
 #: mac/VoxNubis/Views/BreakoutRooms.swift:56
@@ -324,7 +324,7 @@ msgstr ""
 #: mac/VoxNubis/Views/SettingsAccounts.swift:89
 #: mac/VoxNubis/Views/SettingsWindow.swift:343
 #: mac/VoxNubis/Views/SignInView.swift:130
-#: mac/VoxNubis/Views/ThreadPane.swift:548
+#: mac/VoxNubis/Views/ThreadPane.swift:555
 #: mac/VoxNubis/Views/TimelineTable.swift:922
 msgid "Cancel"
 msgstr "キャンセル"
@@ -349,7 +349,7 @@ msgstr "取り除く"
 
 #. Rename Room: the button that renames the room.
 #: linux/vox-nubis/src/breakout_rooms.rs:595
-#: linux/vox-nubis/src/threads_panel.rs:407
+#: linux/vox-nubis/src/threads_panel.rs:424
 #: mac/VoxNubis/Views/BreakoutRooms.swift:54
 #: mac/VoxNubis/Views/BreakoutRooms.swift:151
 msgid "Rename"
@@ -367,7 +367,7 @@ msgstr "名称変更"
 #: linux/vox-nubis/src/breakout_rooms.rs:629
 #: linux/vox-nubis/src/call_bar.rs:50
 #: linux/vox-nubis/src/new_conversation.rs:389
-#: linux/vox-nubis/src/window.rs:3376
+#: linux/vox-nubis/src/window.rs:3393
 #: shared/vox-core/src/call_basics.rs:65
 #: shared/vox-core/src/calls.rs:415
 #: mac/VoxNubis/Views/BreakoutRooms.swift:130
@@ -505,7 +505,7 @@ msgstr ""
 #. the subtitle of a call's window while it joins.
 #. The green toolbar button while joining a call.
 #: linux/vox-nubis/src/call_window.rs:562
-#: mac/VoxNubis/App/CallModel.swift:445
+#: mac/VoxNubis/App/CallModel.swift:449
 #: mac/VoxNubis/Views/CallBar.swift:118
 #: mac/VoxNubis/Views/CallWindow.swift:146
 msgid "Joining"
@@ -551,7 +551,7 @@ msgstr ""
 #. A Call menu item while one's screen is shared.
 #: linux/vox-nubis/src/call_window.rs:602
 #: linux/vox-nubis/src/compact.rs:86
-#: mac/VoxNubis/App/Commands.swift:510
+#: mac/VoxNubis/App/Commands.swift:514
 #: mac/VoxNubis/Views/MiniWindow.swift:458
 msgid "Stop Sharing"
 msgstr ""
@@ -568,13 +568,13 @@ msgstr ""
 
 #. The call window's subtitle before one has joined the call.
 #: linux/vox-nubis/src/call_window.rs:673
-#: mac/VoxNubis/App/CallModel.swift:444
+#: mac/VoxNubis/App/CallModel.swift:448
 msgid "Not Joined Yet"
 msgstr ""
 
 #. The call window's subtitle when the call could not be joined.
 #: linux/vox-nubis/src/call_window.rs:804
-#: mac/VoxNubis/App/CallModel.swift:446
+#: mac/VoxNubis/App/CallModel.swift:450
 msgid "Could not join"
 msgstr ""
 
@@ -618,13 +618,13 @@ msgstr ""
 #. One's own message's author, in a thread.
 #: linux/vox-nubis/src/call_window.rs:1012
 #: linux/vox-nubis/src/call_window.rs:2625
-#: linux/vox-nubis/src/message.rs:1137
+#: linux/vox-nubis/src/message.rs:1142
 #: shared/vox-core/src/labels.rs:63
 #: shared/vox-core/src/reactions.rs:59
-#: mac/VoxNubis/App/CallModel.swift:603
+#: mac/VoxNubis/App/CallModel.swift:607
 #: mac/VoxNubis/Views/CallWindow.swift:504
 #: mac/VoxNubis/Views/CallWindow.swift:508
-#: mac/VoxNubis/Views/ThreadPane.swift:483
+#: mac/VoxNubis/Views/ThreadPane.swift:490
 msgid "You"
 msgstr ""
 
@@ -801,7 +801,7 @@ msgstr ""
 #. a toast in a call when one speaks while muted.
 #. The notice in the call window when one speaks while muted.
 #: linux/vox-nubis/src/call_window.rs:2416
-#: mac/VoxNubis/App/CallModel.swift:392
+#: mac/VoxNubis/App/CallModel.swift:395
 #: mac/VoxNubis/Views/CallWindow.swift:323
 msgid "You are muted"
 msgstr ""
@@ -815,7 +815,7 @@ msgstr ""
 
 #. The call window's subtitle while the call connects again.
 #: linux/vox-nubis/src/call_window.rs:2589
-#: mac/VoxNubis/App/CallModel.swift:449
+#: mac/VoxNubis/App/CallModel.swift:453
 msgid "Reconnecting"
 msgstr ""
 
@@ -833,14 +833,14 @@ msgstr ""
 #. the subtitle of a call's window after the call ended.
 #. The call window's subtitle once the call ended.
 #: linux/vox-nubis/src/call_window.rs:2719
-#: mac/VoxNubis/App/CallModel.swift:447
+#: mac/VoxNubis/App/CallModel.swift:451
 msgid "Ended"
 msgstr ""
 
 #. the picture viewer's subtitle: which picture of how many (3 of 12).
 #. The find bar in a conversation: which match shows, of how many. {count} may end in + when there are more.
 #: linux/vox-nubis/src/call_window.rs:2890
-#: linux/vox-nubis/src/conversation.rs:3854
+#: linux/vox-nubis/src/conversation.rs:3857
 #: linux/vox-nubis/src/viewer.rs:247
 #: mac/VoxNubis/App/Find.swift:51
 msgid "{position} of {count}"
@@ -859,9 +859,9 @@ msgstr ""
 #. A conversation's menu item and VoiceOver action: the conversation in a window of its own.
 #: linux/vox-nubis/src/call_window.rs:3007
 #: shared/vox-core/src/palette/commands.rs:218
-#: mac/VoxNubis/Views/Sidebar.swift:205
-#: mac/VoxNubis/Views/Sidebar.swift:308
-#: mac/VoxNubis/Views/Sidebar.swift:416
+#: mac/VoxNubis/Views/Sidebar.swift:214
+#: mac/VoxNubis/Views/Sidebar.swift:317
+#: mac/VoxNubis/Views/Sidebar.swift:451
 msgid "Open in New Window"
 msgstr ""
 
@@ -869,8 +869,8 @@ msgstr ""
 #. pins the message to the top of its conversation.
 #. A Message menu item: the message no longer kept at the top of the conversation.
 #: linux/vox-nubis/src/call_window.rs:3010
-#: linux/vox-nubis/src/message.rs:2089
-#: mac/VoxNubis/App/Commands.swift:407
+#: linux/vox-nubis/src/message.rs:2094
+#: mac/VoxNubis/App/Commands.swift:411
 #: mac/VoxNubis/Views/TimelineTable.swift:842
 msgid "Unpin"
 msgstr ""
@@ -885,19 +885,19 @@ msgstr ""
 #. a guest's name where a guest left none.
 #. the name of a guest who gave none.
 #: linux/vox-nubis/src/call_window.rs:3272
-#: linux/vox-nubis/src/conversation.rs:3602
+#: linux/vox-nubis/src/conversation.rs:3605
 #: shared/vox-bridge/src/calls.rs:483
 #: shared/vox-core/src/details.rs:182
 #: shared/vox-core/src/forward.rs:90
 #: shared/vox-core/src/labels.rs:75
 #: shared/vox-core/src/reactions.rs:87
-#: shared/vox-core/src/rows.rs:71
+#: shared/vox-core/src/rows.rs:78
 msgid "Guest"
 msgstr ""
 
 #. The call window's subtitle while nobody else is in the call.
 #: linux/vox-nubis/src/call_window.rs:3392
-#: mac/VoxNubis/App/CallModel.swift:450
+#: mac/VoxNubis/App/CallModel.swift:454
 msgid "Waiting for Others"
 msgstr ""
 
@@ -905,7 +905,7 @@ msgstr ""
 #. The call window's subtitle while the call connects.
 #: linux/vox-nubis/src/call_window.rs:3392
 #: linux/vox-nubis/src/window.rs:631
-#: mac/VoxNubis/App/CallModel.swift:451
+#: mac/VoxNubis/App/CallModel.swift:455
 msgid "Connecting"
 msgstr ""
 
@@ -1054,7 +1054,7 @@ msgstr ""
 
 #. a toast after one did not trust a server's certificate. {host} is the server's name.
 #: linux/vox-nubis/src/certificates.rs:147
-#: linux/vox-nubis/src/window.rs:1951
+#: linux/vox-nubis/src/window.rs:1967
 msgid "Not connected: the certificate of {host} is not trusted"
 msgstr ""
 
@@ -1089,57 +1089,57 @@ msgstr ""
 #. The button of the panel that chooses files to send.
 #. Breakout Rooms: sends the message to every room.
 #. What VoiceOver calls the send button.
-#: linux/vox-nubis/src/conversation.rs:376
-#: linux/vox-nubis/src/conversation.rs:3060
-#: linux/vox-nubis/src/conversation.rs:3169
+#: linux/vox-nubis/src/conversation.rs:377
+#: linux/vox-nubis/src/conversation.rs:3063
+#: linux/vox-nubis/src/conversation.rs:3172
 #: linux/vox-nubis/src/person_composer.rs:30
 #: linux/vox-nubis/src/shortcuts.rs:77
-#: linux/vox-nubis/src/threads_panel.rs:540
+#: linux/vox-nubis/src/threads_panel.rs:557
 #: shared/vox-core/src/notifications.rs:325
 #: mac/VoxNubis/App/ComposerModel.swift:307
 #: mac/VoxNubis/Views/BreakoutRooms.swift:160
 #: mac/VoxNubis/Views/Composer.swift:140
 #: mac/VoxNubis/Views/PersonComposer.swift:43
-#: mac/VoxNubis/Views/ThreadPane.swift:278
-#: mac/VoxNubis/Views/ThreadPane.swift:279
+#: mac/VoxNubis/Views/ThreadPane.swift:284
+#: mac/VoxNubis/Views/ThreadPane.swift:285
 msgid "Send"
 msgstr ""
 
 #. the button that scrolls a conversation down to its newest message.
 #. what a screen reader says for the button that scrolls down to the newest message, with how many are unread.
-#: linux/vox-nubis/src/conversation.rs:422
-#: linux/vox-nubis/src/conversation.rs:1389
-#: linux/vox-nubis/src/conversation.rs:2327
+#: linux/vox-nubis/src/conversation.rs:423
+#: linux/vox-nubis/src/conversation.rs:1390
+#: linux/vox-nubis/src/conversation.rs:2330
 msgid "Jump to the Newest"
 msgstr ""
 
 #. The conversation's toolbar button that starts a call without the camera.
-#: linux/vox-nubis/src/conversation.rs:442
-#: linux/vox-nubis/src/conversation.rs:3693
+#: linux/vox-nubis/src/conversation.rs:443
+#: linux/vox-nubis/src/conversation.rs:3696
 #: mac/VoxNubis/Views/MainWindow.swift:280
 msgid "Start Audio Call"
 msgstr ""
 
 #. The conversation's toolbar button that starts a call with the camera.
-#: linux/vox-nubis/src/conversation.rs:443
-#: linux/vox-nubis/src/conversation.rs:3502
-#: linux/vox-nubis/src/conversation.rs:3504
-#: linux/vox-nubis/src/conversation.rs:3694
+#: linux/vox-nubis/src/conversation.rs:444
+#: linux/vox-nubis/src/conversation.rs:3505
+#: linux/vox-nubis/src/conversation.rs:3507
+#: linux/vox-nubis/src/conversation.rs:3697
 #: shared/vox-core/src/palette/commands.rs:226
 #: mac/VoxNubis/Views/MainWindow.swift:284
 msgid "Start Video Call"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:447
+#: linux/vox-nubis/src/conversation.rs:448
 msgid "Find in conversation"
 msgstr ""
 
 #. a toast after a conversation was marked unread from a message.
-#: linux/vox-nubis/src/conversation.rs:796
+#: linux/vox-nubis/src/conversation.rs:797
 msgid "Marked unread"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:857
+#: linux/vox-nubis/src/conversation.rs:858
 msgid "This conversation is gone: it was deleted, or you were removed from it"
 msgstr ""
 
@@ -1149,7 +1149,7 @@ msgstr ""
 #. The details inspector, Notifications: which messages notify.
 #. The chip before Go To's field in message mode, where it searches messages.
 #. Settings, General: the heading over the settings of messages.
-#: linux/vox-nubis/src/conversation.rs:1036
+#: linux/vox-nubis/src/conversation.rs:1037
 #: linux/vox-nubis/src/details.rs:492
 #: linux/vox-nubis/src/palette.rs:515
 #: linux/vox-nubis/src/preferences.rs:407
@@ -1161,34 +1161,34 @@ msgstr ""
 
 #. the button that stops replying to or editing a message, with its key.
 #. the bar of files chosen to send, before they go.
-#: linux/vox-nubis/src/conversation.rs:1152
-#: linux/vox-nubis/src/conversation.rs:3059
+#: linux/vox-nubis/src/conversation.rs:1153
+#: linux/vox-nubis/src/conversation.rs:3062
 msgid "Cancel (Escape)"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:1153
+#: linux/vox-nubis/src/conversation.rs:1154
 #: linux/vox-nubis/src/shortcuts.rs:80
 msgid "Cancel Reply or Edit"
 msgstr ""
 
 #. the placeholder of the field a message is typed in: {name} is the conversation's name (Message Alice).
 #. The message field's placeholder, empty. {name} is the conversation's name.
-#: linux/vox-nubis/src/conversation.rs:1178
-#: linux/vox-nubis/src/conversation.rs:1191
-#: linux/vox-nubis/src/conversation.rs:3304
+#: linux/vox-nubis/src/conversation.rs:1179
+#: linux/vox-nubis/src/conversation.rs:1192
+#: linux/vox-nubis/src/conversation.rs:3307
 #: mac/VoxNubis/App/ComposerModel.swift:59
 msgid "Message {name}"
 msgstr ""
 
 #. the menu of the Add button beside the message field; Thread… starts a thread with a title. Paste from Clipboard: shown while the clipboard holds an image (a picture, or a copied image file).
-#: linux/vox-nubis/src/conversation.rs:1219
+#: linux/vox-nubis/src/conversation.rs:1220
 msgid "File…"
 msgstr ""
 
 #. the menu of the Add button beside the message field; Thread… starts a thread with a title. Paste from Clipboard: shown while the clipboard holds an image (a picture, or a copied image file).
 #. The composer's + menu: sends the picture on the clipboard.
 #. The details inspector's picture menu: the picture on the clipboard.
-#: linux/vox-nubis/src/conversation.rs:1219
+#: linux/vox-nubis/src/conversation.rs:1220
 #: linux/vox-nubis/src/details.rs:765
 #: mac/VoxNubis/Views/Composer.swift:76
 #: mac/VoxNubis/Views/DetailsInspector.swift:120
@@ -1197,43 +1197,43 @@ msgstr ""
 
 #. the menu of the Add button beside the message field; Thread… starts a thread with a title. Paste from Clipboard: shown while the clipboard holds an image (a picture, or a copied image file).
 #. The composer's + menu: makes a poll.
-#: linux/vox-nubis/src/conversation.rs:1219
+#: linux/vox-nubis/src/conversation.rs:1220
 #: mac/VoxNubis/Views/Composer.swift:81
 msgid "Poll…"
 msgstr ""
 
 #. the menu of the Add button beside the message field; Thread… starts a thread with a title. Paste from Clipboard: shown while the clipboard holds an image (a picture, or a copied image file).
-#: linux/vox-nubis/src/conversation.rs:1219
+#: linux/vox-nubis/src/conversation.rs:1220
 msgid "Thread…"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:1225
+#: linux/vox-nubis/src/conversation.rs:1226
 msgid "Schedule Message…"
 msgstr ""
 
 #. Add People: the button that adds the person.
-#: linux/vox-nubis/src/conversation.rs:1226
+#: linux/vox-nubis/src/conversation.rs:1227
 #: mac/VoxNubis/Views/DetailsSheets.swift:347
 #: mac/VoxNubis/Views/DetailsSheets.swift:351
 msgid "Add"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:1233
+#: linux/vox-nubis/src/conversation.rs:1234
 #: linux/vox-nubis/src/shortcuts.rs:82
 msgid "Insert Emoji"
 msgstr ""
 
 #. the panel beside a conversation with its participants, shared items and settings.
 #. the conversation's menu, in its header.
-#: linux/vox-nubis/src/conversation.rs:1481
-#: linux/vox-nubis/src/conversation.rs:1504
+#: linux/vox-nubis/src/conversation.rs:1482
+#: linux/vox-nubis/src/conversation.rs:1505
 #: linux/vox-nubis/src/details.rs:589
 #: shared/vox-core/src/palette/commands.rs:201
 msgid "Conversation Details"
 msgstr ""
 
 #. The find bar's field, empty, and its name for VoiceOver.
-#: linux/vox-nubis/src/conversation.rs:1505
+#: linux/vox-nubis/src/conversation.rs:1506
 #: shared/vox-core/src/palette/commands.rs:199
 #: mac/VoxNubis/App/Find.swift:228
 #: mac/VoxNubis/App/Find.swift:229
@@ -1244,7 +1244,7 @@ msgstr ""
 #. the title of the page listing a conversation's threads (replies gathered under a first message), in the conversation's details.
 #. The conversation's toolbar button that shows its threads, and its tooltip.
 #. The heading of the pane that lists the conversation's threads.
-#: linux/vox-nubis/src/conversation.rs:1509
+#: linux/vox-nubis/src/conversation.rs:1510
 #: linux/vox-nubis/src/details.rs:443
 #: linux/vox-nubis/src/threads_panel.rs:69
 #: shared/vox-core/src/palette/commands.rs:202
@@ -1256,7 +1256,7 @@ msgstr ""
 
 #. the dialog listing messages set to be sent later.
 #. The title of the sheet that lists the messages waiting to be sent later.
-#: linux/vox-nubis/src/conversation.rs:1511
+#: linux/vox-nubis/src/conversation.rs:1512
 #: linux/vox-nubis/src/scheduled_dialog.rs:25
 #: linux/vox-nubis/src/scheduled_dialog.rs:31
 #: shared/vox-core/src/palette/commands.rs:203
@@ -1266,200 +1266,200 @@ msgstr ""
 
 #. the menu of a conversation in the list.
 #. A conversation's menu item.
-#: linux/vox-nubis/src/conversation.rs:1520
-#: linux/vox-nubis/src/window.rs:2699
+#: linux/vox-nubis/src/conversation.rs:1521
+#: linux/vox-nubis/src/window.rs:2716
 #: shared/vox-core/src/palette/commands.rs:208
-#: mac/VoxNubis/Views/Sidebar.swift:418
+#: mac/VoxNubis/Views/Sidebar.swift:453
 msgid "Mark as Unread"
 msgstr ""
 
 #. a check in a conversation's menu: the conversation is a favourite, at the top of the list.
 #. A conversation's menu item, ticked while it is a favourite.
-#: linux/vox-nubis/src/conversation.rs:1521
-#: linux/vox-nubis/src/window.rs:2711
-#: linux/vox-nubis/src/window.rs:3494
-#: mac/VoxNubis/Views/Sidebar.swift:419
+#: linux/vox-nubis/src/conversation.rs:1522
+#: linux/vox-nubis/src/window.rs:2728
+#: linux/vox-nubis/src/window.rs:3511
+#: mac/VoxNubis/Views/Sidebar.swift:454
 msgid "Favorite"
 msgstr "お気に入り"
 
 #. the action that archives a conversation, or brings it back.
 #. A conversation's action: moves it out of the list, into Archived.
-#: linux/vox-nubis/src/conversation.rs:1525
-#: linux/vox-nubis/src/window.rs:2755
+#: linux/vox-nubis/src/conversation.rs:1526
+#: linux/vox-nubis/src/window.rs:2772
 #: shared/vox-core/src/palette/commands.rs:214
-#: mac/VoxNubis/App/ConversationList.swift:400
-#: mac/VoxNubis/Views/Sidebar.swift:197
-#: mac/VoxNubis/Views/Sidebar.swift:430
+#: mac/VoxNubis/App/ConversationList.swift:419
+#: mac/VoxNubis/Views/Sidebar.swift:206
+#: mac/VoxNubis/Views/Sidebar.swift:465
 msgctxt "verb"
 msgid "Archive"
 msgstr "アーカイブ"
 
 #. the action that archives a conversation, or brings it back.
 #. An archived conversation's action: brings it back to the list.
-#: linux/vox-nubis/src/conversation.rs:1525
-#: linux/vox-nubis/src/window.rs:2755
+#: linux/vox-nubis/src/conversation.rs:1526
+#: linux/vox-nubis/src/window.rs:2772
 #: shared/vox-core/src/palette/commands.rs:215
 #: mac/VoxNubis/Views/CallBar.swift:143
-#: mac/VoxNubis/Views/Sidebar.swift:197
-#: mac/VoxNubis/Views/Sidebar.swift:430
+#: mac/VoxNubis/Views/Sidebar.swift:206
+#: mac/VoxNubis/Views/Sidebar.swift:465
 msgid "Unarchive"
 msgstr "アーカイブ解除"
 
-#: linux/vox-nubis/src/conversation.rs:1532
+#: linux/vox-nubis/src/conversation.rs:1533
 msgid "Conversation Menu"
 msgstr ""
 
 #. the title of the call window's side panel with the call's conversation: its messages and the message field.
-#: linux/vox-nubis/src/conversation.rs:1574
+#: linux/vox-nubis/src/conversation.rs:1575
 msgctxt "noun"
 msgid "Chat"
 msgstr ""
 
 #. The tooltip of the pill over the timeline's foot while a thread has new replies, and of the line over a reply in a thread.
-#: linux/vox-nubis/src/conversation.rs:2229
-#: linux/vox-nubis/src/message.rs:1304
+#: linux/vox-nubis/src/conversation.rs:2230
+#: linux/vox-nubis/src/message.rs:1309
 #: mac/VoxNubis/Views/ConversationPane.swift:193
 #: mac/VoxNubis/Views/ConversationPane.swift:195
 #: mac/VoxNubis/Views/TimelineRows.swift:846
 msgid "Go to the Thread"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:2328
+#: linux/vox-nubis/src/conversation.rs:2331
 msgid "Jump to the Newest, {count} unread message"
 msgid_plural "Jump to the Newest, {count} unread messages"
 msgstr[0] ""
 
 #. the menu of the send button that schedules a message: in an hour, or tomorrow morning; {time} is 9 o'clock in the desktop's clock format ("9:00", "9:00 AM").
-#: linux/vox-nubis/src/conversation.rs:2592
+#: linux/vox-nubis/src/conversation.rs:2595
 msgid "Send in an Hour"
 msgstr ""
 
 #. the menu of the send button that schedules a message: in an hour, or tomorrow morning; {time} is 9 o'clock in the desktop's clock format ("9:00", "9:00 AM").
-#: linux/vox-nubis/src/conversation.rs:2592
+#: linux/vox-nubis/src/conversation.rs:2595
 msgid "Send Tomorrow at {time}"
 msgstr ""
 
 #. the last item of the send button's scheduling menu: a dialog to choose the day and the time.
-#: linux/vox-nubis/src/conversation.rs:2598
+#: linux/vox-nubis/src/conversation.rs:2601
 msgid "Custom Time…"
 msgstr ""
 
 #. a toast when the server refused an edit; Copy Text keeps what was typed. {reason} is why.
-#: linux/vox-nubis/src/conversation.rs:2792
+#: linux/vox-nubis/src/conversation.rs:2795
 msgid "The edit was not saved: {reason}."
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:2799
-#: linux/vox-nubis/src/message.rs:1828
-#: linux/vox-nubis/src/message.rs:2030
+#: linux/vox-nubis/src/conversation.rs:2802
+#: linux/vox-nubis/src/message.rs:1833
+#: linux/vox-nubis/src/message.rs:2035
 msgid "Copy Text"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:2916
+#: linux/vox-nubis/src/conversation.rs:2919
 msgid "Attach File"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:2948
+#: linux/vox-nubis/src/conversation.rs:2951
 msgid "The dropped picture cannot be sent"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:3005
+#: linux/vox-nubis/src/conversation.rs:3008
 msgid "The copied files cannot be read"
 msgstr ""
 
 #. a toast when Paste from Clipboard finds the copied picture gone or unreadable.
-#: linux/vox-nubis/src/conversation.rs:3030
+#: linux/vox-nubis/src/conversation.rs:3033
 #: linux/vox-nubis/src/details.rs:808
 msgid "The copied picture cannot be read"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:3045
+#: linux/vox-nubis/src/conversation.rs:3048
 msgid "The pasted picture cannot be attached"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:3060
+#: linux/vox-nubis/src/conversation.rs:3063
 msgid "Send (Enter)"
 msgstr ""
 
 #. how many files are chosen to send (only shown for 2 or more).
-#: linux/vox-nubis/src/conversation.rs:3098
+#: linux/vox-nubis/src/conversation.rs:3101
 msgid "{count} file"
 msgid_plural "{count} files"
 msgstr[0] ""
 
 #. the send button's tooltip while editing a message: it saves the edit.
-#: linux/vox-nubis/src/conversation.rs:3169
+#: linux/vox-nubis/src/conversation.rs:3172
 msgid "Save Edit"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:3503
-#: linux/vox-nubis/src/conversation.rs:3701
+#: linux/vox-nubis/src/conversation.rs:3506
+#: linux/vox-nubis/src/conversation.rs:3704
 msgid "Join Call with Video"
 msgstr ""
 
 #. the banner of a pinned message at the top of a conversation.
-#: linux/vox-nubis/src/conversation.rs:3613
+#: linux/vox-nubis/src/conversation.rs:3616
 msgid "Hide Pinned Message"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:3626
+#: linux/vox-nubis/src/conversation.rs:3629
 msgid "The pinned message is older than those loaded"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:3632
+#: linux/vox-nubis/src/conversation.rs:3635
 msgid "Go to the Pinned Message"
 msgstr ""
 
 #. the tooltip of the disabled call buttons where the server says the person may not start a call.
-#: linux/vox-nubis/src/conversation.rs:3692
+#: linux/vox-nubis/src/conversation.rs:3695
 msgid "You cannot start a call here"
 msgstr ""
 
 #. the title of the sheet before joining a call, with the microphone, speakers and camera.
-#: linux/vox-nubis/src/conversation.rs:3700
+#: linux/vox-nubis/src/conversation.rs:3703
 #: linux/vox-nubis/src/prejoin.rs:59
 #: linux/vox-nubis/src/prejoin.rs:153
 #: shared/vox-core/src/palette/commands.rs:225
 msgid "Join Call"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:3707
+#: linux/vox-nubis/src/conversation.rs:3710
 msgid "Show Call (Joining)"
 msgstr ""
 
 #. the find bar in a conversation, with its keys.
-#: linux/vox-nubis/src/conversation.rs:3739
+#: linux/vox-nubis/src/conversation.rs:3742
 msgid "Previous Match (Shift+Enter)"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:3740
+#: linux/vox-nubis/src/conversation.rs:3743
 msgid "Next Match (Enter)"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:3752
+#: linux/vox-nubis/src/conversation.rs:3755
 msgid "Close (Escape)"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:3822
+#: linux/vox-nubis/src/conversation.rs:3825
 msgid "No matches"
 msgstr ""
 
 #. a toast after choosing a message found that the window cannot load; Talk's web app opens on it.
-#: linux/vox-nubis/src/conversation.rs:3856
-#: linux/vox-nubis/src/conversation.rs:3922
+#: linux/vox-nubis/src/conversation.rs:3859
+#: linux/vox-nubis/src/conversation.rs:3925
 #: linux/vox-nubis/src/palette.rs:1915
 msgid "That message is older than those loaded: it opens in the browser"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:3909
+#: linux/vox-nubis/src/conversation.rs:3912
 msgid "That message is in a thread: it opens in the thread view"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:3919
+#: linux/vox-nubis/src/conversation.rs:3922
 msgid "That message is no longer in the conversation"
 msgstr ""
 
-#: linux/vox-nubis/src/conversation.rs:3925
+#: linux/vox-nubis/src/conversation.rs:3928
 #: linux/vox-nubis/src/details.rs:1647
 msgid "That message is older than those loaded"
 msgstr ""
@@ -1532,7 +1532,7 @@ msgstr ""
 #. The button that deletes, in its question.
 #: linux/vox-nubis/src/details.rs:301
 #: linux/vox-nubis/src/details.rs:1889
-#: linux/vox-nubis/src/message.rs:2154
+#: linux/vox-nubis/src/message.rs:2159
 #: mac/VoxNubis/Views/DetailsSheets.swift:19
 #: mac/VoxNubis/Views/TimelineTable.swift:921
 msgid "Delete"
@@ -1582,11 +1582,11 @@ msgstr ""
 #. A Conversation menu submenu: which of the conversation's messages notify (All Messages, Mentions Only, Off).
 #. The details inspector: the heading over the conversation's notifications.
 #: linux/vox-nubis/src/details.rs:489
-#: linux/vox-nubis/src/window.rs:2750
+#: linux/vox-nubis/src/window.rs:2767
 #: shared/vox-core/src/settings_rows.rs:58
-#: mac/VoxNubis/App/Commands.swift:288
+#: mac/VoxNubis/App/Commands.swift:292
 #: mac/VoxNubis/Views/DetailsInspector.swift:210
-#: mac/VoxNubis/Views/Sidebar.swift:420
+#: mac/VoxNubis/Views/Sidebar.swift:455
 msgid "Notifications"
 msgstr ""
 
@@ -1671,9 +1671,13 @@ msgstr ""
 msgid "Not set"
 msgstr ""
 
+#. a toast once, after signing in, when Vox Nubis turned on the Talk setting that brings an archived conversation back with each new message. "Unarchive on New Messages" and "All Messages" are the setting's name and choice in Preferences.
 #. The details inspector, Guests: changes the password.
+#. The note about Unarchive on New Messages in the sidebar: opens Settings where the setting is.
 #: linux/vox-nubis/src/details.rs:683
+#: linux/vox-nubis/src/window.rs:1655
 #: mac/VoxNubis/Views/DetailsInspector.swift:382
+#: mac/VoxNubis/Views/Sidebar.swift:365
 msgid "Change…"
 msgstr ""
 
@@ -1786,7 +1790,7 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:1020
 #: linux/vox-nubis/src/new_conversation.rs:201
 #: linux/vox-nubis/src/window.rs:419
-#: mac/VoxNubis/App/ConversationList.swift:714
+#: mac/VoxNubis/App/ConversationList.swift:733
 #: mac/VoxNubis/Views/BreakoutRooms.swift:53
 #: mac/VoxNubis/Views/DetailsSheets.swift:201
 #: mac/VoxNubis/Views/NewConversation.swift:73
@@ -1985,7 +1989,7 @@ msgstr ""
 #. a message pinned to the top of its conversation.
 #. The details inspector, Shared: the heading over the pinned messages.
 #: linux/vox-nubis/src/details.rs:1479
-#: linux/vox-nubis/src/message.rs:940
+#: linux/vox-nubis/src/message.rs:945
 #: shared/vox-core/src/labels.rs:71
 #: mac/VoxNubis/Views/DetailsInspector.swift:599
 msgid "Pinned"
@@ -1995,7 +1999,7 @@ msgstr ""
 #. Over the unread or archived conversations in the sidebar: back to every conversation.
 #: linux/vox-nubis/src/details.rs:1488
 #: mac/VoxNubis/Views/DetailsInspector.swift:632
-#: mac/VoxNubis/Views/Sidebar.swift:324
+#: mac/VoxNubis/Views/Sidebar.swift:333
 msgid "Show All"
 msgstr ""
 
@@ -2017,8 +2021,8 @@ msgstr ""
 #. A File menu item: saves the focused message's file where one chooses.
 #. The player's toolbar button, and a File menu item: saves the file where one chooses.
 #: linux/vox-nubis/src/details.rs:1664
-#: linux/vox-nubis/src/message.rs:1382
-#: linux/vox-nubis/src/message.rs:2051
+#: linux/vox-nubis/src/message.rs:1387
+#: linux/vox-nubis/src/message.rs:2056
 #: linux/vox-nubis/src/player.rs:133
 #: linux/vox-nubis/src/viewer.rs:87
 #: mac/VoxNubis/App/Commands.swift:88
@@ -2039,8 +2043,8 @@ msgstr ""
 #. A message's menu item: plays its video or sound file.
 #. The button that plays a voice message.
 #: linux/vox-nubis/src/details.rs:1677
-#: linux/vox-nubis/src/message.rs:1374
-#: linux/vox-nubis/src/message.rs:1464
+#: linux/vox-nubis/src/message.rs:1379
+#: linux/vox-nubis/src/message.rs:1469
 #: linux/vox-nubis/src/player.rs:90
 #: linux/vox-nubis/src/player.rs:345
 #: linux/vox-nubis/src/preferences.rs:561
@@ -2060,12 +2064,12 @@ msgstr ""
 #. A conversation's menu item: opens it in Talk's web app.
 #. A message's menu item: opens the message in Talk's web app.
 #: linux/vox-nubis/src/details.rs:1690
-#: linux/vox-nubis/src/message.rs:2038
+#: linux/vox-nubis/src/message.rs:2043
 #: linux/vox-nubis/src/viewer.rs:88
 #: shared/vox-core/src/palette/commands.rs:217
 #: mac/VoxNubis/Views/DetailsInspector.swift:765
 #: mac/VoxNubis/Views/DetailsInspector.swift:780
-#: mac/VoxNubis/Views/Sidebar.swift:427
+#: mac/VoxNubis/Views/Sidebar.swift:462
 #: mac/VoxNubis/Views/TimelineTable.swift:835
 msgid "Open in Browser"
 msgstr ""
@@ -2258,17 +2262,17 @@ msgstr ""
 #. The details inspector, Guests: copies the conversation's link.
 #. A conversation's menu item: copies its link.
 #: linux/vox-nubis/src/details.rs:2024
-#: linux/vox-nubis/src/window.rs:2947
+#: linux/vox-nubis/src/window.rs:2964
 #: shared/vox-core/src/palette/commands.rs:216
 #: mac/VoxNubis/Views/DetailsInspector.swift:392
-#: mac/VoxNubis/Views/Sidebar.swift:426
+#: mac/VoxNubis/Views/Sidebar.swift:461
 msgid "Copy Link"
 msgstr "リンクをコピー"
 
 #. shown when Go To's Copy Link has put the conversation's link on the clipboard.
 #: linux/vox-nubis/src/details.rs:2031
 #: linux/vox-nubis/src/palette.rs:2114
-#: linux/vox-nubis/src/window.rs:3120
+#: linux/vox-nubis/src/window.rs:3137
 msgid "Link copied"
 msgstr ""
 
@@ -2362,7 +2366,7 @@ msgstr ""
 #: linux/vox-nubis/src/window.rs:547
 #: linux/vox-nubis/src/window.rs:578
 #: mac/VoxNubis/Views/ForwardSheet.swift:63
-#: mac/VoxNubis/Views/Sidebar.swift:161
+#: mac/VoxNubis/Views/Sidebar.swift:170
 msgid "Conversations"
 msgstr ""
 
@@ -2437,7 +2441,7 @@ msgstr ""
 #. A thread without a title, in the threads pane.
 #: linux/vox-nubis/src/message.rs:414
 #: mac/VoxNubis/Views/ThreadPane.swift:48
-#: mac/VoxNubis/Views/ThreadPane.swift:163
+#: mac/VoxNubis/Views/ThreadPane.swift:165
 msgid "Thread"
 msgstr ""
 
@@ -2446,14 +2450,21 @@ msgstr ""
 msgid "Thread “{title}”"
 msgstr ""
 
+#. what a screen reader says for the button that shows or hides a thread's replies in the timeline. {thread} is the thread ("Thread “Plans”, 3 replies, 2 new replies"), {action} what the button does ("Show Replies", "Hide Replies").
 #: linux/vox-nubis/src/message.rs:415
-#: linux/vox-nubis/src/message.rs:417
+#: linux/vox-nubis/src/message.rs:420
 msgid "Hide Replies"
 msgstr ""
 
+#. what a screen reader says for the button that shows or hides a thread's replies in the timeline. {thread} is the thread ("Thread “Plans”, 3 replies, 2 new replies"), {action} what the button does ("Show Replies", "Hide Replies").
 #: linux/vox-nubis/src/message.rs:415
-#: linux/vox-nubis/src/message.rs:417
+#: linux/vox-nubis/src/message.rs:420
 msgid "Show Replies"
+msgstr ""
+
+#. what a screen reader says for the button that shows or hides a thread's replies in the timeline. {thread} is the thread ("Thread “Plans”, 3 replies, 2 new replies"), {action} what the button does ("Show Replies", "Hide Replies").
+#: linux/vox-nubis/src/message.rs:420
+msgid "{thread}. {action}"
 msgstr ""
 
 #. a message's menu.
@@ -2461,12 +2472,12 @@ msgstr ""
 #. the placeholder of the field a message notification's Reply opens.
 #. The Message menu's item, and a message's action: answer the message.
 #. The small toolbar beside a message under the pointer, and the message menu's item.
-#: linux/vox-nubis/src/message.rs:425
-#: linux/vox-nubis/src/message.rs:1981
-#: linux/vox-nubis/src/message.rs:2354
+#: linux/vox-nubis/src/message.rs:429
+#: linux/vox-nubis/src/message.rs:1986
+#: linux/vox-nubis/src/message.rs:2359
 #: shared/vox-core/src/notifications.rs:324
 #: shared/vox-core/src/notifications.rs:327
-#: mac/VoxNubis/App/Commands.swift:388
+#: mac/VoxNubis/App/Commands.swift:392
 #: mac/VoxNubis/Views/TimelineRows.swift:1016
 #: mac/VoxNubis/Views/TimelineRows.swift:1075
 #: mac/VoxNubis/Views/TimelineTable.swift:799
@@ -2476,11 +2487,11 @@ msgstr ""
 #. A Message menu item: answer the message in its thread.
 #. An open thread's field, empty, and its name.
 #. The small toolbar beside a message under the pointer, and the message menu's item.
-#: linux/vox-nubis/src/message.rs:425
-#: linux/vox-nubis/src/message.rs:1991
-#: mac/VoxNubis/App/Commands.swift:395
-#: mac/VoxNubis/Views/ThreadPane.swift:266
-#: mac/VoxNubis/Views/ThreadPane.swift:266
+#: linux/vox-nubis/src/message.rs:429
+#: linux/vox-nubis/src/message.rs:1996
+#: mac/VoxNubis/App/Commands.swift:399
+#: mac/VoxNubis/Views/ThreadPane.swift:272
+#: mac/VoxNubis/Views/ThreadPane.swift:272
 #: mac/VoxNubis/Views/TimelineRows.swift:1022
 #: mac/VoxNubis/Views/TimelineRows.swift:1084
 #: mac/VoxNubis/Views/TimelineTable.swift:805
@@ -2488,20 +2499,20 @@ msgid "Reply in Thread"
 msgstr ""
 
 #. a button under a thread with more replies than the timeline shows.
-#: linux/vox-nubis/src/message.rs:435
+#: linux/vox-nubis/src/message.rs:439
 msgid "All {count} Replies"
 msgid_plural "All {count} Replies"
 msgstr[0] ""
 
 #. a button under a thread with more replies than the timeline shows.
-#: linux/vox-nubis/src/message.rs:435
+#: linux/vox-nubis/src/message.rs:439
 msgid "Open the Thread View"
 msgstr ""
 
 #. the line above the first unread message in the timeline.
 #. the sounds in Preferences: for new messages and for incoming calls.
 #. The line over the first unread message in the timeline.
-#: linux/vox-nubis/src/message.rs:454
+#: linux/vox-nubis/src/message.rs:459
 #: shared/vox-core/src/settings_rows.rs:428
 #: mac/VoxNubis/Views/TimelineRows.swift:104
 msgid "New Messages"
@@ -2510,102 +2521,102 @@ msgstr ""
 #. a button beside a folded run of events in the timeline (someone joined, left, the call ended) that shows the others.
 #. the button beside an unfolded run of events, which folds it again.
 #. A button after a line of the timeline's system messages that shows the others folded under it.
-#: linux/vox-nubis/src/message.rs:500
-#: linux/vox-nubis/src/message.rs:522
+#: linux/vox-nubis/src/message.rs:505
+#: linux/vox-nubis/src/message.rs:527
 #: mac/VoxNubis/Views/TimelineRows.swift:131
 msgid "{count} more"
 msgid_plural "{count} more"
 msgstr[0] ""
 
-#: linux/vox-nubis/src/message.rs:517
+#: linux/vox-nubis/src/message.rs:522
 msgid "Show {count} more event"
 msgid_plural "Show {count} more events"
 msgstr[0] ""
 
 #. the button beside an unfolded run of events, which folds it again.
-#: linux/vox-nubis/src/message.rs:522
-#: linux/vox-nubis/src/message.rs:533
+#: linux/vox-nubis/src/message.rs:527
+#: linux/vox-nubis/src/message.rs:538
 msgid "Fewer"
 msgstr ""
 
 #. the mark at the foot of one's own message: the server has it (Sent), or everyone in the conversation read it.
 #. The mark at the foot of one's own message: the server has it (Sent), or everyone in the conversation read it.
-#: linux/vox-nubis/src/message.rs:836
+#: linux/vox-nubis/src/message.rs:841
 #: mac/VoxNubis/Views/TimelineRows.swift:292
 msgid "Read by everyone"
 msgstr ""
 
 #. the mark at the foot of one's own message: the server has it (Sent), or everyone in the conversation read it.
 #. What VoiceOver says at the end of one's own message that the server has, not read by everyone yet.
-#: linux/vox-nubis/src/message.rs:836
+#: linux/vox-nubis/src/message.rs:841
 #: mac/VoxNubis/Views/TimelineRows.swift:292
 msgid "Sent"
 msgstr ""
 
 #. in place of a deleted message's text.
 #. In place of a deleted message.
-#: linux/vox-nubis/src/message.rs:876
-#: linux/vox-nubis/src/message.rs:1266
+#: linux/vox-nubis/src/message.rs:881
+#: linux/vox-nubis/src/message.rs:1271
 #: shared/vox-core/src/labels.rs:66
-#: mac/VoxNubis/Views/ThreadPane.swift:490
+#: mac/VoxNubis/Views/ThreadPane.swift:497
 #: mac/VoxNubis/Views/TimelineRows.swift:369
 #: mac/VoxNubis/Views/TimelineRows.swift:379
 msgid "Message deleted"
 msgstr ""
 
 #. while the names of those who gave a reaction are fetched.
-#: linux/vox-nubis/src/message.rs:1048
+#: linux/vox-nubis/src/message.rs:1053
 msgid "Loading…"
 msgstr ""
 
 #. {names} is a list (Bob, Carol and you), {emoji} the reaction.
-#: linux/vox-nubis/src/message.rs:1066
+#: linux/vox-nubis/src/message.rs:1071
 msgid "{names} reacted with {emoji}"
 msgstr ""
 
 #. at the foot of pictures sent together, shown as one grid; {clock} is when.
-#: linux/vox-nubis/src/message.rs:1131
+#: linux/vox-nubis/src/message.rs:1136
 msgid "{count} picture · {clock}"
 msgid_plural "{count} pictures · {clock}"
 msgstr[0] ""
 
 #. what a screen reader says for pictures sent together: {names} are the files' names.
-#: linux/vox-nubis/src/message.rs:1140
+#: linux/vox-nubis/src/message.rs:1145
 msgid "{author}, {clock}. {count} picture: {names}"
 msgid_plural "{author}, {clock}. {count} pictures: {names}"
 msgstr[0] ""
 
-#: linux/vox-nubis/src/message.rs:1279
+#: linux/vox-nubis/src/message.rs:1284
 msgid "The quoted message is older than those loaded"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:1285
+#: linux/vox-nubis/src/message.rs:1290
 msgid "Go to the Quoted Message"
 msgstr ""
 
 #. the tooltip of a file in the timeline, which a click opens in the computer's app for its type.
 #. actions on a row of Go To (→ or Tab): open the conversation.
-#: linux/vox-nubis/src/message.rs:1377
+#: linux/vox-nubis/src/message.rs:1382
 #: linux/vox-nubis/src/palette.rs:1785
 #: shared/vox-bridge/src/palette.rs:409
 msgid "Open"
 msgstr ""
 
 #. a message's menu, for each of its files when it has several; {name} is the file's name.
-#: linux/vox-nubis/src/message.rs:1383
-#: linux/vox-nubis/src/message.rs:2051
+#: linux/vox-nubis/src/message.rs:1388
+#: linux/vox-nubis/src/message.rs:2056
 msgid "Save {name}…"
 msgstr ""
 
 #. a toast while a file is fetched to open it; {name} is the file's name.
-#: linux/vox-nubis/src/message.rs:1401
-#: linux/vox-nubis/src/message.rs:2224
+#: linux/vox-nubis/src/message.rs:1406
+#: linux/vox-nubis/src/message.rs:2229
 msgid "Opening {name}…"
 msgstr ""
 
 #. the button of a voice message's player.
 #. The button that pauses a voice message.
-#: linux/vox-nubis/src/message.rs:1464
+#: linux/vox-nubis/src/message.rs:1469
 #: linux/vox-nubis/src/player.rs:345
 #: mac/VoxNubis/Views/VoiceMessage.swift:32
 #: mac/VoxNubis/Views/VoiceMessage.swift:33
@@ -2614,30 +2625,30 @@ msgid "Pause"
 msgstr ""
 
 #. What VoiceOver calls a voice message in the timeline before its length is known.
-#: linux/vox-nubis/src/message.rs:1481
+#: linux/vox-nubis/src/message.rs:1486
 #: mac/VoxNubis/Views/VoiceMessage.swift:65
 msgid "Voice message"
 msgstr ""
 
 #. a toast when a voice message could not be fetched or played.
-#: linux/vox-nubis/src/message.rs:1616
+#: linux/vox-nubis/src/message.rs:1621
 msgid "Cannot play the voice message."
 msgstr ""
 
 #. at the foot of a message the server refused; its reason is in the tooltip.
-#: linux/vox-nubis/src/message.rs:1747
+#: linux/vox-nubis/src/message.rs:1752
 msgid "Not sent"
 msgstr ""
 
 #. beside a message that could not be sent.
 #. A Message menu item: sends a message that failed again.
 #. A message not sent yet, its menu: sends it again.
-#: linux/vox-nubis/src/message.rs:1750
-#: linux/vox-nubis/src/message.rs:1815
+#: linux/vox-nubis/src/message.rs:1755
+#: linux/vox-nubis/src/message.rs:1820
 #: linux/vox-nubis/src/window.rs:209
 #: linux/vox-nubis/src/window.rs:210
-#: linux/vox-nubis/src/window.rs:2864
-#: mac/VoxNubis/App/Commands.swift:476
+#: linux/vox-nubis/src/window.rs:2881
+#: mac/VoxNubis/App/Commands.swift:480
 #: mac/VoxNubis/Views/TimelineRows.swift:784
 #: mac/VoxNubis/Views/TimelineRows.swift:796
 #: mac/VoxNubis/Views/TimelineTable.swift:762
@@ -2646,10 +2657,10 @@ msgstr ""
 
 #. A Message menu item: drops a message that was not sent.
 #. A message not sent yet, its menu: drops it.
-#: linux/vox-nubis/src/message.rs:1751
-#: linux/vox-nubis/src/message.rs:1773
-#: linux/vox-nubis/src/message.rs:1838
-#: mac/VoxNubis/App/Commands.swift:478
+#: linux/vox-nubis/src/message.rs:1756
+#: linux/vox-nubis/src/message.rs:1778
+#: linux/vox-nubis/src/message.rs:1843
+#: mac/VoxNubis/App/Commands.swift:482
 #: mac/VoxNubis/Views/TimelineRows.swift:786
 #: mac/VoxNubis/Views/TimelineRows.swift:797
 #: mac/VoxNubis/Views/TimelineTable.swift:768
@@ -2658,9 +2669,9 @@ msgstr ""
 
 #. A Message menu item: change the text of one's message.
 #. A message's menu item: change the text of one's message.
-#: linux/vox-nubis/src/message.rs:1819
-#: linux/vox-nubis/src/message.rs:2077
-#: mac/VoxNubis/App/Commands.swift:405
+#: linux/vox-nubis/src/message.rs:1824
+#: linux/vox-nubis/src/message.rs:2082
+#: mac/VoxNubis/App/Commands.swift:409
 #: mac/VoxNubis/Views/ScheduledMessages.swift:80
 #: mac/VoxNubis/Views/TimelineRows.swift:1094
 #: mac/VoxNubis/Views/TimelineTable.swift:763
@@ -2669,40 +2680,40 @@ msgid "Edit"
 msgstr "編集"
 
 #. the quick reactions above a message's menu: one already given is taken back.
-#: linux/vox-nubis/src/message.rs:1887
+#: linux/vox-nubis/src/message.rs:1892
 msgid "Take Back {emoji}"
 msgstr ""
 
 #. the quick reactions above a message's menu: one already given is taken back.
-#: linux/vox-nubis/src/message.rs:1887
+#: linux/vox-nubis/src/message.rs:1892
 msgid "React with {emoji}"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:1907
-#: linux/vox-nubis/src/message.rs:1908
+#: linux/vox-nubis/src/message.rs:1912
+#: linux/vox-nubis/src/message.rs:1913
 msgid "More Reactions"
 msgstr ""
 
 #. a message's menu, and Go To's actions on a message found: answer it in the one-to-one with its author rather than in the group.
 #. A Message menu item: answer the message's author in a conversation of your own.
-#: linux/vox-nubis/src/message.rs:2003
+#: linux/vox-nubis/src/message.rs:2008
 #: linux/vox-nubis/src/palette.rs:1804
 #: shared/vox-bridge/src/palette.rs:665
-#: mac/VoxNubis/App/Commands.swift:392
+#: mac/VoxNubis/App/Commands.swift:396
 #: mac/VoxNubis/Views/TimelineRows.swift:1078
 #: mac/VoxNubis/Views/TimelineTable.swift:802
 msgid "Reply Privately"
 msgstr ""
 
 #. A Message menu item: send the message on to another conversation.
-#: linux/vox-nubis/src/message.rs:2014
-#: mac/VoxNubis/App/Commands.swift:398
+#: linux/vox-nubis/src/message.rs:2019
+#: mac/VoxNubis/App/Commands.swift:402
 #: mac/VoxNubis/Views/TimelineTable.swift:808
 msgid "Forward…"
 msgstr ""
 
 #. An Edit menu item: copies the focused message's link.
-#: linux/vox-nubis/src/message.rs:2035
+#: linux/vox-nubis/src/message.rs:2040
 #: mac/VoxNubis/App/Commands.swift:109
 #: mac/VoxNubis/Views/TimelineRows.swift:1091
 #: mac/VoxNubis/Views/TimelineTable.swift:834
@@ -2710,26 +2721,26 @@ msgid "Copy Link to Message"
 msgstr ""
 
 #. a message's menu, for each of its files when it has several; {name} is the file's name.
-#: linux/vox-nubis/src/message.rs:2051
+#: linux/vox-nubis/src/message.rs:2056
 msgid "Open {name} With…"
 msgstr ""
 
 #. a message's menu, for each of its files when it has several; {name} is the file's name.
-#: linux/vox-nubis/src/message.rs:2051
+#: linux/vox-nubis/src/message.rs:2056
 #: linux/vox-nubis/src/player.rs:134
 #: linux/vox-nubis/src/player.rs:148
 msgid "Open With…"
 msgstr ""
 
 #. pins the message to the top of its conversation.
-#: linux/vox-nubis/src/message.rs:2089
+#: linux/vox-nubis/src/message.rs:2094
 msgctxt "verb"
 msgid "Pin"
 msgstr ""
 
 #. A Message menu item: this message and those after it count as unread again.
-#: linux/vox-nubis/src/message.rs:2104
-#: mac/VoxNubis/App/Commands.swift:412
+#: linux/vox-nubis/src/message.rs:2109
+#: mac/VoxNubis/App/Commands.swift:416
 #: mac/VoxNubis/Views/TimelineTable.swift:845
 msgid "Mark Unread from Here"
 msgstr ""
@@ -2737,64 +2748,64 @@ msgstr ""
 #. a message's menu, Remind Me: when a notification brings the message back.
 #. An item of Send Later: the message is sent an hour from now.
 #. An item of Remind Me and Send Later: an hour from now.
-#: linux/vox-nubis/src/message.rs:2116
-#: mac/VoxNubis/App/Commands.swift:465
+#: linux/vox-nubis/src/message.rs:2121
+#: mac/VoxNubis/App/Commands.swift:469
 #: mac/VoxNubis/App/ComposerText.swift:122
 #: mac/VoxNubis/Views/Composer.swift:89
 msgid "In an Hour"
 msgstr ""
 
 #. a message's menu, Remind Me; {time} is 9 o'clock in the desktop's clock format ("9:00", "9:00 AM").
-#: linux/vox-nubis/src/message.rs:2119
+#: linux/vox-nubis/src/message.rs:2124
 #: shared/vox-bridge/src/scheduled.rs:72
 msgid "Tomorrow at {time}"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:2120
+#: linux/vox-nubis/src/message.rs:2125
 msgid "Next Week"
 msgstr ""
 
 #. A Message menu submenu: when a notification brings the message back.
-#: linux/vox-nubis/src/message.rs:2121
-#: mac/VoxNubis/App/Commands.swift:415
+#: linux/vox-nubis/src/message.rs:2126
+#: mac/VoxNubis/App/Commands.swift:419
 #: mac/VoxNubis/Views/TimelineTable.swift:848
 msgid "Remind Me"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:2136
+#: linux/vox-nubis/src/message.rs:2141
 msgid "Reminder set"
 msgstr ""
 
 #. A Message menu item: deletes the message, after asking.
-#: linux/vox-nubis/src/message.rs:2148
-#: mac/VoxNubis/App/Commands.swift:435
+#: linux/vox-nubis/src/message.rs:2153
+#: mac/VoxNubis/App/Commands.swift:439
 #: mac/VoxNubis/Views/TimelineRows.swift:1097
 #: mac/VoxNubis/Views/TimelineTable.swift:858
 msgid "Delete…"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:2153
+#: linux/vox-nubis/src/message.rs:2158
 msgid "Delete Message?"
 msgstr ""
 
 #. Below the question before a message is deleted.
-#: linux/vox-nubis/src/message.rs:2153
+#: linux/vox-nubis/src/message.rs:2158
 #: mac/VoxNubis/Views/TimelineTable.swift:920
 msgid "It is deleted for everyone in the conversation."
 msgstr ""
 
 #. the desktop portal is the part of the desktop that lets a person pick an app.
-#: linux/vox-nubis/src/message.rs:2293
+#: linux/vox-nubis/src/message.rs:2298
 msgid "No app here opens {name}, and choosing one needs the desktop portal, which is not running"
 msgstr ""
 
-#: linux/vox-nubis/src/message.rs:2297
+#: linux/vox-nubis/src/message.rs:2302
 msgid "Opened in {app}: choosing another app needs the desktop portal, which is not running"
 msgstr ""
 
 #. the small toolbar beside a message under the pointer; More opens the message's menu.
 #. The small toolbar beside a message under the pointer, and the message menu's item.
-#: linux/vox-nubis/src/message.rs:2353
+#: linux/vox-nubis/src/message.rs:2358
 #: mac/VoxNubis/Views/TimelineRows.swift:1013
 #: mac/VoxNubis/Views/TimelineRows.swift:1072
 msgid "Add Reaction"
@@ -2802,7 +2813,7 @@ msgstr ""
 
 #. The tooltip of the call window's menu button.
 #. The small toolbar beside a message under the pointer; More opens the message's menu.
-#: linux/vox-nubis/src/message.rs:2355
+#: linux/vox-nubis/src/message.rs:2360
 #: mac/VoxNubis/Views/CallWindow.swift:273
 #: mac/VoxNubis/Views/TimelineRows.swift:1024
 msgid "More"
@@ -2813,7 +2824,7 @@ msgstr ""
 #: linux/vox-nubis/src/new_conversation.rs:60
 #: linux/vox-nubis/src/new_conversation.rs:151
 #: linux/vox-nubis/src/window.rs:410
-#: linux/vox-nubis/src/window.rs:3330
+#: linux/vox-nubis/src/window.rs:3347
 #: mac/VoxNubis/Views/MainWindow.swift:42
 #: mac/VoxNubis/Views/NewConversation.swift:71
 msgid "New Conversation"
@@ -2911,7 +2922,7 @@ msgstr ""
 #. A search token in the sidebar's search field: messages in one conversation. {name} is the conversation's name.
 #: linux/vox-nubis/src/palette.rs:398
 #: shared/vox-bridge/src/palette.rs:373
-#: mac/VoxNubis/App/ConversationList.swift:643
+#: mac/VoxNubis/App/ConversationList.swift:662
 msgid "In: {name}"
 msgstr ""
 
@@ -2919,7 +2930,7 @@ msgstr ""
 #. A search token in the sidebar's search field: messages from one person. {name} is the person's name.
 #: linux/vox-nubis/src/palette.rs:400
 #: shared/vox-bridge/src/palette.rs:375
-#: mac/VoxNubis/App/ConversationList.swift:642
+#: mac/VoxNubis/App/ConversationList.swift:661
 msgid "From: {name}"
 msgstr ""
 
@@ -3020,12 +3031,12 @@ msgstr ""
 #: linux/vox-nubis/src/window.rs:219
 #: linux/vox-nubis/src/window.rs:549
 #: linux/vox-nubis/src/window.rs:564
-#: linux/vox-nubis/src/window.rs:1756
-#: linux/vox-nubis/src/window.rs:2324
-#: linux/vox-nubis/src/window.rs:3495
+#: linux/vox-nubis/src/window.rs:1772
+#: linux/vox-nubis/src/window.rs:2341
+#: linux/vox-nubis/src/window.rs:3512
 #: shared/vox-bridge/src/palette.rs:607
 #: shared/vox-core/src/conversations.rs:174
-#: mac/VoxNubis/App/ConversationList.swift:732
+#: mac/VoxNubis/App/ConversationList.swift:751
 #: mac/VoxNubis/Views/ConversationRowView.swift:63
 #: mac/VoxNubis/Views/GoToCard.swift:315
 msgid "Archived"
@@ -3186,7 +3197,7 @@ msgstr ""
 #. The sidebar's search: the heading over the people found.
 #: linux/vox-nubis/src/people_picker.rs:117
 #: mac/VoxNubis/Views/DetailsInspector.swift:29
-#: mac/VoxNubis/Views/Sidebar.swift:166
+#: mac/VoxNubis/Views/Sidebar.swift:175
 msgid "People"
 msgstr ""
 
@@ -3453,13 +3464,13 @@ msgstr ""
 #. Settings, Audio and Video, Noise Suppression: none.
 #. A conversation's notifications: for every message, only when one is mentioned, or none.
 #: linux/vox-nubis/src/preferences.rs:512
-#: linux/vox-nubis/src/window.rs:2689
+#: linux/vox-nubis/src/window.rs:2706
 #: shared/vox-core/src/details.rs:24
 #: shared/vox-core/src/details.rs:28
 #: shared/vox-core/src/threads.rs:109
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:41
 #: mac/VoxNubis/Views/SettingsWindow.swift:130
-#: mac/VoxNubis/Views/Sidebar.swift:423
+#: mac/VoxNubis/Views/Sidebar.swift:458
 msgid "Off"
 msgstr ""
 
@@ -3467,11 +3478,11 @@ msgstr ""
 #. a conversation's notifications: which messages notify.
 #. A conversation's notifications: for every message, only when one is mentioned, or none.
 #: linux/vox-nubis/src/preferences.rs:513
-#: linux/vox-nubis/src/window.rs:2689
+#: linux/vox-nubis/src/window.rs:2706
 #: shared/vox-core/src/details.rs:28
 #: shared/vox-core/src/threads.rs:108
 #: mac/VoxNubis/Views/SettingsWindow.swift:131
-#: mac/VoxNubis/Views/Sidebar.swift:422
+#: mac/VoxNubis/Views/Sidebar.swift:457
 msgid "Mentions Only"
 msgstr ""
 
@@ -3479,11 +3490,11 @@ msgstr ""
 #. a conversation's notifications: which messages notify.
 #. A conversation's notifications: for every message, only when one is mentioned, or none.
 #: linux/vox-nubis/src/preferences.rs:514
-#: linux/vox-nubis/src/window.rs:2689
+#: linux/vox-nubis/src/window.rs:2706
 #: shared/vox-core/src/details.rs:28
 #: shared/vox-core/src/threads.rs:107
 #: mac/VoxNubis/Views/SettingsWindow.swift:132
-#: mac/VoxNubis/Views/Sidebar.swift:421
+#: mac/VoxNubis/Views/Sidebar.swift:456
 msgid "All Messages"
 msgstr ""
 
@@ -3562,6 +3573,8 @@ msgstr ""
 #: mac/VoxNubis/Views/ContentView.swift:56
 #: mac/VoxNubis/Views/ConversationPane.swift:142
 #: mac/VoxNubis/Views/ConversationPane.swift:209
+#: mac/VoxNubis/Views/Sidebar.swift:361
+#: mac/VoxNubis/Views/Sidebar.swift:363
 msgid "Close"
 msgstr ""
 
@@ -3775,7 +3788,7 @@ msgstr ""
 #. the dialog that schedules the typed message for a day and a time chosen in it.
 #. A Message menu submenu: the composer's message sent at a later time.
 #: linux/vox-nubis/src/send_later_dialog.rs:19
-#: mac/VoxNubis/App/Commands.swift:464
+#: mac/VoxNubis/App/Commands.swift:468
 #: mac/VoxNubis/Views/Composer.swift:88
 #: mac/VoxNubis/Views/Composer.swift:107
 #: mac/VoxNubis/Views/Composer.swift:108
@@ -3856,13 +3869,13 @@ msgstr ""
 
 #. A Conversation menu item: the previous conversation in the sidebar.
 #: linux/vox-nubis/src/shortcuts.rs:64
-#: mac/VoxNubis/App/Commands.swift:226
+#: mac/VoxNubis/App/Commands.swift:230
 msgid "Previous Conversation"
 msgstr ""
 
 #. A Conversation menu item: the next conversation in the sidebar.
 #: linux/vox-nubis/src/shortcuts.rs:65
-#: mac/VoxNubis/App/Commands.swift:223
+#: mac/VoxNubis/App/Commands.swift:227
 msgid "Next Conversation"
 msgstr ""
 
@@ -3900,19 +3913,19 @@ msgstr ""
 #. keys in the message field that mark the selected text bold, italic or struck through.
 #. A Format menu item: the selected text in bold.
 #: linux/vox-nubis/src/shortcuts.rs:84
-#: mac/VoxNubis/App/Commands.swift:355
+#: mac/VoxNubis/App/Commands.swift:359
 msgid "Bold"
 msgstr ""
 
 #. A Format menu item: the selected text in italics.
 #: linux/vox-nubis/src/shortcuts.rs:85
-#: mac/VoxNubis/App/Commands.swift:356
+#: mac/VoxNubis/App/Commands.swift:360
 msgid "Italic"
 msgstr ""
 
 #. A Format menu item: the selected text struck through.
 #: linux/vox-nubis/src/shortcuts.rs:86
-#: mac/VoxNubis/App/Commands.swift:357
+#: mac/VoxNubis/App/Commands.swift:361
 msgid "Strikethrough"
 msgstr ""
 
@@ -4022,7 +4035,7 @@ msgstr ""
 
 #. the button in the Threads page's header, and the menus' item, that starts a thread.
 #. The composer's + menu: starts a thread.
-#: linux/vox-nubis/src/threads_panel.rs:76
+#: linux/vox-nubis/src/threads_panel.rs:91
 #: shared/vox-core/src/palette/commands.rs:221
 #: mac/VoxNubis/Views/Composer.swift:85
 #: mac/VoxNubis/Views/ThreadPane.swift:91
@@ -4032,88 +4045,93 @@ msgstr ""
 #. in the window that starts a thread: the field its title is typed in.
 #. the screen reader's name of the field in Rename Thread.
 #. A thread's title, the field that renames it and its name.
-#: linux/vox-nubis/src/threads_panel.rs:182
-#: linux/vox-nubis/src/threads_panel.rs:400
-#: mac/VoxNubis/Views/ThreadPane.swift:422
-#: mac/VoxNubis/Views/ThreadPane.swift:422
-#: mac/VoxNubis/Views/ThreadPane.swift:430
-#: mac/VoxNubis/Views/ThreadPane.swift:535
+#: linux/vox-nubis/src/threads_panel.rs:197
+#: linux/vox-nubis/src/threads_panel.rs:417
+#: mac/VoxNubis/Views/ThreadPane.swift:429
+#: mac/VoxNubis/Views/ThreadPane.swift:429
+#: mac/VoxNubis/Views/ThreadPane.swift:437
+#: mac/VoxNubis/Views/ThreadPane.swift:542
 msgid "Title"
 msgstr ""
 
 #. in the window that starts a thread: the heading over the field its first message is written in.
-#: linux/vox-nubis/src/threads_panel.rs:186
-#: linux/vox-nubis/src/threads_panel.rs:188
+#: linux/vox-nubis/src/threads_panel.rs:201
+#: linux/vox-nubis/src/threads_panel.rs:203
 msgid "First Message"
 msgstr ""
 
 #. the button that starts a thread with its title and first message.
 #. New Thread: the button that starts the thread.
-#: linux/vox-nubis/src/threads_panel.rs:195
-#: mac/VoxNubis/Views/ThreadPane.swift:550
+#: linux/vox-nubis/src/threads_panel.rs:210
+#: mac/VoxNubis/Views/ThreadPane.swift:557
 msgid "Start Thread"
 msgstr ""
 
 #. the title of the page that starts a thread.
 #. The title of the sheet that starts a thread.
-#: linux/vox-nubis/src/threads_panel.rs:204
-#: mac/VoxNubis/Views/ThreadPane.swift:533
+#: linux/vox-nubis/src/threads_panel.rs:219
+#: mac/VoxNubis/Views/ThreadPane.swift:540
 msgid "New Thread"
 msgstr ""
 
-#: linux/vox-nubis/src/threads_panel.rs:308
+#: linux/vox-nubis/src/threads_panel.rs:323
 msgid "No threads yet"
 msgstr ""
 
+#. under a thread's title in the conversation's Threads page: {replies} counts its replies ("3 replies"), {time} is its last activity (a clock time or a date).
+#: linux/vox-nubis/src/threads_panel.rs:335
+msgid "{replies} · {time}"
+msgstr ""
+
 #. in a thread's menu, on its row in the Threads page and in its page's header bar.
-#: linux/vox-nubis/src/threads_panel.rs:363
+#: linux/vox-nubis/src/threads_panel.rs:380
 msgid "Rename Thread…"
 msgstr ""
 
 #. the tooltip and the screen reader's name of the menu button in a thread's page's header bar.
 #. The menu button in an open thread's header, its tooltip and its name for VoiceOver.
-#: linux/vox-nubis/src/threads_panel.rs:366
-#: mac/VoxNubis/Views/ThreadPane.swift:193
-#: mac/VoxNubis/Views/ThreadPane.swift:194
+#: linux/vox-nubis/src/threads_panel.rs:383
+#: mac/VoxNubis/Views/ThreadPane.swift:195
+#: mac/VoxNubis/Views/ThreadPane.swift:196
 msgid "Thread Menu"
 msgstr ""
 
 #. the tooltip of the menu button on a thread's row in the Threads page.
-#: linux/vox-nubis/src/threads_panel.rs:370
+#: linux/vox-nubis/src/threads_panel.rs:387
 msgid "Thread Actions"
 msgstr ""
 
 #. what a screen reader says for the menu button on a thread's row in the Threads page. {title} is the thread's title.
-#: linux/vox-nubis/src/threads_panel.rs:373
+#: linux/vox-nubis/src/threads_panel.rs:390
 msgid "Actions for “{title}”"
 msgstr ""
 
 #. the heading of the dialog that renames a thread.
-#: linux/vox-nubis/src/threads_panel.rs:406
+#: linux/vox-nubis/src/threads_panel.rs:423
 msgid "Rename Thread"
 msgstr ""
 
 #. the placeholder of the field that replies in a thread.
-#: linux/vox-nubis/src/threads_panel.rs:539
+#: linux/vox-nubis/src/threads_panel.rs:556
 msgid "Reply in thread"
 msgstr ""
 
 #. the tooltip and the screen reader's name of the bell in a thread's header: how the thread notifies.
 #. The bell in an open thread's header: its tooltip and its name for VoiceOver; how the thread notifies.
-#: linux/vox-nubis/src/threads_panel.rs:670
-#: mac/VoxNubis/Views/ThreadPane.swift:302
+#: linux/vox-nubis/src/threads_panel.rs:687
+#: mac/VoxNubis/Views/ThreadPane.swift:308
 msgid "Thread Notifications"
 msgstr ""
 
 #. what a screen reader says for the bell in a thread's header; {level} is how the thread notifies.
-#: linux/vox-nubis/src/threads_panel.rs:718
+#: linux/vox-nubis/src/threads_panel.rs:735
 msgid "Thread Notifications: {level}"
 msgstr ""
 
 #. at the top of a thread's page, while it has older replies than shown.
 #. At the top of an open thread, while it has older replies than shown.
-#: linux/vox-nubis/src/threads_panel.rs:791
-#: mac/VoxNubis/Views/ThreadPane.swift:207
+#: linux/vox-nubis/src/threads_panel.rs:808
+#: mac/VoxNubis/Views/ThreadPane.swift:209
 msgid "Show Older Replies"
 msgstr ""
 
@@ -4264,28 +4282,28 @@ msgstr ""
 #. A Conversation menu submenu: the favourite conversations, Command-1 to Command-9.
 #: linux/vox-nubis/src/window.rs:189
 #: linux/vox-nubis/src/window.rs:213
-#: mac/VoxNubis/App/Commands.swift:265
+#: mac/VoxNubis/App/Commands.swift:269
 msgid "Favorites"
 msgstr ""
 
 #. the orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
 #. The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
 #: linux/vox-nubis/src/window.rs:419
-#: mac/VoxNubis/App/ConversationList.swift:712
+#: mac/VoxNubis/App/ConversationList.swift:731
 msgid "Latest Activity"
 msgstr ""
 
 #. the orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
 #. The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
 #: linux/vox-nubis/src/window.rs:419
-#: mac/VoxNubis/App/ConversationList.swift:713
+#: mac/VoxNubis/App/ConversationList.swift:732
 msgid "Oldest Activity"
 msgstr ""
 
 #. the orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
 #. The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
 #: linux/vox-nubis/src/window.rs:419
-#: mac/VoxNubis/App/ConversationList.swift:715
+#: mac/VoxNubis/App/ConversationList.swift:734
 msgid "Unread First"
 msgstr ""
 
@@ -4301,7 +4319,7 @@ msgstr ""
 
 #. The sidebar showing the archived conversations, while there are none.
 #: linux/vox-nubis/src/window.rs:552
-#: mac/VoxNubis/Views/Sidebar.swift:129
+#: mac/VoxNubis/Views/Sidebar.swift:138
 msgid "No Archived Conversations"
 msgstr ""
 
@@ -4377,7 +4395,7 @@ msgstr ""
 #. A Help menu item and the window it opens, which lists the menus' keys.
 #: linux/vox-nubis/src/window.rs:1573
 #: shared/vox-core/src/palette/commands.rs:252
-#: mac/VoxNubis/App/Commands.swift:557
+#: mac/VoxNubis/App/Commands.swift:561
 #: mac/VoxNubis/App/VoxNubisApp.swift:52
 msgid "Keyboard Shortcuts"
 msgstr "キーボードショートカット"
@@ -4402,42 +4420,49 @@ msgstr "アカウント"
 msgid "Cannot start at login: the system did not allow it."
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:1651
+#. a toast once, after signing in, when Vox Nubis turned on the Talk setting that brings an archived conversation back with each new message. "Unarchive on New Messages" and "All Messages" are the setting's name and choice in Preferences.
+#. A note in the sidebar once, after signing in, when Vox Nubis turned on the Talk setting that brings an archived conversation back with each new message. The setting's name and choice as Settings, General shows them.
+#: linux/vox-nubis/src/window.rs:1655
+#: mac/VoxNubis/Views/Sidebar.swift:358
+msgid "Unarchive on New Messages is set to All Messages"
+msgstr ""
+
+#: linux/vox-nubis/src/window.rs:1667
 msgid "Undo"
 msgstr ""
 
 #. a toast after a conversation was unarchived: it is back in the list.
-#: linux/vox-nubis/src/window.rs:1751
+#: linux/vox-nubis/src/window.rs:1767
 msgid "Moved to Conversations"
 msgstr ""
 
 #. the dialog before leaving a conversation.
 #. Below the question before leaving a conversation.
-#: linux/vox-nubis/src/window.rs:1767
+#: linux/vox-nubis/src/window.rs:1783
 #: mac/VoxNubis/Views/MainWindow.swift:446
 msgid "You can only come back if someone adds you, or it is open to join. Archived instead, it stays yours, out of the list."
 msgstr ""
 
 #. Below the question before leaving a conversation.
-#: linux/vox-nubis/src/window.rs:1769
+#: linux/vox-nubis/src/window.rs:1785
 #: mac/VoxNubis/Views/MainWindow.swift:447
 msgid "You can only come back if someone adds you, or it is open to join."
 msgstr ""
 
 #. the dialog before leaving a conversation, which may be asked far from it (Go To). {name} is the conversation's.
-#: linux/vox-nubis/src/window.rs:1773
+#: linux/vox-nubis/src/window.rs:1789
 msgid "Leave “{name}”?"
 msgstr ""
 
 #. The button in the question before leaving that archives the conversation instead.
-#: linux/vox-nubis/src/window.rs:1777
+#: linux/vox-nubis/src/window.rs:1793
 #: mac/VoxNubis/Views/MainWindow.swift:440
 msgid "Archive Instead"
 msgstr ""
 
 #. What VoiceOver calls a call's red button that leaves the call.
 #. The button that leaves the conversation, in its question.
-#: linux/vox-nubis/src/window.rs:1779
+#: linux/vox-nubis/src/window.rs:1795
 #: mac/VoxNubis/Views/CallWindow.swift:282
 #: mac/VoxNubis/Views/MainWindow.swift:438
 #: mac/VoxNubis/Views/MiniWindow.swift:473
@@ -4445,136 +4470,136 @@ msgid "Leave"
 msgstr ""
 
 #. a toast when the sign-in could not be stored in the keyring.
-#: linux/vox-nubis/src/window.rs:1937
+#: linux/vox-nubis/src/window.rs:1953
 msgid "The sign-in could not be kept in the keyring. You are asked again at the next start."
 msgstr ""
 
 #. what a server is used for, in the dialog about its untrusted certificate: Nextcloud's Client Push, by its name.
 #. The certificate sheet's Used For row, for the Client Push server.
-#: linux/vox-nubis/src/window.rs:1959
+#: linux/vox-nubis/src/window.rs:1975
 #: mac/VoxNubis/Views/CertificateSheet.swift:35
 msgid "Client Push (updates as they happen)"
 msgstr ""
 
 #. the menu of a conversation in the list.
 #. A conversation's menu item.
-#: linux/vox-nubis/src/window.rs:2171
-#: linux/vox-nubis/src/window.rs:2699
+#: linux/vox-nubis/src/window.rs:2188
+#: linux/vox-nubis/src/window.rs:2716
 #: shared/vox-core/src/notifications.rs:328
 #: shared/vox-core/src/palette/commands.rs:207
-#: mac/VoxNubis/Views/Sidebar.swift:418
+#: mac/VoxNubis/Views/Sidebar.swift:453
 msgid "Mark as Read"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:2325
+#: linux/vox-nubis/src/window.rs:2342
 msgid "Archived, {count} unread"
 msgid_plural "Archived, {count} unread"
 msgstr[0] ""
 
-#: linux/vox-nubis/src/window.rs:2326
+#: linux/vox-nubis/src/window.rs:2343
 msgid "Archived, {count} needs attention"
 msgid_plural "Archived, {count} need attention"
 msgstr[0] ""
 
 #. A conversation's menu item: leaves it, after asking.
-#: linux/vox-nubis/src/window.rs:2768
+#: linux/vox-nubis/src/window.rs:2785
 #: shared/vox-core/src/palette/commands.rs:222
 #: mac/VoxNubis/Views/DetailsInspector.swift:202
-#: mac/VoxNubis/Views/Sidebar.swift:434
+#: mac/VoxNubis/Views/Sidebar.swift:469
 msgid "Leave Conversation…"
 msgstr ""
 
 #. the sign-in page: the Nextcloud server's address, typed before signing in through the browser.
-#: linux/vox-nubis/src/window.rs:2931
+#: linux/vox-nubis/src/window.rs:2948
 msgid "Server address"
 msgstr ""
 
 #. Settings, Accounts: the tooltip of the + button while signed out.
-#: linux/vox-nubis/src/window.rs:2939
+#: linux/vox-nubis/src/window.rs:2956
 #: mac/VoxNubis/Views/SettingsAccounts.swift:46
 msgid "Sign In"
 msgstr "サインイン"
 
 #. The sign-in page, while the server's page is open in the browser.
-#: linux/vox-nubis/src/window.rs:2942
+#: linux/vox-nubis/src/window.rs:2959
 #: mac/VoxNubis/Views/SignInView.swift:126
 msgid "Finish signing in in your browser."
 msgstr ""
 
 #. under the spinner while signing in: what to do when no browser showed the sign-in page.
-#: linux/vox-nubis/src/window.rs:2944
+#: linux/vox-nubis/src/window.rs:2961
 msgid "If no browser opened, open the page again or copy its link into one."
 msgstr ""
 
 #. buttons under the spinner while signing in in the browser.
-#: linux/vox-nubis/src/window.rs:2946
+#: linux/vox-nubis/src/window.rs:2963
 msgid "Open Again"
 msgstr ""
 
 #. the sign-in page's heading. {app} is Vox Nubis.
 #. The sign-in page's heading. {app} is Vox Nubis.
-#: linux/vox-nubis/src/window.rs:2973
+#: linux/vox-nubis/src/window.rs:2990
 #: mac/VoxNubis/Views/SignInView.swift:20
 msgid "Welcome to {app}"
 msgstr ""
 
 #. Under the sign-in page's heading.
-#: linux/vox-nubis/src/window.rs:2974
+#: linux/vox-nubis/src/window.rs:2991
 #: mac/VoxNubis/Views/SignInView.swift:22
 msgid "Sign in to your Nextcloud to talk."
 msgstr ""
 
 #. a second line under the sign-in page's field when an address typed without http:// or https:// could not be signed in to. {app} is Vox Nubis.
-#: linux/vox-nubis/src/window.rs:3092
+#: linux/vox-nubis/src/window.rs:3109
 msgid "{app} tried https://. For a server without a certificate, type http:// before the address."
 msgstr ""
 
 #. The question before signing out, in Settings, Accounts.
-#: linux/vox-nubis/src/window.rs:3144
+#: linux/vox-nubis/src/window.rs:3161
 #: mac/VoxNubis/Views/SettingsAccounts.swift:88
 msgid "Sign Out?"
 msgstr ""
 
 #. the dialog before signing out. An app password is the password Nextcloud made for this app alone.
-#: linux/vox-nubis/src/window.rs:3147
+#: linux/vox-nubis/src/window.rs:3164
 msgid "The app password Vox Nubis signed in with is revoked on the server, and the messages, drafts and unsent messages kept on this computer are removed. You can sign in again at any time."
 msgstr ""
 
 #. The button that signs out, in Settings, Accounts and its question.
-#: linux/vox-nubis/src/window.rs:3149
+#: linux/vox-nubis/src/window.rs:3166
 #: mac/VoxNubis/Views/SettingsAccounts.swift:90
 msgid "Sign Out"
 msgstr "サインアウト"
 
 #. The main window's right side while no conversation is chosen.
-#: linux/vox-nubis/src/window.rs:3333
+#: linux/vox-nubis/src/window.rs:3350
 #: mac/VoxNubis/Views/MainWindow.swift:204
 msgid "No Conversation Open"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:3334
+#: linux/vox-nubis/src/window.rs:3351
 msgid "Choose one from the list, or start a new one."
 msgstr ""
 
 #. tooltips of the marks on a conversation's row: a call, a favourite, archived.
 #. what a screen reader says at the end of a conversation's row while it has a call.
 #. Under the conversation's name in its toolbar, while its call runs.
-#: linux/vox-nubis/src/window.rs:3493
-#: linux/vox-nubis/src/window.rs:3630
-#: shared/vox-core/src/conversations.rs:282
+#: linux/vox-nubis/src/window.rs:3510
+#: linux/vox-nubis/src/window.rs:3647
+#: shared/vox-core/src/conversations.rs:276
 #: mac/VoxNubis/Views/MainWindow.swift:304
 msgid "A call is on"
 msgstr ""
 
 #. the mark before a conversation's typed and unsent message, in the list.
 #. The mark before a conversation's typed and unsent message, in the list.
-#: linux/vox-nubis/src/window.rs:3508
+#: linux/vox-nubis/src/window.rs:3525
 #: mac/VoxNubis/Views/ConversationRowView.swift:68
 msgid "Draft:"
 msgstr ""
 
 #. what a screen reader says at the end of an archived conversation's row.
-#: linux/vox-nubis/src/window.rs:3599
+#: linux/vox-nubis/src/window.rs:3616
 msgid "archived"
 msgstr ""
 
@@ -4604,10 +4629,15 @@ msgid "Next Monday at {time}"
 msgstr ""
 
 #. what VoiceOver says for a thread's summary in the timeline: its title, and how many replies it has.
-#: shared/vox-bridge/src/timeline.rs:621
+#: shared/vox-bridge/src/timeline.rs:635
 msgid "Thread {title}, {count} reply"
 msgid_plural "Thread {title}, {count} replies"
 msgstr[0] ""
+
+#. what VoiceOver says for a thread's summary with new replies. {summary} is the thread and its replies ("Thread Plans, 3 replies"), {new} how many are new ("2 new replies").
+#: shared/vox-bridge/src/timeline.rs:642
+msgid "{summary}, {new}"
+msgstr ""
 
 #: shared/vox-core/src/account.rs:41
 msgid "The server is in maintenance. Try again later."
@@ -4699,7 +4729,7 @@ msgstr ""
 
 #. The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
 #: shared/vox-core/src/breakout.rs:34
-#: mac/VoxNubis/App/ConversationList.swift:716
+#: mac/VoxNubis/App/ConversationList.swift:735
 msgid "Manual"
 msgstr ""
 
@@ -4992,8 +5022,8 @@ msgstr ""
 msgid "The server is in maintenance"
 msgstr ""
 
-#: shared/vox-core/src/conversation.rs:897
-#: shared/vox-core/src/conversation.rs:1136
+#: shared/vox-core/src/conversation.rs:899
+#: shared/vox-core/src/conversation.rs:1138
 #: shared/vox-core/src/failure.rs:323
 #: shared/vox-core/src/failure.rs:339
 #: shared/vox-core/src/failure.rs:401
@@ -5002,25 +5032,25 @@ msgid "{failed}: {why}."
 msgstr ""
 
 #. toasts after pinning a message at the top of a conversation for every participant, or unpinning it.
-#: shared/vox-core/src/conversation.rs:1029
+#: shared/vox-core/src/conversation.rs:1031
 msgid "Pinned for everyone"
 msgstr ""
 
 #. toasts after pinning a message at the top of a conversation for every participant, or unpinning it.
-#: shared/vox-core/src/conversation.rs:1029
+#: shared/vox-core/src/conversation.rs:1031
 msgid "Unpinned"
 msgstr ""
 
-#: shared/vox-core/src/conversation.rs:1058
+#: shared/vox-core/src/conversation.rs:1060
 msgid "The message is gone from the conversation"
 msgstr ""
 
-#: shared/vox-core/src/conversation.rs:1087
+#: shared/vox-core/src/conversation.rs:1089
 msgid "The message was sent already"
 msgstr ""
 
 #. why a file was not sent, after "Not sent:".
-#: shared/vox-core/src/conversation.rs:1131
+#: shared/vox-core/src/conversation.rs:1133
 msgid "the file cannot be read on this computer"
 msgstr ""
 
@@ -5051,16 +5081,16 @@ msgstr ""
 
 #. the tooltip of the crossed-out bell on a conversation's row, and what a screen reader says at the end of the row, when the conversation's notifications are off.
 #. What VoiceOver says at the end of a conversation's row when its notifications are off.
-#: shared/vox-core/src/conversations.rs:233
+#: shared/vox-core/src/conversations.rs:227
 #: mac/VoxNubis/Views/ConversationRowView.swift:62
-#: mac/VoxNubis/Views/Sidebar.swift:304
+#: mac/VoxNubis/Views/Sidebar.swift:313
 msgid "Notifications off"
 msgstr ""
 
 #. what a screen reader says for a conversation's unread badge.
 #. the chat badge on the small call window. {count} is how many messages of the call's conversation are unread; a click opens the chat.
 #. A conversation's tooltip in the sidebar while it has unread messages.
-#: shared/vox-core/src/conversations.rs:255
+#: shared/vox-core/src/conversations.rs:249
 #: shared/vox-core/src/mini_call.rs:359
 #: mac/VoxNubis/Views/UnreadMark.swift:37
 msgid "{count} unread message"
@@ -5069,7 +5099,7 @@ msgstr[0] ""
 
 #. what a screen reader says for a conversation's unread badge when one was mentioned. {words} is "4 unread messages".
 #. A conversation's tooltip in the sidebar when one was mentioned. {words} is 4 unread messages.
-#: shared/vox-core/src/conversations.rs:258
+#: shared/vox-core/src/conversations.rs:252
 #: mac/VoxNubis/Views/UnreadMark.swift:39
 msgid "{words}, mentioned"
 msgstr ""
@@ -5962,7 +5992,7 @@ msgstr ""
 
 #. A VoiceOver action on a conversation: makes it a favourite.
 #: shared/vox-core/src/palette/commands.rs:209
-#: mac/VoxNubis/Views/Sidebar.swift:204
+#: mac/VoxNubis/Views/Sidebar.swift:213
 msgid "Add to Favorites"
 msgstr ""
 
@@ -5973,8 +6003,8 @@ msgstr ""
 
 #. A VoiceOver action on a favourite conversation.
 #: shared/vox-core/src/palette/commands.rs:210
-#: mac/VoxNubis/Views/Sidebar.swift:204
-#: mac/VoxNubis/Views/Sidebar.swift:307
+#: mac/VoxNubis/Views/Sidebar.swift:213
+#: mac/VoxNubis/Views/Sidebar.swift:316
 msgid "Remove from Favorites"
 msgstr ""
 
@@ -6392,18 +6422,18 @@ msgid "A scheduled message needs text; Cancel it to send nothing"
 msgstr ""
 
 #. why a message was not sent, after "Not sent:". {count} is the server's limit.
-#: shared/vox-core/src/session.rs:287
+#: shared/vox-core/src/session.rs:299
 msgid "longer than the server's limit of {count} character"
 msgid_plural "longer than the server's limit of {count} characters"
 msgstr[0] ""
 
 #. why a file was not sent, after "Not sent:".
-#: shared/vox-core/src/session.rs:337
+#: shared/vox-core/src/session.rs:349
 msgid "the server does not allow attachments for this account"
 msgstr ""
 
 #. why a file was not sent, after "Not sent:": the server never said it arrived.
-#: shared/vox-core/src/session.rs:467
+#: shared/vox-core/src/session.rs:481
 msgid "the server has not confirmed the file"
 msgstr ""
 
@@ -6947,22 +6977,22 @@ msgid "This Week"
 msgstr ""
 
 #. A notice in the sidebar when the server's certificate was not trusted. {host} is the server's name.
-#: mac/VoxNubis/App/AccountModel.swift:194
+#: mac/VoxNubis/App/AccountModel.swift:198
 msgid "Not connected: the certificate of {host} is not trusted."
 msgstr ""
 
 #. A notice after signing out while not connected. Security is the name of a page in Nextcloud's personal settings.
-#: mac/VoxNubis/App/AccountModel.swift:221
+#: mac/VoxNubis/App/AccountModel.swift:225
 msgid "Signed out on this Mac. The app password could not be revoked while not connected: remove it in your Nextcloud's settings, Security."
 msgstr ""
 
 #. A notice when the sign-in could not be stored. {reason} is the system's words for why, in English.
-#: mac/VoxNubis/App/AccountModel.swift:304
+#: mac/VoxNubis/App/AccountModel.swift:309
 msgid "The credential could not be kept in the Keychain ({reason}). You will be asked to sign in again at the next start."
 msgstr ""
 
 #. A notice on the sign-in page after the server revoked the app password.
-#: mac/VoxNubis/App/AccountModel.swift:326
+#: mac/VoxNubis/App/AccountModel.swift:331
 msgid "The server no longer accepts this sign-in: sign in again."
 msgstr ""
 
@@ -6997,30 +7027,30 @@ msgid "Time of Day"
 msgstr ""
 
 #. What VoiceOver says when one's own microphone is turned on in a call.
-#: mac/VoxNubis/App/CallModel.swift:291
+#: mac/VoxNubis/App/CallModel.swift:294
 msgid "Unmuted"
 msgstr ""
 
 #. The call window's subtitle: how long the call has run (12:34) and how many are in it, oneself included.
-#: mac/VoxNubis/App/CallModel.swift:456
+#: mac/VoxNubis/App/CallModel.swift:460
 msgid "{length} · {count} person"
 msgid_plural "{length} · {count} people"
 msgstr[0] ""
 
 #. In the call window, when the camera is not allowed: where macOS allows it, as its System Settings names the places.
-#: mac/VoxNubis/App/CallModel.swift:475
+#: mac/VoxNubis/App/CallModel.swift:479
 msgid "The camera is not allowed: System Settings, Privacy & Security, Camera"
 msgstr ""
 
 #. In the call window, when the camera was asked for and the Mac has none.
 #. Settings, Audio and Video, where the camera's preview would be.
-#: mac/VoxNubis/App/CallModel.swift:502
+#: mac/VoxNubis/App/CallModel.swift:506
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:66
 msgid "No camera connected"
 msgstr ""
 
 #. In the call window, when the camera stopped by itself.
-#: mac/VoxNubis/App/CallModel.swift:503
+#: mac/VoxNubis/App/CallModel.swift:507
 msgid "The camera stopped: it may have been unplugged or taken by another app"
 msgstr ""
 
@@ -7066,119 +7096,119 @@ msgstr ""
 
 #. A View menu submenu: the order of the sidebar's conversations.
 #: mac/VoxNubis/App/Commands.swift:170
-#: mac/VoxNubis/Views/Sidebar.swift:444
+#: mac/VoxNubis/Views/Sidebar.swift:479
 msgid "Sort Conversations By"
 msgstr ""
 
 #. The View menu section over what the sidebar lists (All Conversations, Unread, Archived).
 #: mac/VoxNubis/App/Commands.swift:178
-#: mac/VoxNubis/App/Commands.swift:179
-#: mac/VoxNubis/Views/Sidebar.swift:347
+#: mac/VoxNubis/App/Commands.swift:181
+#: mac/VoxNubis/Views/Sidebar.swift:382
 msgid "Show"
 msgstr ""
 
 #. A View menu item: scrolls to the first unread message.
-#: mac/VoxNubis/App/Commands.swift:191
+#: mac/VoxNubis/App/Commands.swift:195
 msgid "Jump to New Messages"
 msgstr ""
 
 #. A View menu item: scrolls to the newest message.
-#: mac/VoxNubis/App/Commands.swift:194
+#: mac/VoxNubis/App/Commands.swift:198
 #: mac/VoxNubis/Views/ConversationPane.swift:171
 msgid "Jump to Newest"
 msgstr ""
 
 #. A View menu item, as Messages names it: the messages' text larger.
-#: mac/VoxNubis/App/Commands.swift:206
+#: mac/VoxNubis/App/Commands.swift:210
 msgid "Make Text Bigger"
 msgstr ""
 
 #. A View menu item, as Messages names it: the messages' text back to its normal size.
-#: mac/VoxNubis/App/Commands.swift:209
+#: mac/VoxNubis/App/Commands.swift:213
 msgid "Make Text Normal Size"
 msgstr ""
 
 #. A View menu item, as Messages names it: the messages' text smaller.
-#: mac/VoxNubis/App/Commands.swift:212
+#: mac/VoxNubis/App/Commands.swift:216
 msgid "Make Text Smaller"
 msgstr ""
 
 #. The menu bar's Conversation menu: what acts on the conversation in front.
-#: mac/VoxNubis/App/Commands.swift:220
+#: mac/VoxNubis/App/Commands.swift:224
 msgctxt "menu"
 msgid "Conversation"
 msgstr ""
 
 #. A Conversation menu item: the next conversation with unread messages.
-#: mac/VoxNubis/App/Commands.swift:229
+#: mac/VoxNubis/App/Commands.swift:233
 msgid "Next Unread"
 msgstr ""
 
 #. A Conversation menu item: the previous conversation with unread messages.
-#: mac/VoxNubis/App/Commands.swift:232
+#: mac/VoxNubis/App/Commands.swift:236
 msgid "Previous Unread"
 msgstr ""
 
 #. A Conversation menu item (Command-K): opens Go To, the search for conversations, people and commands.
-#: mac/VoxNubis/App/Commands.swift:236
+#: mac/VoxNubis/App/Commands.swift:240
 msgid "Go To…"
 msgstr ""
 
 #. The dimmed item of the Favorites submenu while no conversation is a favourite.
-#: mac/VoxNubis/App/Commands.swift:271
+#: mac/VoxNubis/App/Commands.swift:275
 msgid "No Favorites"
 msgstr ""
 
 #. A Format menu item: the selected text as inline code.
-#: mac/VoxNubis/App/Commands.swift:358
+#: mac/VoxNubis/App/Commands.swift:362
 msgid "Code"
 msgstr ""
 
 #. A Format menu item: the selected lines as a block of code.
-#: mac/VoxNubis/App/Commands.swift:360
+#: mac/VoxNubis/App/Commands.swift:364
 msgid "Code Block"
 msgstr ""
 
 #. A Format menu item: the selected lines as a quote.
-#: mac/VoxNubis/App/Commands.swift:361
+#: mac/VoxNubis/App/Commands.swift:365
 msgid "Quote"
 msgstr ""
 
 #. A Format menu item: the selected lines as a bulleted list.
-#: mac/VoxNubis/App/Commands.swift:362
+#: mac/VoxNubis/App/Commands.swift:366
 msgid "Bulleted List"
 msgstr ""
 
 #. A Format menu item: the selected lines as a numbered list.
-#: mac/VoxNubis/App/Commands.swift:363
+#: mac/VoxNubis/App/Commands.swift:367
 msgid "Numbered List"
 msgstr ""
 
 #. A Format menu item: makes the selected text a link.
-#: mac/VoxNubis/App/Commands.swift:366
+#: mac/VoxNubis/App/Commands.swift:370
 msgid "Link…"
 msgstr ""
 
 #. The menu bar's Message menu: what acts on the focused message.
-#: mac/VoxNubis/App/Commands.swift:382
+#: mac/VoxNubis/App/Commands.swift:386
 msgctxt "menu"
 msgid "Message"
 msgstr ""
 
 #. A Message menu item: give the message an emoji.
-#: mac/VoxNubis/App/Commands.swift:401
+#: mac/VoxNubis/App/Commands.swift:405
 #: mac/VoxNubis/Views/TimelineTable.swift:815
 msgid "Add Reaction…"
 msgstr ""
 
 #. A Message menu item: keep the message at the top of the conversation for every participant.
-#: mac/VoxNubis/App/Commands.swift:407
+#: mac/VoxNubis/App/Commands.swift:411
 #: mac/VoxNubis/Views/TimelineTable.swift:842
 msgid "Pin for Everyone"
 msgstr ""
 
 #. A Message menu item, as Finder names it: a preview of the message's file.
-#: mac/VoxNubis/App/Commands.swift:444
+#: mac/VoxNubis/App/Commands.swift:448
 #: mac/VoxNubis/Views/DetailsInspector.swift:729
 #: mac/VoxNubis/Views/DetailsInspector.swift:754
 #: mac/VoxNubis/Views/DetailsInspector.swift:758
@@ -7188,7 +7218,7 @@ msgstr ""
 
 #. A Message menu submenu, as Finder names it: the apps that open the message's file.
 #. The player's toolbar menu, as Finder names it: the apps that open the file.
-#: mac/VoxNubis/App/Commands.swift:447
+#: mac/VoxNubis/App/Commands.swift:451
 #: mac/VoxNubis/Views/PlayerWindow.swift:246
 #: mac/VoxNubis/Views/PlayerWindow.swift:247
 #: mac/VoxNubis/Views/PlayerWindow.swift:248
@@ -7198,40 +7228,40 @@ msgid "Open With"
 msgstr ""
 
 #. The dimmed item of Open With while the message has no file.
-#: mac/VoxNubis/App/Commands.swift:453
+#: mac/VoxNubis/App/Commands.swift:457
 msgid "No File"
 msgstr ""
 
 #. A Message menu item, as macOS names it: shares the message's text or files with another app.
-#: mac/VoxNubis/App/Commands.swift:456
+#: mac/VoxNubis/App/Commands.swift:460
 #: mac/VoxNubis/Views/TimelineTable.swift:909
 msgid "Share…"
 msgstr ""
 
 #. An item of Send Later: choose the date and time.
-#: mac/VoxNubis/App/Commands.swift:468
+#: mac/VoxNubis/App/Commands.swift:472
 #: mac/VoxNubis/Views/Composer.swift:92
 msgid "Custom…"
 msgstr ""
 
 #. The menu bar's Call menu.
-#: mac/VoxNubis/App/Commands.swift:492
+#: mac/VoxNubis/App/Commands.swift:496
 msgctxt "menu"
 msgid "Call"
 msgstr ""
 
 #. A Help menu item: opens the project's issues page.
-#: mac/VoxNubis/App/Commands.swift:559
+#: mac/VoxNubis/App/Commands.swift:563
 msgid "Report an Issue…"
 msgstr ""
 
 #. A Help menu item: opens Talk's web app on one's server.
-#: mac/VoxNubis/App/Commands.swift:562
+#: mac/VoxNubis/App/Commands.swift:566
 msgid "Open Talk in Browser"
 msgstr ""
 
 #. A Help menu item: copies the app's and macOS's versions, for a report.
-#: mac/VoxNubis/App/Commands.swift:568
+#: mac/VoxNubis/App/Commands.swift:572
 msgid "Copy Troubleshooting Information"
 msgstr ""
 
@@ -7252,13 +7282,13 @@ msgid_plural "{count} files to send. Return sends them, Escape removes them."
 msgstr[0] ""
 
 #. View > Show and the sidebar's filter: every conversation not archived.
-#: mac/VoxNubis/App/ConversationList.swift:730
-#: mac/VoxNubis/Views/Sidebar.swift:327
+#: mac/VoxNubis/App/ConversationList.swift:749
+#: mac/VoxNubis/Views/Sidebar.swift:336
 msgid "All Conversations"
 msgstr ""
 
 #. View > Show and the sidebar's filter: the conversations with unread messages.
-#: mac/VoxNubis/App/ConversationList.swift:731
+#: mac/VoxNubis/App/ConversationList.swift:750
 msgctxt "filter"
 msgid "Unread"
 msgstr ""
@@ -7428,7 +7458,7 @@ msgstr ""
 #: mac/VoxNubis/Views/BreakoutRooms.swift:147
 #: mac/VoxNubis/Views/ThreadPane.swift:67
 #: mac/VoxNubis/Views/ThreadPane.swift:72
-#: mac/VoxNubis/Views/ThreadPane.swift:185
+#: mac/VoxNubis/Views/ThreadPane.swift:187
 msgid "Rename…"
 msgstr ""
 
@@ -8357,64 +8387,64 @@ msgid "The order Go To learned from what you picked. Kept only on this Mac."
 msgstr ""
 
 #. The sidebar showing the unread conversations, while there are none.
-#: mac/VoxNubis/Views/Sidebar.swift:130
+#: mac/VoxNubis/Views/Sidebar.swift:139
 msgid "No Unread Conversations"
 msgstr ""
 
 #. Under No Archived Conversations in the sidebar.
-#: mac/VoxNubis/Views/Sidebar.swift:134
+#: mac/VoxNubis/Views/Sidebar.swift:143
 msgid "Archive a conversation from its menu to tidy the list."
 msgstr ""
 
 #. The sidebar's search: the heading over the commands and settings found.
-#: mac/VoxNubis/Views/Sidebar.swift:173
+#: mac/VoxNubis/Views/Sidebar.swift:182
 msgid "Commands"
 msgstr ""
 
 #. A conversation's swipe action: marks it read.
-#: mac/VoxNubis/Views/Sidebar.swift:189
+#: mac/VoxNubis/Views/Sidebar.swift:198
 msgid "Read"
 msgstr ""
 
 #. A conversation's swipe action: marks it unread.
-#: mac/VoxNubis/Views/Sidebar.swift:189
+#: mac/VoxNubis/Views/Sidebar.swift:198
 msgid "Unread"
 msgstr ""
 
 #. The sidebar's search: the heading over the messages found.
 #. What VoiceOver calls the conversation's list of messages.
-#: mac/VoxNubis/Views/Sidebar.swift:215
+#: mac/VoxNubis/Views/Sidebar.swift:224
 #: mac/VoxNubis/Views/TimelineTable.swift:68
 msgctxt "heading"
 msgid "Messages"
 msgstr ""
 
 #. The sidebar's search, while the server is searched for messages.
-#: mac/VoxNubis/Views/Sidebar.swift:228
+#: mac/VoxNubis/Views/Sidebar.swift:237
 msgid "Searching messages…"
 msgstr ""
 
 #. The sidebar's filter button: what the list shows; its tooltip and name for VoiceOver.
-#: mac/VoxNubis/Views/Sidebar.swift:357
-#: mac/VoxNubis/Views/Sidebar.swift:368
-#: mac/VoxNubis/Views/Sidebar.swift:377
+#: mac/VoxNubis/Views/Sidebar.swift:392
+#: mac/VoxNubis/Views/Sidebar.swift:403
+#: mac/VoxNubis/Views/Sidebar.swift:412
 msgid "Filter"
 msgstr ""
 
 #. What VoiceOver calls the sidebar's filter when archived conversations mention one or ring.
-#: mac/VoxNubis/Views/Sidebar.swift:380
+#: mac/VoxNubis/Views/Sidebar.swift:415
 msgid "Filter, Archived: {count} needs attention"
 msgid_plural "Filter, Archived: {count} need attention"
 msgstr[0] ""
 
 #. What VoiceOver calls the sidebar's filter with unread archived conversations.
-#: mac/VoxNubis/Views/Sidebar.swift:381
+#: mac/VoxNubis/Views/Sidebar.swift:416
 msgid "Filter, Archived: {count} unread"
 msgid_plural "Filter, Archived: {count} unread"
 msgstr[0] ""
 
 #. What VoiceOver says of a message found by the sidebar's search. {title} is its conversation, {time} when it was written, {text} its words.
-#: mac/VoxNubis/Views/Sidebar.swift:401
+#: mac/VoxNubis/Views/Sidebar.swift:436
 msgid "{title}, {time}: {text}"
 msgstr ""
 
@@ -8474,28 +8504,28 @@ msgid "Threads started here show up here."
 msgstr ""
 
 #. The cross in an open thread's header, its tooltip and its name for VoiceOver.
-#: mac/VoxNubis/Views/ThreadPane.swift:198
-#: mac/VoxNubis/Views/ThreadPane.swift:199
+#: mac/VoxNubis/Views/ThreadPane.swift:200
+#: mac/VoxNubis/Views/ThreadPane.swift:201
 msgid "Close the Thread"
 msgstr ""
 
 #. An open thread, when its messages could not be read.
-#: mac/VoxNubis/Views/ThreadPane.swift:226
+#: mac/VoxNubis/Views/ThreadPane.swift:228
 msgid "Cannot Show the Thread"
 msgstr ""
 
 #. What VoiceOver calls an open thread. {title} is its title.
-#: mac/VoxNubis/Views/ThreadPane.swift:256
+#: mac/VoxNubis/Views/ThreadPane.swift:262
 msgid "Thread {title}"
 msgstr ""
 
 #. New Thread: the title field's placeholder.
-#: mac/VoxNubis/Views/ThreadPane.swift:535
+#: mac/VoxNubis/Views/ThreadPane.swift:542
 msgid "What is it about?"
 msgstr ""
 
 #. New Thread: the message field's placeholder.
-#: mac/VoxNubis/Views/ThreadPane.swift:537
+#: mac/VoxNubis/Views/ThreadPane.swift:544
 msgid "The first message"
 msgstr ""
 

@@ -178,18 +178,12 @@ pub fn header_subtitle(in_call: bool, archived: bool, one_to_one: bool, line: &s
     }
 }
 
-/// Whether the open conversation's newest message, `newest`, unarchives it (SPEC.md, "Archived conversations"):
-/// archived, and the message is the account's own (`own_user`), not a system message, and newer than the list's last
-/// one, so it was just sent rather than found as the conversation opened. Talk itself never unarchives on one's own
-/// messages; writing in an archived conversation says it is in use again, as in Signal and WhatsApp.
-pub fn unarchives_on_send(conversation: &Conversation, newest: &Message, own_user: &str) -> bool {
-    use talk_api::chat::ActorType;
+/// Whether a message the person just wrote into the conversation from the app unarchives it (SPEC.md, "Archived
+/// conversations"; `driver::AccountDriver::wrote`): where it is archived. What the timeline shows decides nothing
+/// (a sensitive conversation's list has no last message to tell one's own message just sent from one found as it
+/// opened, or written in another client).
+pub fn unarchives_after_writing(conversation: &Conversation) -> bool {
     conversation.is_archived
-        && newest.actor_type == ActorType::Users
-        && newest.actor_id == own_user
-        && !newest.is_system()
-        && !newest.is_deleted()
-        && conversation.last_message.as_ref().is_none_or(|last| newest.id > last.id)
 }
 
 /// The open conversation's row follows its timeline: given the newest message the timeline shows, the conversation
@@ -658,26 +652,6 @@ mod tests {
         let mut sensitive = with(message("bob", "Bob", "Secret", ""), 2);
         sensitive.is_sensitive = true;
         assert_eq!(last_message_preview(&sensitive, "alice"), "");
-    }
-
-    #[test]
-    fn a_message_of_ones_own_just_sent_unarchives() {
-        let message = |id: i64, actor: &str, system: &str| -> Message {
-            serde_json::from_value(serde_json::json!({
-                "id": id, "token": "t", "actorType": "users", "actorId": actor, "actorDisplayName": actor, "timestamp": id * 10,
-                "message": "Hi", "systemMessage": system, "messageType": if system.is_empty() { "comment" } else { "system" }
-            }))
-            .unwrap()
-        };
-        let mut archived = conversation("t", 50, false);
-        archived.is_archived = true;
-        archived.last_message = Some(message(5, "alice", ""));
-        assert!(unarchives_on_send(&archived, &message(6, "alice", ""), "alice"));
-        assert!(!unarchives_on_send(&archived, &message(5, "alice", ""), "alice"), "the last one, found as it opened");
-        assert!(!unarchives_on_send(&archived, &message(6, "bob", ""), "alice"), "someone else's is the server's to decide");
-        assert!(!unarchives_on_send(&archived, &message(6, "alice", "message_pinned"), "alice"), "a pin is no message");
-        archived.is_archived = false;
-        assert!(!unarchives_on_send(&archived, &message(6, "alice", ""), "alice"), "not archived");
     }
 
     #[test]

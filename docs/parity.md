@@ -27,7 +27,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 233 | 232 |
+| Built | 234 | 233 |
 | Partly | 1 | 12 |
 | Not built | 14 | 21 |
 | N/A | 35 | 18 |
@@ -35,8 +35,8 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 7 |
 
-Of the 283 rows, 152 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-27 are **not yet** (a step brings it), 99 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
+Of the 284 rows, 152 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+27 are **not yet** (a step brings it), 100 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
 ### The gaps, with a recommendation
@@ -129,7 +129,8 @@ The rows behind each are marked **gap** in the tables below.
    is Go To's (decision 7), so it has no sidebar hits.
 9. Both apps forward through the core's `forward::send_each`, to several conversations at once, with an optional note
    sent first. Linux says the outcome in one toast, the Mac in the conversation. Both say a file that will not go (its
-   owner did not let it be shared on) as the dialog or sheet opens, Forward dim when nothing else would go.
+   owner did not let it be shared on) as the dialog or sheet opens, Forward dim when nothing else would go. The Mac's
+   thread pane forwards a reply older than the timeline holds, from the pane's own pages.
 10. Linux starts a thread from the composer's + menu (Thread…), the Threads page's plus and Go To's New Thread…,
    on a page in the details panel; the Mac from its + menu, Message > New Thread…, the popover's foot and Go To.
 11. Both keep the place across starts, with the cache: the core's reading places get the account's files
@@ -366,8 +367,9 @@ The rows behind each are marked **gap** in the tables below.
    menu too) lists the unread or archived conversations under their title with Show All, and carries Archived's
    badge; an open archived conversation has a bar under the toolbar with Unarchive, as the Mac's title has no
    subtitle. Linux pushes the Archived page from a row pinned above the account, as GNOME's sidebars push a
-   sub-list, and says "Archived" in the header's subtitle; it has no Unread filter (Next Unread, Alt+Shift+↓, steps
-   through them).
+   sub-list, and says "Archived" in the header's subtitle. The Mac's Unread keeps the selected conversation in place
+   once it is read, until the selection moves, as Messages does; Linux has no Unread filter (Next Unread,
+   Alt+Shift+↓, steps through them).
 
 ## Search and Go To
 
@@ -577,6 +579,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Send Pictures Smaller | Built | Built | |
 | Look Up Link Previews Here | Built | Built | |
 | Unarchive on New Messages | Built | Built | |
+| Its default given at connect, said once | Built (a toast, Change…) | Built (a note in the sidebar, Change…) | on purpose (the Mac has no toasts) |
 | Count Every Unread Conversation | Built | Built | |
 | Show Notifications | Built | Built (System Settings') [8] | on purpose |
 | Sounds for messages and calls | Built | Built (Ring) [3] | on purpose |

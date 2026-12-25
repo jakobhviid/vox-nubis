@@ -18,7 +18,7 @@ use crate::account::Account;
 use crate::details::ready_session;
 use crate::failure::worded;
 use crate::scheduled::refused;
-use crate::timeline::{Conversation, MessageView};
+use crate::timeline::{locked, Conversation, MessageView};
 use crate::{cancellable, BridgeError};
 
 /// How many threads the list asks for: the most Talk gives at once.
@@ -223,6 +223,7 @@ impl Conversation {
         })
         .await?;
         let has_older = page.messages.len() as u32 >= THREAD_PAGE;
+        locked(&self.inner.shown).thread_pages.extend(page.messages.iter().map(|message| (message.id, message.clone())));
         let own_user = &self.inner.own_user;
         let mut shown: Vec<MessageView> = Vec::new();
         let mut previous: Option<(String, i64)> = None;

@@ -9,7 +9,6 @@
 use std::sync::Arc;
 
 use vox_core::forward::{self, Forwarded};
-use vox_core::rows::held_messages;
 
 use crate::account::{Account, AccountEvent};
 use crate::conversations::ConversationRow;
@@ -62,10 +61,10 @@ impl Conversation {
         self.forward_part(id, None, targets, note).await
     }
 
-    /// What forwarding message `id` would leave out, said as Forward…'s sheet opens ([`ForwardPreview`]). A message
-    /// no longer shown sends nothing and says nothing.
+    /// What forwarding message `id` would leave out, said as Forward…'s sheet opens ([`ForwardPreview`]): a message
+    /// the timeline holds or the thread pane fetched. One no longer held anywhere sends nothing and says nothing.
     pub fn forward_preview(&self, id: i64) -> ForwardPreview {
-        let message = held_messages(&locked(&self.inner.shown).items).find(|message| message.id == id).cloned();
+        let message = locked(&self.inner.shown).message(id);
         message.map_or(ForwardPreview { withheld: None, sends: false }, |message| ForwardPreview::from(&Forwarded::of(&message)))
     }
 
@@ -81,7 +80,7 @@ impl Conversation {
 
 impl Conversation {
     async fn forward_part(&self, id: i64, file: Option<String>, targets: Vec<String>, note: String) -> Result<ForwardOutcome, BridgeError> {
-        let message = held_messages(&locked(&self.inner.shown).items).find(|message| message.id == id).cloned();
+        let message = locked(&self.inner.shown).message(id);
         let Some(message) = message else { return Err(BridgeError::Failed { reason: String::new(), kind: FailureKind::NotFound }) };
         let forwarded = match file {
             None => Forwarded::of(&message),

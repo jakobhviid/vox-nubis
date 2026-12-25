@@ -105,8 +105,10 @@ enum NotificationContent {
                                isMe: true)
             recipients = [own, sender]
         }
-        // The sender's picture is the person's own (`setImage(_:forParameterNamed:)` is not on macOS).
-        return INSendMessageIntent(recipients: recipients, outgoingMessageType: .outgoingMessageText, content: posted.said ?? posted.body,
+        // The sender's picture is the person's own (`setImage(_:forParameterNamed:)` is not on macOS). No content: the
+        // donation keeps who wrote and where in the system's store, never what they said (SECURITY.md); the
+        // notification's own body says it.
+        return INSendMessageIntent(recipients: recipients, outgoingMessageType: .outgoingMessageText, content: nil,
                                    speakableGroupName: posted.group.map { INSpeakableString(spokenPhrase: $0) },
                                    conversationIdentifier: token, serviceName: nil, sender: sender, attachments: nil)
     }

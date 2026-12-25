@@ -49,6 +49,13 @@ pub struct ThreadItem {
 }
 
 impl ThreadItem {
+    /// The message the summary's row reads for the conversation's read marker when it is seen: the thread's first
+    /// message, never its newest reply. Talk has one marker, and a reply may be newer than main messages under the
+    /// summary not yet seen, which the marker would pass; the replies are [`crate::threads::Seen`]'s.
+    pub fn reads(&self) -> i64 {
+        self.root
+    }
+
     pub fn from_summary(summary: &crate::timeline::ThreadSummary) -> Self {
         Self {
             root: summary.root.id,

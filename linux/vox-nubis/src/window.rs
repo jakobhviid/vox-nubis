@@ -1646,6 +1646,22 @@ impl Window {
         self.toasts.add_toast(toast);
     }
 
+    /// Vox Nubis's default for Unarchive on New Messages was just given on the account as it connected (SPEC.md,
+    /// "Archived conversations"): said once, with Change… opening Preferences at the setting.
+    fn unarchive_default_toast(self: &Rc<Self>) {
+        // Translators: a toast once, after signing in, when Vox Nubis turned on the Talk setting that brings an
+        // archived conversation back with each new message. "Unarchive on New Messages" and "All Messages" are the
+        // setting's name and choice in Preferences.
+        let toast = adw::Toast::builder().title(tr("Unarchive on New Messages is set to All Messages")).button_label(tr("Change…")).timeout(10).build();
+        let weak = Rc::downgrade(self);
+        toast.connect_button_clicked(move |_| {
+            if let Some(this) = weak.upgrade() {
+                crate::preferences::show_row(&this, vox_core::settings_rows::SettingId::UnarchiveOnNewMessages);
+            }
+        });
+        self.toasts.add_toast(toast);
+    }
+
     /// A toast with Undo, for an action the person may take back at once.
     pub fn toast_with_undo(self: &Rc<Self>, text: &str, undo: impl Fn(&Rc<Self>) + 'static) {
         let toast = adw::Toast::builder().title(text).button_label(tr("Undo")).build();
@@ -1992,6 +2008,7 @@ impl Window {
             }
             AccountEvent::OwnStatus { status, message, offered, .. } => self.own_status_changed(status, message.as_deref(), offered),
             AccountEvent::LeaveAnswered { notice, .. } => self.leave_told(notice),
+            AccountEvent::UnarchiveDefaultGiven => self.unarchive_default_toast(),
         }
     }
 

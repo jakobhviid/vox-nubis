@@ -783,7 +783,9 @@ impl CommandTask {
                     // the order they arrived, so answers older than this one matter to none after it.
                     let keep: BTreeSet<i64> = answered.iter().filter(|(_, at)| **at > received).map(|(id, _)| *id).collect();
                     answered.retain(|_, at| *at > received);
+                    let unconfirmed = self.chat.timeline().unconfirmed().len();
                     let applied = self.chat.timeline_mut().apply_new_keeping(page, &keep);
+                    self.chat.told_echoes(unconfirmed);
                     // A page may bring only a new common read, which changes one's own messages' marks.
                     changed = !applied.is_empty();
                     Ok(())

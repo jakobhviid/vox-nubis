@@ -120,6 +120,9 @@ pub enum AccountEvent {
     OwnStatus { status: Option<StatusType>, message: Option<String>, icon: Option<String>, offered: bool },
     /// A leave told again at a refresh was answered; `notice`: what to tell the person, once.
     LeaveAnswered { generation: Generation, notice: Option<&'static str> },
+    /// Vox Nubis's default for Talk's Unarchive on New Messages, All Messages, was just given on the account, as it
+    /// connected (SPEC.md, "Archived conversations"): tell the person once, with the way to the setting.
+    UnarchiveDefaultGiven,
 }
 
 /// What only the platform knows, and where the driver's events go.
@@ -209,6 +212,8 @@ struct State {
     /// does not put the old one back.
     status_asked: u64,
     capabilities_asked: u64,
+    /// The messages scheduled from this app, followed until Talk posts them (`send_later::ScheduledHere`).
+    scheduled_here: crate::send_later::ScheduledHere,
 }
 
 struct Inner {
@@ -256,6 +261,7 @@ impl AccountDriver {
             own_status: None,
             status_asked: 0,
             capabilities_asked: 0,
+            scheduled_here: Default::default(),
         };
         let inner = Inner {
             runtime,
@@ -394,7 +400,7 @@ impl AccountDriver {
         self.spawn(async move {
             let user_agent = driver.inner.user_agent.clone();
             let result = async {
-                let client = account.client(credentials, &user_agent)?;
+                let client = driver.watching(account.client(credentials, &user_agent)?);
                 let capabilities = client.capabilities().await?;
                 let network = NetworkWatch(Some(driver.inner.network.subscribe()));
                 Ok::<_, talk_api::Error>(Session { account, client, capabilities, network })
@@ -545,6 +551,7 @@ impl AccountDriver {
             state.network = None;
             state.list = AccountList::default();
             state.inbox = Inbox::default();
+            state.scheduled_here.clear();
             state.session.take()
         };
         self.inner.signin.send_modify(|signin| *signin += 1);
@@ -575,6 +582,7 @@ impl AccountDriver {
             // account's), its rows would open conversations before that session is there.
             state.list = AccountList::default();
             state.inbox = Inbox::default();
+            state.scheduled_here.clear();
             state.connection.answered().then(|| state.connection.banner())
         };
         self.inner.signin.send_modify(|signin| *signin += 1);
@@ -725,6 +733,7 @@ impl AccountDriver {
         for conversation in unnamed {
             self.ring_named(conversation, audible);
         }
+        self.follow_scheduled();
     }
 
     /// Tells the ring of a group's call whose list did not say who started it, once the chat's newest messages were
@@ -812,30 +821,93 @@ impl AccountDriver {
         self.state().list.threads_unread(token, replies)
     }
 
-    /// The open conversation's newest message: its row follows it. True when the row changed. A message of the
-    /// account's own just sent in an archived conversation unarchives it through Talk's endpoint
-    /// ([`crate::conversations::unarchives_on_send`]); the list then says so ([`AccountEvent::ListUpdated`]).
+    /// The open conversation's newest message: its row follows it. True when the row changed. It never unarchives
+    /// the conversation, whoever wrote it: what the person sends from this app does ([`AccountDriver::wrote`]).
     pub fn timeline_newest(&self, token: &str, newest: &Message) -> bool {
-        let (changed, client) = {
+        let changed = self.state().list.timeline_newest(token, newest);
+        if changed {
+            self.follow_scheduled();
+        }
+        changed
+    }
+
+    /// The session's client, telling this driver what the person writes from the app, through it or any of its
+    /// clones (`talk_api::Writing`): every kind of send the apps have goes through it.
+    fn watching(&self, client: Client) -> Client {
+        let inner = Arc::downgrade(&self.inner);
+        client.on_writing(move |writing| {
+            if let Some(inner) = inner.upgrade() {
+                AccountDriver { inner }.wrote(writing);
+            }
+        })
+    }
+
+    /// The person wrote into a conversation from the app (SPEC.md, "Archived conversations"): a message posted there
+    /// unarchives it, whatever kind it was (text, a reply, a thread's, a file, a voice message, a location, a poll,
+    /// a message passed on to it); one scheduled is followed until Talk posts it, which unarchives it then
+    /// (`send_later::ScheduledHere`). Talk itself never unarchives on one's own messages; writing in an archived
+    /// conversation says it is in use again, as in Signal and WhatsApp. What another client of the account sends
+    /// does not: it never comes here.
+    fn wrote(&self, writing: talk_api::Writing<'_>) {
+        match writing {
+            talk_api::Writing::Posted { token } => self.unarchive_after_writing(token),
+            talk_api::Writing::Scheduled { token, id, send_at } => self.state().scheduled_here.scheduled(token, id, send_at),
+            talk_api::Writing::Unscheduled { id, .. } => self.state().scheduled_here.unscheduled(id),
+        }
+    }
+
+    /// Unarchives the conversation the person wrote in, where it is archived (`conversations::unarchives_after_writing`):
+    /// the row comes back at once, and the server's answer has the last word; refused, the whole list is fetched
+    /// again, which puts the row back.
+    fn unarchive_after_writing(&self, token: &str) {
+        let client = {
             let mut state = self.state();
-            let own_user = state.session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default();
-            let unarchive = state.list.get(token).is_some_and(|conversation| crate::conversations::unarchives_on_send(conversation, newest, &own_user));
-            let client = state.session.as_ref().filter(|_| unarchive).map(|session| session.client.clone());
-            (state.list.timeline_newest(token, newest), client)
+            let Some(conversation) = state.list.get(token).filter(|conversation| crate::conversations::unarchives_after_writing(conversation)).cloned() else { return };
+            let Some(client) = state.session.as_ref().map(|session| session.client.clone()) else { return };
+            state.list.hold_change(Conversation { is_archived: false, ..conversation });
+            client
         };
-        if let Some(client) = client {
-            let (driver, token) = (self.clone(), token.to_string());
+        self.tell(vec![AccountEvent::ListUpdated { removed: Vec::new(), call_over: None }]);
+        let (driver, token) = (self.clone(), token.to_string());
+        self.spawn(async move {
+            match client.set_archived(&token, false).await {
+                Ok(conversation) => driver.hold_change(conversation),
+                Err(error) => {
+                    eprintln!("vox-nubis: unarchiving after a message failed: {error}");
+                    driver.refresh_fully();
+                }
+            }
+            driver.tell(vec![AccountEvent::ListUpdated { removed: Vec::new(), call_over: None }]);
+        });
+    }
+
+    /// Asks after the messages scheduled here whose time has passed in conversations that had activity since
+    /// (`send_later::ScheduledHere::due`): one posted unarchives its conversation.
+    fn follow_scheduled(&self) {
+        let (due, client) = {
+            let mut state = self.state();
+            if state.scheduled_here.is_empty() {
+                return;
+            }
+            let Some(client) = state.session.as_ref().map(|session| session.client.clone()) else { return };
+            let state = &mut *state;
+            let list = &state.list;
+            let due = state.scheduled_here.due(crate::now_seconds(), |token| list.get(token).map(|conversation| conversation.last_activity));
+            (due, client)
+        };
+        for token in due {
+            let (driver, client, signin) = (self.clone(), client.clone(), self.signin());
             self.spawn(async move {
-                match client.set_archived(&token, false).await {
-                    Ok(conversation) => {
-                        driver.hold_change(conversation);
-                        driver.tell(vec![AccountEvent::ListUpdated { removed: Vec::new(), call_over: None }]);
-                    }
-                    Err(error) => eprintln!("vox-nubis: unarchiving after a message failed: {error}"),
+                let Ok(listed) = client.scheduled_messages(&token).await else { return };
+                if !driver.current(signin) {
+                    return;
+                }
+                let posted = driver.state().scheduled_here.listed(&token, &listed, crate::now_seconds());
+                if posted {
+                    driver.unarchive_after_writing(&token);
                 }
             });
         }
-        changed
     }
 
     // The row's actions (the row menu, swipes, the Conversation menu), as Linux's window does them: each shows its
@@ -1360,8 +1432,8 @@ impl AccountDriver {
 
     /// Vox Nubis's default for Talk's Unarchive on New Messages, All Messages (SPEC.md, "Archived conversations"),
     /// given once per account as it connects, where the platform says it is still due; the capabilities, which carry
-    /// the setting, fetched again after, so Preferences show it. Failing, it is tried at the next connection, and the
-    /// first archive catches it too.
+    /// the setting, fetched again after, so Preferences show it, and the person told
+    /// ([`AccountEvent::UnarchiveDefaultGiven`]). Failing, it is tried at the next connection.
     fn give_unarchive_default(&self, session: &Session) {
         let key = session.account.key();
         let unarchive = session.capabilities.talk.as_ref().and_then(TalkCapabilities::unarchive);
@@ -1374,6 +1446,7 @@ impl AccountDriver {
             if client.set_talk_setting(always).await.is_ok() {
                 driver.inner.platform.unarchive_default_given(&key);
                 driver.capabilities_now().await;
+                driver.tell(vec![AccountEvent::UnarchiveDefaultGiven]);
             }
         });
     }
@@ -1448,6 +1521,112 @@ mod tests {
         drop(sender);
         assert_eq!(AccountDriver::leave_through_call(&client, "room", ended).await, Ok(()), "404: the session is gone");
         assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    /// A server that notes each request's method and path, answers a message for any message posted, the
+    /// conversation unarchived for an unarchive, `scheduled` for the scheduled messages, and 404 for the rest.
+    async fn noting_server(scheduled: serde_json::Value) -> (String, Arc<Mutex<Vec<String>>>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/", listener.local_addr().unwrap());
+        let noted = Arc::new(Mutex::new(Vec::new()));
+        let noting = noted.clone();
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let mut request = [0u8; 8192];
+                let read = socket.read(&mut request).await.unwrap_or(0);
+                let head = String::from_utf8_lossy(&request[..read]);
+                let line = head.lines().next().unwrap_or_default().split(' ').take(2).collect::<Vec<_>>().join(" ");
+                noting.lock().unwrap().push(line.clone());
+                let message = serde_json::json!({ "id": 9, "token": "t", "actorType": "users", "actorId": "ann", "actorDisplayName": "Ann", "timestamp": 9, "message": "Hi", "systemMessage": "", "messageType": "comment" });
+                let unarchived = serde_json::json!({ "id": 1, "token": "t", "type": 2, "displayName": "t", "participantType": 3, "lastActivity": 9, "isArchived": false, "isSensitive": true });
+                let (status, data) = match line.as_str() {
+                    "POST /ocs/v2.php/apps/spreed/api/v1/chat/t" => (201, message),
+                    "DELETE /ocs/v2.php/apps/spreed/api/v4/room/t/archive" => (200, unarchived),
+                    "GET /ocs/v2.php/apps/spreed/api/v1/chat/t/schedule" => (200, scheduled.clone()),
+                    _ => (404, serde_json::json!({})),
+                };
+                let body = serde_json::json!({ "ocs": { "meta": { "status": "ok", "statuscode": status }, "data": data } }).to_string();
+                let answer = format!("HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                let _ = socket.write_all(answer.as_bytes()).await;
+            }
+        });
+        (address, noted)
+    }
+
+    /// A driver signed in as ann at `server` (its client watched, as connecting makes it), with an archived sensitive
+    /// conversation `t` in its list: Talk gives such a conversation no last message.
+    fn driver_with_archived_sensitive(server: &str) -> (AccountDriver, Client) {
+        let driver = AccountDriver::new(Handle::current(), Arc::new(Recorder(Mutex::new(Vec::new()))), Arc::new(MemoryCredentials::default()), "test");
+        let client = driver.watching(Client::new(server, "test").unwrap().signed_in(talk_api::Credentials { login_name: "ann".into(), app_password: "none".into() }));
+        let server_version = talk_api::capabilities::ServerVersion { major: 35, minor: 0, micro: 0, string: "35.0.0".into() };
+        let capabilities = Capabilities { server: server_version, talk: None, reference_api: false, push: None, user_status: None };
+        let account = Account { server: server.into(), login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), trusted_certificates: Vec::new() };
+        let archived: Conversation = serde_json::from_value(serde_json::json!({
+            "id": 1, "token": "t", "type": 2, "displayName": "t", "participantType": 3, "lastActivity": 5, "isArchived": true, "isSensitive": true
+        }))
+        .unwrap();
+        {
+            let mut state = driver.state();
+            state.session = Some(Session { account, client: client.clone(), capabilities, network: NetworkWatch::default() });
+            state.list.hold_change(archived);
+        }
+        (driver, client)
+    }
+
+    fn own_message(id: i64) -> Message {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "token": "t", "actorType": "users", "actorId": "ann", "actorDisplayName": "Ann", "timestamp": 100 + id,
+            "message": "Mine", "systemMessage": "", "messageType": "comment"
+        }))
+        .unwrap()
+    }
+
+    async fn settle() {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+
+    #[tokio::test]
+    async fn writing_from_the_app_unarchives_and_what_the_timeline_shows_never_does() {
+        let (server, noted) = noting_server(serde_json::json!([])).await;
+        let (driver, client) = driver_with_archived_sensitive(&server);
+        let archived = || driver.list().get("t").unwrap().is_archived;
+        // Opened with one's own message newest, and again after a list refresh put the last message back to none; and
+        // a message of one's own written in another client, arriving in the open timeline.
+        driver.timeline_newest("t", &own_message(4));
+        let refreshed = Conversation { last_message: None, ..driver.list().get("t").unwrap().clone() };
+        driver.hold_change(refreshed);
+        driver.timeline_newest("t", &own_message(4));
+        driver.timeline_newest("t", &own_message(6));
+        settle().await;
+        assert!(archived(), "stays archived");
+        assert!(noted.lock().unwrap().is_empty(), "nothing asked of the server");
+        // A message sent from the app, through any clone of the session's client.
+        client.fresh_session().send_message("t", &talk_api::chat::SendMessage { message: "Hi".into(), ..Default::default() }).await.unwrap();
+        assert!(!archived(), "back in the list at once");
+        settle().await;
+        assert_eq!(*noted.lock().unwrap(), ["POST /ocs/v2.php/apps/spreed/api/v1/chat/t", "DELETE /ocs/v2.php/apps/spreed/api/v4/room/t/archive"]);
+        assert!(!archived(), "the server's answer");
+        driver.sign_out();
+    }
+
+    #[tokio::test]
+    async fn a_message_scheduled_from_the_app_unarchives_once_talk_posted_it() {
+        let (server, noted) = noting_server(serde_json::json!([])).await;
+        let (driver, client) = driver_with_archived_sensitive(&server);
+        let send_at = crate::now_seconds() - 1;
+        client.wrote(talk_api::Writing::Scheduled { token: "t", id: "77", send_at });
+        driver.timeline_newest("t", &own_message(4));
+        settle().await;
+        assert!(noted.lock().unwrap().is_empty(), "the conversation had no activity since its time");
+        // Talk posts it: the conversation's activity moves past its time (the open timeline's newest message here).
+        let mut posted = own_message(8);
+        posted.timestamp = send_at + 5;
+        driver.timeline_newest("t", &posted);
+        settle().await;
+        assert_eq!(*noted.lock().unwrap(), ["GET /ocs/v2.php/apps/spreed/api/v1/chat/t/schedule", "DELETE /ocs/v2.php/apps/spreed/api/v4/room/t/archive"]);
+        assert!(!driver.list().get("t").unwrap().is_archived);
+        driver.sign_out();
     }
 
     struct Recorder(Mutex<Vec<String>>);

@@ -238,7 +238,19 @@ impl ChatSession {
             None => return self.load_latest(50).await,
         };
         let page = self.client.wait_for_messages(&self.token, after, self.timeline.last_common_read(), wait, 100).await?;
-        Ok(self.timeline.apply_new(page))
+        let unconfirmed = self.timeline.unconfirmed().len();
+        let applied = self.timeline.apply_new(page);
+        self.told_echoes(unconfirmed);
+        Ok(applied)
+    }
+
+    /// After new messages were applied, where `unconfirmed` messages were unconfirmed before: one whose echo came went
+    /// into the conversation though its answer was lost, so the client says so as if it had been answered
+    /// (`talk_api::Writing::Posted`).
+    pub fn told_echoes(&self, unconfirmed: usize) {
+        if self.timeline.unconfirmed().len() < unconfirmed {
+            self.client.wrote(talk_api::Writing::Posted { token: &self.token });
+        }
     }
 
     /// Queues a text message and returns its reference id; [`ChatSession::send_next`] sends it.
@@ -439,7 +451,9 @@ impl ChatSession {
             return Ok(());
         }
         let recent = self.client.history(&self.token, None, ECHO_CHECK_LIMIT).await?;
+        let unconfirmed = self.timeline.unconfirmed().len();
         self.timeline.apply_new(ChatPage { messages: recent.messages.into_iter().rev().collect(), last_given: None, last_common_read: None });
+        self.told_echoes(unconfirmed);
         // Files are confirmed by their echo alone: a file posted a moment ago may not show yet, and uploading it
         // twice is worse than waiting. Only text goes back in the queue.
         let unconfirmed_texts: Vec<String> = self

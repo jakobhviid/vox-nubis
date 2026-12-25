@@ -414,7 +414,11 @@ fn thread_row(view: &Rc<ConversationView>, thread: &ThreadItem) -> gtk::Widget {
     let title = if thread.title.is_empty() { tr("Thread").to_string() } else { fill(tr("Thread “{title}”"), &[("title", &thread.title)]) };
     toggle.set_tooltip_text(Some(if thread.open { tr("Hide Replies") } else { tr("Show Replies") }));
     let heard = [Some(title.clone()), Some(count.clone()), new_replies.clone()].into_iter().flatten().collect::<Vec<_>>().join(", ");
-    toggle.update_property(&[gtk::accessible::Property::Label(&format!("{heard}. {}", if thread.open { tr("Hide Replies") } else { tr("Show Replies") }))]);
+    // Translators: what a screen reader says for the button that shows or hides a thread's replies in the timeline.
+    // {thread} is the thread ("Thread “Plans”, 3 replies, 2 new replies"), {action} what the button does ("Show
+    // Replies", "Hide Replies").
+    let heard = fill(tr("{thread}. {action}"), &[("thread", &heard), ("action", &if thread.open { tr("Hide Replies") } else { tr("Show Replies") })]);
+    toggle.update_property(&[gtk::accessible::Property::Label(&heard)]);
     let (root, open) = (thread.root, thread.open);
     toggle.connect_clicked(glib::clone!(
         #[weak]
@@ -442,7 +446,8 @@ fn thread_row(view: &Rc<ConversationView>, thread: &ThreadItem) -> gtk::Widget {
         row.append(&all);
     }
     let label = [Some(title), Some(count), new_replies, last].into_iter().flatten().collect::<Vec<_>>().join(", ");
-    view.describe_row(&row, RowInfo { newest: thread.newest, ..RowInfo::text(&label) });
+    // Seeing the summary reads its first message, not its newest reply (`ThreadItem::reads`).
+    view.describe_row(&row, RowInfo { newest: thread.reads(), ..RowInfo::text(&label) });
     row.upcast()
 }
 

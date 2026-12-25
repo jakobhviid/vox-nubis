@@ -488,6 +488,22 @@ mod tests {
     }
 
     #[test]
+    fn seeing_a_summary_reads_no_main_message_after_its_first() {
+        let items = timeline_with_a_thread(false);
+        let mut seen = Seen::new(12);
+        let mut read = crate::timeline::ReadMarker::new(12);
+        let (thread, _) = summary(&laid_out(&items, &seen));
+        // Scrolled up to the summary (Carol's 14 under it, off screen): its replies are seen, up to Bob's 15, ...
+        assert!(seen.see_rows(&items, ["m10", "t10"]));
+        assert_eq!(seen.seen(10), 15);
+        // ... and the read marker goes no further than its first message, so Carol's 14 stays unread.
+        assert_eq!(thread.reads(), 10);
+        read.see(thread.reads());
+        assert_eq!(read.seen(), 12);
+        assert_eq!(crate::timeline::count_unread(crate::rows::shown_messages(&items), read.seen(), "bob"), 1, "Carol's 14");
+    }
+
+    #[test]
     fn a_reply_open_under_its_summary_sees_its_thread_up_to_itself() {
         let items = timeline_with_a_thread(true);
         let mut seen = Seen::new(12);

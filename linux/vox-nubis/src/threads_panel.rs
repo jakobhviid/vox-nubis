@@ -70,6 +70,21 @@ fn open(conversation: &Rc<ConversationView>, opening: Opening) {
     navigation.push(&page);
 
     let state = Rc::new((client, token, navigation, Rc::downgrade(conversation), RefCell::new(None), Shared { threads: RefCell::new(None), list: list.downgrade(), unread: RefCell::new(Vec::new()) }));
+    // A thread's page in a window behind another is seen once its window comes forward (`saw` asks for both).
+    let weak = Rc::downgrade(&state);
+    let watched = Cell::new(false);
+    state.2.connect_realize(move |navigation| {
+        let Some(window) = navigation.root().and_downcast::<gtk::Window>() else { return };
+        if watched.replace(true) {
+            return;
+        }
+        let weak = weak.clone();
+        window.connect_is_active_notify(move |window| {
+            if let (true, Some(state)) = (window.is_active(), weak.upgrade()) {
+                saw(&state);
+            }
+        });
+    });
     // Starting a thread where the person may write and the server has threads; not offered where it can never be.
     if conversation.here().start_thread() {
         // Translators: the button in the Threads page's header, and the menus' item, that starts a thread.
@@ -315,7 +330,9 @@ fn fill_list(list: &gtk::ListBox, state: &State, threads: Option<&ThreadList>, f
         let row = adw::ActionRow::builder()
             // New replies: the title bold, as an unread conversation's name is in the list.
             .title(if new_replies.is_some() { format!("<b>{title}</b>") } else { title.to_string() })
-            .subtitle(format!("{replies} · {}", crate::util::short_time(thread.last_activity)))
+            // Translators: under a thread's title in the conversation's Threads page: {replies} counts its replies ("3
+            // replies"), {time} is its last activity (a clock time or a date).
+            .subtitle(fill(tr("{replies} · {time}"), &[("replies", &replies), ("time", &crate::util::short_time(thread.last_activity))]))
             .activatable(true)
             .build();
         if let Some(count) = new_replies {

@@ -441,8 +441,10 @@ text, a link that goes to the first message ("Going to an older message") and op
 without threads, every message is a message of the timeline.
 
 **A reply is read when the person sees it:** its summary on screen, or the thread's page open in the window in front
-(SPEC.md, "Threads"). Talk keeps one read marker per conversation, so a reply folded into a summary off screen would
-otherwise count as read as soon as a newer message at the foot was. While a thread has replies not seen and its
+(SPEC.md, "Threads"). Talk keeps one read marker per conversation, which a newer message read moves past a reply
+folded into a summary off screen, so the app keeps the reply's mark itself while the conversation is open (opened
+again, after a restart or on another device, Talk's marker decides); seeing a summary reads up to its first message
+only, never past main messages not seen. While a thread has replies not seen and its
 summary is off screen, a pill at the timeline's foot says so, "New reply in Release planning" ("New replies in 2
 threads" for more), in the jump button's family (an OSD pill with an accent dot, centred on the messages' column,
 the messages given room above it so it covers none). A click goes to the newest such summary and opens the thread

@@ -165,6 +165,7 @@ impl Client {
         };
         let request = self.request(reqwest::Method::POST, "ocs/v2.php/apps/files_sharing/api/v1/shares").map_err(AttachFailure::uploading)?.json(&share);
         ocs::send::<serde_json::Value>(request, "sharing a file into the conversation").await.map_err(AttachFailure::posting)?;
+        self.wrote(crate::Writing::Posted { token: target.token });
         let final_name = path.rsplit('/').next().unwrap_or(&path).to_string();
         Ok(Attached { path, name: final_name })
     }
@@ -181,7 +182,9 @@ impl Client {
             talk_meta_data: meta.talk_meta_data(),
         };
         let request = self.request(reqwest::Method::POST, "ocs/v2.php/apps/files_sharing/api/v1/shares")?.json(&share);
-        ocs::send::<serde_json::Value>(request, "sharing a file into the conversation").await.map(|_| ())
+        ocs::send::<serde_json::Value>(request, "sharing a file into the conversation").await?;
+        self.wrote(crate::Writing::Posted { token });
+        Ok(())
     }
 
     async fn attach_via_draft<R, P>(
@@ -218,6 +221,7 @@ impl Client {
                 "talkMetaData": meta.talk_meta_data(),
             }));
         let posted: AttachmentPosted = ocs::send(post, "posting the attachment").await.map_err(AttachFailure::posting)?.data;
+        self.wrote(crate::Writing::Posted { token: target.token });
         // `renames` maps the name asked for to the one given, when it had to change.
         let final_name = posted
             .renames

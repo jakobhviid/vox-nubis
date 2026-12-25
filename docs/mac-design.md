@@ -219,10 +219,11 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
 - **The filter,** as Messages for Mac filters its list (macOS 27: a round glass button with
   `line.3.horizontal.decrease` over the sidebar, a menu of its lists, each with its symbol, the one shown ticked; and
   the same lists in the View menu): a toolbar button over the sidebar, beside New Conversation, whose menu has All
-  Conversations, Unread and Archived (Archived where the server archives), also in the View menu as radio items
-  under Show. Chosen, Unread or Archived lists those rows alone, without the favourites' grid (an unread favourite is
-  a row there), under a title that says which ("Archived", as a section's header) with Show All, a link button, the
-  way back; the button's symbol is filled while the list shows less than all; empty, the list says "No Unread
+  Conversations, Unread and Archived (Archived where the server archives, in both), also in the View menu as radio
+  items under Show. Chosen, Unread or Archived lists those rows alone, without the favourites' grid (an unread
+  favourite is a row there), under a title that says which ("Archived", as a section's header) with Show All, a link
+  button, the way back. Unread keeps the selected conversation in its place once it is read, until the selection
+  moves, as Messages does, so the arrow keys step on from it; the button's symbol is filled while the list shows less than all; empty, the list says "No Unread
   Conversations" or "No Archived Conversations". The choice is kept in the app's settings. Archived's badge rides on
   the filter's button, Badge's capsule at its upper trailing corner: in the accent colour for those that need the
   person (an unread mention, an unread one-to-one, a call), grey for the count of every unread one where Settings
@@ -813,8 +814,14 @@ and the core makes them square; another image (HEIC from Photos, TIFF) becomes a
 - **Toasts do not exist on the Mac.** Linux's toasts become: Undo in the Edit menu (⌘Z) for what can be taken back at
   once (Archive, Mark Unread from Here, Leave's Archive Instead), named after the act ("Undo Archive", "Undo Mark
   Unread"), with Redo, on the window's undo manager as Mail's Undo Archive is; the change
-  itself, shown in place, for what needs no word ("Pinned" shows as the pin); and a short banner at the top of the
-  conversation for a failure ("Could not pin the message: the server refused."), gone after a while or on a click.
+  itself, shown in place, for what needs no word ("Pinned" shows as the pin); a short banner at the top of the
+  conversation for a failure ("Could not pin the message: the server refused."), gone after a while or on a click;
+  and, for what the person should hear of once and may want to change, a note among the sidebar's notices until
+  closed. The one such note: after an account connects and Vox Nubis turns Talk's Unarchive on New Messages to All
+  Messages (SPEC.md, "Archived conversations"), "Unarchive on New Messages is set to All Messages" with Change…, which
+  opens Settings at General, where the setting is (Linux's toast, with its Change…). A note rather than a
+  notification: it is about the app's own setting, said while the window is in front after signing in, and a
+  notification would stay in Notification Center long after it mattered.
 
 ## The menu bar
 
@@ -1342,8 +1349,8 @@ with the call's length brings the call window forward.
 While the open conversation is archived, a quiet glass bar under the toolbar (under the call bar when both show), as
 Mail's bar over a message in Junk: an archive box, "This conversation is archived." in the secondary colour, and
 Unarchive. The Mac's title shows no subtitle (Messages' picture and name), so the bar is where the state shows;
-Linux says "Archived" in its header's subtitle instead. Sending a message there unarchives the conversation
-(SPEC.md, "Archived conversations"), and the bar goes with the server's answer.
+Linux says "Archived" in its header's subtitle instead. Sending a message there from the app unarchives the
+conversation (SPEC.md, "Archived conversations"), and the bar goes at once; the server's answer has the last word.
 
 ## Accessibility
 
@@ -1407,7 +1414,8 @@ Linux says "Archived" in its header's subtitle instead. Sending a message there 
 
 1. **The menu bar** holds every command; Linux's header bar menus and its shortcuts dialog have no counterpart (the
    help has a page of keys).
-2. **No toasts:** Undo is ⌘Z in the Edit menu; outcomes show in place; failures in a short banner.
+2. **No toasts:** Undo is ⌘Z in the Edit menu; outcomes show in place; failures in a short banner; the one notice
+   to hear once (Unarchive on New Messages given its default) a note at the sidebar's top until closed.
 3. **Closing the window never quits;** ⌘Q always does, asking first only during a call. No Run in Background setting,
    no first-close notification; Open at Login is offered once after the first sign-in.
 4. **Archived is a filter** of the sidebar (All Conversations, Unread, Archived, as Messages filters its list), not a

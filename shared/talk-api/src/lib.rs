@@ -196,8 +196,37 @@ pub struct Client {
     http: std::sync::Arc<Http>,
     credentials: Option<Credentials>,
     // Shared, as a client is cloned into every task (and kept small, inside the call stack's enums).
-    user_agent: std::sync::Arc<str>,
+    fixed: std::sync::Arc<Fixed>,
     trust: Trust,
+}
+
+/// What a client and its clones share and never change: its name to the server, and the watcher told what it writes
+/// into conversations ([`Client::on_writing`]).
+struct Fixed {
+    user_agent: String,
+    writing: Option<Watcher>,
+}
+
+/// The watcher of what a client writes ([`Writing`]).
+type Watcher = Box<dyn Fn(Writing<'_>) + Send + Sync>;
+
+impl std::fmt::Debug for Fixed {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Fixed").field("user_agent", &self.user_agent).field("watched", &self.writing.is_some()).finish()
+    }
+}
+
+/// What a client wrote into a conversation, as the server took it: told to the watcher [`Client::on_writing`] gives
+/// it, after the server's answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Writing<'a> {
+    /// A message posted into the conversation `token`: text (a reply, a thread's first message or reply), a file
+    /// (shared, attached or passed on), a rich object (a location, a contact), or a poll.
+    Posted { token: &'a str },
+    /// A message scheduled, or its time changed: Talk posts it itself at `send_at` (seconds since the epoch).
+    Scheduled { token: &'a str, id: &'a str, send_at: i64 },
+    /// A scheduled message deleted before Talk posted it.
+    Unscheduled { token: &'a str, id: &'a str },
 }
 
 /// A client's connections and cookies, shared by its clones. The connections can be replaced ([`Client::reconnect`])
@@ -248,7 +277,23 @@ impl Client {
     pub fn new_trusting(server: &str, user_agent: &str, trust: Trust) -> Result<Self> {
         let base = base_url(server)?;
         let http = std::sync::Arc::new(Http::new(user_agent, &trust)?);
-        Ok(Self { base, http, credentials: None, user_agent: user_agent.into(), trust })
+        Ok(Self { base, http, credentials: None, fixed: std::sync::Arc::new(Fixed { user_agent: user_agent.into(), writing: None }), trust })
+    }
+
+    /// The same client, telling `watcher` what it and its clones write into conversations ([`Writing`]), once the
+    /// server took it: how the app follows what the person sends from it, whatever sends it, apart from what other
+    /// clients of the account send. A failed request tells nothing.
+    pub fn on_writing(&self, watcher: impl Fn(Writing<'_>) + Send + Sync + 'static) -> Self {
+        let fixed = Fixed { user_agent: self.fixed.user_agent.clone(), writing: Some(Box::new(watcher)) };
+        Self { fixed: std::sync::Arc::new(fixed), ..self.clone() }
+    }
+
+    /// Tells the watcher ([`Client::on_writing`]), where there is one. Public for what learns later that a message
+    /// went (an unconfirmed message found among the server's).
+    pub fn wrote(&self, writing: Writing<'_>) {
+        if let Some(watcher) = &self.fixed.writing {
+            watcher(writing);
+        }
     }
 
     /// The certificates this client accepts beyond the system's.
@@ -267,7 +312,7 @@ impl Client {
     /// Each signed-in client keeps its own cookies: Talk holds the conversation session a call needs in Nextcloud's
     /// session cookie, so two accounts must never share one. Clones of a signed-in client share its cookies.
     pub fn signed_in(&self, credentials: Credentials) -> Self {
-        let http = Http::new(&self.user_agent, &self.trust).map(std::sync::Arc::new).unwrap_or_else(|_| self.http.clone());
+        let http = Http::new(&self.fixed.user_agent, &self.trust).map(std::sync::Arc::new).unwrap_or_else(|_| self.http.clone());
         Self { credentials: Some(credentials), http, ..self.clone() }
     }
 
@@ -275,7 +320,7 @@ impl Client {
     /// conversation. A call and the chat's typing signaling each need one, or they would share (and steal) one
     /// conversation session's signaling.
     pub fn fresh_session(&self) -> Self {
-        let http = Http::new(&self.user_agent, &self.trust).map(std::sync::Arc::new).unwrap_or_else(|_| self.http.clone());
+        let http = Http::new(&self.fixed.user_agent, &self.trust).map(std::sync::Arc::new).unwrap_or_else(|_| self.http.clone());
         Self { http, ..self.clone() }
     }
 
@@ -284,7 +329,7 @@ impl Client {
     /// network was down), and a request sent on it would wait out its whole deadline. Requests on their way keep
     /// theirs.
     pub fn reconnect(&self) {
-        if let Ok(fresh) = http_client(&self.user_agent, &self.trust, &self.http.cookies) {
+        if let Ok(fresh) = http_client(&self.fixed.user_agent, &self.trust, &self.http.cookies) {
             *self.http.pool.write().unwrap_or_else(std::sync::PoisonError::into_inner) = fresh;
         }
     }
@@ -372,6 +417,79 @@ pub fn base_url(server: &str) -> Result<Url> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A server answering each request, one per connection, by its method and path: `answers` gives the status and
+    /// the OCS data.
+    async fn canned(answers: fn(&str) -> (u16, serde_json::Value)) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else { return };
+                tokio::spawn(async move {
+                    let mut buffer = Vec::new();
+                    let mut chunk = [0u8; 4096];
+                    let head = loop {
+                        let Ok(read) = stream.read(&mut chunk).await else { return };
+                        if read == 0 {
+                            return;
+                        }
+                        buffer.extend_from_slice(&chunk[..read]);
+                        if let Some(end) = buffer.windows(4).position(|window| window == b"\r\n\r\n") {
+                            break String::from_utf8_lossy(&buffer[..end]).to_string();
+                        }
+                    };
+                    let line = head.lines().next().unwrap_or_default().split(' ').take(2).collect::<Vec<_>>().join(" ");
+                    let (status, data) = answers(&line);
+                    let body = serde_json::json!({ "ocs": { "meta": { "status": "ok", "statuscode": status }, "data": data } }).to_string();
+                    let answer = format!("HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                    let _ = stream.write_all(answer.as_bytes()).await;
+                });
+            }
+        });
+        address
+    }
+
+    #[tokio::test]
+    async fn what_a_client_writes_is_told_once_the_server_took_it() {
+        let address = canned(|line| {
+            let message = serde_json::json!({ "id": 7, "token": "t", "actorType": "users", "actorId": "ann", "actorDisplayName": "Ann", "timestamp": 1, "message": "Hi", "systemMessage": "", "messageType": "comment" });
+            let scheduled = serde_json::json!({ "id": "99", "actorType": "users", "actorId": "ann", "message": "Later", "createdAt": 1, "sendAt": 500 });
+            let poll = serde_json::json!({ "id": 3, "question": "Q?", "options": ["A", "B"], "status": 0, "resultMode": 0, "maxVotes": 1, "actorType": "users", "actorId": "ann", "actorDisplayName": "Ann", "numVoters": 0, "votes": [] });
+            match line {
+                "POST /ocs/v2.php/apps/spreed/api/v1/chat/t" => (201, message),
+                "POST /ocs/v2.php/apps/spreed/api/v1/chat/refused" => (400, serde_json::json!({ "error": "message" })),
+                "POST /ocs/v2.php/apps/spreed/api/v1/chat/t/schedule" => (201, scheduled),
+                "DELETE /ocs/v2.php/apps/spreed/api/v1/chat/t/schedule/99" => (200, serde_json::json!({})),
+                "POST /ocs/v2.php/apps/spreed/api/v1/poll/t" => (201, poll),
+                _ => (404, serde_json::json!({})),
+            }
+        })
+        .await;
+        let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let noted = told.clone();
+        let credentials = Credentials { login_name: "ann".into(), app_password: "none".into() };
+        let client = Client::new(&address, "test").unwrap().signed_in(credentials).on_writing(move |writing| noted.lock().unwrap().push(format!("{writing:?}")));
+        let clone = client.fresh_session();
+        clone.send_message("t", &chat::SendMessage { message: "Hi".into(), ..Default::default() }).await.unwrap();
+        assert!(client.send_message("refused", &chat::SendMessage { message: "No".into(), ..Default::default() }).await.is_err());
+        let poll = polls::NewPoll { question: "Q?".into(), options: vec!["A".into(), "B".into()], max_votes: 1, ..Default::default() };
+        client.create_poll("t", &poll).await.unwrap();
+        client.create_poll("t", &polls::NewPoll { draft: true, ..poll }).await.unwrap();
+        client.schedule_message("t", &scheduled::NewScheduledMessage { message: "Later".into(), send_at: 500, ..Default::default() }).await.unwrap();
+        client.delete_scheduled_message("t", "99").await.unwrap();
+        assert_eq!(
+            *told.lock().unwrap(),
+            [
+                "Posted { token: \"t\" }",
+                "Posted { token: \"t\" }",
+                "Scheduled { token: \"t\", id: \"99\", send_at: 500 }",
+                "Unscheduled { token: \"t\", id: \"99\" }"
+            ],
+            "a clone tells too; a refused message and a draft poll tell nothing"
+        );
+    }
 
     #[tokio::test]
     async fn reconnecting_takes_a_new_connection_and_keeps_the_cookies() {

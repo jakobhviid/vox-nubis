@@ -2353,12 +2353,18 @@ list is in the core and shared with Linux, so the Mac renders and asks.
 - **Row actions in the driver.** Favourite, archive, mark read and unread, the notifications level, leave and
   starting a one-to-one are `AccountDriver` methods (`set_favorite`, `set_archived`, `mark_read`, `mark_unread`,
   `set_notification_level`, `leave`, `one_to_one`): each puts its result in the list at once and holds it against
-  lists asked for before, and the bridge's async calls wrap them and tell `ListUpdated`. Unarchiving on one's own
-  message is the driver's too, in `AccountDriver::timeline_newest`, which both apps call with the open
-  conversation's newest message (`conversations::unarchives_on_send`): one place for every way a message leaves
-  (text, files, voice, polls, the call's chat), and a message found as the conversation opens, not newer than the
-  list's, never counts. It tells `ListUpdated` once the server answers. Linux's window still has
-  its own copies of these (ROADMAP.md, M3, step 4).
+  lists asked for before, and the bridge's async calls wrap them and tell `ListUpdated`. Unarchiving after the person
+  writes is the driver's too, from what the session's client posts: `talk_api::Client::on_writing` gives a client a
+  watcher, which every clone carries and which each request that posts into a conversation (a message, a rich
+  object, a file shared or attached, a poll) or schedules one tells once the server took it (`talk_api::Writing`);
+  the driver's (`AccountDriver::wrote`) unarchives the conversation, the row at once and the server's answer after,
+  and follows a scheduled message until Talk posts it (`send_later::ScheduledHere`). One place for every way a
+  message leaves the app, the ones a platform sends itself (a thread's reply, a poll) and those still to come, and
+  nothing that arrives counts: the timeline cannot tell one's own message just sent from one written in another
+  client, nor, in a sensitive conversation whose list has no last message, from one found as it opens. An unconfirmed
+  message whose echo arrives tells the watcher then (`ChatSession::told_echoes`). The alternative that lost was
+  reading the open timeline's newest message (it unarchived a sensitive conversation as it opened, and on another
+  client's message). Linux's window still has its own copies of these (ROADMAP.md, M3, step 4).
 - **Opening in passing.** `Passing` is the core's rule for a selection the arrow keys move (open once it rests for
   300 ms); the app tells a key's move from a click with a local key monitor. `set_open` tells the driver which
   conversation is open.

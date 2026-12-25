@@ -159,6 +159,8 @@ struct ThreadPane: View {
     @State private var sending = false
     @State private var renaming = false
     @FocusState private var fieldFocused: Bool
+    /// Whether the pane's window is the key window of the app in front: only then are its replies seen.
+    @Environment(\.controlActiveState) private var activeState
 
     private var title: String { info?.title ?? (thread.title.isEmpty ? tr("Thread", comment: "A thread without a title, in the threads pane.") : thread.title) }
 
@@ -251,6 +253,10 @@ struct ThreadPane: View {
         }
         .onChange(of: model.threadFieldSerial, initial: true) { _, _ in
             DispatchQueue.main.async { fieldFocused = true }
+        }
+        // Its window comes forward (clicked, or the app activated): the replies it shows are seen then.
+        .onChange(of: activeState) { _, state in
+            if state == .key { saw() }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(tr("Thread {title}", ["title": title], comment: "What VoiceOver calls an open thread. {title} is its title."))
@@ -362,9 +368,10 @@ struct ThreadPane: View {
         }
     }
 
-    /// The pane shows the thread, with the app in front: its replies are seen, and its summary drops its mark.
+    /// The pane shows the thread, in the key window of the app in front: its replies are seen, and its summary drops
+    /// its mark. Loaded behind another window, they are seen once its window comes forward (`activeState`).
     private func saw() {
-        guard NSApp.isActive, let newest = messages?.last?.id else { return }
+        guard NSApp.isActive, activeState == .key, let newest = messages?.last?.id else { return }
         model.sawThread(thread.id, upTo: newest)
     }
 

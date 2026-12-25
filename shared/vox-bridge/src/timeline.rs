@@ -285,7 +285,8 @@ pub struct TimelineRow {
     pub id: u64,
     /// The core's key (`m<id>`, `d<day>`, ...).
     pub key: String,
-    /// The newest message the row stands for (0 for a line between messages): seeing the row sees it.
+    /// The newest message the row reads for the read marker when it is seen (0 for a line between messages): a
+    /// thread's summary its first message, its replies being the thread's to see (`ThreadItem::reads`).
     pub newest: i64,
     pub content: RowContent,
 }
@@ -483,6 +484,16 @@ pub(crate) struct Shown {
     /// The newest system message followed that changed the conversation's settings or its call (read-only, the lobby,
     /// a call started): a newer one fetches the conversation at once (`follow_settings`).
     settings_seen: i64,
+    /// The thread pane's messages as fetched, by id: a reply older than the timeline holds is acted on from there
+    /// (Forward…), as it is not among `items`.
+    pub(crate) thread_pages: std::collections::HashMap<i64, Message>,
+}
+
+impl Shown {
+    /// A message the person can act on: one the timeline holds, or one the thread pane fetched.
+    pub(crate) fn message(&self, id: i64) -> Option<Message> {
+        held_messages(&self.items).find(|message| message.id == id).or_else(|| self.thread_pages.get(&id)).cloned()
+    }
 }
 
 pub(crate) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -517,6 +528,9 @@ pub(crate) struct Inner {
     arrivals: Mutex<vox_core::arrivals::Arrivals>,
     /// Whether this view says arrivals now: it shows in the key window of the active app ([`Conversation::set_saying`]).
     saying: AtomicBool,
+    /// The call window's Chat inspector: its threads' unseen replies leave the list's row to the main window's view,
+    /// whose own they would contradict (each view keeps what it has seen).
+    beside_call: bool,
 }
 
 impl Inner {
@@ -543,7 +557,7 @@ impl Inner {
         // A reply folded off screen keeps the conversation's row unread while it is open, though Talk's one read marker
         // passes it once a newer message is read.
         let thread_replies: u32 = unread_threads.iter().map(|thread| thread.replies).sum();
-        if self.account.threads_unread(&self.token, thread_replies) {
+        if !self.beside_call && self.account.threads_unread(&self.token, thread_replies) {
             self.account_listener.event(crate::account::AccountEvent::ListUpdated { removed: Vec::new() });
         }
         let old: Vec<(String, u64)> = shown.rows.iter().map(|(_, key, fingerprint)| (key.clone(), *fingerprint)).collect();
@@ -623,7 +637,9 @@ impl Inner {
                 );
                 let unread_line = (thread.unread > 0).then(|| vox_core::threads::new_replies_line(thread.unread));
                 if let Some(line) = &unread_line {
-                    label = format!("{label}, {line}");
+                    // Translators: what VoiceOver says for a thread's summary with new replies. {summary} is the
+                    // thread and its replies ("Thread Plans, 3 replies"), {new} how many are new ("2 new replies").
+                    label = vox_core::i18n::fill(vox_core::i18n::tr("{summary}, {new}"), &[("summary", &label), ("new", line)]);
                 }
                 let view = ThreadView {
                     root: thread.root,
@@ -638,7 +654,7 @@ impl Inner {
                     unread_line,
                     label,
                 };
-                (thread.newest, RowContent::Thread { thread: view })
+                (thread.reads(), RowContent::Thread { thread: view })
             }
             RowKind::ThreadReply { message, own } => (message.id, RowContent::ThreadReply { message: self.message(message, true, *own, ended) }),
             RowKind::Typing => (0, RowContent::Typing),
@@ -1140,6 +1156,7 @@ impl Account {
             who_reacted: vox_core::reactions::WhoReacted::new(),
             // What the list has already follows the last message it knows; only newer changes fetch it again.
             settings_seen: conversation.as_ref().and_then(|conversation| conversation.last_message.as_ref()).map_or(0, |message| message.id),
+            thread_pages: Default::default(),
         };
         let inner = Arc::new(Inner {
             listener,
@@ -1158,6 +1175,7 @@ impl Account {
             line_mover: Mutex::new(None),
             arrivals: Mutex::new(vox_core::arrivals::Arrivals::default()),
             saying: AtomicBool::new(false),
+            beside_call,
         });
         let platform = Arc::new(Platform { inner: inner.clone() });
         // Look Up Link Previews Here, as the conversation opens (Settings, General).
@@ -1596,6 +1614,7 @@ mod tests {
             pin_shown: None,
             who_reacted: vox_core::reactions::WhoReacted::new(),
             settings_seen: 0,
+            thread_pages: Default::default(),
         }
     }
 

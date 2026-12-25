@@ -22,6 +22,7 @@ struct Sidebar: View {
     let activate: (PaletteRow) -> Void
 
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         let sections = list.sections
@@ -43,7 +44,7 @@ struct Sidebar: View {
         List(selection: $list.selection) {
             // The connection's banner and a failure's notice: rows of the source list, not boxes of a colour of
             // their own over it (docs/mac-design.md, "macOS 27's look").
-            if account.banner != nil || list.failure != nil {
+            if account.banner != nil || list.failure != nil || account.unarchiveNote {
                 Section {
                     if let banner = account.banner {
                         ConnectionBanner(banner: banner, retry: account.retry)
@@ -51,6 +52,14 @@ struct Sidebar: View {
                     }
                     if let failure = list.failure {
                         NoticeView(text: failure) { list.failure = nil }
+                            .selectionDisabled()
+                    }
+                    if account.unarchiveNote {
+                        UnarchiveNote(change: {
+                            account.unarchiveNote = false
+                            UserDefaults.standard.set("general", forKey: SettingsWindow.tabKey)
+                            openSettings()
+                        }) { account.unarchiveNote = false }
                             .selectionDisabled()
                     }
                 }
@@ -330,6 +339,32 @@ struct FilterTitle: View {
         .textCase(nil)
         .contextMenu {
             SortPicker(list: list)
+        }
+    }
+}
+
+/// Said once, after the account connected and Vox Nubis gave its default for Talk's Unarchive on New Messages, All
+/// Messages (SPEC.md, "Archived conversations"): the Mac has no toasts (docs/mac-design.md), so a note in the
+/// sidebar's top, as the connection's banner and a failure's notice are, until closed or Change… is chosen, which
+/// opens Settings at General, where the setting is. It does not come back at the next start.
+struct UnarchiveNote: View {
+    let change: () -> Void
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "archivebox").foregroundStyle(.secondary)
+                Text(tr("Unarchive on New Messages is set to All Messages", comment: "A note in the sidebar once, after signing in, when Vox Nubis turned on the Talk setting that brings an archived conversation back with each new message. The setting's name and choice as Settings, General shows them.")).lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button(tr("Close", comment: "The button that closes a notice in the window."), systemImage: "xmark", action: close)
+                    .labelStyle(.iconOnly).buttonStyle(.borderless)
+                    .help(tr("Close", comment: "The button that closes a notice in the window."))
+            }
+            Button(tr("Change…", comment: "The note about Unarchive on New Messages in the sidebar: opens Settings where the setting is."), action: change)
+                .controlSize(.small)
+                .padding(.leading, 24)
         }
     }
 }

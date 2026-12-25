@@ -105,6 +105,86 @@ pub fn change_refusal(text: &str, at: i64, now: i64) -> Option<&'static str> {
     refusal(at, now)
 }
 
+/// The messages scheduled from this app while it runs, until Talk posts them (SPEC.md, "Archived conversations"): a
+/// message the person scheduled here unarchives its conversation when it is posted, as one sent at once does. Talk
+/// says nothing of the post but the message, which reads as any other of the account's own, so the app asks: once a
+/// scheduled message's time has passed and its conversation has had activity since ([`ScheduledHere::due`]), the
+/// conversation's scheduled messages are read, and one of this app's no longer among them was posted
+/// ([`ScheduledHere::listed`]). One deleted here is forgotten; one the server could not send (failed) too. Kept in
+/// memory: a message whose time comes while the app is closed, or that another device deletes after its time and
+/// before the app asks, is not followed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ScheduledHere {
+    /// By the scheduled message's id: its conversation and the time it is sent at.
+    waiting: std::collections::HashMap<String, (String, i64)>,
+    /// When each conversation's scheduled messages were last asked for ([`SCHEDULED_ASK_EVERY`]).
+    asked: std::collections::HashMap<String, i64>,
+}
+
+/// How long after asking for a conversation's scheduled messages they are asked for again, while one of this app's is
+/// due and not yet posted (Talk posts them from a background job, which may run minutes after their time).
+pub const SCHEDULED_ASK_EVERY: i64 = 30;
+
+impl ScheduledHere {
+    /// A message scheduled here, or its time changed.
+    pub fn scheduled(&mut self, token: &str, id: &str, send_at: i64) {
+        self.waiting.insert(id.to_string(), (token.to_string(), send_at));
+    }
+
+    /// A scheduled message deleted here.
+    pub fn unscheduled(&mut self, id: &str) {
+        self.waiting.remove(id);
+    }
+
+    /// The conversations whose scheduled messages to read now, kept as asked: one of this app's is due (its time
+    /// passed, by `now`), the conversation's last activity (`activity`, from the list; `None` where it is not there)
+    /// came at or after that time, and they were not asked for in the last [`SCHEDULED_ASK_EVERY`] seconds.
+    pub fn due(&mut self, now: i64, activity: impl Fn(&str) -> Option<i64>) -> Vec<String> {
+        let mut tokens: Vec<String> = self
+            .waiting
+            .values()
+            .filter(|(token, send_at)| *send_at <= now && activity(token).is_some_and(|last| last >= *send_at))
+            .filter(|(token, _)| self.asked.get(token).is_none_or(|asked| now - asked >= SCHEDULED_ASK_EVERY))
+            .map(|(token, _)| token.clone())
+            .collect();
+        tokens.sort();
+        tokens.dedup();
+        for token in &tokens {
+            self.asked.insert(token.clone(), now);
+        }
+        tokens
+    }
+
+    /// The conversation `token`'s scheduled messages as the server lists them now: whether one of this app's that was
+    /// due (by `now`) was posted, gone from the list. Those posted and those that failed are forgotten; the rest wait.
+    pub fn listed(&mut self, token: &str, listed: &[ScheduledMessage], now: i64) -> bool {
+        let mut posted = false;
+        self.waiting.retain(|id, (waiting_in, send_at)| {
+            if waiting_in != token || *send_at > now {
+                return true;
+            }
+            match listed.iter().find(|message| message.id == *id) {
+                None => {
+                    posted = true;
+                    false
+                }
+                Some(message) => !message.failed(),
+            }
+        });
+        self.asked.retain(|asked_in, _| self.waiting.values().any(|(waiting_in, _)| waiting_in == asked_in));
+        posted
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.waiting.is_empty()
+    }
+
+    /// The account signed out: nothing is followed.
+    pub fn clear(&mut self) {
+        *self = Self::default();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -198,5 +278,39 @@ mod tests {
         assert_eq!(next_monday_morning(1_766_998_800, copenhagen), 1_767_600_000);
         // From Sunday 28 December at 20:00: the next day.
         assert_eq!(next_monday_morning(1_766_948_400, copenhagen), 1_766_995_200);
+    }
+
+    #[test]
+    fn a_message_scheduled_here_is_followed_until_it_is_posted() {
+        let listed = |id: &str, failed: bool| -> ScheduledMessage {
+            let mut message = serde_json::json!({ "id": id, "actorType": "users", "actorId": "ann", "message": "Later", "createdAt": 1, "sendAt": 100 });
+            if failed {
+                message["originalSendAt"] = 100.into();
+            }
+            serde_json::from_value(message).unwrap()
+        };
+        let mut here = ScheduledHere::default();
+        here.scheduled("a", "1", 100);
+        here.scheduled("b", "2", 200);
+        here.scheduled("c", "3", 100);
+        here.unscheduled("3");
+        let activity = |token: &str| match token {
+            "a" => Some(150),
+            "b" => Some(300),
+            _ => None,
+        };
+        assert!(here.due(99, activity).is_empty(), "its time has not come");
+        assert!(here.due(150, |_| Some(99)).is_empty(), "nothing happened in the conversation since its time");
+        assert_eq!(here.due(150, activity), ["a"], "b's time has not come; c was deleted here");
+        assert!(!here.listed("a", &[listed("1", false)], 150), "still waiting on the server");
+        assert!(here.due(160, activity).is_empty(), "asked a moment ago");
+        assert_eq!(here.due(180, activity), ["a"], "asked again a while later");
+        assert!(here.listed("a", &[], 180), "gone from the server's list: posted");
+        assert!(here.due(400, activity) == ["b"]);
+        assert!(!here.listed("b", &[listed("2", true)], 400), "the server could not send it");
+        assert!(here.is_empty(), "posted and failed ones are forgotten");
+        here.scheduled("a", "4", 500);
+        assert!(!here.listed("a", &[], 400), "not due yet: not asked about");
+        assert!(!here.is_empty());
     }
 }

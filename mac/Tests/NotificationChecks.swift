@@ -58,7 +58,7 @@ struct NotificationChecks {
         let me = AccountDetails(server: "https://cloud.example.com/", loginName: "alice", userId: "alice", displayName: "Alice", key: "alice@cloud.example.com")
         let intent = NotificationContent.intent(posted, picture: nil, me: me)
         expect(intent?.sender?.displayName == "Bob" && intent?.conversationIdentifier == "abc", "the sender and the conversation")
-        expect(intent?.content == "hi", "what was said, without the name")
+        expect(intent?.content == nil, "nothing of what was said kept in the system's store")
         expect(intent?.speakableGroupName?.spokenPhrase == "Design review" && intent?.recipients?.count == 2, "a group's name and its recipients")
         let alone = PostedNotification(id: 9, title: "Bob", body: "hi", token: "def", messageId: 1, senderName: "Bob", senderUser: "bob",
                                        said: "hi", group: nil, important: false, sound: true)

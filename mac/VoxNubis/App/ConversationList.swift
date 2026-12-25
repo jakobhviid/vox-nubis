@@ -172,7 +172,7 @@ final class ConversationList {
     func reload(removed: [String] = []) {
         generation &+= 1
         // Settings, General, Count Every Unread Conversation.
-        let wanted = account.conversations(order: order, manual: manualOrder, filter: filter, archivedBadgeAll: account.settings().countEveryUnread)
+        let wanted = keepingSelected(account.conversations(order: order, manual: manualOrder, filter: filter, archivedBadgeAll: account.settings().countEveryUnread))
         if pointerBusy {
             // Rows keep their places under the pointer; the order catches up once it rests.
             sections = ConversationSections(
@@ -189,6 +189,23 @@ final class ConversationList {
             close()
         }
         refreshFound()
+    }
+
+    /// The conversation Show Unread keeps listed though it was read (`keepingSelected`), until the selection moves.
+    @ObservationIgnored private var keptRead: String?
+
+    /// Show Unread keeps the selected conversation listed once it is read, where it was, until the selection moves, as
+    /// Messages does: the arrow keys step on from its place rather than losing it.
+    private func keepingSelected(_ wanted: ConversationSections) -> ConversationSections {
+        keptRead = nil
+        guard show == .unread, let token = selection, !wanted.unread.contains(where: { $0.token == token }),
+              let at = sections.unread.firstIndex(where: { $0.token == token }),
+              let fresh = (wanted.favorites + wanted.conversations + wanted.archived).first(where: { $0.token == token })
+        else { return wanted }
+        var kept = wanted
+        kept.unread.insert(fresh, at: min(at, kept.unread.count))
+        keptRead = token
+        return kept
     }
 
     private func held(_ shown: [ConversationRow], _ wanted: [ConversationRow]) -> [ConversationRow] {
@@ -293,6 +310,8 @@ final class ConversationList {
         guard let tag else { return }
         let hit = MessageHitTag(tag)
         let token = hit?.token ?? tag
+        // The read conversation Show Unread kept goes once the selection leaves it.
+        if let kept = keptRead, kept != token { reload() }
         if windowTokens.contains(token) {
             bringForward(token)
             selection = openToken

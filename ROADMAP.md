@@ -156,6 +156,9 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### Chat and the timeline
 
+- (both) **A message scheduled in an archived conversation whose time comes while the app is closed** does not
+  unarchive it (`send_later::ScheduledHere` is kept in memory). Keeping the scheduled messages with the account's
+  files would follow them across a restart.
 - (both) **A first-frame picture for a video** where the server makes no preview; and Open With… and a drag out of a
   large video still fetch it whole (trimmed at the next start to the core's limits).
 - (Linux) **The "New Messages" line's placement:** opening with unread messages puts it at the view's top in some runs;
@@ -207,6 +210,10 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
   threads have a view of their own, a reply in a thread not shown could be left out.
 - (both) **What was seen in a thread** is kept in memory; reopened, Talk's read marker decides (a reply passed by it
   reads as read).
+- (both) **One conversation in two places keeps two marks of what was seen in its threads:** the main window's
+  timeline and the call's chat each keep their own `threads::Seen`, so a reply seen in the call's chat is still new in
+  the main window (only the main window's view counts the row). Sharing one `Seen` between the views, kept in the
+  core's `views` as the draft is, would make them agree.
 - (Mac) **The thread pane's field** has no mentions, files or Send Later (plain text, decided for now).
 - (both) **Talk 25 notifies a thread set to Off or Mentions Only** where the conversation's level is Default and the
   server's group default is all messages (ARCHITECTURE.md, "Pins and threads are messages too"). Report it upstream.
@@ -504,8 +511,7 @@ Built, not yet seen where it matters.
   points; the main window growing after a first sign-in; a video's preview tile and a server without ranges (the lab
   answers 206); Open With… on WebM with an app that plays it; Increase Contrast's outline on the solid bubbles; the
   Dock and the App Icon tile in dark mode showing the dark rendition; Add People's dots, Go To's "@" and "99+", the
-  account's invisible and do not disturb dots; Unarchive on New Messages set to Mentions Only; a message of one's own
-  sent from another device unarchiving the open archived conversation; the narrowest sidebar with the filter button,
+  account's invisible and do not disturb dots; Unarchive on New Messages set to Mentions Only; the narrowest sidebar with the filter button,
   the Threads pane at its narrowest; the Mac in Danish for the threads' marks; typing from another user, opening with
   unread messages, and the text menu with a selection.
 - With an HTTPS account: the certificate changed while signed in, Client Push's own certificate, the certificate's
@@ -682,6 +688,17 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
   use.
 
 ## Waiting for the maintainer
+
+- **The Unarchive default across installs.** As an account connects with Talk's Unarchive on New Messages at Off and
+  this install has not given it, Vox Nubis turns it to All Messages and says so once (SPEC.md, "Archived
+  conversations"). Talk's Off is the same whether chosen or its default, and the marks are this install's, so another
+  install (a second computer, Vox Nubis Dev beside the release, a reinstall) turns an explicit Off back to All Messages
+  once, with the notice. The options: (a) a marker on the server: Nextcloud 35's user preferences API refuses a key no
+  server app allows (`config/users/<app>/<key>` answered 400 for both `vox_nubis` and `spreed`), and Talk's own user
+  settings take only Talk's keys, so there is none a client may write today; (b) ask once, at the first connect,
+  instead of giving it; (c) give it only where the account has no archived conversations yet, and ask where it has
+  some, as an Off with archives in use is likely chosen. Recommend (c): the default stays on for the new accounts it
+  is for, and nobody who archives finds the setting changed without being asked.
 
 - **File the KDE bug on the notification portal.** Vox Nubis does not meet it for a ringing call, but its other
   notifications go through the portal, and every GTK app in a Flatpak meets it with an urgent one. The report, as

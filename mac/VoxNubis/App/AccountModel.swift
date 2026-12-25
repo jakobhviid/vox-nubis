@@ -52,6 +52,10 @@ final class AccountModel {
     /// could not keep the credential.
     var notice: String?
 
+    /// Vox Nubis's default for Unarchive on New Messages was just given as the account connected: the sidebar's note
+    /// says so until closed (`UnarchiveNote`).
+    var unarchiveNote = false
+
     /// A certificate the system does not trust, shown in the certificate sheet until the person answers.
     var certificate: Certificate?
     /// Whether the certificate came from signing in, which starts again once it is trusted.
@@ -227,6 +231,7 @@ final class AccountModel {
     private func afterSignOut() {
         // The next sign-in may be another person's: their pictures are drawn anew, not the last one's.
         Pictures.shared.forgetAll()
+        unarchiveNote = false
         guard let server = details?.server, AppModel.shared.typedAddress.isEmpty else { return }
         AppModel.shared.typedAddress = server.hasSuffix("/") ? String(server.dropLast()) : server
     }
@@ -343,6 +348,9 @@ final class AccountModel {
         case .callNotice(let text):
             notice = text
             Log.app.info("account: a call's notice")
+        case .unarchiveDefaultGiven:
+            unarchiveNote = true
+            Log.app.info("account: the default for Unarchive on New Messages was given; the sidebar says so")
         }
     }
 

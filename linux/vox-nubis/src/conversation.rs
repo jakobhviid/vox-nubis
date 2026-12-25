@@ -46,7 +46,8 @@ enum Place {
 pub struct RowInfo {
     /// What a screen reader says for it, its state aside.
     pub label: String,
-    /// The newest message in it (0 for a line between messages), to tell what has been seen.
+    /// The newest message it reads for the read marker when it is seen (0 for a line between messages): a thread's
+    /// summary its first message (`ThreadItem::reads`).
     pub newest: i64,
     /// One's own message's state mark (sent, read by everyone), by the message it is for, changed in place.
     pub status: Option<(i64, glib::WeakRef<gtk::Image>)>,
@@ -2237,7 +2238,9 @@ impl ConversationView {
         if let Some(details) = self.details.get() {
             details.set_thread_unread(total);
         }
-        if let Some(window) = self.window.upgrade() {
+        // The call window's chat panel leaves the list's row to the main window's view, whose count its own would
+        // contradict (each view keeps what it has seen).
+        if let (None, Some(window)) = (&self.panel, self.window.upgrade()) {
             window.threads_unread(&self.token, total);
         }
     }

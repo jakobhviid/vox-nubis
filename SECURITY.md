@@ -33,6 +33,22 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
   conversation's last message (none for a conversation marked sensitive) and its picture. Any program of yours on that
   bus could ask the same, as it could read the files above; a Flatpak app cannot, as its sandbox's bus proxy lets it
   reach no other app's name unless it was granted. Nothing of it is written to disk or sent anywhere.
+- **What macOS is told of a message's sender** (the Mac): a message's notification is a communication notification,
+  for which the app donates the sender (their name, user id and picture) and the conversation's id to the system's
+  intents store, which macOS keeps for the notification's picture, Focus and suggestions; never what they said (a
+  sensitive conversation's notification carries the server's subject only).
+
+## What it changes on your server by itself
+
+Beyond what you do in it, Vox Nubis writes to your account on the server:
+- **Talk's Unarchive on New Messages:** as an account connects with the setting at Off, it sets it to All Messages,
+  once per account on this install, and says so (SPEC.md, "Archived conversations"). Talk does not tell an Off you
+  chose from its default, so an install that has not given it yet (another computer, a reinstall) turns an Off chosen
+  in Talk Web or elsewhere back once, with the notice.
+- **An archived conversation's archive:** sending a message there from Vox Nubis unarchives it (a message scheduled
+  there, when Talk posts it).
+- **Your read marker** as you read, and the notifications about what you read dismissed, on every device.
+- **Your presence** while the app is in use (Talk's status heartbeat: online, or away when idle).
 
 ## Where it connects
 

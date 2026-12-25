@@ -18,18 +18,24 @@ impl Client {
     /// Schedules a message. A time in the past is refused (400, `send-at`).
     pub async fn schedule_message(&self, token: &str, message: &NewScheduledMessage) -> Result<ScheduledMessage> {
         let request = self.request(reqwest::Method::POST, &format!("{BASE}/chat/{token}/schedule"))?.json(message);
-        Ok(ocs::send(request, "scheduling a message").await?.data)
+        let scheduled: ScheduledMessage = ocs::send(request, "scheduling a message").await?.data;
+        self.wrote(crate::Writing::Scheduled { token, id: &scheduled.id, send_at: scheduled.send_at });
+        Ok(scheduled)
     }
 
     /// Changes a scheduled message's text, time, silence or thread title.
     pub async fn edit_scheduled_message(&self, token: &str, id: &str, change: &ScheduledChange) -> Result<ScheduledMessage> {
         let request = self.request(reqwest::Method::POST, &format!("{BASE}/chat/{token}/schedule/{id}"))?.json(change);
-        Ok(ocs::send(request, "changing a scheduled message").await?.data)
+        let scheduled: ScheduledMessage = ocs::send(request, "changing a scheduled message").await?.data;
+        self.wrote(crate::Writing::Scheduled { token, id: &scheduled.id, send_at: scheduled.send_at });
+        Ok(scheduled)
     }
 
     pub async fn delete_scheduled_message(&self, token: &str, id: &str) -> Result<()> {
         let request = self.request(reqwest::Method::DELETE, &format!("{BASE}/chat/{token}/schedule/{id}"))?;
-        ocs::send::<serde_json::Value>(request, "deleting a scheduled message").await.map(|_| ())
+        ocs::send::<serde_json::Value>(request, "deleting a scheduled message").await?;
+        self.wrote(crate::Writing::Unscheduled { token, id });
+        Ok(())
     }
 }
 

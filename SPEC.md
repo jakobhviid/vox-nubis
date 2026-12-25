@@ -269,16 +269,29 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   in the accent colour, as a mention's is. Archive and Unarchive are in the row menu, the conversation's menu, its
   details (Archive Conversation or Unarchive Conversation beside Leave Conversation) and the Leave dialog. Every
   archive says "Archived" with Undo; bringing one back says "Moved to Conversations". An open archived conversation
-  says so in its header's subtitle ("Archived · 4 people · 1 online"). A message of one's own sent there (text, a
-  file, a voice message, a poll; from the main window or the call's chat) unarchives it through Talk's endpoint, as
-  Talk itself does not (`vox_core::conversations::unarchives_on_send`): its subtitle and its row follow the answer.
+  says so in its header's subtitle ("Archived · 4 people · 1 online"). A message the person sends there from Vox
+  Nubis unarchives it through Talk's endpoint, as Talk itself does not, whatever kind it is (text, a reply, a
+  thread's first message or reply, a file, a voice message, a location, a poll, a message forwarded into it; from the
+  main window, the call's chat or the thread pane): the app follows what its own client posts
+  (`vox_core::driver::AccountDriver::wrote`), so the row comes back at once and the server's answer has the last
+  word. A message scheduled there unarchives it when Talk posts it, while the app runs (`send_later::ScheduledHere`:
+  once its time has passed and the conversation has had activity since, the conversation's scheduled messages are
+  read, and one gone from them was posted; one whose time comes while the app is closed does not). Nothing else
+  does: not opening it with one's own message newest, nor one's own message written in another client (Talk Web, a
+  phone) arriving in the open timeline, nor a reaction, an edit or a deletion.
   Talk's "Unarchive on New Messages" (Off, Mentions Only, All Messages; the account's setting, the same on every
   device) is in Preferences, General, where the server has it (Talk 25.0.6), to see and change. Vox Nubis's default
-  is All Messages, so an archived conversation comes back when someone writes: the first time an account connects
-  with the setting still at the server's default (Off), not chosen in Preferences and not decided by an earlier
-  version's first archive (`archivedBefore`), Vox Nubis turns it to All Messages, once per account
-  (`unarchiveGiven`), so Off or Mentions Only chosen anywhere after stays; failing, it is tried at the next
-  connection. On the Mac, which has no toasts, an archive says nothing, as Mail's does, and Edit > Undo Archive
+  is All Messages, so an archived conversation comes back when someone writes. As an account connects with the
+  setting at Off, Vox Nubis turns it to All Messages and says so once (Linux: a toast, "Unarchive on New Messages is
+  set to All Messages", whose Change… opens Preferences at the setting; the Mac: the same words in a note at the
+  sidebar's top, with Change… opening Settings at General, until closed), unless this install chose the setting in
+  Preferences (`unarchiveChosen`), gave the default already on the account (`unarchiveGiven`), or an earlier
+  version's first archive decided it (`archivedBefore`); failing, it is tried at the next connection. Those marks
+  are this install's own, and Talk's Off is the same whether chosen or the server's default, so an install that has
+  not given it yet (a second computer, Vox Nubis Dev beside the release, a reinstall) turns an Off chosen in Talk Web
+  or in another install back to All Messages, once, with the notice (ROADMAP.md, "Waiting for the maintainer"). Once
+  an install has given it, Off or Mentions Only chosen anywhere stays for that install.
+  On the Mac, which has no toasts, an archive says nothing, as Mail's does, and Edit > Undo Archive
   (⌘Z) takes it back; the open archived conversation has a bar under the toolbar with Unarchive, and the sidebar
   shows the archived conversations through its filter (docs/mac-design.md, "The sidebar").
 - **The account menu** sets one's status: Online, Away, Do Not Disturb, Invisible.
@@ -733,12 +746,16 @@ nothing else would go; a drag says it as it drops.
   thread from it loads the first message and opens the thread there. In a thread, no message quotes the thread's
   first message, which Talk makes every reply's parent.
 - **A thread's reply is read when it is seen:** its summary on screen, or the thread view open in the window in
-  front. Talk has one read marker per conversation: the timeline at its foot moves it only as far as no folded reply
-  not seen is passed, and the thread view itself does not move it. While a thread has replies not seen and its summary
-  is off screen, the conversation says so at its foot ("New reply in Release date", "New replies in 2 threads"); going
-  there opens the newest such thread in place. The conversation's row counts those replies while it is open, and the
-  Threads list marks their threads. What was seen is kept while the conversation is open; opened again, Talk's marker
-  decides.
+  front. Talk has one read marker per conversation, and the replies' marks are the app's own
+  (`vox_core::threads::Seen`). Seeing a summary moves the marker no further than the thread's first message
+  (`ThreadItem::reads`), so main messages under it not seen stay unread; the thread view does not move it. A main
+  message read does move it past a reply folded into a summary further up and not seen, as holding it back would
+  leave the main messages unread on every device: the reply's own mark holds here while the conversation is open.
+  While a thread has replies not seen and its summary is off screen, the conversation says so at its foot ("New
+  reply in Release date", "New replies in 2 threads"); going there opens the newest such thread in place. The
+  conversation's row counts those replies while it is open (the main window's view counts them; the call's chat
+  leaves the row to it), and the Threads list marks their threads. Opened again, after a restart, or on another
+  device, Talk's marker decides.
 - Following a thread (Default, the conversation's level; All Messages; Mentions Only; Off) is set on the thread
   itself, from the thread view, and is the server's: it decides what notifies on every client. Talk 25 notifies a
   thread set to Off or Mentions Only anyway where the conversation's own level is Default and the server's default

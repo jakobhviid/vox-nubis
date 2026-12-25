@@ -176,9 +176,13 @@ struct ListCommands: Commands {
             // the same choice.
             Divider()
             Section(tr("Show", comment: "The View menu section over what the sidebar lists (All Conversations, Unread, Archived).")) {
-                Picker(tr("Show", comment: "The View menu section over what the sidebar lists (All Conversations, Unread, Archived)."), selection: Binding(get: { model.account.list.show }, set: { model.account.list.show = $0 })) {
+                // Archived only where the server can archive, or while it shows, as the sidebar's filter offers it.
+                let list = model.account.list
+                Picker(tr("Show", comment: "The View menu section over what the sidebar lists (All Conversations, Unread, Archived)."), selection: Binding(get: { list.show }, set: { list.show = $0 })) {
                     ForEach(SidebarShow.allCases) { show in
-                        Text(show.title).tag(show)
+                        if show != .archived || list.sections.canArchive || list.show == .archived {
+                            Text(show.title).tag(show)
+                        }
                     }
                 }
                 .pickerStyle(.inline)
