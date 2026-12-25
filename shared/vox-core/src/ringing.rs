@@ -330,6 +330,30 @@ mod tests {
     }
 
     #[test]
+    fn a_call_in_another_conversation_rings_during_a_call_and_answering_it_ends_the_first() {
+        use crate::calls::{CallControls, Phase, Start};
+        let mut ringer = Ringer::default();
+        let mut controls = CallControls::default();
+        let now = Instant::now();
+        ringer.list(&[conversation("a", false), conversation("b", false)], None, now, 0);
+        let Start::Begin { generation: first, .. } = controls.start("a", false) else { panic!("a new call") };
+        assert!(controls.joined(first));
+        // The call this client is in does not ring; another conversation's does.
+        let changes = ringer.list(&[conversation("a", true), conversation("b", true)], Some("a"), now, 0);
+        assert_eq!(rings(&changes), vec!["b"]);
+        // Answering it (End & Answer): the ring stops and the call in "a" is the one replaced, hung up on the server.
+        assert!(ringer.stop("b"));
+        match controls.start("b", false) {
+            Start::Begin { replaces: Some((token, generation, phase)), .. } => {
+                assert_eq!((token.as_str(), generation, phase), ("a", first, Phase::InCall));
+                assert!(phase.tells_server());
+            }
+            other => panic!("expected the call in a to be replaced, got {other:?}"),
+        }
+        assert!(controls.in_call("b") && !controls.in_call("a"));
+    }
+
+    #[test]
     fn a_call_that_ends_while_it_rings_is_missed() {
         let mut ringer = Ringer::default();
         let now = Instant::now();

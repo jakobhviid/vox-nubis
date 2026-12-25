@@ -157,15 +157,27 @@ final class CallModel {
         // Begun from the conversation or its call bar while it rings: the core stopped the ring without an end to
         // tell, so its panel and its notification go here.
         Notifier.shared.ringEnded(token, missed: nil)
-        showWindow()
-        if plan.present { return }
-        if self.token != nil { tearDown() }
+        if plan.present {
+            showWindow()
+            return
+        }
+        // Another conversation's call replaces this client's (End & Answer from a ring, or a call started there): the
+        // call window stays open for the new one and is watched again, or the mini window would take its place with
+        // the main window in front.
+        let replacing = self.token != nil
+        if replacing { tearDown(keepingWindow: true) } else { showWindow() }
         self.token = token
         self.plan = plan
         generation = plan.generation
         joinMuted = false
         canEndForEveryone = account.callCanEndForEveryone(token: token)
         stage = plan.sheet ? .beforeJoining : .joining
+        if replacing {
+            if NSApp.windows.contains(where: { $0.identifier?.rawValue.hasPrefix("call") == true && $0.isVisible }) {
+                CallWindowWatch.shared.windowOpen = true
+            }
+            showWindow()
+        }
         Log.call.info("call: begun in a conversation, sheet \(plan.sheet, privacy: .public), video \(video, privacy: .public)")
         startStaleCheck()
         Task {
@@ -246,8 +258,8 @@ final class CallModel {
         tearDown()
     }
 
-    /// The window closes and the call's state goes.
-    private func tearDown() {
+    /// The window closes (unless it is kept for the call that replaces this one) and the call's state goes.
+    private func tearDown(keepingWindow: Bool = false) {
         audio.attach(nil)
         audio.stop()
         stopMeter()
@@ -283,7 +295,7 @@ final class CallModel {
         recording = .off
         forceMuted = false
         stage = .idle
-        closeWindow()
+        if !keepingWindow { closeWindow() }
     }
 
     // MARK: The microphone

@@ -406,7 +406,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 - **Calls** open in a window of their own, its header counting the call's length from the first connection, with the
   microphone on (and the camera, for a video call). Noise
   suppression is as chosen in Preferences. One call at a time: starting or joining another conversation's call hangs
-  up the one this client is in. The camera runs only while it is on; with no camera the window says "No camera"
+  up the one this client is in. A call that starts in another conversation rings during a call as any call does, and
+  answering it (Answer, Join, Join with Video, in its notification, dialog or panel) is End & Answer: the call this
+  client is in is left on the server and the new one joined in the same call window. Holding the first call while
+  answering is not offered (call waiting, ROADMAP). The camera runs only while it is on; with no camera the window says "No camera"
   and sends none. In a Flatpak the Camera portal asks for the camera the first time it turns on (GNOME asks once);
   refused, the window says "The camera is not allowed for Vox Nubis: Settings, Apps" and the call goes on without
   it. Starting or joining a call (not answering one that rings, nor moving with breakout rooms) first shows a sheet
