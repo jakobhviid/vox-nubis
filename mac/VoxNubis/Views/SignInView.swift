@@ -16,6 +16,7 @@ struct SignInView: View {
                 .resizable().frame(width: 80, height: 80)
                 .accessibilityHidden(true)
             Text(tr("Welcome to {app}", ["app": model.product.name], comment: "The sign-in page's heading. {app} is Vox Nubis.")).font(.title.bold())
+                .accessibilityAddTraits(.isHeader)
             Text(tr("Sign in to your Nextcloud to talk.", comment: "Under the sign-in page's heading.")).foregroundStyle(.secondary)
             Form {
                 // A sign-out by the server: the form's first row.

@@ -206,7 +206,7 @@ final class AccountModel {
     func signOut() {
         let toldServer = account.signOut()
         Log.app.info("signed out, the server told: \(toldServer, privacy: .public)")
-        keepAddress()
+        afterSignOut()
         details = nil
         connected = false
         banner = nil
@@ -223,8 +223,10 @@ final class AccountModel {
     }
 
     /// After a sign-out, by the person or by the server: the sign-in page's address field holds the server signed out
-    /// of, unless something is typed there already.
-    private func keepAddress() {
+    /// of, unless something is typed there already, and the pictures drawn for the account are forgotten.
+    private func afterSignOut() {
+        // The next sign-in may be another person's: their pictures are drawn anew, not the last one's.
+        Pictures.shared.forgetAll()
         guard let server = details?.server, AppModel.shared.typedAddress.isEmpty else { return }
         AppModel.shared.typedAddress = server.hasSuffix("/") ? String(server.dropLast()) : server
     }
@@ -318,7 +320,7 @@ final class AccountModel {
             // The Focus as it is now, for the next list's rings.
             Notifier.shared.readFocus()
         case .signedOutByServer:
-            keepAddress()
+            afterSignOut()
             connected = false
             phase = .signIn
             notice = tr("The server no longer accepts this sign-in: sign in again.", comment: "A notice on the sign-in page after the server revoked the app password.")

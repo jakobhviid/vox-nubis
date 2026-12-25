@@ -21,7 +21,7 @@ struct GoToCard: View {
             // A click outside closes it, as Spotlight does.
             Color.clear
                 .contentShape(Rectangle())
-                .onTapGesture { model.close() }
+                .onTapGesture { model.close(givingFocusBack: true) }
                 .accessibilityHidden(true)
             card
                 .padding(.top, 52)
@@ -113,7 +113,7 @@ struct GoToCard: View {
             guard press.modifiers.contains(.command) else { return .ignored }
             model.activate(inNewWindow: true)
         case .escape:
-            if !model.leaveAside() { model.close() }
+            if !model.leaveAside() { model.close(givingFocusBack: true) }
         default:
             return .ignored
         }

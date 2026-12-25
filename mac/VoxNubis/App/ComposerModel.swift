@@ -345,11 +345,22 @@ final class ComposerModel {
 
     /// Pasted files and pictures wait on the shelf; text and links are the field's.
     func shelve(_ urls: [URL], own: Bool) {
+        let before = shelf.count
         for url in urls {
             guard let reference = OutgoingFiles.reference(for: url) else { continue }
             shelf.append(ShelfItem(url: url, reference: reference, own: own))
         }
         focus()
+        // The shelf grows above the field, out of VoiceOver's way: it is said.
+        if shelf.count > before, let window = textView?.window {
+            let words = shelfLabel
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { VoiceOver.say(words, from: window) }
+        }
+    }
+
+    /// What VoiceOver calls the shelf, and says as files join it.
+    var shelfLabel: String {
+        tr(one: "{count} file to send. Return sends it, Escape removes it.", other: "{count} files to send. Return sends them, Escape removes them.", count: shelf.count, comment: "What VoiceOver calls the files waiting in the composer.")
     }
 
     func remove(_ item: ShelfItem) {

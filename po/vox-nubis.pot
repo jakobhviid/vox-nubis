@@ -101,7 +101,7 @@ msgstr ""
 #. The sign-in page's button, which opens the server's sign-in page in the browser.
 #: linux/vox-linux/src/tray.rs:190
 #: mac/VoxNubis/Views/SettingsAccounts.swift:73
-#: mac/VoxNubis/Views/SignInView.swift:106
+#: mac/VoxNubis/Views/SignInView.swift:107
 msgid "Sign In…"
 msgstr ""
 
@@ -324,7 +324,7 @@ msgstr ""
 #: mac/VoxNubis/Views/ScheduledMessages.swift:195
 #: mac/VoxNubis/Views/SettingsAccounts.swift:89
 #: mac/VoxNubis/Views/SettingsWindow.swift:357
-#: mac/VoxNubis/Views/SignInView.swift:124
+#: mac/VoxNubis/Views/SignInView.swift:125
 #: mac/VoxNubis/Views/ThreadPane.swift:450
 #: mac/VoxNubis/Views/TimelineTable.swift:848
 msgid "Cancel"
@@ -4515,7 +4515,7 @@ msgstr ""
 
 #. The sign-in page, while the server's page is open in the browser.
 #: linux/vox-nubis/src/window.rs:2988
-#: mac/VoxNubis/Views/SignInView.swift:120
+#: mac/VoxNubis/Views/SignInView.swift:121
 msgid "Finish signing in in your browser."
 msgstr ""
 
@@ -4538,7 +4538,7 @@ msgstr ""
 
 #. Under the sign-in page's heading.
 #: linux/vox-nubis/src/window.rs:3020
-#: mac/VoxNubis/Views/SignInView.swift:19
+#: mac/VoxNubis/Views/SignInView.swift:20
 msgid "Sign in to your Nextcloud to talk."
 msgstr ""
 
@@ -6924,12 +6924,12 @@ msgid "Signed out on this Mac. The app password could not be revoked while not c
 msgstr ""
 
 #. A notice when the sign-in could not be stored. {reason} is the system's words for why, in English.
-#: mac/VoxNubis/App/AccountModel.swift:302
+#: mac/VoxNubis/App/AccountModel.swift:304
 msgid "The credential could not be kept in the Keychain ({reason}). You will be asked to sign in again at the next start."
 msgstr ""
 
 #. A notice on the sign-in page after the server revoked the app password.
-#: mac/VoxNubis/App/AccountModel.swift:324
+#: mac/VoxNubis/App/AccountModel.swift:326
 msgid "The server no longer accepts this sign-in: sign in again."
 msgstr ""
 
@@ -7195,6 +7195,13 @@ msgstr ""
 #: mac/VoxNubis/App/ComposerModel.swift:308
 msgid "Choose files to send to {name}."
 msgstr ""
+
+#. What VoiceOver calls the files waiting in the composer.
+#: mac/VoxNubis/App/ComposerModel.swift:363
+msgid "{count} file to send. Return sends it, Escape removes it."
+msgid_plural "{count} files to send. Return sends them, Escape removes them."
+msgstr[0] ""
+msgstr[1] ""
 
 #. The line at the top of the panel that chooses a conversation's picture.
 #: mac/VoxNubis/App/DetailsModel.swift:173
@@ -7656,13 +7663,6 @@ msgstr ""
 #: mac/VoxNubis/Views/Composer.swift:247
 msgid "Remove “{name}”"
 msgstr ""
-
-#. What VoiceOver calls the files waiting in the composer.
-#: mac/VoxNubis/Views/Composer.swift:259
-msgid "{count} file to send. Return sends it, Escape removes it."
-msgid_plural "{count} files to send. Return sends them, Escape removes them."
-msgstr[0] ""
-msgstr[1] ""
 
 #. What VoiceOver calls the list of people that shows after @ in the composer.
 #: mac/VoxNubis/Views/Composer.swift:331
@@ -8336,42 +8336,42 @@ msgid "{title}, {time}: {text}"
 msgstr ""
 
 #. The sign-in page: the field for the Nextcloud server's address.
-#: mac/VoxNubis/Views/SignInView.swift:28
+#: mac/VoxNubis/Views/SignInView.swift:29
 msgid "Server Address"
 msgstr ""
 
 #. The sign-in page, under the address field while it is empty.
-#: mac/VoxNubis/Views/SignInView.swift:69
+#: mac/VoxNubis/Views/SignInView.swift:70
 msgid "Type your Nextcloud's address."
 msgstr ""
 
 #. The sign-in page, while the typed server is asked whether it is a Nextcloud.
-#: mac/VoxNubis/Views/SignInView.swift:79
+#: mac/VoxNubis/Views/SignInView.swift:80
 msgid "Checking the server…"
 msgstr ""
 
 #. The sign-in page, once the typed server answered: Nextcloud 31.0.0 at https://cloud.example.com/.
-#: mac/VoxNubis/Views/SignInView.swift:83
+#: mac/VoxNubis/Views/SignInView.swift:84
 msgid "{product} {version} at {address}"
 msgstr ""
 
 #. The sign-in page, when the typed server is in maintenance. {product} {version} is Nextcloud 31.0.0.
-#: mac/VoxNubis/Views/SignInView.swift:87
+#: mac/VoxNubis/Views/SignInView.swift:88
 msgid "{product} {version} is not ready: it is in maintenance."
 msgstr ""
 
 #. The sign-in page, when the typed server is not set up yet. {product} {version} is Nextcloud 31.0.0.
-#: mac/VoxNubis/Views/SignInView.swift:88
+#: mac/VoxNubis/Views/SignInView.swift:89
 msgid "{product} {version} is not ready: it is not set up yet."
 msgstr ""
 
 #. The sign-in page, while the sign-in starts.
-#: mac/VoxNubis/Views/SignInView.swift:114
+#: mac/VoxNubis/Views/SignInView.swift:115
 msgid "Connecting to the server…"
 msgstr ""
 
 #. The sign-in page: opens the server's sign-in page in the browser again.
-#: mac/VoxNubis/Views/SignInView.swift:123
+#: mac/VoxNubis/Views/SignInView.swift:124
 msgid "Open the Page Again"
 msgstr ""
 

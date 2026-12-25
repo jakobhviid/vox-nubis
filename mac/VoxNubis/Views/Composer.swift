@@ -256,7 +256,7 @@ struct Shelf: View {
             }
             .padding(.top, 8).padding(.trailing, 6)
         }
-        .accessibilityLabel(tr(one: "{count} file to send. Return sends it, Escape removes it.", other: "{count} files to send. Return sends them, Escape removes them.", count: composer.shelf.count, comment: "What VoiceOver calls the files waiting in the composer."))
+        .accessibilityLabel(composer.shelfLabel)
     }
 }
 

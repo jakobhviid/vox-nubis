@@ -68,7 +68,7 @@ final class Pictures {
         return nil
     }
 
-    /// Forgets the account's own picture (signed out, or another account).
+    /// Forgets every picture drawn, on a sign-out: the next account's conversations and own picture are its own.
     func forgetAll() {
         cache.removeAllObjects()
     }

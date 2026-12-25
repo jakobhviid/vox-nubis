@@ -215,7 +215,7 @@ final class GoToModel {
 
     /// ⌘K: opens it, or closes it while it shows.
     func toggle() {
-        if showing { close() } else { open(mode: .main, text: "") }
+        if showing { close(givingFocusBack: true) } else { open(mode: .main, text: "") }
     }
 
     /// ⇧⌘K: message mode, with `term` (the text selected in the timeline) or nothing. Showing already, the main list
@@ -242,17 +242,19 @@ final class GoToModel {
         Log.app.info("go to: opened in \(mode == .main ? "the main list" : "message mode", privacy: .public)")
     }
 
-    func close() {
+    /// Closes the card. `givingFocusBack`: closed with nothing chosen (Escape, a click outside, ⌘K again), so the
+    /// focus goes back to what had it as the card opened.
+    func close(givingFocusBack: Bool = false) {
         guard showing else { return }
         showing = false
         stopAsking()
         account.account.paletteSave()
-        // Once the card has gone: where nothing took the focus (the window holds it), it goes back.
         let before = focusBefore
         focusBefore = nil
-        DispatchQueue.main.async {
-            guard let view = before as? NSView, let window = view.window, window.isKeyWindow,
-                  window.firstResponder === window || window.firstResponder == nil else { return }
+        guard givingFocusBack, let view = before as? NSView else { return }
+        // Once SwiftUI has taken the card's field away, which leaves the window holding the focus.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            guard let window = view.window, window.isKeyWindow else { return }
             window.makeFirstResponder(view)
         }
     }
