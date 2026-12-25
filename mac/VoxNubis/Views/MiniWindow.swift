@@ -311,6 +311,10 @@ private struct MiniCallPanel: View {
     @State private var heard: MiniHeard?
     @FocusState private var focusedControl: Int?
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.colorSchemeContrast) private var contrast
+    /// The pills over the picture, solid under Reduce Transparency and Increase Contrast.
+    private var pillFill: Color { solid || contrast == .increased ? .black : .black.opacity(0.6) }
 
     var body: some View {
         let key = model.miniKey
@@ -403,7 +407,7 @@ private struct MiniCallPanel: View {
                 Text(line.text)
                     .font(.callout.weight(.semibold)).lineLimit(1)
                     .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(line.alert ? Color.red : Color.black.opacity(0.6), in: .capsule)
+                    .background(line.alert ? Color.red : pillFill, in: .capsule)
             }
         }
         .padding(8)
@@ -430,7 +434,7 @@ private struct MiniCallPanel: View {
         content()
             .font(.callout)
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(Color.black.opacity(0.6), in: .capsule)
+            .background(pillFill, in: .capsule)
     }
 
     private var controls: some View {

@@ -12,6 +12,7 @@ struct CallBar: View {
     @State private var words: String?
     @State private var onlyLeftBehind = false
     @State private var counted: Date?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var calls: CallModel { CallModel.shared }
     private var generation: Int { AppModel.shared.account.list.generation }
 
@@ -47,7 +48,7 @@ struct CallBar: View {
                 .glassEffect(.regular, in: .rect(cornerRadius: 12))
                 .padding(.horizontal, 12)
                 .padding(.top, 6)
-                .transition(.move(edge: .top).combined(with: .opacity))
+                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
         }
         .animation(.easeOut(duration: 0.2), value: buttons == .join)

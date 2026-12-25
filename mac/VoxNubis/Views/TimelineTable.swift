@@ -1338,9 +1338,13 @@ final class TimelineTableView: NSTableView, @MainActor NSAccessibilityElementLoa
         if event.phase == .ended || event.phase == .cancelled {
             if swipeX > 60 { controller?.reply(row: swipeRow) }
             if let cell = view(atColumn: 0, row: swipeRow, makeIfNecessary: false) {
-                NSAnimationContext.runAnimationGroup { context in
-                    context.duration = 0.15
-                    cell.animator().frame.origin.x = 0
+                if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                    cell.frame.origin.x = 0
+                } else {
+                    NSAnimationContext.runAnimationGroup { context in
+                        context.duration = 0.15
+                        cell.animator().frame.origin.x = 0
+                    }
                 }
             }
             swiping = false

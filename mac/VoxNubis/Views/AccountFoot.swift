@@ -29,17 +29,25 @@ struct AccountFoot: View {
                     .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
+            // One element, so the menu is one stop for Full Keyboard Access and VoiceOver, not one per picture and
+            // line.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .padding(.horizontal, 12).padding(.vertical, 8)
         .help(tr("Account", comment: "The tooltip of one's name and status at the sidebar's foot, a menu."))
-        .accessibilityLabel("\(account.details?.displayName ?? tr("Account", comment: "The tooltip of one's name and status at the sidebar's foot, a menu.")), \(statusLine)")
+        .accessibilityLabel(label)
         .task(id: "\(account.connected):\(colorScheme == .dark)") {
             guard account.connected else { return }
             picture = await Pictures.shared.own(dark: colorScheme == .dark, points: 28, account: account.account)
         }
+    }
+
+    private var label: String {
+        "\(account.details?.displayName ?? tr("Account", comment: "The tooltip of one's name and status at the sidebar's foot, a menu.")), \(statusLine)"
     }
 
     /// The core's line: "Connecting…" before the first connection, "No status yet" until the server tells one, never

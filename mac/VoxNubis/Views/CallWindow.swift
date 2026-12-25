@@ -16,6 +16,7 @@ import VoxCore
 ///
 /// Closing it during the call leaves the mini window (`MiniWindow`); before joining, it is Cancel.
 struct CallWindowView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var model = CallModel.shared
     @FocusState private var focused: Bool
 
@@ -322,7 +323,7 @@ struct CallWindowView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .glassEffect(.regular, in: .capsule)
-        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         .accessibilityElement(children: .combine)
     }
 }
@@ -425,6 +426,8 @@ private struct CamerasMenu: View {
 /// A tile's frame: dark, rounded, the picture centred, the name in a pill at the foot, a raised hand with its number
 /// at the top, a blue ring while speaking.
 private struct TileFrame<Picture: View>: View {
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.colorSchemeContrast) private var contrast
     let name: String
     let muted: Bool
     let speaking: Bool
@@ -446,7 +449,7 @@ private struct TileFrame<Picture: View>: View {
                 .font(.callout)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 4)
-                .background(.black.opacity(0.45), in: Capsule())
+                .background(solid || contrast == .increased ? Color.black : Color.black.opacity(0.45), in: Capsule())
                 .padding(8)
             }
             .overlay(alignment: .topLeading) {
