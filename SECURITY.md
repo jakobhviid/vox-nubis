@@ -41,7 +41,8 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
   Linux and Settings, AI Agents, on the Mac): while it is on, a program you run on the same computer may use Vox Nubis
   through `vox-nubis --mcp` (SPEC.md, "Vox Nubis for AI agents"), on a socket only your own processes can open (on Linux
   in your runtime folder, mode 0600 in a 0700 folder; on the Mac in Vox Nubis's App Group container, mode 0600, and only
-  your own user's processes are accepted). It may read your conversations: their messages (before or after a point, a
+  your own user's processes are accepted). It may read your conversations: the list of them (archived ones too), their
+  messages (before or after a point, a
   page at a time, at most 30 calls a minute and 1000 messages and other items in 10 minutes for all agents together),
   the server's search of them, their threads, participants and shared items, without moving your read marker or joining
   anything. With Allow Using the Window (off) it may also see your server and login, your conversations' names as the

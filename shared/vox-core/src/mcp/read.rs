@@ -1,6 +1,6 @@
 //! Read (ARCHITECTURE.md, "Vox Nubis for AI agents"): what an agent reads of the account's conversations, with Let AI
-//! Agents Use Vox Nubis alone: a conversation's messages before or after a point, the server's search, its threads
-//! and a thread's replies, its participants, and what was shared in it. Every answer is made here, from the account's
+//! Agents Use Vox Nubis alone: every conversation the account is in, a conversation's messages before or after a
+//! point, the server's search, its threads and a thread's replies, its participants, and what was shared in it. Every answer is made here, from the account's
 //! driver (its session and its list) and Talk's API; the apps say only which conversation is open, the one a tool
 //! reads when no token is given.
 //!
@@ -48,6 +48,10 @@ pub const SHARED_MOST: usize = 50;
 pub const OVERVIEW_DEFAULT: usize = 5;
 pub const OVERVIEW_MOST: usize = 10;
 
+/// A page of `list_all_conversations`.
+pub const CONVERSATIONS_DEFAULT: usize = 50;
+pub const CONVERSATIONS_MOST: usize = 200;
+
 /// Read's calls a minute, all agents together.
 pub const CALLS_PER_MINUTE: usize = 30;
 /// The items all agents together read in [`WINDOW`].
@@ -55,7 +59,7 @@ pub const ITEMS_PER_WINDOW: usize = 1000;
 pub const WINDOW: Duration = Duration::from_secs(600);
 
 /// Read's tools, by name: each in [`super::TOOLS`] with [`super::Group::Read`].
-pub const TOOL_NAMES: [&str; 6] = ["read_messages", "search_messages", "list_threads", "read_thread", "list_participants", "list_shared_items"];
+pub const TOOL_NAMES: [&str; 7] = ["list_all_conversations", "read_messages", "search_messages", "list_threads", "read_thread", "list_participants", "list_shared_items"];
 
 /// What all agents together have read lately: the calls of the last minute and the items of the last [`WINDOW`].
 #[derive(Debug, Default)]
@@ -136,6 +140,7 @@ type Answer = Result<(Value, usize), String>;
 /// Runs a Read tool against `session` and `list`, reading at most `room` items.
 pub async fn run(tool: &str, arguments: &Value, session: &Session, list: &ConversationList, open: Option<&str>, room: usize) -> Answer {
     match tool {
+        "list_all_conversations" => list_all_conversations(arguments, list, room),
         "read_messages" => read_messages(arguments, session, conversation(list, arguments, open)?, room).await,
         "search_messages" => search_messages(arguments, session, list, room).await,
         "list_threads" => list_threads(arguments, session, conversation(list, arguments, open)?, room).await,
@@ -152,9 +157,9 @@ fn conversation<'a>(list: &'a ConversationList, arguments: &Value, open: Option<
     match arguments.get("token").and_then(Value::as_str).filter(|token| !token.is_empty()) {
         Some(token) => super::views::openable(list, token),
         None => match open.and_then(|token| list.get(token)) {
-            Some(conversation) if conversation.is_sensitive => Err("The conversation open is sensitive: it is hidden from agents. Give a token from list_conversations.".to_owned()),
+            Some(conversation) if conversation.is_sensitive => Err("The conversation open is sensitive: it is hidden from agents. Give a token from list_all_conversations.".to_owned()),
             Some(conversation) => Ok(conversation),
-            None => Err("No conversation is open: give a token from list_conversations or search_messages.".to_owned()),
+            None => Err("No conversation is open: give a token from list_all_conversations or search_messages.".to_owned()),
         },
     }
 }
@@ -249,6 +254,40 @@ fn messages(page: &[Message]) -> Vec<Value> {
     let mut shown: Vec<&Message> = page.iter().filter(|message| message.is_visible()).collect();
     shown.sort_by_key(|message| message.id);
     shown.into_iter().map(message).collect()
+}
+
+/// `list_all_conversations`: every conversation the account is in, archived ones too, the newest activity first, not
+/// the sidebar's filter or order; whose names match `filter` where given, as the sidebar's search matches them. At most
+/// `limit` from `offset`. Sensitive ones are left out and counted in `hidden`, the same count whatever the filter, so
+/// a filter cannot tell whether a sensitive conversation's name holds its words.
+fn list_all_conversations(arguments: &Value, list: &ConversationList, room: usize) -> Answer {
+    let filter = arguments.get("filter").and_then(Value::as_str).map(str::trim).unwrap_or_default();
+    let offset = arguments.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let count = limit(arguments, "limit", CONVERSATIONS_DEFAULT, CONVERSATIONS_MOST, room);
+    let hidden = list.all().filter(|conversation| conversation.is_sensitive).count();
+    let mut found: Vec<&Conversation> = list.all().filter(|conversation| !conversation.is_sensitive && (filter.is_empty() || crate::sidebar::matches(conversation, filter))).collect();
+    found.sort_by(|one, other| other.last_activity.cmp(&one.last_activity).then_with(|| one.token.cmp(&other.token)));
+    let conversations: Vec<Value> = found
+        .iter()
+        .skip(offset)
+        .take(count)
+        .map(|conversation| {
+            let unread = crate::sidebar::row_unread(list, conversation);
+            json!({
+                "token": conversation.token,
+                "title": conversation.display_name,
+                "kind": super::views::kind(conversation),
+                "unread": unread.messages,
+                "mentioned": unread.mentioned,
+                "favorite": conversation.is_favorite,
+                "archived": conversation.is_archived,
+                "hasCall": conversation.has_call,
+                "lastActivity": iso_time(conversation.last_activity),
+            })
+        })
+        .collect();
+    let read = conversations.len();
+    Ok((json!({ "total": found.len(), "offset": offset, "conversations": conversations, "hidden": hidden }), read))
 }
 
 /// `read_messages`: the newest messages, those before `before`, or those after `after` (both message ids).
@@ -606,6 +645,7 @@ mod tests {
         let conversations = vec![
             serde_json::from_value(conversation_json("design", "Design review", false)).unwrap(),
             serde_json::from_value(conversation_json("hr", "Salaries 2027", true)).unwrap(),
+            serde_json::from_value(json!({ "id": 3, "token": "lunch", "type": 2, "displayName": "Lunch plans", "participantType": 3, "lastActivity": 30, "isArchived": true })).unwrap(),
         ];
         list.apply(Fetched { conversations, talk_hash: None, modified_before: Some(1) }, None, 0);
         list
@@ -614,6 +654,7 @@ mod tests {
     /// Every Read tool, with the arguments an agent gives.
     fn calls() -> Vec<(&'static str, serde_json::Value)> {
         vec![
+            ("list_all_conversations", json!({})),
             ("read_messages", json!({})),
             ("read_messages", json!({ "token": "design", "before": 13, "limit": 2 })),
             ("read_messages", json!({ "token": "design", "after": 10 })),
@@ -702,6 +743,18 @@ mod tests {
         let (files, _) = run("list_shared_items", json!({ "token": "design", "kind": "file" }), None).await.unwrap();
         assert_eq!(files["items"][0]["file"]["size"], 2048);
         assert!(run("list_shared_items", json!({ "token": "design", "kind": "secrets" }), None).await.unwrap_err().contains("media"));
+        // Every conversation, archived too, the newest first; the sensitive one counted, the same whatever the filter.
+        let (all, count) = run("list_all_conversations", json!({}), None).await.unwrap();
+        let tokens: Vec<&str> = all["conversations"].as_array().unwrap().iter().map(|conversation| conversation["token"].as_str().unwrap()).collect();
+        assert_eq!((tokens, count, all["total"].as_u64(), all["hidden"].as_u64()), (vec!["lunch", "design"], 2, Some(2), Some(1)));
+        assert_eq!((all["conversations"][0]["archived"].as_bool(), all["conversations"][0]["lastActivity"].as_str()), (Some(true), Some("1970-01-01T00:00:30Z")));
+        assert!(!all.to_string().contains("Salaries"), "{all}");
+        let (salaries, _) = run("list_all_conversations", json!({ "filter": "salaries" }), None).await.unwrap();
+        assert_eq!((salaries["total"].as_u64(), salaries["hidden"].as_u64()), (Some(0), Some(1)));
+        let (design, _) = run("list_all_conversations", json!({ "filter": "desi", "limit": 5 }), None).await.unwrap();
+        assert_eq!(design["conversations"][0]["title"], "Design review");
+        let (page, count) = run("list_all_conversations", json!({ "offset": 1, "limit": 1 }), None).await.unwrap();
+        assert_eq!((page["conversations"][0]["token"].as_str(), count), (Some("design"), 1));
         // Before and after together make no sense.
         assert!(run("read_messages", json!({ "before": 3, "after": 2 }), Some("design")).await.is_err());
     }

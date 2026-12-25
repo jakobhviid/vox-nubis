@@ -881,7 +881,7 @@ holds the protocol, the tools' table and their answers, so both offer the same t
 | `get_log`, secrets and sensitive tokens taken out | Built [3] | Built [3] | on purpose |
 | Sensitive conversations kept from agents | Built | Built | |
 | Titles, messages and names marked as untrusted content | Built | Built | |
-| Read: a conversation's messages, search, threads, participants, shared items, without moving a read marker | Built | Built (unchecked) | |
+| Read: every conversation, a conversation's messages, search, threads, participants, shared items, without moving a read marker | Built | Built (unchecked) | |
 | Act: send, react, mark read, set status, each send confirmed | Not built | Not built | not yet (ROADMAP.md, "Vox Nubis for AI agents") |
 | Add and Remove per client | Not built | Not built | not yet (ROADMAP.md, "Vox Nubis for AI agents") |
 | Meetings: a call's transcript, questions answered | Not built | Not built | not yet (ROADMAP.md, "Vox Nubis for AI agents") |

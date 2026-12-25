@@ -12,7 +12,7 @@ use crate::settings::Settings;
 use crate::sidebar::row_unread;
 
 /// A conversation's kind, in the agent's words.
-fn kind(conversation: &Conversation) -> &'static str {
+pub(crate) fn kind(conversation: &Conversation) -> &'static str {
     match conversation.kind {
         ConversationType::OneToOne => "one-to-one",
         ConversationType::Group => "group",
@@ -77,7 +77,7 @@ pub fn sensitive_tokens(list: &ConversationList) -> Vec<String> {
 pub fn openable<'a>(list: &'a ConversationList, token: &str) -> Result<&'a Conversation, String> {
     match list.get(token) {
         Some(conversation) if !conversation.is_sensitive => Ok(conversation),
-        _ => Err(format!("No conversation {token} is listed: list_conversations gives the tokens.")),
+        _ => Err(format!("No conversation {token} is listed: list_all_conversations gives the tokens.")),
     }
 }
 

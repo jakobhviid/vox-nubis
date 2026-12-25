@@ -465,10 +465,6 @@ Decided by the maintainer (2026-12-25): Vox Nubis gets MCP. The server, the `--m
 activity list, the Interface group and Read are built on both apps (ARCHITECTURE.md, "Vox Nubis for AI agents"; SPEC.md,
 the same). Left:
 - **Read, what is left of it:**
-  - *A list of conversations without Allow Using the Window:* `list_conversations` is an Interface tool (the sidebar's,
-    under its filter), so an agent with Read alone finds conversations only through the one open and search's hits.
-    To decide: Read's own list (every conversation the account is in, not the sidebar's filter), or
-    `list_conversations` moved to Read.
   - *On the store:* Read asks Talk's API each time. Once the store keeps runs and threads (docs/store.md, stages 2
     and 3), its answers become the store's queries with an agent's audience (docs/store.md, 10), and search asks the
     offline index first.

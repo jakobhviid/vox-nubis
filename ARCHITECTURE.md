@@ -2994,7 +2994,7 @@ per client and meetings are the ROADMAP's.
   read and act. An answer holding titles says so first, in a text item, and its data carries `_meta`
   `dev.hviid.voxnubis/untrusted: true`; the server's instructions say the same. Read's answers (messages, people's and
   files' names) go the same way, all of them: every one holds other people's words.
-- **Read, the core's from the account's driver** (`mcp::read`): `read_messages`, `search_messages`, `list_threads`,
+- **Read, the core's from the account's driver** (`mcp::read`): `list_all_conversations`, `read_messages`, `search_messages`, `list_threads`,
   `read_thread`, `list_participants` and `list_shared_items`, with the main switch alone, as the maintainer decided
   (no switch of its own, as HIG on both asks of a switch that would only repeat another). Each answer is built in the
   core from the driver's session and list and Talk's API, never from what the window draws: the apps pass only the
@@ -3026,9 +3026,14 @@ per client and meetings are the ROADMAP's.
     can tell what is unread without moving it; a search's hits as Go To's message mode makes them
     (`palette::messages::from_server`: the author without "in" and the conversation's name); the participants in the
     apps' order (`participants::ordered`); the shared items as the details' Shared list makes them (`shared_items`).
-  - **No list of conversations in Read:** `list_conversations` is the sidebar's, an Interface tool; an agent with
-    Read alone finds conversations through the one open and through search's hits. Whether Read should list them too
-    is open (ROADMAP.md, "Vox Nubis for AI agents").
+  - **Read's own list of conversations,** `list_all_conversations`, beside the sidebar's `list_conversations`: an
+    agent with Read alone needs tokens to read, and the sidebar's list answers what the window shows, under its filter
+    and order, which is the Interface group's business. So Read lists every conversation the account is in from the
+    driver's list (archived ones too, newest activity first), with the sidebar's name matching for its `filter`
+    (`sidebar::matches`). Not chosen: moving `list_conversations` to Read, which would make an agent's answer depend on
+    the person's filter, and leave the Interface group without the window's list. The sensitive ones are counted in
+    `hidden` over the whole list, never over the filter's matches, which would tell whether a sensitive
+    conversation's name holds the words. Each conversation listed counts as an item in the budget.
 - **A picture is the window alone:** on Linux GTK draws the window into a PNG at its size in points
   (`WidgetPaintable`). A window keeps no drawing of itself to read (Preferences' came out empty, while the main
   window's did not), so the picture attaches its paintable, has the window drawn again and reads it once drawn. On the

@@ -1198,7 +1198,11 @@ agents"). Linux and the Mac alike:
   and above, and what else reached its standard error since AI agents were switched on) and `screenshot` (the main
   window or the settings, the window alone). Off, a tool is left out of the list an agent is offered, and refused, with
   the switch that allows it. No tool sends, reacts, marks read, or changes anything on the server or in the settings.
-- **Reading,** the same names on both, with Let AI Agents Use Vox Nubis alone (no switch of its own): `read_messages`
+- **Reading,** the same names on both, with Let AI Agents Use Vox Nubis alone (no switch of its own):
+  `list_all_conversations` (every conversation the account is in, archived ones too, the newest activity first, not
+  the sidebar's filter or order: token, title, kind, unread, mentioned, favourite, archived, has a call, last activity
+  in UTC; those whose names match `filter`, as the sidebar's search matches them; 50 unless said and 200 at most, from
+  `offset`, with the total; sensitive ones counted in `hidden`, the same count whatever the filter), `read_messages`
   (a conversation's messages, oldest first: the newest, those before a message or those after one, by id; at most
   `limit`, 30 unless said and 100 at most; each with its id, time in UTC, author, text with mentions and files by
   name, and the message it replies to, its thread, files, reactions, edited, deleted where they apply; the ids to page
@@ -1211,7 +1215,8 @@ agents"). Linux and the Mac alike:
   conversation the main window shows. Reading moves no read marker, marks no notification read, joins nothing and
   types nothing. All agents together read at most 30 times a minute and 1000 messages and other items in 10 minutes;
   past that a call is refused with when to try again, and a call reads at most what is left.
-- **Sensitive conversations never reach an agent:** left out of `list_conversations` and counted in `hidden`; one open
+- **Sensitive conversations never reach an agent:** left out of `list_conversations` and `list_all_conversations` and
+  counted in `hidden`; one open
   shows as `{"hidden": true}` in `get_state`; `open_conversation` and the reading tools answer one as they answer a
   token not listed, and the open one is not read without a token; a search leaves out its messages, uncounted; their
   rows are painted over grey in a picture, and no picture of the main window is taken while one is open or in the call;
