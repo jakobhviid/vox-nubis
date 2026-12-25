@@ -33,10 +33,10 @@ the lab can show it, else from the code (said so below). Screenshots of that pas
 
 Of the review's 78 items (Preferences counted as two, its Privacy group and its level meter; the cross-references,
 the praise and "DESIGN.md and the build disagree", whose six rows are items of their own above, not counted), 46 were
-done before this pass, 12 were done in it, 1 after it, 18 are open (all polish but the videos' length, part of a should-fix) and
-one was left to another round (the poll dialog). One part of one item no longer applies: the picture viewer's dark
-backdrop. What is done, with how it was judged, is in `docs/ux-review-2026-12-done.md`; what follows is what is open,
-each with its state. The top ten are all done.
+done before this pass, 12 were done in it, 1 after it (and part of one more, Mark as Read), 18 are open (all polish
+but the videos' length, part of a should-fix) and one was left to another round (the poll dialog). One part of one
+item no longer applies: the picture viewer's dark backdrop. What is done, with how it was judged, is in
+`docs/ux-review-2026-12-done.md`; what follows is what is open, each with its state. The top ten are all done.
 
 ## The sidebar
 
@@ -85,8 +85,9 @@ each with its state. The top ten are all done.
 
 ## Notifications
 
-- **No Mark as Read (or Reply) button** on a message's notification (polish); the avatar and the missed call's body
-  are done. State: open (from the code; notifications were not judged in the lab).
+- **No Reply button** on a message's notification (polish); the avatar, the missed call's body and Mark as Read are
+  done. State: open for Reply: GNOME's notifications through the portal take buttons only (ROADMAP, "Waiting for the
+  maintainer").
 
 ## Keyboard navigation and focus
 
@@ -96,8 +97,8 @@ each with its state. The top ten are all done.
 ## Accessibility
 
 - **Emoji as icons** (polish): the poll card's 📊 and the status dialog's default 💬 render as boxes without an emoji
-  font. State: open. The window was not heard with Orca in this pass either (ROADMAP, "Left open from the December
-  2026 UX rounds").
+  font. State: open. The window was not heard with Orca in this pass either (ROADMAP, "To check",
+  "With Orca").
 
 ## Motion and feedback
 

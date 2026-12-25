@@ -46,12 +46,16 @@ Before and after screenshots for each.
   Seen: `12-edit-up.png`, `45-editing-after-crop.png`, `46-editing-cancelled.png`. The bubble being edited is not
   marked yet (open, in the review).
 
-## Done after the pass (1)
+## Done after the pass (1, and part of one)
 
 - **Closing the details panel** (polish) gives the focus back to the details button where the focus was in the
   panel (Escape, or the window narrowing). Seen in the fifth Linux sweep: the panel over a 420-pixel-wide window,
   Tab into it, Escape, the focus ring on the details button (`07-details-closed-focus.png` in
   `~/developer/Private/Default/shots/linux-sweep-5/`).
+- **Mark as Read on a message's notification** (part of a polish item), as the Mac's: it reads the conversation up to
+  its last message, the window left as it is. Seen in the sixth Linux sweep (46428f9): the button in GNOME's message
+  list, the conversation read on the server, still read after 40 s, and with the window closed into the background.
+  Reply stays open (in the review).
 
 ## Done before the pass (46)
 
