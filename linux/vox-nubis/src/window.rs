@@ -2969,7 +2969,7 @@ impl Window {
         column.append(&field);
         column.append(&turns);
         let clamp = adw::Clamp::builder().maximum_size(420).child(&column).build();
-        let notice = gtk::Label::builder().label(product::NOTICE).wrap(true).justify(gtk::Justification::Center).css_classes(["dim-label", "caption"]).build();
+        let notice = gtk::Label::builder().label(tr(product::NOTICE)).wrap(true).justify(gtk::Justification::Center).css_classes(["dim-label", "caption"]).build();
         let notice_clamp = adw::Clamp::builder().maximum_size(560).margin_top(24).child(&notice).build();
         let outer = gtk::Box::new(gtk::Orientation::Vertical, 0);
         outer.append(&clamp);

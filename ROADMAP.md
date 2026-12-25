@@ -2698,9 +2698,8 @@ The glossary and the guides are `po/glossary.md` and `po/style/`.
   the threads pane, the breakout rooms sheet, the certificate sheet, the Keyboard Shortcuts window, the player, the
   mini window, Scheduled Messages, the menu bar item's menu, VoiceOver's words.
 - **Apple's names for its ringtones** are its file names, in English ("Opening"), in every language.
-- **Linux's sign-in page shows the non-affiliation notice in English:** `product::NOTICE` goes to the label without
-  `tr()` (`linux/vox-nubis/src/window.rs`); the Mac's had the same fault and looks it up. The About window translates
-  it.
+- **Fixed: Linux's sign-in page showed the non-affiliation notice in English** (`product::NOTICE` went to the label
+  without `tr()`, as the Mac's did); both look it up now, as the About window does.
 
 ## Parked on purpose
 
