@@ -773,11 +773,6 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
 
 ## Waiting for the maintainer
 
-- **The store's list of writes that are not a gesture's (D11) gained two in stage 0,** both behaviour Vox Nubis had
-  already, found when every write took a ticket (ARCHITECTURE.md, "The store"): the read marker moved after the
-  person sent a message ("sending a message reads the whole conversation"), and a call's own session (joining the
-  conversation for it, its signaling, joining again after its connection came back, letting it go), beside the
-  chat's that the list named. Confirm both, or say which behaviour should go.
 - **File the KDE bug on the notification portal.** Vox Nubis does not meet it for a ringing call, but its other
   notifications go through the portal, and every GTK app in a Flatpak meets it with an urgent one. The report, as
   drafted:
