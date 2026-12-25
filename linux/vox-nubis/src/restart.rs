@@ -3,7 +3,8 @@
 //! its postflight runs the new `vox-nubis --restart-for-update`, which asks a running Vox Nubis over D-Bus to restart:
 //! the app's action `restart-for-update`, with the program to start, the prefix's `bin/vox-nubis`, which is the new
 //! version's now. The running app restarts at once, or after the call; it starts that program with `--replacing` and
-//! its own process id, and `--background` where its window was hidden, then quits as its Quit does. The new one waits
+//! its own process id, and `--background` where its window was hidden (in a systemd scope of its own where systemd
+//! runs, as a service's processes end with it), then quits as its Quit does. The new one waits
 //! for the old to end before it takes the app's name on the bus, or it would only hand its start to the old one.
 //!
 //! A running version from before this (2.0.0-beta.2 and earlier) has no such action: it is quit with its own Quit
@@ -98,33 +99,67 @@ pub fn call_changed(window: &Window) {
 
 /// Starts `program` to replace this process, in `mode`, and quits as Quit does. Where it cannot be started, the app
 /// runs on, as the old version, and says so on stderr (the journal, where the session keeps it).
+///
+/// Under systemd it starts in a scope of its own (`systemd-run --user --scope`): started by the bus or at login, the
+/// app is a systemd service, and the service's processes all end with it, a child in a session of its own too.
 fn restart(program: &str, mode: Mode) {
-    let mut command = std::process::Command::new(program);
+    let mut arguments = Vec::new();
     if mode == Mode::Background {
-        command.arg("--background");
+        arguments.push("--background".to_string());
     }
-    command.arg("--replacing").arg(std::process::id().to_string());
+    arguments.extend(["--replacing".to_string(), std::process::id().to_string()]);
+    let started = if std::path::Path::new("/run/systemd/system").is_dir() { in_own_scope(program, &arguments) } else { None };
+    let started = started.or_else(|| match spawn(std::process::Command::new(program).args(&arguments)) {
+        Ok(child) => Some(child.id()),
+        Err(error) => {
+            eprintln!("vox-nubis: could not start the new version, {program}: {error}; running on");
+            None
+        }
+    });
+    if let Some(pid) = started {
+        eprintln!("vox-nubis: restarting as the new version, {program} ({pid}), {mode:?}");
+        if let Some(app) = gio::Application::default() {
+            app.quit();
+        }
+    }
+}
+
+/// `program` started through `systemd-run --user --scope`, once it is out of this process's control group: its id, or
+/// none where systemd-run is missing or failed, for a plain start instead.
+fn in_own_scope(program: &str, arguments: &[String]) -> Option<u32> {
+    let unit = format!("app-{}-update{}.scope", product::APP_ID, glib::real_time());
+    let mut command = std::process::Command::new("systemd-run");
+    command.args(["--user", "--scope", "--collect", "--quiet", "--unit", &unit, "--", program]).args(arguments);
+    let mut child = spawn(&mut command).ok()?;
+    let own = std::fs::read_to_string("/proc/self/cgroup").ok()?;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        if !matches!(child.try_wait(), Ok(None)) {
+            eprintln!("vox-nubis: systemd-run did not start the new version");
+            return None;
+        }
+        if std::fs::read_to_string(format!("/proc/{}/cgroup", child.id())).is_ok_and(|group| !group.is_empty() && group != own) {
+            return Some(child.id());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // Still starting: a plain start would make two.
+    eprintln!("vox-nubis: systemd-run is slow to start the new version; quitting anyway");
+    Some(child.id())
+}
+
+/// Spawns `command` in a session of its own, so it does not end with this process's.
+fn spawn(command: &mut std::process::Command) -> std::io::Result<std::process::Child> {
+    use std::os::unix::process::CommandExt;
     command.stdin(std::process::Stdio::null());
-    {
-        use std::os::unix::process::CommandExt;
-        // A session of its own, so it does not end with this process's.
-        // SAFETY: `setsid` is async-signal-safe and touches no memory of the parent's.
-        unsafe {
-            command.pre_exec(|| {
-                libc::setsid();
-                Ok(())
-            });
-        }
+    // SAFETY: `setsid` is async-signal-safe and touches no memory of the parent's.
+    unsafe {
+        command.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
     }
-    match command.spawn() {
-        Ok(child) => {
-            eprintln!("vox-nubis: restarting as the new version, {program} ({}), {mode:?}", child.id());
-            if let Some(app) = gio::Application::default() {
-                app.quit();
-            }
-        }
-        Err(error) => eprintln!("vox-nubis: could not start the new version, {program}: {error}; running on"),
-    }
+    command.spawn()
 }
 
 /// `--replacing PID`: started by the version it replaces, waits for that process to end before going on.
@@ -191,6 +226,9 @@ pub fn ask_running(program: &str) -> glib::ExitCode {
     while has_owner(&bus) && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(200));
     }
+    // The bus reads its service files again first: dbus-broker does not watch the folder, so the file Homebrew put
+    // there after the session began is unknown to it until asked.
+    let _ = bus.call_sync(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", "org.freedesktop.DBus", "ReloadConfig", None, None, gio::DBusCallFlags::NONE, 5000, gio::Cancellable::NONE);
     let started = bus.call_sync(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", "org.freedesktop.DBus", "StartServiceByName", Some(&(product::APP_ID, 0u32).to_variant()), None, gio::DBusCallFlags::NONE, 20000, gio::Cancellable::NONE);
     if let Err(error) = started {
         // Translators: Homebrew's output after an update, then the error: the old version quit, the new did not start.

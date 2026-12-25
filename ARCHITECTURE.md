@@ -2905,11 +2905,14 @@ app's to keep.
   `dev.hviid.VoxNubis` on the session bus, nothing; else it activates the action with its own launcher's path
   (`VOX_NUBIS_PROGRAM`, the prefix's link, now the new version's) and reads the action's state for what to say. The
   app starts that program with `--replacing PID` (and `--background` where its window was hidden), in a session of
-  its own, and quits as Quit does (the call and the open conversation left within `QUIT_DEADLINE`); the new process
+  its own and, under systemd, in a scope of its own (`systemd-run --user --scope`, waited for until the child has left
+  the app's control group: started by the bus or at login the app is a systemd service, whose processes all end with
+  it), and quits as Quit does (the call and the open conversation left within `QUIT_DEADLINE`); the new process
   waits for that PID to end before it registers on the bus, as it would otherwise only hand its start to the old one.
   A call waits through `Window::refresh_call_buttons`, called at each change of the call. A running version without
   the action (2.0.0-beta.2 and earlier) gets its `quit` action, then `StartServiceByName` makes the bus start the new
-  one from the D-Bus service file the cask installs (`--search-provider`, hidden), and `org.gtk.Application.Activate`
+  one from the D-Bus service file the cask installs (`--search-provider`, hidden; `ReloadConfig` first, as dbus-broker
+  may not know a file put in a folder it was not watching), and `org.gtk.Application.Activate`
   opens its window where Run in Background is off. **Homebrew's sandbox:** cask steps run under Landlock, with an
   empty home and the environment's names prefixed `HOMEBREW_`; the step asks for `network_access` so the bus's socket
   is reachable, and finds the bus from `HOMEBREW_DBUS_SESSION_BUS_ADDRESS` or `/run/user/UID/bus`. Nothing started
