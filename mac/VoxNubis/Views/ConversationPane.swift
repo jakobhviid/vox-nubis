@@ -75,8 +75,10 @@ struct ConversationPane: View {
         .onChange(of: here, initial: true) { _, here in model.follow(here) }
         .onAppear { model.open(shown: true) }
         .onDisappear { model.close() }
-        .onChange(of: activeState) { _, state in
-            model.setShown(state != .inactive)
+        // The session's state (`vox_core::attention`): the focus is the window's, key or main in the active app; whether
+        // it shows on screen is the timeline's to say (`TimelineTable`, its occlusion).
+        .onChange(of: activeState, initial: true) { _, state in
+            model.setFocused(state != .inactive)
             if state == .key { model.table?.scheduleRead() }
         }
     }

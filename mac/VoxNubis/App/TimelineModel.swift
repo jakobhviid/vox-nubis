@@ -480,6 +480,10 @@ final class TimelineModel {
 
     func setShown(_ shown: Bool) { conversation?.setShown(shown: shown) }
 
+    /// The pane's window has the focus or not: shown without it, the session turns inactive a minute later
+    /// (`vox_core::attention`), as Talk web's does.
+    func setFocused(_ focused: Bool) { conversation?.setFocused(focused: focused) }
+
     /// Loads the messages around one not shown (the place left at), without going to it: `Revealed` answers.
     func reveal(_ message: Int64) { conversation?.reveal(id: message) }
 

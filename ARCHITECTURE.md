@@ -335,8 +335,14 @@ session's state, looking or not.
   after 4 s without a key; others' shown until they stop or 15 s pass without a word; the driver wakes only for the
   next of those deadlines, not on a timer. It tells only where the server's typing privacy and the person's setting
   allow (`ConversationPlatform::sends_typing`).
-- **The session's state** follows `set_shown` and the signaling session joining, and waits for either rather than
-  looking every second.
+- **The session's state** follows whether the person looks (`vox_core::attention`, fed by `set_shown` and
+  `set_focused`) and the signaling session joining, and waits for either, or for the one minute a window without the
+  focus has, rather than looking every second. The rule is Talk web's: inactive at once while the conversation does
+  not show, and a minute after its window lost the focus. It matters beyond this device: Talk makes no notification of
+  a message (a mention excepted) for an account with an active session in the conversation on any device, so a
+  window left open behind others, counted as looking, silenced the person's phone too. The rule is the core's so both
+  apps count looking the same way; each says what shows and what has the focus in its own terms (GTK's visible,
+  suspended and active; AppKit's occlusion and the control active state).
 - **More than one view** of the same conversation share the driver ("One conversation in two places").
 - **What stays the platform's:** what is on screen, and so what has been seen (the view keeps
   `timeline::ReadMarker` and sends `MarkRead`), where the view scrolls, and the "New Messages" line's place; a file
@@ -365,8 +371,9 @@ follows them as Linux's panel does:
   Here failing, the page into a gap it scrolled to) to that view, or to the first view left when it closed, so a
   message taken back is never lost; what the app does once (the conversation fetched again after a refusal, signed
   out, a problem nobody asked about, as the outbox's retries) to the first view.
-- **Shown and typing:** the conversation shows while any view shows (the shorter wait, the session active), and one's
-  own typing is told while any view's composer has text.
+- **Shown and typing:** the conversation shows while any view shows (the shorter wait), the person looks while any
+  view shows with its window's focus (the session active, `vox_core::attention`), and one's own typing is told while
+  any view's composer has text.
 - **New messages said (the Mac):** each of the bridge's views gathers its own arrivals (`vox_core::arrivals`) from
   the timeline it hears and says them only while told to (`Conversation::set_saying`, while that view's window is
   key and the app active), so a message shown in both views is said once, by the view in front.

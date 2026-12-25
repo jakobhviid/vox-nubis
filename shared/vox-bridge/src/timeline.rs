@@ -1247,9 +1247,16 @@ impl Conversation {
         .await;
     }
 
-    /// The window shows or not (minimised, hidden, another Space).
+    /// The window shows or not (minimised, hidden, another Space, covered): the session turns inactive at once
+    /// while it does not (`vox_core::attention`).
     pub fn set_shown(&self, shown: bool) {
         self.driver.set_shown(shown);
+    }
+
+    /// The view's window has the focus or not (key, in the active app): shown without it, the session turns inactive
+    /// a minute later (`vox_core::attention`), as Talk web's does.
+    pub fn set_focused(&self, focused: bool) {
+        self.driver.set_focused(focused);
     }
 
     /// Whether new messages from others are said to VoiceOver as they arrive (`TimelineEvent::Arrived`): while this

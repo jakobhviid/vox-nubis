@@ -1040,7 +1040,9 @@ With one account nothing of this shows.
   Client Push's socket wakes the app when something arrives. This is the Mac's own behaviour, so Linux's Run in Background setting and its first-close notification are not
   needed: a Mac user expects it. A click on the Dock icon, the menu bar item's Open Vox Nubis, ⌘0, a notification or
   opening the app again shows the main window with the conversation that was open. While no window shows, the open
-  conversation's session tells Talk it is inactive (`session-state`), as on Linux.
+  conversation's session tells Talk it is inactive (`session-state`), as on Linux; so does a window minimised, hidden,
+  on another Space or covered (its occlusion), and a window shown without the focus a minute after it lost it
+  (`vox_core::attention`).
 - **⌘Q quits,** as it means on the Mac: no more messages or calls until the app opens again (the maintainer's
   decision). **During a call it asks first:** an alert, "Leave the call and quit?", with Quit (the default, so Return
   confirms), Cancel, and "Don't ask again". The menu bar item's Quit asks the same way. Nothing else asks: unsent

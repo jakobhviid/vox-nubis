@@ -186,8 +186,8 @@ struct Signaling {
     sessions: Vec<(String, String)>,
     /// With the HPB, messages go over its connection rather than Talk's internal signaling.
     hpb: Option<talk_api::hpb::HpbSender>,
-    /// Whether the person is looking: the window shows (`session_state`).
-    looking: bool,
+    /// Whether the person is looking (`crate::attention`, for `session_state`).
+    attention: crate::attention::Attention,
 }
 
 /// What the driver's handle and its tasks share.
@@ -280,8 +280,8 @@ impl ViewHandle {
                 self.inner.close();
             } else {
                 // The conversation shows and types as the views left do.
-                let shown = self.inner.views.set_shown(self.id, false);
-                set_shown(&self.inner.shared, shown);
+                self.inner.views.set_shown(self.id, false);
+                set_looking(&self.inner.shared, self.inner.views.looking());
             }
         }
     }
@@ -322,7 +322,12 @@ impl ConversationDriver {
         let (signaling_on, left) = tokio::sync::watch::channel(());
         let views = Arc::new(Views::new(platform, opening.shown));
         let shared = Arc::new(Shared {
-            signaling: Mutex::new(Signaling { own: None, sessions: Vec::new(), hpb: None, looking: opening.shown }),
+            signaling: Mutex::new(Signaling {
+                own: None,
+                sessions: Vec::new(),
+                hpb: None,
+                attention: crate::attention::Attention::new(opening.shown, opening.shown, Instant::now()),
+            }),
             typing: Mutex::new(Typing::new()),
             state_changed: tokio::sync::Notify::new(),
             chat_wait: Mutex::new(ChatWait::new(opening.shown)),
@@ -393,8 +398,8 @@ impl ConversationDriver {
 
     fn joined(inner: Arc<Inner>, platform: Arc<dyn ConversationPlatform>, shown: bool) -> Self {
         let id = inner.views.add(platform, shown);
-        let now_shown = inner.views.set_shown(id, shown);
-        set_shown(&inner.shared, now_shown);
+        inner.views.set_shown(id, shown);
+        set_looking(&inner.shared, inner.views.looking());
         Self { view: Arc::new(ViewHandle { id, inner }) }
     }
 
@@ -463,12 +468,22 @@ impl ConversationDriver {
     }
 
     /// The window shows or not (minimised, hidden, closed into the background): a wait for new messages is shorter
-    /// while it shows, and one in flight is given up when it shows again (`ChatWait`); the session's state follows,
-    /// inactive while it does not show, so Talk notifies the person (on their phone too) as it does for a hidden
-    /// browser tab. With more than one view, the conversation shows while any of them does.
+    /// while it shows, and one in flight is given up when it shows again (`ChatWait`); the session's state follows
+    /// ([`crate::attention`]): inactive at once while it does not show, so Talk notifies the person (on their phone
+    /// too) as it does for a hidden browser tab. With more than one view, the conversation shows while any of them
+    /// does.
     pub fn set_shown(&self, shown: bool) {
-        let now_shown = self.inner().views.set_shown(self.view.id, shown);
-        set_shown(&self.inner().shared, now_shown);
+        let inner = self.inner();
+        inner.views.set_shown(self.view.id, shown);
+        set_looking(&inner.shared, inner.views.looking());
+    }
+
+    /// The view's window has the focus or not: shown without it, the session turns inactive a minute later
+    /// ([`crate::attention`]), as Talk web's does. A view starts focused while it shows.
+    pub fn set_focused(&self, focused: bool) {
+        let inner = self.inner();
+        inner.views.set_focused(self.view.id, focused);
+        set_looking(&inner.shared, inner.views.looking());
     }
 
     /// The composer changed: `has_text` is whether anything but spaces is in it. The others hear that this client
@@ -495,15 +510,13 @@ impl ConversationDriver {
     }
 }
 
-/// Whether the conversation shows, in any of its views: the wait and the session's state follow.
-fn set_shown(shared: &Shared, shown: bool) {
+/// Whether the conversation shows, in any of its views, and whether one that shows has the focus (`looking`, from
+/// `Views::looking`): the wait follows the first, the session's state both.
+fn set_looking(shared: &Shared, (shown, focused): (bool, bool)) {
     if lock(&shared.chat_wait).set_shown(shown) {
         shared.wake.notify_waiters();
     }
-    let changed = {
-        let mut signaling = lock(&shared.signaling);
-        std::mem::replace(&mut signaling.looking, shown) != shown
-    };
+    let changed = lock(&shared.signaling).attention.set(shown, focused, Instant::now());
     if changed {
         shared.state_changed.notify_one();
     }
@@ -1382,15 +1395,16 @@ async fn typing_over_hpb(
     let _ = client.leave_conversation(&token).await;
 }
 
-/// Keeps the signaling session's state (`set_session_state`) to whether the person is looking: inactive while the
-/// window does not show. Each session the signaling joins starts active, and is told again. Wakes only when the
-/// session or the looking changes.
+/// Keeps the signaling session's state (`set_session_state`) to whether the person is looking ([`crate::attention`]).
+/// Each session the signaling joins starts active, and is told again. Wakes only when the session or the looking
+/// changes, or when a window without the focus has its minute up.
 async fn session_state(client: Client, token: String, alive: Arc<AtomicBool>, closing: Arc<tokio::sync::Notify>, shared: Arc<Shared>) {
     let mut told: Option<(String, bool)> = None;
     while alive.load(Ordering::Relaxed) {
-        let wanted = {
+        let (wanted, look_again) = {
             let signaling = lock(&shared.signaling);
-            signaling.own.clone().map(|session| (session, signaling.looking))
+            let now = Instant::now();
+            (signaling.own.clone().map(|session| (session, signaling.attention.active(now))), signaling.attention.turns_inactive_at(now))
         };
         match wanted {
             Some(wanted) if told.as_ref() != Some(&wanted) => {
@@ -1403,7 +1417,18 @@ async fn session_state(client: Client, token: String, alive: Arc<AtomicBool>, cl
                 }
             }
             _ => {
-                if unless_closed(&closing, shared.state_changed.notified()).await.is_none() {
+                let changed = async {
+                    match look_again {
+                        Some(at) => {
+                            tokio::select! {
+                                _ = shared.state_changed.notified() => {}
+                                _ = tokio::time::sleep_until(tokio::time::Instant::from_std(at)) => {}
+                            }
+                        }
+                        None => shared.state_changed.notified().await,
+                    }
+                };
+                if unless_closed(&closing, changed).await.is_none() {
                     break;
                 }
             }

@@ -94,6 +94,15 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
                 MainActor.assumeIsolated { self?.scheduleRead() }
             })
         }
+        // The session's state (`vox_core::attention`): the conversation shows while its window is on screen, not
+        // minimised, hidden, on another Space or covered; inactive at once otherwise, as a hidden browser tab is.
+        observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { [weak self] note in
+            let changed = (note.object as AnyObject?).map(ObjectIdentifier.init)
+            MainActor.assumeIsolated {
+                guard let self, let window = self.table.window, changed == ObjectIdentifier(window) else { return }
+                self.model.setShown(window.occlusionState.contains(.visible))
+            }
+        })
         // New messages are said while the timeline shows in the key window of the active app.
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSApplication.didBecomeActiveNotification,
                      NSApplication.didResignActiveNotification, NSWindow.didMiniaturizeNotification] {

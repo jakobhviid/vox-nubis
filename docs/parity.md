@@ -27,15 +27,15 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 238 | 236 |
+| Built | 239 | 237 |
 | Partly | 1 | 12 |
 | Not built | 14 | 21 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 6 | 10 |
+| Of the built, unchecked | 7 | 11 |
 
-Of the 287 rows, 157 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+Of the 288 rows, 158 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 27 are **not yet** (a step brings it), 98 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
@@ -530,6 +530,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Sensitive: no text | Built | Built | |
 | A reaction worded as a reaction | Built (unchecked) | Built (unchecked) | |
 | Withdrawn when read elsewhere | Built | Built | |
+| Looking or not, for Talk's notifications elsewhere (hidden at once, unfocused a minute) | Built (unchecked) | Built (unchecked) | |
 | Reply in the notification | Not built [2] | Built | unclear on Linux |
 | Mark as Read in the notification | Built | Built | |
 | A click opens it at the message | Built [9] | Built [9] | |

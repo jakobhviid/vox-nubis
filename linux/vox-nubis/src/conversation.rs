@@ -469,16 +469,16 @@ impl ConversationView {
         });
         {
             // The wait for new messages is shorter while the window shows, and gives up when it shows again; the
-            // session's state follows it (`ConversationDriver::set_shown`): as a browser tab counts as looked at while
-            // it shows, minimised, hidden or closed into the background, the window is not. The panel shows while it
-            // is open in a call window that shows.
+            // session's state follows it and the window's focus (`vox_core::attention`): minimised, hidden or closed
+            // into the background, the window is not looked at; shown without the focus, a minute later, as Talk web
+            // counts a browser tab. The panel shows while it is open in a call window that shows.
             let window = host.clone();
             let follow = glib::clone!(
                 #[weak]
                 this,
                 move |_: &gtk::Window| this.follow_shown()
             );
-            let handlers = RefCell::new(vec![window.connect_suspended_notify(follow.clone()), window.connect_visible_notify(follow)]);
+            let handlers = RefCell::new(vec![window.connect_suspended_notify(follow.clone()), window.connect_visible_notify(follow.clone()), window.connect_is_active_notify(follow)]);
             // The window outlives the view: its handlers go with the view.
             this.root.connect_destroy(move |_| {
                 for handler in handlers.take() {
@@ -563,12 +563,13 @@ impl ConversationView {
         }
     }
 
-    /// Whether the conversation shows here: the main window shown and not minimised, or the panel open in a call
-    /// window that is.
+    /// Whether the conversation shows here (the main window shown and not minimised, or the panel open in a call
+    /// window that is), and whether that window has the focus.
     fn follow_shown(&self) {
         let window = self.root.root().and_downcast::<gtk::Window>().or_else(|| self.panel.as_ref().and_then(|panel| panel.host.upgrade()));
-        let window_shown = window.is_some_and(|window| window.is_visible() && !window.is_suspended());
+        let window_shown = window.as_ref().is_some_and(|window| window.is_visible() && !window.is_suspended());
         let open = self.panel.as_ref().is_none_or(|panel| panel.open.get());
+        self.driver.set_focused(window.is_some_and(|window| window.is_active()));
         self.driver.set_shown(window_shown && open);
     }
 

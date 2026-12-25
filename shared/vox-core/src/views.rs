@@ -14,7 +14,8 @@
 //!   nobody asked about, such as the outbox's retries): the first view.
 //! - The draft and the "New Messages" line, as one view changes them: the other views.
 //!
-//! **What the views share:** the conversation shows while any view shows (the shorter wait, the session active),
+//! **What the views share:** the conversation shows while any view shows (the shorter wait), the person looks while
+//! any view shows in a window with the focus (the session's state, `crate::attention`),
 //! one's own typing is told while any view's composer has text, and the draft (its text and the reply being written)
 //! and the "New Messages" line are the conversation's, kept here for a view that joins.
 
@@ -62,6 +63,8 @@ struct View {
     id: ViewId,
     platform: Arc<dyn ConversationPlatform>,
     shown: bool,
+    /// Its window has the focus.
+    focused: bool,
     has_text: bool,
 }
 
@@ -86,7 +89,7 @@ pub(crate) struct Views {
 impl Views {
     /// The views with their first, which is `0`.
     pub(crate) fn new(first: Arc<dyn ConversationPlatform>, shown: bool) -> Self {
-        let view = View { id: 0, platform: first, shown, has_text: false };
+        let view = View { id: 0, platform: first, shown, focused: shown, has_text: false };
         Self { state: Mutex::new(State { views: vec![view], next: 1, timeline: None, typing: String::new(), draft: None, line: None }) }
     }
 
@@ -100,7 +103,7 @@ impl Views {
             let mut state = self.state();
             let id = state.next;
             state.next += 1;
-            state.views.push(View { id, platform: platform.clone(), shown, has_text: false });
+            state.views.push(View { id, platform: platform.clone(), shown, focused: shown, has_text: false });
             (id, state.timeline.clone(), state.typing.clone())
         };
         if let Some(timeline) = timeline {
@@ -130,6 +133,19 @@ impl Views {
             view.shown = shown;
         }
         state.views.iter().any(|view| view.shown)
+    }
+
+    /// A view's window has the focus or not.
+    pub(crate) fn set_focused(&self, id: ViewId, focused: bool) {
+        if let Some(view) = self.state().views.iter_mut().find(|view| view.id == id) {
+            view.focused = focused;
+        }
+    }
+
+    /// Whether the conversation shows (any view does), and whether a view that shows has its window's focus.
+    pub(crate) fn looking(&self) -> (bool, bool) {
+        let state = self.state();
+        (state.views.iter().any(|view| view.shown), state.views.iter().any(|view| view.shown && view.focused))
     }
 
     /// A view's composer has text or not: whether any composer has.

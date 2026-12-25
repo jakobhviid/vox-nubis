@@ -983,9 +983,10 @@ holds a status code, a URL, a library's words or an "Error:".
 - Opening a conversation takes its alerts off the desktop. Reading it dismisses its notifications about what was
   read on the server, on every device.
 - A server without Nextcloud's notifications app alerts nothing.
-- While a conversation is open, its session tells the server whether the person is looking (`session-state`):
-  inactive while the window is minimised, hidden or closed into the background, active while it shows, as a browser
-  tab counts. Talk does not notify an account of messages in a conversation it is looking at, on any device.
+- While a conversation is open, its session tells the server whether the person is looking (`session-state`), as
+  Talk web counts a browser tab: active while it shows in a window with the focus; inactive at once while the window
+  is minimised, hidden, closed into the background (on the Mac also on another Space or covered), and a minute after
+  the window lost the focus while it shows. Talk does not notify an account of messages in a conversation it is looking at, on any device.
 
 ### Sounds
 
