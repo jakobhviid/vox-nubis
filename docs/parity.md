@@ -590,7 +590,8 @@ Both take what notifies from the core (`vox_core::notifications`).
 1. The Mac adds Show Certificate… (the system's panel). Its browser half is unchecked: the lab has no HTTPS.
 2. Both: an emoji, the text, the server's suggested messages and Clear After (Don't Clear, 15 Minutes to This Week),
    or Clear Message, in one sheet or dialog, on the core's rules (`vox_core::user_status`: the choices, a
-   suggestion's own, `message_change`). Linux sends 💬 where no emoji was chosen; the Mac sends none.
+   suggestion's own, `message_change`). With no emoji chosen neither sends one (Linux sent 💬 until the seventh Linux
+   sweep), and both have No Emoji once one is chosen.
 3. Both show one's own status as a dot on the account's picture at the sidebar's foot, its words beneath the name;
    both from the core (Conversations, note 10). A server whose user_status app is off answers Talk's 404 with the OCS
    status 998; `talk-api` reads it as not offered, and the core says "No statuses on this server", dims the status

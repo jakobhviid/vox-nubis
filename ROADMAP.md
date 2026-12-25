@@ -743,6 +743,13 @@ Built (`feat/linux-sweep-7`):
     strip is below, keep the controls under the stage (no pill), as with the grid's pages.
   - Not checked: a line in the pill (live transcription, a status line, what is shared; the lab had none to show),
     the fade itself (the VM runs with animations off), KDE Plasma's Breeze, and the Flatpak.
+- **The status message without an emoji sends none**, as the Mac's does (DESIGN.md, "The sidebar's foot";
+  `docs/parity.md`, Accounts, note 2): the emoji button shows a face until one is chosen, and No Emoji beside it takes a
+  chosen one away; Linux sent 💬 before. Also fixed: a suggestion picked over a message already typed went as one's own
+  message, as replacing the text emptied it on the way and forgot the pick. Checked in the GNOME VM against the server
+  (`user_status` read back): a message with no emoji (no icon), an emoji chosen (sent), No Emoji (no icon), In a
+  meeting picked over a message (sent as the server's own, `messageIsPredefined`), still so after 40 s, then Clear
+  Message. Not checked: the emoji drawn in colour (the VM has no colour emoji font) and Orca on the dialog.
 
 ### Drag and drop (GNOME)
 

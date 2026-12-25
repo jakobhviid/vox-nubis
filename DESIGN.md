@@ -202,8 +202,9 @@ half-screen window), the split view collapses to one page at a time, with the ba
   avatar has it (Invisible grey, Offline none), and beneath the name the status's words and message ("Away · In a
   meeting"). Until the status is known it never says Online: "Connecting…" before the first connection, "No status
   yet" once connected without one (`vox_core::statuses::Own`). An arrow pointing up says it opens a menu upward:
-  who is signed in (their name alone: with one account, the server and the login tell the person nothing), Status with Set Status Message (an emoji and text of one's own, or
-  one of the server's suggestions, and when it clears), Preferences, Keyboard Shortcuts, About, then Sign Out… (which
+  who is signed in (their name alone: with one account, the server and the login tell the person nothing), Status with Set Status Message (text of one's own, with an emoji
+  where one is chosen: the emoji button shows a face until then, and No Emoji beside it takes a chosen one away, so
+  none is sent, as on the Mac; or one of the server's suggestions; and when it clears), Preferences, Keyboard Shortcuts, About, then Sign Out… (which
   asks first, below) and Quit, as closing the window leaves the app running ("Running in the background"). It has no
   panel at rest and lights up under the pointer, as a row does.
 - **The conversation:** a header bar with the conversation's picture (32 pixels, with the other person's presence dot
