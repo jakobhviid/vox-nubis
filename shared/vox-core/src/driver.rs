@@ -806,6 +806,12 @@ impl AccountDriver {
         self.state().list.forget_read_mark(token);
     }
 
+    /// The open conversation's threads hold this many new replies the person has not seen: its row counts at least
+    /// that many ([`AccountList::threads_unread`]). True when the row changed.
+    pub fn threads_unread(&self, token: &str, replies: u32) -> bool {
+        self.state().list.threads_unread(token, replies)
+    }
+
     /// The open conversation's newest message: its row follows it. True when the row changed. A message of the
     /// account's own just sent in an archived conversation unarchives it through Talk's endpoint
     /// ([`crate::conversations::unarchives_on_send`]); the list then says so ([`AccountEvent::ListUpdated`]).

@@ -311,8 +311,6 @@ before the first stable release.
 From `docs/talk-compat.md` (2026-12-22, against Talk Desktop 2.3.7 and Talk's web client 25.0.10). Screenshots are
 in `lab/gnome-vm/evidence/talk-compat/`.
 
-- **Threads:** a thread's title is not shown in the timeline, only its summary and Reply (62-td-thread-echo); Talk
-  Desktop shows it. Both apps start threads with a title.
 - **Recording a voice message:** Vox plays them in the timeline but cannot record one (Talk Desktop and the web
   client record from the composer). The recording has to be MP3 or WAV (ARCHITECTURE.md, "Voice messages").
 - **Captions:** Vox sends text with a file as a message of its own (SPEC). Talk sends a caption on the file; Vox
@@ -1973,7 +1971,6 @@ the test VM (macOS 27.2.1) against the lab server (Talk 25), with a second lab u
 
 Gaps `docs/parity.md` found, each proposed for a step, **for the maintainer to decide**:
 - **Both apps:**
-  - Threads: a thread's title in the timeline, and following it (`talk-api` has it), for both.
   - Recording a voice message (MP3 or WAV), after the video player, the recording's rules in the core.
   - Captions on files: whether to send them as Talk does (M2, "Left open from the Talk compatibility round"); fine to
     keep as is until decided.
@@ -2051,6 +2048,52 @@ the repo):
 - The Mac's Archived list emptying while its conversation stays open (after Unarchive or a sent message) keeps the
   filter on Archived; Show All is the way back. Not changed.
 - Narrow windows: Linux's pinned row with the sidebar collapsed, the Mac's filter with the sidebar at its narrowest.
+
+### Threads that are never missed (both apps)
+
+The design review's items 1.1 to 1.5 and 2.1 to 2.3 (agreed with the maintainer on 2026-12-25).
+
+**Built** (`feat/threads-attention`), checked against the lab server (Talk 25.0.10) on the GNOME VM and on the macOS
+test VM (27.2.1, signed Dev), with lab users (one signed in, one replying through the API), a screenshot after each
+step, a recheck after about 40 s and the reverse action (pictures in `Default/shots/threads/`, outside the repo):
+- **Read when seen** (1.1): a thread's reply is read when its summary is on screen or its thread view is open in the
+  window in front (`threads::Seen`, `newest_at_foot`; ARCHITECTURE.md, "What is new in a thread is the view's"). An
+  off-screen reply stayed unread and marked; the sidebar row kept its count while a newer main message was read.
+- **The mark** (1.2): a dot and "2 new replies" on the summary (`ThreadItem.unread`), and the thread's title on it
+  and on an "In thread" reply (2.3).
+- **The pill** (1.3): "New reply in Release date" at the timeline's foot, given room so it covers no message; a click
+  goes to the summary and opens it there, which reads it.
+- **The entry point** (1.4): the Mac's toolbar Threads button counts in an accent capsule, its popover's rows bold
+  with a dot; Linux's details panel has a Threads row with the count.
+- **Following** (1.5): a bell on the Mac's pane and on Linux's thread page, Default, All Messages, Mentions Only and
+  Off (`set_thread_notification_level`). Checked by notifications through the API: Off kept a thread reply from
+  notifying while a main message did; Mentions Only notified only the mention; Default notified again.
+- **Linux's threads in the details panel** (2.1): Threads row, Threads page, a thread's page, pushed in the panel's
+  navigation view; the conversation menu's Threads opens it there.
+- **The thread view draws messages as the timeline does** (2.2): Linux reuses the timeline's rows, the Mac
+  `MessageRow`; neither quotes the thread's first message; older replies past 100 load at the top.
+- **Fixed on the way:** the thread page opened at its top (it opens at its newest); the Mac's toolbar count missed a
+  conversation opened after the window drew (it reads an observed store, `ThreadCounts`); the Linux list row lost a
+  thread's count when a newer message was read (`AccountList::threads_unread` keeps a floor).
+
+**Not done or not verified:**
+- What was seen is kept in memory: reopened, Talk's marker decides (a reply passed by it reads as read).
+- Talk 25 notifies a thread set to Off or Mentions Only anyway where the conversation's level is Default and the
+  server's group default is all messages (ARCHITECTURE.md, "Pins and threads are messages too"); a server issue, not
+  reported upstream yet.
+- Narrow windows (Linux's panel as an overlay, the Mac's pane at its narrowest), Orca and VoiceOver on the pill and
+  the counts (their names are set, not heard), the Mac in Danish, and the Mac's "In thread" line on screen.
+- Linux's view went back to the foot a few seconds after a pill click twice, early in the round; its cause was not
+  pinned down. It did not come back in three later runs, nor in one after the click was made to count as the
+  person's own move (`go_to_thread` sets `handled`), opened without any input as those two were.
+- Proposed next: a conversation row's preview naming the thread (design review 1.6) and a view of threads across
+  conversations (2.4).
+
+**Decisions taken in the round, for the maintainer to confirm:** (1) the thread view does not move Talk's read
+marker, only the view's `Seen` (recommended: keep; moving it would read every main message under the thread's newest
+reply); (2) a thread set to Off still shows its marks in the app (recommended: keep; Off is about notifications);
+(3) the Mac's count sits inside the toolbar button, as the call window's Chat button, not as a `.badge` (recommended:
+keep).
 
 ### The palette and keyboard areas (both apps)
 

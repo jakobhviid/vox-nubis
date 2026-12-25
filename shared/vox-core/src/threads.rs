@@ -13,13 +13,24 @@
 //! moderators (`allowed::Here::rename_thread`, with [`own_first`]). The server answers the thread renamed, and posts
 //! `thread_renamed`, which every client follows as it follows another's rename. It cuts a title longer than 203
 //! characters to 200 and an ellipsis.
+//!
+//! **What is new in a thread** ([`Seen`]): Talk keeps one read marker per conversation and none per thread, and a
+//! reply folds into its summary under the thread's first message, which may be far up. So a reply counts as seen only
+//! once its summary is on screen, its replies are open under it and on screen, or the thread itself is open
+//! (DESIGN.md, "Threads"); until then its summary says "2 new replies" with an accent dot, a pill at the timeline's
+//! foot points at it ([`attention_line`]), and the timeline at its foot does not read it ([`newest_at_foot`]). Both
+//! apps keep a [`Seen`] per open conversation, as they keep its read marker, so they agree on what is unread.
+//!
+//! **Following a thread** is its notification level ([`THREAD_LEVELS`]), Talk's four: Default (as the conversation
+//! notifies), All Messages, Mentions Only and Off.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use talk_api::chat::{Message, SendMessage};
 use talk_api::conversations::NotificationLevel;
 use talk_api::threads::{Thread, ThreadAttendee, ThreadInfo};
 
-use crate::i18n::{fill, tr, tr_n};
+use crate::i18n::{fill, to_translate, tr, tr_n};
+use crate::rows::Item;
 
 /// The longest title Talk keeps.
 pub const TITLE_MAX: usize = 255;
@@ -87,6 +98,152 @@ pub fn first_message(title: &str, text: &str) -> Result<SendMessage, &'static st
 pub fn reply(thread_id: i64, text: &str) -> Option<SendMessage> {
     let text = text.trim();
     (!text.is_empty()).then(|| SendMessage { message: text.to_string(), thread_id: Some(thread_id), reference_id: Some(crate::new_reference_id()), ..Default::default() })
+}
+
+/// How a thread notifies the account, as Talk offers it, in its order: Default follows the conversation's level.
+// Translators: how a thread notifies: Default is as its conversation notifies; the others as a conversation's levels.
+pub const THREAD_LEVELS: [(&str, NotificationLevel); 4] = [
+    (to_translate("Default"), NotificationLevel::Default),
+    (to_translate("All Messages"), NotificationLevel::Always),
+    (to_translate("Mentions Only"), NotificationLevel::Mention),
+    (to_translate("Off"), NotificationLevel::Never),
+];
+
+/// Which of [`THREAD_LEVELS`] a thread notifies at.
+pub fn thread_level_index(level: NotificationLevel) -> usize {
+    THREAD_LEVELS.iter().position(|(_, each)| *each == level).unwrap_or(0)
+}
+
+/// What the person has seen of each thread's replies in one open conversation (the module's docs): a reply is new
+/// while it is newer than the read marker the conversation opened with and than what was seen of its thread, and
+/// someone else wrote it. Kept by the view beside its read marker, and made anew when the conversation opens again.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Seen {
+    /// The read marker as the conversation opened: replies up to it were read before.
+    from: i64,
+    /// Each thread, by its first message, seen up to this reply.
+    threads: HashMap<i64, i64>,
+}
+
+impl Seen {
+    /// Starting from the server's read marker for the account, as [`crate::timeline::ReadMarker::new`].
+    pub fn new(from: i64) -> Self {
+        Self { from, threads: HashMap::new() }
+    }
+
+    /// The thread's replies up to `up_to` are seen: its summary on screen, or the thread open. Whether that changed
+    /// anything.
+    pub fn see(&mut self, root: i64, up_to: i64) -> bool {
+        if up_to <= self.seen(root) {
+            return false;
+        }
+        self.threads.insert(root, up_to);
+        true
+    }
+
+    /// The newest reply of the thread seen.
+    pub fn seen(&self, root: i64) -> i64 {
+        self.threads.get(&root).copied().unwrap_or(0).max(self.from)
+    }
+
+    /// The thread's replies held that are new: after what was seen of it, from someone else.
+    pub fn unread<'a>(&self, root: i64, replies: impl IntoIterator<Item = &'a Message>, own_user: &str) -> u32 {
+        crate::timeline::count_unread(replies, self.seen(root), own_user) as u32
+    }
+
+    /// The rows on screen, by their keys ([`crate::rows::Row::key`]), see what they show of the threads: a summary
+    /// (`t<root>`) every reply it holds, a reply shown under its open summary (`m<id>`) its thread up to itself.
+    /// Whether that changed anything, so the summaries are laid out again.
+    pub fn see_rows<'a>(&mut self, items: &[Item], keys: impl IntoIterator<Item = &'a str>) -> bool {
+        let keys: HashSet<&str> = keys.into_iter().collect();
+        let mut changed = false;
+        for item in items {
+            match item {
+                Item::Thread(thread) if keys.contains(format!("t{}", thread.root).as_str()) => changed |= self.see(thread.root, thread.newest),
+                Item::ThreadReply(message) if keys.contains(format!("m{}", message.id).as_str()) => {
+                    if let Some(root) = message.thread() {
+                        changed |= self.see(root, message.id);
+                    }
+                }
+                _ => {}
+            }
+        }
+        changed
+    }
+}
+
+/// The newest message the person has seen with the timeline at its foot: every message shown on its own (a reply
+/// under an open summary too), and a folded reply only as far as its thread was seen. A reply that came into a
+/// thread far up stays unread, on the server too, until its summary or the thread is seen.
+pub fn newest_at_foot(items: &[Item], seen: &Seen) -> i64 {
+    items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Message(message) | Item::ThreadReply(message) => Some(message.id),
+            Item::Thread(thread) => {
+                let up_to = seen.seen(thread.root);
+                thread.held.iter().map(|reply| reply.id).filter(|id| *id <= up_to).max()
+            }
+            _ => None,
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+/// A thread with new replies ([`unread_threads`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unread {
+    pub root: i64,
+    pub title: String,
+    pub replies: u32,
+    /// The newest new reply.
+    pub newest: i64,
+}
+
+/// The threads whose summaries have new replies, as [`crate::rows::layout`] counted them, the newest reply first.
+pub fn unread_threads(rows: &[crate::rows::Row]) -> Vec<Unread> {
+    let mut unread: Vec<Unread> = rows
+        .iter()
+        .filter_map(|row| match &row.kind {
+            crate::rows::RowKind::Thread(thread) if thread.unread > 0 => Some(Unread { root: thread.root, title: thread.title.clone(), replies: thread.unread, newest: thread.newest }),
+            _ => None,
+        })
+        .collect();
+    unread.sort_by_key(|thread| std::cmp::Reverse(thread.newest));
+    unread
+}
+
+/// The pill at the timeline's foot while threads have new replies: "New reply in Release date", "New replies in 2
+/// threads". `None` for none.
+pub fn attention_line(unread: &[Unread]) -> Option<String> {
+    match unread {
+        [] => None,
+        [thread] if thread.title.is_empty() => {
+            // Translators: the pill at the foot of the timeline while a thread without a title has new replies.
+            Some(tr_n("New reply in a thread", "New replies in a thread", u64::from(thread.replies)).to_string())
+        }
+        // Translators: the pill at the foot of the timeline while a thread has new replies; {title} is its title.
+        [thread] => Some(fill(tr_n("New reply in {title}", "New replies in {title}", u64::from(thread.replies)), &[("title", &thread.title)])),
+        // Translators: the pill at the foot of the timeline while several threads have new replies.
+        several => Some(fill(tr_n("New replies in {count} thread", "New replies in {count} threads", several.len() as u64), &[("count", &several.len())])),
+    }
+}
+
+/// Over a reply whose thread's first message is not loaded: "In thread “Release date”".
+pub fn in_thread_line(title: &str) -> String {
+    if title.is_empty() {
+        // Translators: above a message that is a reply in a thread without a title.
+        tr("In a thread").to_string()
+    } else {
+        // Translators: above a message that is a reply in a thread; {title} is the thread's title.
+        fill(tr("In thread “{title}”"), &[("title", &title)])
+    }
+}
+
+/// A summary's new replies counted: "2 new replies".
+pub fn new_replies_line(count: u32) -> String {
+    // Translators: on a thread's summary in the timeline and its row in the threads list: replies not seen yet.
+    fill(tr_n("{count} new reply", "{count} new replies", u64::from(count)), &[("count", &count)])
 }
 
 #[derive(Clone, Debug, Default)]
@@ -257,5 +414,113 @@ mod tests {
         assert_eq!(threads.get(10).unwrap().thread.title, "Again");
         assert_eq!(threads.apply_title(&again), None, "already so");
         assert_eq!(threads.apply_title(&message(41, 10, 0, "", None)), None, "a reply is not the first message");
+    }
+
+    fn by(actor: &str, id: i64, thread: Option<i64>) -> Message {
+        let mut message = message(id, thread.unwrap_or(id), 0, "", None);
+        message.actor_id = actor.into();
+        message.is_thread = thread.is_some();
+        message
+    }
+
+    /// Alice's thread 10 with Carol's reply 13 and Bob's own 15 folded into it, and Carol's 14 after it in the
+    /// conversation; the read marker was at 12 as it opened.
+    fn timeline_with_a_thread(open: bool) -> Vec<Item> {
+        let root = by("alice", 10, Some(10));
+        let replies = vec![by("carol", 13, Some(10)), by("bob", 15, Some(10))];
+        let thread = crate::rows::ThreadItem {
+            root: 10,
+            root_actor: "alice".into(),
+            title: "Plans".into(),
+            replies: 2,
+            last: Some(("Bob".into(), 1015)),
+            held: replies.clone(),
+            open,
+            not_shown: 0,
+            newest: 15,
+            unread: 0,
+        };
+        let mut items = vec![Item::Message(Box::new(root)), Item::Thread(Box::new(thread))];
+        if open {
+            items.extend(replies.into_iter().map(|reply| Item::ThreadReply(Box::new(reply))));
+        }
+        items.push(Item::Message(Box::new(by("carol", 14, None))));
+        items
+    }
+
+    fn laid_out(items: &[Item], seen: &Seen) -> Vec<crate::rows::Row> {
+        let (day, lone) = (|_: i64| (0, 0, 1), |_: &Message| false);
+        crate::rows::layout(items, &crate::rows::Layout { own_user: "bob", unread_from: 12, day: &day, lone_picture: &lone, seen_threads: seen })
+    }
+
+    fn summary(rows: &[crate::rows::Row]) -> (crate::rows::ThreadItem, u64) {
+        rows.iter()
+            .find_map(|row| match &row.kind {
+                crate::rows::RowKind::Thread(thread) => Some(((**thread).clone(), row.fingerprint)),
+                _ => None,
+            })
+            .expect("a summary")
+    }
+
+    #[test]
+    fn a_folded_reply_is_new_until_its_summary_is_seen() {
+        let items = timeline_with_a_thread(false);
+        let mut seen = Seen::new(12);
+        // Carol's reply is new; Bob's own is not.
+        let (thread, before) = summary(&laid_out(&items, &seen));
+        assert_eq!(thread.unread, 1);
+        // At the foot, the conversation is read up to Carol's 14, not past the reply folded far up.
+        assert_eq!(newest_at_foot(&items, &seen), 14);
+        let unread = unread_threads(&laid_out(&items, &seen));
+        assert_eq!(unread, vec![Unread { root: 10, title: "Plans".into(), replies: 1, newest: 15 }]);
+        assert_eq!(attention_line(&unread).as_deref(), Some("New reply in Plans"));
+
+        // Rows on screen other than the summary see nothing of the thread.
+        assert!(!seen.see_rows(&items, ["m10", "m14", "typing"]));
+        // The summary on screen sees every reply it holds: no longer new, and the foot reads up to them.
+        assert!(seen.see_rows(&items, ["m10", "t10"]));
+        let (thread, after) = summary(&laid_out(&items, &seen));
+        assert_eq!(thread.unread, 0);
+        assert_ne!(before, after, "the summary is drawn again");
+        assert_eq!(newest_at_foot(&items, &seen), 15);
+        assert!(unread_threads(&laid_out(&items, &seen)).is_empty());
+        assert!(!seen.see_rows(&items, ["t10"]), "seen already");
+    }
+
+    #[test]
+    fn a_reply_open_under_its_summary_sees_its_thread_up_to_itself() {
+        let items = timeline_with_a_thread(true);
+        let mut seen = Seen::new(12);
+        // Open in place, its replies are messages shown on their own: the foot reads them.
+        assert_eq!(newest_at_foot(&items, &seen), 15);
+        assert!(seen.see_rows(&items, ["m13"]));
+        assert_eq!(seen.seen(10), 13);
+        assert_eq!(summary(&laid_out(&items, &seen)).0.unread, 0);
+        // The thread open in its own view sees it too; an older reply seen later changes nothing.
+        assert!(seen.see(10, 15));
+        assert!(!seen.see(10, 13));
+        // Replies up to the marker the conversation opened with were read before.
+        assert_eq!(Seen::new(20).seen(10), 20);
+    }
+
+    #[test]
+    fn the_pill_names_one_thread_or_counts_several() {
+        let one = |title: &str, replies: u32, root: i64| Unread { root, title: title.into(), replies, newest: root };
+        assert_eq!(attention_line(&[]), None);
+        assert_eq!(attention_line(&[one("Release date", 2, 1)]).as_deref(), Some("New replies in Release date"));
+        assert_eq!(attention_line(&[one("", 1, 1)]).as_deref(), Some("New reply in a thread"));
+        assert_eq!(attention_line(&[one("A", 1, 1), one("B", 3, 2)]).as_deref(), Some("New replies in 2 threads"));
+        assert_eq!(new_replies_line(2), "2 new replies");
+        assert_eq!(THREAD_LEVELS.map(|(_, level)| u8::from(level)), [0, 1, 2, 3]);
+        assert_eq!(thread_level_index(NotificationLevel::Mention), 2);
+    }
+
+    #[test]
+    fn the_jump_buttons_count_leaves_folded_replies_to_the_summary() {
+        let items = timeline_with_a_thread(false);
+        let shown: Vec<i64> = crate::rows::shown_messages(&items).map(|message| message.id).collect();
+        assert_eq!(shown, vec![10, 14]);
+        let held: Vec<i64> = crate::rows::held_messages(&items).map(|message| message.id).collect();
+        assert_eq!(held, vec![10, 13, 15, 14], "the conversation's unread count still has the reply");
     }
 }

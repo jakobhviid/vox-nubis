@@ -51,6 +51,9 @@ struct ConversationPane: View {
             .overlay(alignment: .bottomTrailing) {
                 if !model.atFoot { JumpButton(model: model).padding(14) }
             }
+            .overlay(alignment: .bottom) {
+                if let line = model.threadAttention { ThreadPill(text: line) { model.goToUnreadThread() }.padding(.bottom, 14) }
+            }
             if let line = here.silence {
                 SilenceLine(text: line)
             } else {
@@ -166,6 +169,30 @@ struct JumpButton: View {
         .accessibilityLabel(model.unreadBelow > 0
             ? tr(one: "Jump to Newest, {count} unread", other: "Jump to Newest, {count} unread", count: Int(model.unreadBelow), comment: "What VoiceOver calls the button that scrolls to the newest message, with the unread messages below.")
             : tr("Jump to Newest", comment: "A View menu item: scrolls to the newest message."))
+    }
+}
+
+/// While a thread's summary off screen has new replies: a glass capsule at the timeline's foot, in the jump button's
+/// family, with an accent dot and "New reply in Release date"; a click goes to the summary and opens it there.
+struct ThreadPill: View {
+    let text: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                Circle().fill(Color.accentColor).frame(width: 7, height: 7)
+                Text(text).lineLimit(1)
+            }
+            .font(.callout.weight(.medium))
+            .padding(.horizontal, 14).padding(.vertical, 8)
+        }
+        .buttonStyle(.glass)
+        .buttonBorderShape(.capsule)
+        .frame(maxWidth: 360)
+        .help(tr("Go to the Thread", comment: "The tooltip of the pill over the timeline's foot while a thread has new replies, and of the line over a reply in a thread."))
+        .accessibilityLabel(text)
+        .accessibilityHint(tr("Go to the Thread", comment: "The tooltip of the pill over the timeline's foot while a thread has new replies, and of the line over a reply in a thread."))
     }
 }
 

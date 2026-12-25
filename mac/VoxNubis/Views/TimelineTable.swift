@@ -117,6 +117,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         table.setDraggingSourceOperationMask(.copy, forLocal: false)
         model.table = self
         scrollView.contentInsets.top = topInset
+        scrollView.contentInsets.bottom = bottomInset
         shown = model.rows.map(\.id)
         table.reloadData()
         DispatchQueue.main.async { [weak self] in self?.settleOpening() }
@@ -128,8 +129,13 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         toolbarHeight + (model.pin == nil ? 8 : 52) + (model.finding.showing ? 46 : 0) + (model.breakoutBanner == nil ? 0 : 44)
     }
 
-    /// The pin bar (or the find bar, or the breakout bar) lies over the timeline's top: while it shows, the first row can
-    /// still be scrolled clear of it.
+    /// The room at the table's foot: the threads' pill's while it shows, so it never covers the newest message.
+    private var bottomInset: CGFloat {
+        model.threadAttention == nil ? 8 : 58
+    }
+
+    /// The pin bar (or the find bar, or the breakout bar) lies over the timeline's top, the threads' pill over its foot:
+    /// while they show, the first and the last row can still be scrolled clear of them.
     func pinChanged() {
         insetsChanged()
     }
@@ -157,12 +163,13 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     }
 
     private func insetsChanged() {
-        let top = topInset
-        guard scrollView.contentInsets.top != top else { return }
+        let (top, bottom) = (topInset, bottomInset)
+        guard scrollView.contentInsets.top != top || scrollView.contentInsets.bottom != bottom else { return }
         let anchor = firstOnScreen()
         // The inset's change scrolls the clip view; ours, so following the foot goes on.
         scrollingOurselves = true
         scrollView.contentInsets.top = top
+        scrollView.contentInsets.bottom = bottom
         scrollingOurselves = false
         place(keeping: anchor)
     }
@@ -514,6 +521,16 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
 
     func scrollTo(message id: Int64) {
         guard let index = model.rows.firstIndex(where: { $0.content.holds(id) }) else { return }
+        scrollTo(index: index)
+    }
+
+    /// Goes to the row under the core's key (`t<root>` for a thread's summary).
+    func scrollTo(key: String) {
+        guard let index = model.rows.firstIndex(where: { $0.key == key }) else { return }
+        scrollTo(index: index)
+    }
+
+    private func scrollTo(index: Int) {
         stuck = false
         model.atFoot = false
         // A cut, not a scroll, so Reduce Motion has nothing to reduce.
@@ -667,10 +684,12 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         seen.size.height = max(0, seen.height - scrollView.contentInsets.top)
         let range = table.rows(in: seen)
         var newest: Int64 = 0
+        var keys: [String] = []
         for index in range.location..<(range.location + range.length) where index < model.rows.count {
             newest = max(newest, model.rows[index].newest)
+            keys.append(model.rows[index].key)
         }
-        if newest > 0 { model.seen(newest) }
+        if newest > 0 || !keys.isEmpty { model.seen(newest, keys: keys, atFoot: stuck) }
     }
 
     // MARK: The message menu

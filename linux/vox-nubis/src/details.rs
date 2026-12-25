@@ -87,6 +87,9 @@ struct Rows {
     notifications: Option<adw::ComboRow>,
     calls: Option<adw::SwitchRow>,
     participants: Option<adw::ActionRow>,
+    /// Threads, with the count of new replies in its threads (`crate::threads_panel`).
+    threads: Option<adw::ActionRow>,
+    threads_count: Option<gtk::Label>,
     read_only: Option<adw::SwitchRow>,
     expiration: Option<adw::ComboRow>,
     lobby: Option<adw::SwitchRow>,
@@ -239,6 +242,27 @@ impl Details {
 
     pub fn split(&self) -> &adw::OverlaySplitView {
         &self.split
+    }
+
+    /// The panel's pages, where the threads are pushed (`crate::threads_panel`).
+    pub fn navigation(&self) -> &adw::NavigationView {
+        &self.navigation
+    }
+
+    /// The Threads row's count: the new replies in the conversation's threads, as the timeline counts them.
+    pub fn set_thread_unread(&self, count: u32) {
+        let rows = self.rows.borrow();
+        if let Some(label) = &rows.threads_count {
+            label.set_visible(count > 0);
+            label.set_label(&if count > 99 { "99+".to_string() } else { count.to_string() });
+        }
+        if let Some(row) = &rows.threads {
+            if count > 0 {
+                row.upcast_ref::<gtk::Widget>().update_property(&[gtk::accessible::Property::Description(&vox_core::threads::new_replies_line(count))]);
+            } else {
+                row.upcast_ref::<gtk::Widget>().reset_property(gtk::AccessibleProperty::Description);
+            }
+        }
     }
 
     pub fn show(&self) {
@@ -412,6 +436,29 @@ impl Details {
             ));
             sections.add(&participants);
             self.rows.borrow_mut().participants = Some(participants);
+        }
+        // Threads where the server has them: the list and a thread pushed here, beside the conversation.
+        if self.view.upgrade().is_some_and(|view| view.here().threads()) {
+            // Translators: the row in a conversation's details that lists its threads.
+            let threads = adw::ActionRow::builder().title(tr("Threads")).activatable(true).build();
+            threads.add_prefix(&gtk::Image::from_icon_name("mail-reply-all-symbolic"));
+            // The count of new replies before the arrow, in the jump button's accent badge.
+            let count = gtk::Label::builder().css_classes(["jump-badge", "numeric"]).valign(gtk::Align::Center).visible(false).build();
+            threads.add_suffix(&count);
+            threads.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+            threads.connect_activated(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| {
+                    if let Some(view) = this.view.upgrade() {
+                        crate::threads_panel::show(&view);
+                    }
+                }
+            ));
+            sections.add(&threads);
+            let mut rows = self.rows.borrow_mut();
+            rows.threads = Some(threads);
+            rows.threads_count = Some(count);
         }
         // Translators: pictures, files, links and polls shared in a conversation.
         let shared = navigation_row(tr("Shared Items"), "folder-symbolic");

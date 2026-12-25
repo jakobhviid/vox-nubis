@@ -18,6 +18,11 @@ final class TimelineModel {
     private(set) var typingLine = ""
     private(set) var pin: PinView?
     private(set) var unreadBelow: UInt32 = 0
+    /// The threads whose summaries have new replies, the newest first (`vox_core::threads`): the pill at the foot,
+    /// the toolbar's Threads count and the popover's marked rows.
+    private(set) var unreadThreads: [UnreadThread] = []
+    /// The pill's words while threads have new replies ("New reply in Release date").
+    private(set) var threadAttention: String?
     /// Link cards by message, once asked for: none when the message has none.
     private(set) var cards: [Int64: LinkCard?] = [:]
     /// What failed, said under the toolbar until closed.
@@ -234,9 +239,15 @@ final class TimelineModel {
         hasOlder = change.hasOlder
         lastCommonRead = change.lastCommonRead
         unreadBelow = change.unreadBelow
+        unreadThreads = change.unreadThreads
+        if !besideCall { ThreadCounts.shared.set(token, unreadReplies) }
+        let pillChanged = (threadAttention == nil) != (change.threadAttention == nil)
+        threadAttention = change.threadAttention
         if !change.cached { loaded = true }
         loadingOlder = false
         table?.apply(change, commonReadMoved: commonReadMoved)
+        // The pill's room at the foot, once the rows are in.
+        if pillChanged { table?.pinChanged() }
     }
 
     /// What the person may do here changed (the list brought the conversation again): the composer gives way to the
@@ -284,9 +295,11 @@ final class TimelineModel {
         composer.startEdit(message.id)
     }
 
-    func seen(_ newest: Int64) {
+    /// The rows on screen were seen: the newest message they stand for, their keys (a thread's summary or a reply
+    /// under it sees its thread), and whether the view is at the foot (`Conversation.saw`).
+    func seen(_ newest: Int64, keys: [String], atFoot: Bool) {
         guard let conversation else { return }
-        conversation.saw(newest: newest)
+        conversation.saw(newest: newest, keys: keys, atFoot: atFoot)
         unreadBelow = conversation.unreadBelow()
     }
 
@@ -499,6 +512,29 @@ final class TimelineModel {
         if threadPane?.id == item.id { threadPane?.title = item.title }
     }
 
+    /// The new replies in the conversation's threads, as their summaries count them.
+    var unreadReplies: UInt32 { unreadThreads.reduce(0) { $0 + $1.replies } }
+
+    /// The toolbar's count (`ThreadCounts`) goes with the timeline.
+    func forgetThreadCount() {
+        if !besideCall { ThreadCounts.shared.set(token, 0) }
+    }
+
+    /// The new replies of one thread, 0 for none.
+    func unreadReplies(in thread: Int64) -> UInt32 { unreadThreads.first { $0.root == thread }?.replies ?? 0 }
+
+    /// The pill's click: the newest thread with new replies, its summary gone to and opened in place, where its replies
+    /// are seen.
+    func goToUnreadThread() {
+        guard let first = unreadThreads.first else { return }
+        openThread(first.root, true)
+        table?.scrollTo(key: "t\(first.root)")
+        Log.app.info("threads: went to a thread with new replies")
+    }
+
+    /// The thread pane shows a thread up to this reply: its summary drops its mark.
+    func sawThread(_ root: Int64, upTo: Int64) { conversation?.sawThread(root: root, upTo: upTo) }
+
     /// A thread's title where the timeline shows its summary.
     func threadTitle(_ thread: Int64) -> String? {
         for row in rows {
@@ -601,5 +637,18 @@ enum TimelineFormat {
             return day.formatted(.dateTime.weekday(.wide).day().month(.wide))
         }
         return day.formatted(.dateTime.day().month(.wide).year())
+    }
+}
+
+
+/// The open timelines' new thread replies, by conversation, where the toolbar's Threads button reads them: observed, so
+/// the count shows as soon as the timeline has it, whichever of the window and the timeline came first.
+@MainActor @Observable
+final class ThreadCounts {
+    static let shared = ThreadCounts()
+    private(set) var replies: [String: UInt32] = [:]
+
+    func set(_ token: String, _ count: UInt32) {
+        if replies[token, default: 0] != count { replies[token] = count == 0 ? nil : count }
     }
 }

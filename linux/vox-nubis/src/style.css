@@ -560,6 +560,25 @@ menubutton.call-hang-up > button {
   padding-left: 8px;
 }
 
+/* A thread's new replies: an accent dot before "2 new replies" on its summary, its row in the threads list and the
+   pill at the timeline's foot. */
+.thread-dot {
+  min-width: 8px;
+  min-height: 8px;
+  border-radius: 999px;
+  background-color: var(--accent-bg-color);
+}
+
+.thread-summary .thread-new {
+  color: var(--accent-color);
+}
+
+/* The pill at the timeline's foot while threads have new replies: the jump button's look, with words. */
+button.thread-pill {
+  min-height: 36px;
+  padding: 0 14px;
+}
+
 /* Over a reply whose thread is not loaded: the thread's name, quiet, in the accent colour. */
 .thread-link {
   color: var(--accent-color);

@@ -724,13 +724,25 @@ nothing else would go; a drag says it as it drops.
 - A conversation's threads are listed newest activity first; a reply moves its thread to the top and counts, in
   the Threads list too while it is open.
 - A thread's messages are in the conversation's timeline too. Where the thread's first message is loaded, its
-  replies fold under it into a summary, on the first message's side (under one's own at the end): the number of
-  replies, who replied last and when, and Reply, which sends into the thread. Opening the summary shows the newest 10 replies in place (fetched with the thread's history when
-  they are not loaded); a longer thread offers all its replies in the thread view. Seeing the summary reads its
-  replies. A reply whose first message is not loaded shows on its own, marked as in the thread (not as a quote),
-  and going to the thread from it loads the first message and opens the thread there.
-- Following a thread (always, on mention, never, or the conversation's default) is set on the thread itself.
-- Renaming a thread (Rename Thread…, in its row's menu and its page's in the Threads dialog) is offered to its first
+  replies fold under it into a summary, on the first message's side (under one's own at the end): the thread's title,
+  the number of replies, who replied last and when, how many the person has not seen, and Reply, which sends into the
+  thread. Opening the summary shows the newest 10 replies in place (fetched with the thread's history when
+  they are not loaded); a longer thread offers all its replies in the thread view, 100 at a time. A reply whose first
+  message is not loaded shows on its own, marked as in the thread by its title (not as a quote), and going to the
+  thread from it loads the first message and opens the thread there. In a thread, no message quotes the thread's
+  first message, which Talk makes every reply's parent.
+- **A thread's reply is read when it is seen:** its summary on screen, or the thread view open in the window in
+  front. Talk has one read marker per conversation: the timeline at its foot moves it only as far as no folded reply
+  not seen is passed, and the thread view itself does not move it. While a thread has replies not seen and its summary
+  is off screen, the conversation says so at its foot ("New reply in Release date", "New replies in 2 threads"); going
+  there opens the newest such thread in place. The conversation's row counts those replies while it is open, and the
+  Threads list marks their threads. What was seen is kept while the conversation is open; opened again, Talk's marker
+  decides.
+- Following a thread (Default, the conversation's level; All Messages; Mentions Only; Off) is set on the thread
+  itself, from the thread view, and is the server's: it decides what notifies on every client. Talk 25 notifies a
+  thread set to Off or Mentions Only anyway where the conversation's own level is Default and the server's default
+  for groups is all messages (its second round of notifications skips the thread's level).
+- Renaming a thread (Rename Thread…, in its row's menu and its page's header menu) is offered to its first
   message's author and to owners and moderators (not guest moderators), where they may write, and not in a
   conversation bridged to Matrix. The new title must differ, be non-empty and fit 255 characters; the server cuts one
   longer than 203 to 200 and an ellipsis. The list and the page show the new title as the server answers; everyone

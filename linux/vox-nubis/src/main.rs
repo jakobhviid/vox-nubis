@@ -37,7 +37,7 @@ mod sounds;
 mod spelling;
 mod status_dialog;
 mod tasks;
-mod thread_dialog;
+mod threads_panel;
 mod time_picker;
 mod trailing;
 mod tray;

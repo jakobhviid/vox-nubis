@@ -351,7 +351,7 @@ half-screen window), the split view collapses to one page at a time, with the ba
   taller); a text view (Enter sends, Shift+Enter breaks the line), the Add button (a plus that opens a small menu:
   File…, the file chooser portal, the composer focused again as it closes; Paste from Clipboard, only while the
   clipboard holds an image (a picture, or a copied file list with an image in it), which puts it in the bar above
-  the composer as Ctrl+V does; Poll…, the new poll dialog; Thread…, the Threads dialog at its New Thread page; and Schedule Message…, while there is text, the same
+  the composer as Ctrl+V does; Poll…, the new poll dialog; Thread…, the details panel at its New Thread page; and Schedule Message…, while there is text, the same
   choices as a right click on Send: Send in an Hour, Send Tomorrow at 9:00 (in the desktop's clock format, "9:00 AM"
   on a 12-hour clock) and, after a separator, Custom Time…, the
   Mac's three) and drag and drop of files onto the
@@ -429,20 +429,36 @@ Where the server has threads, a thread shows in the timeline under its first mes
 its own: Talk keeps a thread's replies in the conversation's history (`isThread`, the first message as `threadId`),
 so the timeline holds them already, and the thread's first message carries the count (`threadReplies`). The replies
 fold away under it, as Talk's web client hides them from the main chat, and a summary row stands in for them,
-under the first message and on its side (under one's own, at the end, as the bubble is): a disclosure arrow with "12 replies" in the accent
-colour, "Last reply from Carol, 14:45" dim beside it, and Reply, which sets the composer to reply in the thread
-("Replying in thread “Release planning”"). The arrow opens the thread in place: its newest ten replies under the
+under the first message and on its side (under one's own, at the end, as the bubble is): a disclosure arrow with the
+thread's title as a heading and "12 replies" in the accent colour, "Last reply from Carol, 14:45" dim beside it, and
+Reply, which sets the composer to reply in the thread ("Replying in thread “Release planning”"). Replies the person
+has not seen add an accent dot and "2 new replies" in bold to the summary. The arrow opens the thread in place: its newest ten replies under the
 summary, indented and along a thin accent rule, a reply being sent showing among them, and the view staying where it
 is when one sends. A thread with more has All 12 Replies, which opens the thread view (the same as the Threads list
 in the conversation's menu), as a long thread reads better as a page of its own than as a long fold in the
 timeline. A reply whose first message is not loaded shows as itself, with "In thread “Release planning”" above its
-text, a link that goes to the first message ("Going to an older message") and opens the thread there. The summary
-is read when it is seen: the replies it stands for count as read with it. On a server without threads, every
-message is a message of the timeline.
+text, a link that goes to the first message ("Going to an older message") and opens the thread there. On a server
+without threads, every message is a message of the timeline.
 
-The Threads dialog (the conversation menu's Threads, All Replies, Go To) is a navigation view: the list of threads,
-newest activity first, each with its title and "3 replies", then a thread's page with its replies and a field to
-reply in. The list follows the conversation while it is open: a thread started or renamed (Talk says so with a
+**A reply is read when the person sees it:** its summary on screen, or the thread's page open in the window in front
+(SPEC.md, "Threads"). Talk keeps one read marker per conversation, so a reply folded into a summary off screen would
+otherwise count as read as soon as a newer message at the foot was. While a thread has replies not seen and its
+summary is off screen, a pill at the timeline's foot says so, "New reply in Release planning" ("New replies in 2
+threads" for more), in the jump button's family (an OSD pill with an accent dot, centred on the messages' column,
+the messages given room above it so it covers none). A click goes to the newest such summary and opens the thread
+there. The conversation's row keeps counting those replies while it is open, and the details' Threads row shows them
+too.
+
+The threads live in the details panel, as Fractal and GNOME Settings stack pages in a sidebar: its first page has a
+Threads row (with the count of new replies beside the arrow), which pushes the Threads page, and a thread pushes its
+page over that; in a narrow window the panel overlays the timeline as it always does. The conversation menu's
+Threads, All Replies and Go To open it there. The Threads page lists the threads newest activity first, each with
+its title and "3 replies", bold with a dot and "2 new replies" where it has some, and a plus for New Thread…; a
+thread's page draws its messages as the timeline does (bubbles, runs under one header, pictures, files, reactions,
+links, mentions, the message menu), the newest at the foot, older replies loading at the top past the first 100
+(Show Older Replies), and a field to reply in at its foot. Its header bar has a bell, Thread Notifications, a
+menu of radio items: Default (the conversation's level), All Messages, Mentions Only and Off; the icon crosses out
+for Off. The server's level is shown as the page opens; a refusal puts the radio back and says so in a toast. The Threads page follows the conversation while it is open: a thread started or renamed (Talk says so with a
 message in the thread, which the timeline folds away) shows at once, and so does a thread's page: a message of
 its thread (another person's reply, an edit, a deletion) reads the thread again, and a rename changes the page's
 title. Where a thread may be started
@@ -450,12 +466,12 @@ title. Where a thread may be started
 moves on), a First Message field, a dim line with what is still missing (the core's `threads::start_refusal`) and
 Start Thread, dim until both are there. Started, the page gives way to the new thread's page with its reply field
 focused, and the timeline goes to its foot, where the first message is. Add's Thread… and Go To's New Thread… open
-the dialog at that page. Where the person may rename a thread (`Here.rename_thread`: its author, or an owner or a
+the panel at that page. Where the person may rename a thread (`Here.rename_thread`: its author, or an owner or a
 moderator), its row has a flat menu button, Thread Actions (a screen reader hears "Actions for “Budget”"), and its
 page's header bar a menu button, Thread Menu, each with Rename Thread…: a small dialog, Rename Thread, with the title
 selected in a field, Cancel and Rename (suggested), Rename dim until the title is new and Talk takes it, and the
 core's words under the field where it does not ("Give the thread a title."). Renamed, the row and the page take the
-new title at once; a refusal is a toast over the dialog. Talk Desktop calls it Edit Thread Details; Vox Nubis names
+new title at once; a refusal is a toast over the panel. Talk Desktop calls it Edit Thread Details; Vox Nubis names
 the one thing it changes.
 
 A private reply's quote in the one-to-one names the group the message was written in ("Ben in Budget team"), and

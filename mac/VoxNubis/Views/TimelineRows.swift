@@ -50,7 +50,15 @@ struct TimelineRowView: View {
             case .system(let shown, let more, let label):
                 SystemLines(id: row.id, shown: shown, more: more, label: label, context: context)
             case .message(let message):
-                MessageRow(message: message, context: context, indent: 0)
+                if let line = message.threadLine, let thread = message.threadId {
+                    // A reply whose thread's first message is not loaded: which thread, and a click opens it.
+                    VStack(spacing: 0) {
+                        ThreadLine(text: line, own: message.own, context: context) { context.model.showThread(thread, title: context.model.threadTitle(thread) ?? "") }
+                        MessageRow(message: message, context: context, indent: 0)
+                    }
+                } else {
+                    MessageRow(message: message, context: context, indent: 0)
+                }
             case .threadReply(let message):
                 MessageRow(message: message, context: context, indent: 28)
             case .pictures(let messages):
@@ -820,8 +828,33 @@ struct PollCard: View {
     }
 }
 
-/// A thread's summary under its first message: the disclosure opens the newest replies in place, All Replies opens
-/// the thread in the thread pane.
+/// Over a reply whose thread's first message is not loaded: "In thread “Release date”", quiet, in the accent colour, on
+/// the bubble's side; a click opens the thread in the pane.
+struct ThreadLine: View {
+    let text: String
+    let own: Bool
+    let context: RowContext
+    let action: () -> Void
+
+    var body: some View {
+        HStack {
+            if own { Spacer(minLength: 60) }
+            Button(action: action) {
+                Label(text, systemImage: "arrowshape.turn.up.left.2").font(.caption.weight(.medium)).foregroundStyle(Color.accentColor).lineLimit(1)
+            }
+            .buttonStyle(.plain)
+            .help(tr("Go to the Thread", comment: "The tooltip of the pill over the timeline's foot while a thread has new replies, and of the line over a reply in a thread."))
+            if !own { Spacer(minLength: 60) }
+        }
+        .padding(.leading, own ? 0 : (context.isGroup ? 50 : 12))
+        .padding(.trailing, own ? 12 : 0)
+        .padding(.top, 8)
+    }
+}
+
+/// A thread's summary under its first message: its title, how many replies (with an accent dot and "2 new replies"
+/// while some are new, `vox_core::threads`), the disclosure that opens the newest replies in place, and All Replies,
+/// which opens the thread in the thread pane.
 struct ThreadSummary: View {
     let thread: ThreadView
     let context: RowContext
@@ -832,7 +865,14 @@ struct ThreadSummary: View {
             Button { context.model.openThread(thread.root, !thread.open) } label: {
                 HStack(spacing: 6) {
                     Image(systemName: thread.open ? "chevron.down" : "chevron.right").imageScale(.small)
+                    if !thread.title.isEmpty {
+                        Text(thread.title).bold().lineLimit(1).truncationMode(.tail)
+                    }
                     Text(tr(one: "{count} reply", other: "{count} replies", count: Int(thread.replies), comment: "Under a thread's first message in the timeline: how many replies it has.")).bold().foregroundStyle(Color.accentColor)
+                    if let line = thread.unreadLine {
+                        Circle().fill(Color.accentColor).frame(width: 7, height: 7)
+                        Text(line).bold().foregroundStyle(Color.accentColor)
+                    }
                     if let author = thread.lastAuthor, let time = thread.lastTime {
                         Text(tr("Last reply from {author}, {time}", ["author": author, "time": TimelineFormat.clock(time)], comment: "Under a thread in the timeline: {author} wrote the newest reply, {time} is when (a clock time or a date).")).foregroundStyle(.secondary)
                     }

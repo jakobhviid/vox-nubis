@@ -654,7 +654,23 @@ where it holds that (`Entry::Thread`, a summary with the count, the last reply a
 would show it. A thread opened whose newest replies are not all held fetches them with the thread's history,
 which adds messages to the timeline without changing its runs, as a thread's page says nothing about the messages
 between. A thread's notification level is set on its first message: another
-of its messages is refused (404), though Talk's API description says otherwise (*verified*, Talk 25).
+of its messages is refused (404), though Talk's API description says otherwise (*verified*, Talk 25). Talk 25's
+notifier skips a thread set to Off or Mentions Only in its first round (members whose conversation level is All
+Messages) but not in its second (members at Default where the server's group default is all messages), so a thread's
+level only quiets those who set their conversation's level themselves (*verified*, Talk 25.0.10 in the lab).
+
+**What is new in a thread is the view's, not the server's.** Talk has one read marker per conversation and none per
+thread, so a reply folded into a summary off screen would read as soon as anything newer at the foot was seen.
+`vox_core::threads::Seen` is kept per open view, as `ReadMarker` is: where each thread was seen up to (its summary's
+row on screen, its replies open under it, or the thread view open in the window in front), from the marker the
+conversation opened at. `rows::Layout` takes it and fills `ThreadItem.unread`, which the summary, the pill
+(`attention_line`) and the threads' entry point read. At the foot the marker moves only as far as
+`threads::newest_at_foot` allows, the newest message shown on its own or folded but seen, so it never passes a reply
+not seen; the thread view does not move it at all (`saw_thread` marks the thread seen in the view), as the marker
+says what the timeline has shown. The list row follows the open timeline's newest message without counting it, so
+`AccountList::threads_unread` keeps a floor under the row's count while the conversation is open, through read marks
+and list fetches, and drops it when the conversation is left, where Talk's marker decides again. `Seen` is kept in
+memory only: a reply seen in one session and passed by the marker stays read, and one not passed stays new.
 
 **Polls are fetched, not followed.** Creating a poll posts a `talk-poll` object; a vote posts `poll_voted` with no
 parent and closing posts `poll_closed`, so a timeline cannot apply them and the app fetches the poll again to show
@@ -2375,8 +2391,9 @@ The open conversation crosses the bridge as `vox_bridge::timeline::Conversation`
   unread below, a message taken back, an upload's progress, a revealed message, an edit refused, Mark Unread from
   Here's answer, the conversation gone, signed out.
 - **Calls.** Send (with a reply), edit, delete, react, pin, hide the pin, retry, discard, take back, older messages,
-  a page into a gap, reveal a message and find its row, open a thread in place, a link card, `saw(newest)` (the read
-  marker follows `timeline::ReadMarker`, as on Linux), Mark Unread from Here and its undo (`MarkedUnread` tells the
+  a page into a gap, reveal a message and find its row, open a thread in place, a link card, `saw(newest, keys,
+  at_foot)` (the read marker follows `timeline::ReadMarker`, as on Linux, and the rows on screen mark their threads
+  seen, `threads::Seen`), `saw_thread` (the thread pane open in the key window), Mark Unread from Here and its undo (`MarkedUnread` tells the
   marker it was at; `undo_mark_unread` puts the line and the server's marker back while the conversation is open, and
   `Account::move_read_marker` does it for a closed one), a reminder (`set_reminder`), what may be done to a message
   (`actions`), the quick reactions, and async reads:

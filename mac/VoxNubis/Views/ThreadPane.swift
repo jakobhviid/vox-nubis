@@ -6,12 +6,15 @@ import VoxCore
 /// Threads dialog lists them, each with its title, its replies and when the last came, newest activity first; one
 /// opens in the thread pane (docs/mac-design.md, "Threads"). New Thread… starts one where Talk allows it. The list is
 /// the core's (`vox_core::threads`), fetched as the popover opens. A row's menu has Rename… where the core lets the
-/// person rename the thread (`ThreadItem.renamable`), which renames it in place, in the row.
+/// person rename the thread (`ThreadItem.renamable`), which renames it in place, in the row. A thread with new replies
+/// (as its summary in the timeline counts them) has its title bold, an accent dot and "2 new replies".
 struct ThreadsPopover: View {
     let token: String
     let account: Account
     /// The person may start a thread here (`Here.startThread`).
     let canStart: Bool
+    /// A thread's new replies, by its id, as the timeline counts them.
+    let unread: (Int64) -> UInt32
     let open: (ThreadItem) -> Void
     let start: () -> Void
     /// A thread was renamed in the list: the pane, where it shows it, takes the new title.
@@ -38,19 +41,27 @@ struct ThreadsPopover: View {
                                 Text(detail(thread)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                         } else {
+                            let new = unread(thread.id)
                             Button { open(thread) } label: {
                                 HStack(alignment: .firstTextBaseline) {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(thread.title.isEmpty ? tr("Thread", comment: "A thread without a title, in the threads pane.") : thread.title).bold().lineLimit(2)
+                                        Text(thread.title.isEmpty ? tr("Thread", comment: "A thread without a title, in the threads pane.") : thread.title)
+                                            .fontWeight(new > 0 ? .bold : .medium).lineLimit(2)
                                         Text(detail(thread)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                     }
                                     Spacer(minLength: 4)
+                                    if new > 0 {
+                                        HStack(spacing: 5) {
+                                            Circle().fill(Color.accentColor).frame(width: 7, height: 7)
+                                            Text(threadNewRepliesLine(count: new)).font(.caption.bold()).foregroundStyle(Color.accentColor)
+                                        }
+                                    }
                                     Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(.tertiary)
                                 }
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("\(thread.title), \(detail(thread))")
+                            .accessibilityLabel([thread.title, detail(thread), new > 0 ? threadNewRepliesLine(count: new) : nil].compactMap { $0 }.joined(separator: ", "))
                             .contextMenu {
                                 if thread.renamable {
                                     Button(tr("Rename…", comment: "A thread's menu item: changes its title.")) { renaming = thread.id }
@@ -126,8 +137,11 @@ struct ThreadsPopover: View {
 
 /// The thread pane (docs/mac-design.md, "Threads"): one thread in the inspector's place, at the window's trailing
 /// side, beside the conversation, as Slack and Teams show a thread: its title and count, its messages oldest first,
-/// and a field of its own that replies in the thread. It follows the timeline: a reply that comes (its summary's count
-/// changes) or a rename (its summary's title) fetches the thread again. Linux shows the same in its Threads dialog.
+/// drawn as the timeline draws them (`MessageRow`: bubbles, pictures, files, reactions, links, the hover bar and the
+/// context menu), older pages as the person scrolls up, and a field of its own that replies in the thread. The bell in
+/// its header says how the thread notifies (following it, Talk's four levels). It follows the timeline: a reply that
+/// comes (its summary's count changes) or a rename (its summary's title) fetches the thread again. Showing the thread
+/// reads its replies, so its summary drops its mark. Linux shows the same in its details panel.
 /// Where the core lets the person rename it (`ThreadItem.renamable`), the header's menu has Rename…, and a double click
 /// on the title does the same: the title becomes a field in place, as Finder and Notes rename.
 struct ThreadPane: View {
@@ -136,6 +150,9 @@ struct ThreadPane: View {
     let here: Here
     let close: () -> Void
     @State private var messages: [MessageView]?
+    /// Older messages than those shown are there.
+    @State private var hasOlder = false
+    @State private var loadingOlder = false
     @State private var info: ThreadItem?
     @State private var failure: String?
     @State private var text = ""
@@ -162,6 +179,7 @@ struct ThreadPane: View {
                     if let info { Text(info.repliesLine).font(.caption).foregroundStyle(.secondary) }
                 }
                 Spacer(minLength: 0)
+                if let info, !renaming { bell(info) }
                 if info?.renamable == true && !renaming {
                     Menu {
                         Button(tr("Rename…", comment: "A thread's menu item: changes its title.")) { renaming = true }
@@ -184,12 +202,22 @@ struct ThreadPane: View {
             Divider()
             ScrollViewReader { scroller in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 8) {
-                        ForEach(messages ?? [], id: \.id) { message in
-                            ThreadMessageRow(message: message, model: model).id(message.id)
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        if hasOlder {
+                            Button(tr("Show Older Replies", comment: "At the top of an open thread, while it has older replies than shown.")) { Task { await loadOlder() } }
+                                .buttonStyle(.link).font(.callout)
+                                .frame(maxWidth: .infinity).padding(.vertical, 6)
+                                .disabled(loadingOlder)
+                                .onAppear { Task { await loadOlder() } }
+                        }
+                        let shown = messages ?? []
+                        ForEach(Array(shown.enumerated()), id: \.element.id) { index, message in
+                            // The last of its author's run: the next message starts a new header, or there is none.
+                            let lastOfRun = index + 1 >= shown.count || !shown[index + 1].grouped
+                            row(message, lastOfRun: lastOfRun).id(message.id)
                         }
                     }
-                    .padding(12)
+                    .padding(.vertical, 8)
                 }
                 .defaultScrollAnchor(.bottom)
                 .overlay {
@@ -257,17 +285,87 @@ struct ThreadPane: View {
         }
     }
 
+    /// A message as the timeline draws it, where the timeline's table is there to act through; else the plain row.
+    @ViewBuilder private func row(_ message: MessageView, lastOfRun: Bool) -> some View {
+        if let table = model.table {
+            MessageRow(message: message, context: RowContext(isGroup: model.isGroup, lastOfRun: lastOfRun, model: model, table: table, wide: false), indent: 0)
+                .padding(.horizontal, 8)
+        } else {
+            ThreadMessageRow(message: message, model: model).padding(.horizontal, 12).padding(.vertical, 4)
+        }
+    }
+
+    /// The bell: how the thread notifies the account, Talk's four levels, the one in effect checked; a choice goes to
+    /// the server at once, and the header takes its answer.
+    private func bell(_ info: ThreadItem) -> some View {
+        let levels = threadLevels()
+        let name = tr("Thread Notifications", comment: "The bell in an open thread's header: its tooltip and its name for VoiceOver; how the thread notifies.")
+        return Menu {
+            Picker(name, selection: Binding(get: { Int(info.level) }, set: { setLevel(UInt32($0)) })) {
+                ForEach(Array(levels.enumerated()), id: \.offset) { index, level in Text(level).tag(index) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Image(systemName: info.level == 3 ? "bell.slash" : "bell")
+        }
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(name)
+        .accessibilityLabel(name)
+        .accessibilityValue(Int(info.level) < levels.count ? levels[Int(info.level)] : "")
+    }
+
+    private func setLevel(_ level: UInt32) {
+        Task {
+            do {
+                info = try await model.accountForDetails.setThreadLevel(token: model.token, threadId: thread.id, level: level)
+                Log.app.info("threads: changed how a thread notifies")
+            } catch {
+                failure = error.localizedDescription
+            }
+        }
+    }
+
+    /// The newest page again, the older pages already shown kept above it.
     private func load() async {
         guard let conversation = model.conversation else { return }
-        async let fetched = conversation.threadMessages(threadId: thread.id)
+        async let fetched = conversation.threadMessages(threadId: thread.id, before: nil)
         async let about = model.accountForDetails.thread(token: model.token, threadId: thread.id)
         do {
-            messages = try await fetched
+            let page = try await fetched
+            let oldestNew = page.messages.first?.id ?? .max
+            let older = (messages ?? []).filter { $0.id < oldestNew }
+            if messages == nil { hasOlder = page.hasOlder }
+            messages = older + page.messages
             failure = nil
+            saw()
         } catch {
             failure = error.localizedDescription
         }
         if let about = try? await about { info = about }
+    }
+
+    /// The page before the oldest shown, once, while there are more.
+    private func loadOlder() async {
+        guard hasOlder, !loadingOlder, let conversation = model.conversation, let oldest = messages?.first?.id else { return }
+        loadingOlder = true
+        defer { loadingOlder = false }
+        do {
+            let page = try await conversation.threadMessages(threadId: thread.id, before: oldest)
+            hasOlder = page.hasOlder
+            messages = page.messages + (messages ?? [])
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+
+    /// The pane shows the thread, with the app in front: its replies are seen, and its summary drops its mark.
+    private func saw() {
+        guard NSApp.isActive, let newest = messages?.last?.id else { return }
+        model.sawThread(thread.id, upTo: newest)
     }
 
     /// Renames the thread from the header: the header takes the server's answer at once, others see it with the

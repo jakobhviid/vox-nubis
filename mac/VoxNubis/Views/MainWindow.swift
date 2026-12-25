@@ -228,9 +228,28 @@ struct ConversationDetail: View {
             ToolbarItem(id: "threads", placement: .primaryAction) {
                 // A popover of the recent threads, each opening in the thread pane (step 8). Where the server has no
                 // threads it is dimmed, so the toolbar keeps the same items in every window of its kind.
-                Button(tr("Threads", comment: "The conversation's toolbar button that shows its threads, and its tooltip."), systemImage: "bubble.left.and.text.bubble.right") { threadsShown.toggle() }
+                // New replies in its threads in an accent pill beside the symbol, as the call window's Chat button counts:
+                // inside the button, as the toolbar's glass cuts off what lies over its edge.
+                let unread = row.flatMap { ThreadCounts.shared.replies[$0.token] } ?? 0
+                Button { threadsShown.toggle() } label: {
+                    Label {
+                        Text(tr("Threads", comment: "The conversation's toolbar button that shows its threads, and its tooltip."))
+                    } icon: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "bubble.left.and.text.bubble.right")
+                            if unread > 0 {
+                                Text(unread > 99 ? "99+" : "\(unread)")
+                                    .font(.caption2.bold()).monospacedDigit().foregroundStyle(.white)
+                                    .padding(.horizontal, 5).padding(.vertical, 1)
+                                    .background(Capsule().fill(Color.accentColor))
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                    }
+                }
                     .disabled(row?.here.threads != true)
                     .help(tr("Threads", comment: "The conversation's toolbar button that shows its threads, and its tooltip."))
+                    .accessibilityValue(unread > 0 ? threadNewRepliesLine(count: unread) : "")
                     .popover(isPresented: $threadsShown, arrowEdge: .bottom) {
                         if let row { threadsPopover(row) }
                     }
@@ -268,7 +287,7 @@ struct ConversationDetail: View {
     }
 
     private func threadsPopover(_ row: ConversationRow) -> some View {
-        ThreadsPopover(token: row.token, account: account, canStart: row.here.startThread, open: { thread in
+        ThreadsPopover(token: row.token, account: account, canStart: row.here.startThread, unread: { TimelineModel.find(row.token)?.unreadReplies(in: $0) ?? 0 }, open: { thread in
             threadsShown = false
             TimelineModel.find(row.token)?.showThread(thread.id, title: thread.title)
         }, start: {

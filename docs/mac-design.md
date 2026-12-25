@@ -510,23 +510,39 @@ Reaction, Reply, Forward, Reply in Thread, Open Poll, Copy, Copy Link to Message
 
 ### Threads
 
-As on Linux (DESIGN.md, "Threads"): a thread's replies fold under its first message into a summary ("4 replies",
-"Last reply from Leon, 10:05", Reply); the disclosure opens the newest ten in place. **All Replies opens the thread in
-the inspector's place,** at the window's trailing side, with its own composer, as Slack and Teams show a thread beside
-the channel; Linux uses a dialog. The toolbar's Threads button (View > Threads, Go To's Threads) lists the recent
-threads in a popover as tall as its rows, each with its title and "3 replies · 10:05 · Leon", each opening there too.
-A side pane keeps the conversation readable beside the thread, which a sheet would cover.
+As on Linux (DESIGN.md, "Threads"): a thread's replies fold under its first message into a summary (the thread's
+title, "4 replies", "Last reply from Leon, 10:05", Reply); the disclosure opens the newest ten in place. A reply whose
+first message is not loaded says "In thread “Release date”" over its text, a link to the thread. **All Replies opens
+the thread in the inspector's place,** at the window's trailing side, with its own composer, as Slack and Teams show a
+thread beside the channel; Linux pushes it in its details panel. The toolbar's Threads button (View > Threads, Go
+To's Threads) lists the recent threads in a popover as tall as its rows, each with its title and "3 replies · 10:05 ·
+Leon", each opening there too. A side pane keeps the conversation readable beside the thread, which a sheet would
+cover.
 
-- **The pane:** the thread's title and its replies at the top with a close button, the messages oldest first, and a
-  glass "Reply in Thread" field at its foot (plain text; mentions, files and Send Later stay in the main composer).
-  It fetches the thread again when the summary's count changes. Where the person may not write, the composer's dim
-  line takes the field's place. Closing it brings the details back if they were showing.
+- **Replies not seen** (SPEC.md, "Threads": read when the summary is on screen or the pane is open in the key
+  window): the summary adds an accent dot and "2 new replies"; while the summary is off screen, a glass capsule at
+  the timeline's foot, in the jump button's family, says "New reply in Release date" ("New replies in 2 threads"),
+  the table keeping room above it so it covers no message; a click goes to the newest such summary and opens it in
+  place. The toolbar's Threads button counts them in an accent capsule inside the button, as the call window's Chat
+  button counts (the toolbar's glass cuts off a `.badge` over its edge), and VoiceOver hears "Threads, 2 new
+  replies"; the popover's rows with new replies are bold with a dot and "1 new reply". The sidebar row counts them
+  while the conversation is open.
+- **The pane:** the thread's title and its replies at the top with a bell and a close button, the messages oldest
+  first, drawn as the timeline draws them (`MessageRow`: bubbles, runs, pictures, files, reactions, links, mentions,
+  the hover bar and the menus), without the quote of the thread's first message that Talk makes every reply's parent,
+  older replies loading as the person scrolls to the top past the first 100, and a glass "Reply in Thread" field at
+  its foot (plain text; mentions, files and Send Later stay in the main composer). It fetches the thread again when the
+  summary's count changes. Where the person may not write, the composer's dim line takes the field's place. Closing it
+  brings the details back if they were showing.
+- **The bell** (Thread Notifications) is a pull-down menu with Default, All Messages, Mentions Only and Off as an
+  inline picker, the chosen one checked; `bell.slash` for Off. The server's level shows as the
+  pane opens; a refusal puts it back and shows the core's words.
 - **Reply in Thread** (⇧⌘R, the hover bar, the menus, on a message in a thread) opens the pane with its field
   focused. Linux puts the reply in its main composer instead; the pane is where the thread already is here.
 - **New Thread…** (the + menu, Message > New Thread…, the popover's foot, Go To, where Talk lets the person start
   one, `Here.startThread`): a sheet with the title and the first message, Start Thread dimmed until both are there;
   the core says what is missing (`threads::start_refusal`). The new thread opens in the pane. Linux starts one on
-  a page of its Threads dialog, from the same core call (DESIGN.md, "Threads").
+  a page in its details panel, from the same core call (DESIGN.md, "Threads").
 - **Renaming a thread,** where the core lets the person (its first message's author, or an owner or moderator, where
   they may write: `Here::rename_thread`, the bridge's `ThreadItem.renamable`): Rename… in the pane header's Thread
   Menu (an ellipsis beside the close button) and in a row's context menu in the popover, and a double click on the
@@ -536,7 +552,7 @@ A side pane keeps the conversation readable beside the thread, which a sheet wou
   same title (`thread_new_title`); the server's refusal shows there in red, the field kept. The pane and the row take
   the server's answer at once; the open pane follows a rename from anyone (the server's `thread_renamed` retitles the
   summary) as it follows replies. Where the person may not rename, there is no menu. Linux renames in a dialog, from
-  the Threads dialog's row and page menus (DESIGN.md, "Threads"); a sheet here would cover the conversation for one
+  the details panel's Threads rows and page menus (DESIGN.md, "Threads"); a sheet here would cover the conversation for one
   word.
 
 ### Pins

@@ -219,6 +219,11 @@ pub fn widget(view: &Rc<ConversationView>, row: &RowObject) -> gtk::Widget {
     widget
 }
 
+/// The row's key (`vox_core::rows::Row::key`).
+pub fn key(row: &RowObject) -> String {
+    row.borrow::<Row>().key.borrow().clone()
+}
+
 /// The row's widget, if it was built.
 pub fn built(row: &RowObject) -> Option<gtk::Widget> {
     row.borrow::<Row>().widget.borrow().clone()
@@ -316,9 +321,13 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<RowObject> {
     let items = view.items();
     let day = |timestamp: i64| util::day_key(timestamp);
     let lone_picture = |message: &Message| is_lone_picture(message);
-    let context = vox_core::rows::Layout { own_user: view.own_user(), unread_from: view.unread_from(), day: &day, lone_picture: &lone_picture };
-    vox_core::rows::layout(&items, &context)
-        .into_iter()
+    let laid = {
+        let seen_threads = view.seen_threads();
+        let context = vox_core::rows::Layout { own_user: view.own_user(), unread_from: view.unread_from(), day: &day, lone_picture: &lone_picture, seen_threads: &seen_threads };
+        vox_core::rows::layout(&items, &context)
+    };
+    view.set_unread_threads(vox_core::threads::unread_threads(&laid));
+    laid.into_iter()
         .map(|row| {
             let (key, members) = (row.key, row.members);
             let (fingerprint, plan) = match row.kind {
@@ -364,8 +373,9 @@ fn gap_row(view: &Rc<ConversationView>, gap: Gap) -> gtk::Widget {
     row.upcast()
 }
 
-/// A thread under its first message: how many replies and the newest's author and time, a click opening it in place
-/// (its replies under it) or closing it, Reply in Thread, and the thread view for replies not shown in place.
+/// A thread under its first message: its title, how many replies (with an accent dot and "2 new replies" while some
+/// are new, `vox_core::threads`) and the newest's author and time, a click opening it in place (its replies under it)
+/// or closing it, Reply in Thread, and the thread view for replies not shown in place.
 fn thread_row(view: &Rc<ConversationView>, thread: &ThreadItem) -> gtk::Widget {
     // On the side of its first message: under the avatar's column for others', at the end for one's own.
     let own = thread.root_actor == view.own_user();
@@ -385,9 +395,17 @@ fn thread_row(view: &Rc<ConversationView>, thread: &ThreadItem) -> gtk::Widget {
     // Translators: under a thread in the timeline: {author} wrote the newest reply, {time} is when (a clock time or a
     // date).
     let last = thread.last.as_ref().map(|(author, time)| fill(tr("Last reply from {author}, {time}"), &[("author", author), ("time", &util::short_time(*time))]));
+    let new_replies = (thread.unread > 0).then(|| vox_core::threads::new_replies_line(thread.unread));
     let toggle_box = gtk::Box::builder().spacing(6).build();
     toggle_box.append(&gtk::Image::from_icon_name(if thread.open { "pan-down-symbolic" } else { "pan-end-symbolic" }));
+    if !thread.title.is_empty() {
+        toggle_box.append(&gtk::Label::builder().label(&thread.title).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(32).css_classes(["heading", "thread-title"]).build());
+    }
     toggle_box.append(&gtk::Label::builder().label(&count).css_classes(["heading"]).build());
+    if let Some(new_replies) = &new_replies {
+        toggle_box.append(&gtk::Box::builder().css_classes(["thread-dot"]).valign(gtk::Align::Center).build());
+        toggle_box.append(&gtk::Label::builder().label(new_replies).css_classes(["caption-heading", "thread-new"]).build());
+    }
     if let Some(last) = &last {
         toggle_box.append(&gtk::Label::builder().label(last).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["dim-label", "caption"]).build());
     }
@@ -395,7 +413,8 @@ fn thread_row(view: &Rc<ConversationView>, thread: &ThreadItem) -> gtk::Widget {
     // Translators: what a screen reader says for a thread in the timeline; {title} is its title.
     let title = if thread.title.is_empty() { tr("Thread").to_string() } else { fill(tr("Thread “{title}”"), &[("title", &thread.title)]) };
     toggle.set_tooltip_text(Some(if thread.open { tr("Hide Replies") } else { tr("Show Replies") }));
-    toggle.update_property(&[gtk::accessible::Property::Label(&format!("{title}, {count}. {}", if thread.open { tr("Hide Replies") } else { tr("Show Replies") }))]);
+    let heard = [Some(title.clone()), Some(count.clone()), new_replies.clone()].into_iter().flatten().collect::<Vec<_>>().join(", ");
+    toggle.update_property(&[gtk::accessible::Property::Label(&format!("{heard}. {}", if thread.open { tr("Hide Replies") } else { tr("Show Replies") }))]);
     let (root, open) = (thread.root, thread.open);
     toggle.connect_clicked(glib::clone!(
         #[weak]
@@ -422,7 +441,7 @@ fn thread_row(view: &Rc<ConversationView>, thread: &ThreadItem) -> gtk::Widget {
         ));
         row.append(&all);
     }
-    let label = [Some(title), Some(count), last].into_iter().flatten().collect::<Vec<_>>().join(", ");
+    let label = [Some(title), Some(count), new_replies, last].into_iter().flatten().collect::<Vec<_>>().join(", ");
     view.describe_row(&row, RowInfo { newest: thread.newest, ..RowInfo::text(&label) });
     row.upcast()
 }
@@ -825,6 +844,12 @@ pub fn set_status(image: &gtk::Image, read: bool) {
 
 
 
+
+/// A message in a thread's page (`crate::threads_panel`), drawn as the timeline draws it: no word of its thread, which
+/// the page is.
+pub fn thread_message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, own: bool) -> gtk::Widget {
+    message_row(view, message, grouped, own, true)
+}
 
 /// A message's row. `in_thread`: shown under its thread's summary, so it needs no word of its thread.
 fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, own: bool, in_thread: bool) -> gtk::Widget {
@@ -1264,8 +1289,7 @@ fn quote(view: &Rc<ConversationView>, parent: &Parent) -> gtk::Widget {
 /// "In thread “Title”" over a reply whose thread's first message is not loaded: a click loads around that message and
 /// opens the thread under it.
 fn thread_link(view: &Rc<ConversationView>, thread: i64, title: &str) -> gtk::Widget {
-    // Translators: above a message that is a reply in a thread; {title} is the thread's title.
-    let text = if title.is_empty() { tr("In a thread").to_string() } else { fill(tr("In thread “{title}”"), &[("title", &title)]) };
+    let text = vox_core::threads::in_thread_line(title);
     let link = gtk::Box::builder().spacing(4).css_classes(["thread-link"]).build();
     link.append(&gtk::Image::from_icon_name("mail-reply-all-symbolic"));
     link.append(&gtk::Label::builder().label(&text).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption-heading"]).build());

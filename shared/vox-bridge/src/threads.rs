@@ -1,6 +1,6 @@
 //! Threads on the Mac (ROADMAP.md, M3, step 8; docs/mac-design.md, "Threads"): the conversation's recent threads for
 //! the toolbar's list, one thread's messages for the thread pane, a reply from the pane, a thread started with a
-//! title, and a thread renamed (Talk's `threads`).
+//! title, a thread renamed, and how a thread notifies (following it, Talk's `threads`).
 //!
 //! **The rules are the core's** (`vox_core::threads`): the list's order (newest activity first), the reply count's
 //! words, what a new thread needs, and the messages sent. Messages are sent straight to the server, as Linux's thread
@@ -42,6 +42,28 @@ pub struct ThreadItem {
     /// The account may rename it (`vox_core::allowed::Here::rename_thread`): it wrote its first message, or is an
     /// owner or moderator, where it may write. The rename's menus show only where this is true.
     pub renamable: bool,
+    /// How it notifies the account: its place in [`thread_levels`] (Default, All Messages, Mentions Only, Off).
+    pub level: u32,
+}
+
+/// One page of a thread's messages for the pane, oldest first.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ThreadPage {
+    pub messages: Vec<MessageView>,
+    /// Older messages are there: the pane asks for them with the oldest's id as it scrolls to the top.
+    pub has_older: bool,
+}
+
+/// A thread's new replies counted: "2 new replies" (`vox_core::threads::new_replies_line`).
+#[uniffi::export]
+pub fn thread_new_replies_line(count: u32) -> String {
+    threads::new_replies_line(count)
+}
+
+/// How a thread may notify, in the bell menu's order (`vox_core::threads::THREAD_LEVELS`), translated.
+#[uniffi::export]
+pub fn thread_levels() -> Vec<String> {
+    threads::THREAD_LEVELS.iter().map(|(label, _)| vox_core::i18n::tr(label).to_string()).collect()
 }
 
 impl ThreadItem {
@@ -55,6 +77,7 @@ impl ThreadItem {
             last_activity: info.thread.last_activity,
             last_author: info.last.as_ref().map(rows::author_name),
             renamable: here.is_some_and(|here| here.rename_thread(threads::own_first(info, own_user))),
+            level: threads::thread_level_index(info.attendee.notification_level) as u32,
         }
     }
 }
@@ -156,6 +179,20 @@ impl Account {
         Ok(sent.thread().unwrap_or(sent.id))
     }
 
+    /// Follows a thread or not: how it notifies the account, by its place in [`thread_levels`]. The thread as the
+    /// server answers it.
+    pub async fn set_thread_level(&self, token: String, thread_id: i64, level: u32) -> Result<ThreadItem, BridgeError> {
+        let Some((_, level)) = threads::THREAD_LEVELS.get(level as usize).copied() else { return Err(refused("no such level")) };
+        let session = ready_session(&self.driver).await?;
+        let (here, own_user) = self.here_and_user(&token, &session);
+        let info = cancellable(None, async move {
+            session.client.set_thread_notification_level(&token, thread_id, level).await.map_err(|error| worded(Action::ThreadNotifications, error))
+        })
+        .await?;
+        log::info!("threads: changed how a thread notifies");
+        Ok(ThreadItem::of(&info, here.as_ref(), &own_user))
+    }
+
     /// Replies in a thread from the thread pane. Nothing is sent for empty text.
     pub async fn reply_in_thread(&self, token: String, thread_id: i64, text: String) -> Result<(), BridgeError> {
         let Some(reply) = threads::reply(thread_id, &text) else { return Ok(()) };
@@ -177,14 +214,15 @@ impl Account {
 
 #[uniffi::export]
 impl Conversation {
-    /// A thread's messages for the pane, oldest first, as bubbles show them (system messages and hidden ones left
-    /// out), the newest hundred.
-    pub async fn thread_messages(&self, thread_id: i64) -> Result<Vec<MessageView>, BridgeError> {
+    /// A page of a thread's messages for the pane, oldest first, as bubbles show them (system messages and hidden ones
+    /// left out): the newest hundred, or with `before` the hundred before that message.
+    pub async fn thread_messages(&self, thread_id: i64, before: Option<i64>) -> Result<ThreadPage, BridgeError> {
         let (client, token) = (self.inner.session.client.clone(), self.inner.token.clone());
         let page = cancellable(None, async move {
-            client.thread_history(&token, thread_id, None, THREAD_PAGE).await.map_err(|error| worded(Action::ShowThread, error))
+            client.thread_history(&token, thread_id, before, THREAD_PAGE).await.map_err(|error| worded(Action::ShowThread, error))
         })
         .await?;
+        let has_older = page.messages.len() as u32 >= THREAD_PAGE;
         let own_user = &self.inner.own_user;
         let mut shown: Vec<MessageView> = Vec::new();
         let mut previous: Option<(String, i64)> = None;
@@ -195,7 +233,7 @@ impl Conversation {
             shown.push(self.inner.message(message, grouped, own, &HashSet::new()));
             previous = Some((author, message.timestamp));
         }
-        Ok(shown)
+        Ok(ThreadPage { messages: shown, has_older })
     }
 }
 

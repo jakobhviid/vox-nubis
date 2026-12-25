@@ -224,8 +224,17 @@ pub struct ConversationView {
     jump_down: gtk::Button,
     jump_revealer: gtk::Revealer,
     jump_badge: gtk::Label,
+    /// The pill at the timeline's foot while threads have new replies ("New reply in Release date",
+    /// `vox_core::threads::attention_line`): a click goes to the newest's summary and opens it there.
+    thread_pill: gtk::Button,
+    thread_pill_revealer: gtk::Revealer,
+    /// The threads with new replies as the last layout counted them, the newest first.
+    unread_threads: RefCell<Vec<vox_core::threads::Unread>>,
     /// What the person has seen, and what the server was told (PRINCIPLES.md, 2).
     read: std::cell::Cell<ReadMarker>,
+    /// What the person has seen of the threads' replies (`vox_core::threads::Seen`): a reply folded into its summary is
+    /// read only once that summary is on screen or the thread is open.
+    seen_threads: RefCell<vox_core::threads::Seen>,
     /// A look at what is on screen is due (coalesced to one per main loop turn), and a read marker waits to go.
     seen_due: std::cell::Cell<bool>,
     read_due: std::cell::Cell<bool>,
@@ -413,7 +422,11 @@ impl ConversationView {
             jump_down: gtk::Button::builder().icon_name("go-down-symbolic").tooltip_text(tr("Jump to the Newest")).css_classes(["osd", "circular", "jump-down"]).build(),
             jump_revealer: gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::Crossfade).transition_duration(150).visible(false).build(),
             jump_badge: gtk::Label::builder().css_classes(["jump-badge", "numeric"]).halign(gtk::Align::Center).valign(gtk::Align::Start).visible(false).can_target(false).accessible_role(gtk::AccessibleRole::Presentation).build(),
+            thread_pill: gtk::Button::builder().css_classes(["osd", "pill", "thread-pill"]).build(),
+            thread_pill_revealer: gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::Crossfade).transition_duration(150).visible(false).build(),
+            unread_threads: RefCell::new(Vec::new()),
             read: std::cell::Cell::new(ReadMarker::new(read_from)),
+            seen_threads: RefCell::new(vox_core::threads::Seen::new(read_from)),
             seen_due: std::cell::Cell::new(false),
             read_due: std::cell::Cell::new(false),
             narrow: std::cell::Cell::new(false),
@@ -1320,6 +1333,28 @@ impl ConversationView {
             }
         });
         timeline_overlay.add_overlay(&self.jump_revealer);
+        // The pill for threads' new replies, centred on the messages' column at its foot, in the jump button's family.
+        let pill_box = gtk::Box::builder().spacing(8).build();
+        pill_box.append(&gtk::Box::builder().css_classes(["thread-dot"]).valign(gtk::Align::Center).build());
+        pill_box.append(&gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(40).build());
+        self.thread_pill.set_child(Some(&pill_box));
+        self.thread_pill_revealer.set_child(Some(&self.thread_pill));
+        self.thread_pill_revealer.connect_child_revealed_notify(|revealer| {
+            if !revealer.reveals_child() {
+                revealer.set_visible(false);
+            }
+        });
+        self.thread_pill.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                let first = this.unread_threads.borrow().first().map(|thread| thread.root);
+                if let Some(root) = first {
+                    this.go_to_thread(root);
+                }
+            }
+        ));
+        timeline_overlay.add_overlay(&self.thread_pill_revealer);
         // Tells the view the column's width on each layout, while the jump button is hidden too.
         let probe = gtk::Box::builder().can_target(false).build();
         timeline_overlay.add_overlay(&probe);
@@ -1330,6 +1365,15 @@ impl ConversationView {
             None,
             move |overlay, child| {
                 let column = this.timeline.compute_bounds(overlay)?;
+                if child == this.thread_pill_revealer.upcast_ref::<gtk::Widget>() {
+                    let (_, natural) = child.preferred_size();
+                    // Never wider than the column leaves beside the jump button's lane on both sides.
+                    let lane = crate::message::INSET * 2 + 36;
+                    let width = natural.width().min((column.width() as i32 - 2 * lane).max(120));
+                    let x = column.x() as i32 + (column.width() as i32 - width) / 2;
+                    let y = overlay.height() - crate::message::INSET - natural.height();
+                    return Some(gdk::Rectangle::new(x.max(0), y.max(0), width, natural.height()));
+                }
                 if child != this.jump_revealer.upcast_ref::<gtk::Widget>() {
                     this.follow_width(column.width() as i32);
                     return Some(gdk::Rectangle::new(0, 0, 0, 0));
@@ -1662,7 +1706,7 @@ impl ConversationView {
         new_thread.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
             self,
-            move |_, _| crate::thread_dialog::start(&this)
+            move |_, _| crate::threads_panel::start(&this)
         ));
         group.add_action(&new_thread);
         let _ = self.add_actions.set((attach_file.clone(), new_poll.clone(), new_thread.clone()));
@@ -1687,7 +1731,7 @@ impl ConversationView {
             #[weak(rename_to = this)]
             self,
             move |_, _| {
-                crate::thread_dialog::show(&this);
+                crate::threads_panel::show(&this);
             }
         ));
         group.add_action(&threads);
@@ -2111,10 +2155,22 @@ impl ConversationView {
     fn check_seen(self: &Rc<Self>) {
         let looking = self.timeline.is_mapped() && self.root.root().and_downcast::<gtk::Window>().is_some_and(|window| window.is_active() && window.is_visible());
         if looking {
-            let newest = self.newest_on_screen();
+            let (on_screen, keys) = self.on_screen();
+            let (threads_changed, foot) = {
+                let state = self.state.borrow();
+                let mut seen = self.seen_threads.borrow_mut();
+                let changed = seen.see_rows(&state.items, keys.iter().map(String::as_str));
+                // At the foot, everything shown on its own is seen, and a thread's folded replies as far as the thread
+                // was seen (`vox_core::threads::newest_at_foot`).
+                let foot = if self.stuck.get() { vox_core::threads::newest_at_foot(&state.items, &seen) } else { 0 };
+                (changed, foot)
+            };
             let mut read = self.read.get();
-            if read.see(newest) {
+            if read.see(on_screen.max(foot)) {
                 self.read.set(read);
+            }
+            if threads_changed {
+                self.redraw();
             }
         }
         self.update_jump_badge();
@@ -2133,31 +2189,88 @@ impl ConversationView {
         }
     }
 
-    /// The newest message on screen: the newest of all at the foot, else that of the lowest row whose foot shows (or
-    /// that fills the view).
-    fn newest_on_screen(&self) -> i64 {
+    /// What is on screen: the newest message of the rows whose foot shows (or that fill the view), and those rows'
+    /// keys, which say which threads' summaries and replies were seen (`vox_core::threads::Seen::see_rows`).
+    fn on_screen(&self) -> (i64, Vec<String>) {
         let state = self.state.borrow();
-        if self.stuck.get() {
-            return message::held_messages(&state.items).map(|message| message.id).max().unwrap_or(0);
-        }
         let height = self.scrolled.height() as f32;
-        state
-            .bound
-            .keys()
-            .filter_map(|widget| {
-                let info = state.info.get(widget).filter(|info| info.newest > 0)?;
-                // Rows kept bound outside the view are not drawn, and keep the place they last had.
-                if !widget.is_drawable() {
-                    return None;
+        let mut newest = 0;
+        let mut keys = Vec::new();
+        for (widget, item) in &state.bound {
+            let Some(info) = state.info.get(widget).filter(|info| info.newest > 0) else { continue };
+            // Rows kept bound outside the view are not drawn, and keep the place they last had.
+            if !widget.is_drawable() {
+                continue;
+            }
+            let Some(bounds) = widget.compute_bounds(&self.scrolled) else { continue };
+            let (top, bottom) = (bounds.y(), bounds.y() + bounds.height());
+            let foot_shows = bottom > 8.0 && bottom <= height + 2.0;
+            let fills = top < height && bottom > 0.0 && bounds.height() >= height;
+            if foot_shows || fills {
+                newest = newest.max(info.newest);
+                if let Some(row) = item.upgrade().and_then(|item| item.item()).and_downcast::<RowObject>() {
+                    keys.push(message::key(&row));
                 }
-                let bounds = widget.compute_bounds(&self.scrolled)?;
-                let (top, bottom) = (bounds.y(), bounds.y() + bounds.height());
-                let foot_shows = bottom > 8.0 && bottom <= height + 2.0;
-                let fills = top < height && bottom > 0.0 && bounds.height() >= height;
-                (foot_shows || fills).then_some(info.newest)
-            })
-            .max()
-            .unwrap_or(0)
+            }
+        }
+        (newest, keys)
+    }
+
+    /// The pill at the foot and the details' Threads row follow the threads with new replies, as the last layout
+    /// counted them (`message::layout`).
+    pub fn set_unread_threads(&self, unread: Vec<vox_core::threads::Unread>) {
+        let line = vox_core::threads::attention_line(&unread);
+        let total: u32 = unread.iter().map(|thread| thread.replies).sum();
+        self.unread_threads.replace(unread);
+        if let Some(label) = self.thread_pill.child().and_then(|child| child.last_child()).and_downcast::<gtk::Label>() {
+            label.set_label(line.as_deref().unwrap_or(""));
+        }
+        if let Some(line) = &line {
+            self.thread_pill.set_tooltip_text(Some(tr("Go to the Thread")));
+            self.thread_pill.update_property(&[gtk::accessible::Property::Label(line)]);
+            self.thread_pill_revealer.set_visible(true);
+        }
+        self.thread_pill_revealer.set_reveal_child(line.is_some());
+        // Room under the messages for the pill, so it never covers the newest one: the view at the foot stays there.
+        let room = if line.is_some() { self.thread_pill.preferred_size().1.height().max(36) + crate::message::INSET } else { 0 };
+        self.scrolled.set_margin_bottom(room);
+        if let Some(details) = self.details.get() {
+            details.set_thread_unread(total);
+        }
+        if let Some(window) = self.window.upgrade() {
+            window.threads_unread(&self.token, total);
+        }
+    }
+
+    /// The threads with new replies, by their first messages, and how many each has: for the threads list's rows.
+    pub fn unread_threads(&self) -> Vec<vox_core::threads::Unread> {
+        self.unread_threads.borrow().clone()
+    }
+
+    /// What has been seen of the threads, for the layout.
+    pub fn seen_threads(&self) -> std::cell::Ref<'_, vox_core::threads::Seen> {
+        self.seen_threads.borrow()
+    }
+
+    /// The thread view shows a thread up to this reply: its summary no longer counts it as new. The conversation's read
+    /// marker does not move for it, as the timeline may hold unread messages before it.
+    pub fn saw_thread(self: &Rc<Self>, root: i64, up_to: i64) {
+        if self.seen_threads.borrow_mut().see(root, up_to) {
+            self.redraw();
+            self.schedule_seen();
+        }
+    }
+
+    /// The pill's click: the thread's summary gone to, highlighted, and the thread opened there, its newest replies
+    /// under it, where they are seen.
+    pub fn go_to_thread(self: &Rc<Self>, root: i64) {
+        // The person's own move: the place the conversation opened at no longer wins over it.
+        self.handled.set(Some(std::time::Instant::now()));
+        self.state.borrow_mut().returning = None;
+        self.send(Command::OpenThread { id: root, open: true });
+        if !self.scroll_to_key(&format!("t{root}")) {
+            self.reveal_message(root, None);
+        }
     }
 
     /// A gap in view (or nearly) is filled from the side the person reads from: from below when it is in the upper half
@@ -2201,9 +2314,10 @@ impl ConversationView {
     /// The jump button's count: messages from others below what the person has seen.
     fn update_jump_badge(&self) {
         let seen = self.read.get().seen();
+        // A thread's folded replies are not below: the summary and the pill at the foot say them.
         let count = {
             let state = self.state.borrow();
-            vox_core::timeline::count_unread(message::held_messages(&state.items), seen, self.own_user())
+            vox_core::timeline::count_unread(vox_core::rows::shown_messages(&state.items), seen, self.own_user())
         };
         self.jump_badge.set_visible(count > 0);
         self.jump_badge.set_label(&if count > 99 { "99+".to_string() } else { count.to_string() });
@@ -3763,6 +3877,11 @@ impl ConversationView {
         true
     }
 
+    /// A message as the timeline holds it now (folded into a summary too), if it does: a thread's page draws it so.
+    pub fn held_message(&self, id: i64) -> Option<Message> {
+        message::held_messages(&self.state.borrow().items).find(|message| message.id == id).cloned()
+    }
+
     /// Whether a message is held, folded into its thread's summary.
     fn is_folded(&self, id: i64) -> bool {
         self.state.borrow().items.iter().any(|item| matches!(item, Item::Thread(thread) if thread.held.iter().any(|message| message.id == id)))
@@ -3824,9 +3943,9 @@ impl ConversationView {
         self.save_draft();
     }
 
-    /// The thread view (a dialog of its own) at one thread: for a thread longer than the timeline shows in place.
+    /// The thread view, in the details panel, at one thread: for a thread longer than the timeline shows in place.
     pub fn open_thread_view(self: &Rc<Self>, root: i64, title: &str) {
-        crate::thread_dialog::show_at(self, Some((root, title.to_string())));
+        crate::threads_panel::show_at(self, Some((root, title.to_string())));
     }
 
     /// A thread view's list, given the timeline's messages newer than it was last given as they come (oldest first),
@@ -3861,7 +3980,12 @@ impl ConversationView {
 
     /// Scrolls a shown message into view; false when it is not shown.
     fn scroll_to_message(self: &Rc<Self>, id: i64) -> bool {
-        let Some((_, row)) = self.state.borrow().rows.get(&format!("m{id}")).cloned() else { return false };
+        self.scroll_to_key(&format!("m{id}"))
+    }
+
+    /// Scrolls to the row under this key (`vox_core::rows::Row::key`) and highlights it a moment, if it is shown.
+    fn scroll_to_key(self: &Rc<Self>, key: &str) -> bool {
+        let Some((_, row)) = self.state.borrow().rows.get(key).cloned() else { return false };
         let Some(position) = (0..self.rows_model.n_items()).find(|index| self.rows_model.item(*index).and_downcast::<RowObject>().as_ref() == Some(&row)) else { return false };
         self.stuck.set(false);
         self.scroll_rows(position);

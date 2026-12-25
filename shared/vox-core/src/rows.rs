@@ -44,6 +44,8 @@ pub struct ThreadItem {
     pub open: bool,
     pub not_shown: u32,
     pub newest: i64,
+    /// Replies held that are new ([`crate::threads::Seen::unread`]): filled in by [`layout`], 0 before.
+    pub unread: u32,
 }
 
 impl ThreadItem {
@@ -58,6 +60,7 @@ impl ThreadItem {
             open: summary.open,
             not_shown: summary.not_shown,
             newest: summary.newest(),
+            unread: 0,
         }
     }
 }
@@ -93,6 +96,16 @@ pub fn held_messages(items: &[Item]) -> impl Iterator<Item = &Message> {
             Item::Thread(thread) => Box::new(thread.held.iter()),
             _ => Box::new(std::iter::empty()),
         }
+    })
+}
+
+/// The messages the timeline shows on their own (a reply under an open summary too), not a thread's folded replies:
+/// the jump button's count is of these, as a folded reply is not below; the summary and the pill at the foot say it
+/// ([`crate::threads`]).
+pub fn shown_messages(items: &[Item]) -> impl Iterator<Item = &Message> {
+    items.iter().filter_map(|item| match item {
+        Item::Message(message) | Item::ThreadReply(message) => Some(message.as_ref()),
+        _ => None,
     })
 }
 
@@ -177,6 +190,8 @@ pub struct Layout<'a> {
     /// Whether a message is one picture or video and nothing else (no text, reply or reactions): such messages from
     /// one person a moment apart share a bubble. The platform knows which pictures it can show ([`is_lone_picture`]).
     pub lone_picture: &'a dyn Fn(&Message) -> bool,
+    /// What the person has seen of the threads: a summary says how many of its replies are new.
+    pub seen_threads: &'a crate::threads::Seen,
 }
 
 /// Whether a message is one picture or video and nothing else, as the server previews it: no text but the file, no
@@ -294,8 +309,10 @@ pub fn layout(items: &[Item], context: &Layout) -> Vec<Row> {
                 rows.push(row(format!("m{}", message.id), fingerprint, kind));
             }
             Item::Thread(thread) => {
-                let fingerprint = hash_of((&thread.title, thread.replies, thread.open, thread.not_shown, thread.newest));
-                rows.push(row(format!("t{}", thread.root), fingerprint, RowKind::Thread(thread.clone())));
+                let mut thread = thread.clone();
+                thread.unread = context.seen_threads.unread(thread.root, &thread.held, context.own_user);
+                let fingerprint = hash_of((&thread.title, thread.replies, thread.open, thread.not_shown, thread.newest, thread.unread));
+                rows.push(row(format!("t{}", thread.root), fingerprint, RowKind::Thread(thread)));
                 previous = None;
             }
             Item::ThreadReply(message) => {
@@ -445,7 +462,8 @@ mod tests {
             Item::Message(Box::new(message(7, "alice", 2 * DAY + 3, "three"))),
         ];
         let (day, lone, unread_from) = context(1);
-        let rows = layout(&items, &Layout { own_user: "bob", unread_from, day: &day, lone_picture: &lone });
+        let seen = crate::threads::Seen::new(unread_from);
+        let rows = layout(&items, &Layout { own_user: "bob", unread_from, day: &day, lone_picture: &lone, seen_threads: &seen });
         assert_eq!(keys(&rows), ["d0-0-1", "m1", "new-messages", "m2", "m3", "d0-0-2", "s4", "m7", "typing"]);
         assert!(matches!(rows[1].kind, RowKind::Message { own: true, grouped: false, .. }));
         assert!(matches!(rows[3].kind, RowKind::Message { own: false, grouped: false, .. }), "the line starts a group");

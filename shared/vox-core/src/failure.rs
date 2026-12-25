@@ -37,6 +37,7 @@ pub enum Action {
     MarkRead,
     ShowThread,
     RenameThread,
+    ThreadNotifications,
     HidePin,
     Schedule,
     ShowScheduled,
@@ -93,7 +94,7 @@ impl Action {
         use Action::*;
         match self {
             React | Edit | Delete | Pin | Unpin | Remind | MarkUnread | ShowMessage | Vote | EndPoll | ShowPoll => Scope::Message,
-            LoadMessages | Send | CreatePoll | SendFile | MarkRead | ShowThread | RenameThread | HidePin | Schedule | ShowScheduled | ChangeScheduled => Scope::Chat,
+            LoadMessages | Send | CreatePoll | SendFile | MarkRead | ShowThread | RenameThread | ThreadNotifications | HidePin | Schedule | ShowScheduled | ChangeScheduled => Scope::Chat,
             OpenConversation | StartConversation | Favorite | Archive | Unarchive | Notifications | ChangeSetting | Leave | DeleteConversation | AddPeople
             | ChangeParticipant | ShowParticipants | ShowSharedItems | BreakoutRooms | JoinRoom | AskForHelp => Scope::Conversation,
             JoinCall | EndCallForEveryone => Scope::Call,
@@ -126,6 +127,8 @@ impl Action {
             MarkRead => tr("Cannot mark as read"),
             ShowThread => tr("Cannot show the thread"),
             RenameThread => tr("Cannot rename the thread"),
+            // Translators: a failure's start: following a thread, or changing how it notifies.
+            ThreadNotifications => tr("Cannot change the thread's notifications"),
             HidePin => tr("Cannot hide the pinned message"),
             Schedule => tr("Cannot schedule the message"),
             ShowScheduled => tr("Cannot show the scheduled messages"),

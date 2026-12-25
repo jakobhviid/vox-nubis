@@ -180,6 +180,10 @@ pub struct MessageView {
     pub poll_line: Option<String>,
     /// The thread it is in, by id (its first message's), where it is in one: Reply in Thread opens it.
     pub thread_id: Option<i64>,
+    /// A reply in a thread: "In thread “Release date”" (`vox_core::threads::in_thread_line`), shown over it where its
+    /// thread's first message is not loaded (a message row; not a reply under its summary, nor in the thread pane),
+    /// and a click opens the thread.
+    pub thread_line: Option<String>,
     pub replyable: bool,
     /// What VoiceOver says for it (Linux's words), its state (sent, read) aside.
     pub label: String,
@@ -229,7 +233,19 @@ pub struct ThreadView {
     pub not_shown: u32,
     /// Its first message is the account's: the summary keeps to that side.
     pub own: bool,
+    /// Replies held that are new (`vox_core::threads::Seen`): an accent dot and [`ThreadView::unread_line`].
+    pub unread: u32,
+    /// "2 new replies", where any are new.
+    pub unread_line: Option<String>,
     pub label: String,
+}
+
+/// A thread whose summary has new replies, for the pill at the timeline's foot and the toolbar's Threads button.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct UnreadThread {
+    pub root: i64,
+    pub title: String,
+    pub replies: u32,
 }
 
 /// A system message's line.
@@ -297,8 +313,14 @@ pub struct TimelineChange {
     pub cached: bool,
     /// The answer to a page into a gap: keep the place beside it.
     pub filled_gap: bool,
-    /// Messages from others below what the person has seen: the jump button's badge.
+    /// Messages from others below what the person has seen: the jump button's badge. A thread's folded replies are
+    /// not counted: [`TimelineChange::unread_threads`] says them.
     pub unread_below: u32,
+    /// The threads with new replies, the newest first (`vox_core::threads::unread_threads`).
+    pub unread_threads: Vec<UnreadThread>,
+    /// The pill at the timeline's foot while threads have new replies ("New reply in Release date"); a click goes to
+    /// the first's summary and opens it there.
+    pub thread_attention: Option<String>,
 }
 
 /// A link's preview card.
@@ -447,6 +469,8 @@ pub(crate) struct Shown {
     /// "New Messages" goes after this message (0: no line).
     unread_from: i64,
     pub(crate) read: ReadMarker,
+    /// What the person has seen of the threads' replies (`vox_core::threads::Seen`).
+    pub(crate) seen_threads: vox_core::threads::Seen,
     /// Before Mark Unread from Here: the read marker and the line, for its failure and for Undo, until the person
     /// writes or comes back.
     unread_before: Option<(i64, i64)>,
@@ -513,8 +537,15 @@ impl Inner {
         let day = std::cell::RefCell::new(day);
         let day = |timestamp: i64| (day.borrow_mut())(timestamp);
         let lone_picture = |message: &Message| rows::is_lone_picture(message);
-        let context = rows::Layout { own_user: &self.own_user, unread_from: shown.unread_from, day: &day, lone_picture: &lone_picture };
+        let context = rows::Layout { own_user: &self.own_user, unread_from: shown.unread_from, day: &day, lone_picture: &lone_picture, seen_threads: &shown.seen_threads };
         let laid = rows::layout(&shown.items, &context);
+        let unread_threads = vox_core::threads::unread_threads(&laid);
+        // A reply folded off screen keeps the conversation's row unread while it is open, though Talk's one read marker
+        // passes it once a newer message is read.
+        let thread_replies: u32 = unread_threads.iter().map(|thread| thread.replies).sum();
+        if self.account.threads_unread(&self.token, thread_replies) {
+            self.account_listener.event(crate::account::AccountEvent::ListUpdated { removed: Vec::new() });
+        }
         let old: Vec<(String, u64)> = shown.rows.iter().map(|(_, key, fingerprint)| (key.clone(), *fingerprint)).collect();
         let new: Vec<(String, u64)> = laid.iter().map(|row| (row.key.clone(), row.fingerprint)).collect();
         let changes = rows::changes(&old, &new);
@@ -540,6 +571,8 @@ impl Inner {
             cached,
             filled_gap,
             unread_below: self.unread_below(shown),
+            thread_attention: vox_core::threads::attention_line(&unread_threads),
+            unread_threads: unread_threads.into_iter().map(|thread| UnreadThread { root: thread.root, title: thread.title, replies: thread.replies }).collect(),
         };
         shown.members = laid.iter().map(members_of).collect();
         shown.rows = laid.into_iter().zip(identities).map(|(row, id)| (id, row.key, row.fingerprint)).collect();
@@ -555,7 +588,7 @@ impl Inner {
     }
 
     fn unread_below(&self, shown: &Shown) -> u32 {
-        vox_core::timeline::count_unread(held_messages(&shown.items), shown.read.seen(), &self.own_user) as u32
+        vox_core::timeline::count_unread(rows::shown_messages(&shown.items), shown.read.seen(), &self.own_user) as u32
     }
 
     fn row(&self, id: u64, row: &Row, ended: &HashSet<i64>) -> TimelineRow {
@@ -582,12 +615,16 @@ impl Inner {
             RowKind::Pending { outgoing, in_thread } => (0, RowContent::Pending { pending: pending(outgoing, *in_thread) }),
             RowKind::Gap(gap) => (0, RowContent::Gap { after: gap.after, before: gap.before }),
             RowKind::Thread(thread) => {
-                let label = vox_core::i18n::fill(
+                let mut label = vox_core::i18n::fill(
                     // Translators: what VoiceOver says for a thread's summary in the timeline: its title, and how many
                     // replies it has.
                     vox_core::i18n::tr_n("Thread {title}, {count} reply", "Thread {title}, {count} replies", u64::from(thread.replies)),
                     &[("title", &thread.title), ("count", &thread.replies)],
                 );
+                let unread_line = (thread.unread > 0).then(|| vox_core::threads::new_replies_line(thread.unread));
+                if let Some(line) = &unread_line {
+                    label = format!("{label}, {line}");
+                }
                 let view = ThreadView {
                     root: thread.root,
                     title: thread.title.clone(),
@@ -597,6 +634,8 @@ impl Inner {
                     open: thread.open,
                     not_shown: thread.not_shown,
                     own: thread.root_actor == self.own_user,
+                    unread: thread.unread,
+                    unread_line,
                     label,
                 };
                 (thread.newest, RowContent::Thread { thread: view })
@@ -626,8 +665,9 @@ impl Inner {
                 }
             })
             .collect();
+        // In a thread, every message has the thread's first as its parent: no quote of it.
         let reply = match &message.parent {
-            Some(Parent::Message(parent)) => Some(ReplyView {
+            Some(Parent::Message(parent)) if message.thread() != Some(parent.id) => Some(ReplyView {
                 id: parent.id,
                 author: rows::author_name(parent),
                 text: one_line(&parent_text(parent)),
@@ -667,6 +707,7 @@ impl Inner {
             poll_id: message.poll_id(),
             poll_line: message.poll_id().map(|poll| vox_core::polls::card_line(ended.contains(&poll)).to_string()),
             thread_id: message.thread(),
+            thread_line: message.thread().filter(|thread| *thread != message.id).map(|_| vox_core::threads::in_thread_line(message.thread_title.as_deref().unwrap_or_default())),
             replyable: message.is_replyable && !message.is_deleted(),
             label: vox_core::labels::message_label(message, own, &self.listener.clock(message.timestamp), shows_as_picture),
         }
@@ -791,7 +832,9 @@ impl Inner {
         let mut shown = locked(&self.shown);
         shown.read.confirmed(marker);
         let seen = shown.read.seen();
-        let left = self.unread_below(&shown);
+        let below = self.unread_below(&shown);
+        // The row counts a thread's folded replies too, which the jump button leaves to the summary.
+        let left = vox_core::timeline::count_unread(held_messages(&shown.items), seen, &self.own_user) as u32;
         let newest = held_messages(&shown.items).map(|message| message.id).max().unwrap_or(0);
         drop(shown);
         let read = self.account.read(&self.token, vox_core::account_list::ReadMark { marker: seen, left, newest });
@@ -802,7 +845,7 @@ impl Inner {
         if read.row_changed {
             self.account_listener.event(crate::account::AccountEvent::ListUpdated { removed: Vec::new() });
         }
-        self.tell(TimelineEvent::Read { marker, unread_below: left });
+        self.tell(TimelineEvent::Read { marker, unread_below: below });
     }
 }
 
@@ -1087,6 +1130,7 @@ impl Account {
             last_common_read: None,
             unread_from,
             read: ReadMarker::new(read_from),
+            seen_threads: vox_core::threads::Seen::new(read_from),
             unread_before: None,
             // With no pin, none is asked for; the chat's notices bring the first.
             pins: (last_pinned == 0).then(Pins::default),
@@ -1322,16 +1366,35 @@ impl Conversation {
         self.driver.send(Command::Preview { id });
     }
 
-    /// The person has seen up to this message (the newest on screen, while the window is in front): the read marker
-    /// goes once the scrolling rests, which the app waits for before calling this.
-    pub fn saw(&self, newest: i64) {
+    /// The person has seen the rows on screen (while the window is in front): `newest` the newest message they stand
+    /// for, `keys` their keys ([`TimelineRow::key`]), `at_foot` whether the newest row shows. The read marker goes
+    /// once the scrolling rests, which the app waits for before calling this. A thread's reply counts as seen only
+    /// where its summary or the reply itself is among the rows, or the thread is open ([`Conversation::saw_thread`]):
+    /// at the foot, the marker goes past a folded reply only once its thread was seen (`vox_core::threads`, as
+    /// Linux's timeline reads). Seeing a summary lays it out again without its "new replies".
+    pub fn saw(&self, newest: i64, keys: Vec<String>, at_foot: bool) {
         let up_to = {
             let mut shown = locked(&self.inner.shown);
-            shown.read.see(newest);
+            let shown = &mut *shown;
+            let threads_changed = shown.seen_threads.see_rows(&shown.items, keys.iter().map(String::as_str));
+            let foot = if at_foot { vox_core::threads::newest_at_foot(&shown.items, &shown.seen_threads) } else { 0 };
+            shown.read.see(newest.max(foot));
+            if threads_changed {
+                self.inner.relayout(shown, false, false);
+            }
             shown.read.to_send()
         };
         if let Some(up_to) = up_to {
             self.driver.send(Command::MarkRead { up_to });
+        }
+    }
+
+    /// The thread pane shows the thread up to this reply: its summary no longer counts it as new. The conversation's
+    /// read marker does not move for it, as the timeline may hold unread messages before it.
+    pub fn saw_thread(&self, root: i64, up_to: i64) {
+        let mut shown = locked(&self.inner.shown);
+        if shown.seen_threads.see(root, up_to) {
+            self.inner.relayout(&mut shown, false, false);
         }
     }
 
@@ -1525,6 +1588,7 @@ mod tests {
             last_common_read: None,
             unread_from: 0,
             read: ReadMarker::new(read_from),
+            seen_threads: vox_core::threads::Seen::new(read_from),
             unread_before: None,
             pins: None,
             pins_seen: 0,

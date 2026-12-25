@@ -3280,6 +3280,14 @@ impl Window {
         }
     }
 
+    /// The open conversation's threads hold this many new replies not seen: its row counts at least that many
+    /// (`vox_core::account_list::AccountList::threads_unread`).
+    pub fn threads_unread(self: &Rc<Self>, token: &str, replies: u32) {
+        if self.driver.threads_unread(token, replies) {
+            self.render_list();
+        }
+    }
+
     /// Mark Unread from Here put the open view's read marker back: its row shows the server's count from there
     /// (one's own messages after it included, as Talk counts them), and no notification comes for it. Without the
     /// conversation in the answer (servers without `federation-v1`), the list is fetched again.

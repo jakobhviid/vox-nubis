@@ -70,6 +70,9 @@ pub struct AccountList {
     /// Conversations left or deleted here, with the requests counted then.
     gone_here: HashMap<String, u64>,
     read_marks: HashMap<String, ReadMark>,
+    /// The open conversation's thread replies not seen yet ([`AccountList::threads_unread`]): its row counts at least
+    /// that many.
+    thread_floors: HashMap<String, u32>,
     followed: HashMap<String, Message>,
     open: Option<String>,
 }
@@ -136,6 +139,7 @@ impl AccountList {
     pub fn answered(&mut self, request: Request, fetched: Fetched) -> ListChanges {
         let mut changes = self.list_mut().apply(fetched, request.since, request.now);
         self.keep_read_marks();
+        self.keep_thread_floors();
         self.keep_changes_made_here(request.number);
         changes.removed.retain(|token| self.list.get(token).is_none());
         changes
@@ -181,13 +185,58 @@ impl AccountList {
             _ => mark,
         };
         self.read_marks.insert(token.to_string(), mark);
+        let before = self.list.get(token).map(|conversation| conversation.unread_messages);
         match self.list.get(token).cloned() {
             Some(mut conversation) if mark.lowers(&conversation) => {
                 mark.apply(&mut conversation);
                 self.list_mut().upsert(conversation);
-                true
+                self.floor_threads(token);
+                self.list.get(token).map(|conversation| conversation.unread_messages) != before
             }
             _ => false,
+        }
+    }
+
+    /// The open conversation's threads hold `replies` new replies the person has not seen (`crate::threads`): its row
+    /// counts at least that many while it is open, whatever the server counts. The timeline follows its newest message
+    /// into the row without counting it, as a message at the foot is read at once; a reply folded into a summary off
+    /// screen is not, and Talk's one read marker passes it as soon as a newer message is read. True when the row
+    /// changed.
+    pub fn threads_unread(&mut self, token: &str, replies: u32) -> bool {
+        let before = if replies == 0 { self.thread_floors.remove(token) } else { self.thread_floors.insert(token.to_string(), replies) };
+        // Fewer than it counted: the timeline's own count again, where it has one, as the replies seen are read.
+        let fewer = before.is_some_and(|before| before > replies);
+        let mark = self.read_marks.get(token).copied();
+        if let (true, Some(mark), Some(mut conversation)) = (fewer, mark, self.list.get(token).cloned()) {
+            let newest = conversation.last_message.as_ref().map_or(0, |message| message.id);
+            let unread = mark.left.max(replies);
+            if newest <= mark.newest && conversation.unread_messages > unread {
+                conversation.unread_messages = unread;
+                self.list_mut().upsert(conversation);
+                return true;
+            }
+        }
+        self.floor_threads(token)
+    }
+
+    /// The row raised to its threads' unseen replies, where it counts fewer. True when it changed.
+    fn floor_threads(&mut self, token: &str) -> bool {
+        let Some(&replies) = self.thread_floors.get(token) else { return false };
+        let Some(mut conversation) = self.list.get(token).cloned() else { return false };
+        if conversation.unread_messages >= replies {
+            return false;
+        }
+        conversation.unread_messages = replies;
+        self.list_mut().upsert(conversation);
+        true
+    }
+
+    /// Only the open conversation's threads count: once it is left, the server's count is the row's again.
+    fn keep_thread_floors(&mut self) {
+        let open = self.open.clone();
+        self.thread_floors.retain(|token, _| Some(token) == open.as_ref());
+        if let Some(token) = open {
+            self.floor_threads(&token);
         }
     }
 
@@ -361,5 +410,32 @@ mod tests {
         list.gone("a");
         assert!(snapshot.get("a").is_some());
         assert!(list.get("a").is_none());
+    }
+
+    #[test]
+    fn a_threads_unseen_replies_count_in_its_row() {
+        let mut list = AccountList::default();
+        let request = list.request(10).unwrap();
+        list.back();
+        list.answered(request, full(vec![conversation("t", 0, 20)]));
+        assert!(list.threads_unread("t", 1), "a reply folded off screen counts");
+        assert_eq!(list.get("t").unwrap().unread_messages, 1);
+        assert!(!list.threads_unread("t", 1), "already counted");
+        // A newer message read moves Talk's one marker past the reply: the row still counts it.
+        list.set_open(Some("t"));
+        list.read("t", ReadMark { marker: 25, left: 0, newest: 25 });
+        assert_eq!(list.get("t").unwrap().unread_messages, 1);
+        let request = list.request(20).unwrap();
+        list.back();
+        list.answered(request, full(vec![conversation("t", 0, 25)]));
+        assert_eq!(list.get("t").unwrap().unread_messages, 1, "a list from the server does not lower it either");
+        // Seen: the timeline's count again, at once.
+        assert!(list.threads_unread("t", 0));
+        assert_eq!(list.get("t").unwrap().unread_messages, 0);
+        let request = list.request(30).unwrap();
+        list.back();
+        list.answered(request, full(vec![conversation("t", 0, 25)]));
+        assert_eq!(list.get("t").unwrap().unread_messages, 0);
+        assert!(!list.threads_unread("gone", 2));
     }
 }

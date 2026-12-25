@@ -27,34 +27,30 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 230 | 229 |
+| Built | 233 | 232 |
 | Partly | 1 | 12 |
-| Not built | 16 | 23 |
+| Not built | 14 | 21 |
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 9 |
 
-Of the 282 rows, 149 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-27 are **not yet** (a step brings it), 99 **on purpose**, 6 **gaps** and 1 **unclear**, counted from the rows' first
-words and last column. The 6 gap rows make the 5 items below.
+Of the 283 rows, 152 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+27 are **not yet** (a step brings it), 99 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
+words and last column. The 4 gap rows make the 4 items below.
 
 ### The gaps, with a recommendation
 
 Both apps:
-1. **A thread's title in the timeline and following a thread** (notifications per thread): both apps start threads
-   with a title on the core's `threads::first_message`, but neither shows a thread's title in the timeline or follows
-   a thread. Talk Desktop does both, and `talk-api` has following. Recommend: the title and following as one item for
-   both (ROADMAP.md, M3, "Proposed from the feature parity list").
-2. **Recording a voice message:** neither (ROADMAP.md, M2, "Left open from the Talk compatibility round", has no
+1. **Recording a voice message:** neither (ROADMAP.md, M2, "Left open from the Talk compatibility round", has no
    milestone). Recommend: one item for both after the video player, the recording (MP3 or WAV) in the core's terms.
-3. **Captions on files** (Talk's `media-caption`): both send the text as a message of its own. A design question
+2. **Captions on files** (Talk's `media-caption`): both send the text as a message of its own. A design question
    already in M2's Talk compatibility list. Recommend: the maintainer decides; fine to keep as is meanwhile.
-4. **A preview of one's own screen share:** neither. Recommend: M4, "Call basics from Teams" (Linux's small sharing
+3. **A preview of one's own screen share:** neither. Recommend: M4, "Call basics from Teams" (Linux's small sharing
    window, the Mac's mini window).
 
 Linux only:
-5. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
+4. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
    record as on purpose (GNOME's chat apps keep one window).
 
 Mac only (open items or designed parts that no step owns):
@@ -96,12 +92,13 @@ The rows behind each are marked **gap** in the tables below.
 | A message's menu by keyboard | Built | Built (the Message menu) | on purpose |
 | Pending message: Retry, Edit, Discard | Built | Built | |
 | Threads summarised in place | Built | Built | |
-| Threads list and a thread's view | Built (dialog) | Built (popover, pane) | on purpose |
+| Threads list and a thread's view | Built (details panel) | Built (popover, pane) | on purpose |
 | Reply in Thread | Built (composer) | Built (the pane) | on purpose |
 | Start a thread | Built [10] | Built | |
 | Rename a thread | Built (dialog) [13] | Built (in place) [13] | on purpose |
-| A thread's title in the timeline | Not built | Not built | gap |
-| Following a thread | Not built | Not built | gap |
+| A thread's title in the timeline | Built | Built | |
+| Following a thread | Built (bell menu) | Built (bell menu) | |
+| New thread replies marked (summary, pill, entry point) | Built | Built [16] | |
 | Poll card | Built | Built | |
 | Voting, results, ending a poll | Built | Built [7] | |
 | Find in Conversation | Built | Built | |
@@ -133,8 +130,8 @@ The rows behind each are marked **gap** in the tables below.
 9. Both apps forward through the core's `forward::send_each`, to several conversations at once, with an optional note
    sent first. Linux says the outcome in one toast, the Mac in the conversation. Both say a file that will not go (its
    owner did not let it be shared on) as the dialog or sheet opens, Forward dim when nothing else would go.
-10. Linux starts a thread from the composer's + menu (Thread…), the Threads dialog's plus and Go To's New Thread…,
-   on a page of the Threads dialog; the Mac from its + menu, Message > New Thread…, the popover's foot and Go To.
+10. Linux starts a thread from the composer's + menu (Thread…), the Threads page's plus and Go To's New Thread…,
+   on a page in the details panel; the Mac from its + menu, Message > New Thread…, the popover's foot and Go To.
 11. Both keep the place across starts, with the cache: the core's reading places get the account's files
    (`ReadingPlaces::keep_in`, on the Mac in the bridge at the connection and as a conversation opens), and both tell
    the place and wait for the cache at Quit (two seconds at most), so the run around it is kept. The cached runs and
@@ -147,7 +144,7 @@ The rows behind each are marked **gap** in the tables below.
    reply started, and the quote names the group and opens it at the message.
 13. Both offer it to the first message's author, or an owner or moderator, where they may write (the core's
    `Here::rename_thread`), with the core's words for a title it refuses, and the open thread follows a rename and
-   others' replies. Linux renames in a dialog from the Threads dialog (a thread's row menu and its page's header menu);
+   others' replies. Linux renames in a dialog from the details panel's Threads pages (a thread's row menu and its page's header menu);
    the Mac in place, as Finder and Notes rename, from the thread pane's Thread Menu, a double click on its title, and a
    row's context menu in the Threads popover.
 14. The Mac draws the chat as Messages on macOS 27 does (`docs/mac-design.md`, "The timeline"; the maintainer's
@@ -164,6 +161,13 @@ The rows behind each are marked **gap** in the tables below.
    reactions as badges on the bubble's upper corner, where Linux has chips under it. What each shows is the same.
 15. Both draw a deleted message in its bubble, on its side, with "Message deleted" in italics; Linux has its time at
    the foot, as every bubble there does, and the Mac on the hover bar, as for every message.
+16. Both mark a thread's replies not seen the same way, from the core (`threads::Seen`, `unread_threads`,
+   `attention_line`): a dot and "2 new replies" on the summary, the pill at the timeline's foot, the conversation's
+   row counting them, and the threads' entry point. Linux's entry point is the details panel's Threads row with the
+   count beside its arrow (it has no Threads button in the header bar); the Mac's is the toolbar's Threads button with
+   an accent count inside it, as the call window's Chat button counts (a `.badge` on a toolbar item is cut off by its
+   glass), and bold rows with a dot in its popover. Each pill follows its platform: GNOME's OSD pill, a glass capsule
+   on the Mac.
 
 ## Chat: the composer
 
