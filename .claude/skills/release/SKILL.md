@@ -198,6 +198,12 @@ whose role may manage profiles. A new certificate means new profiles and their s
   environment allowing the `v*` tags (the job runs at the tag): `gh api -X POST
   repos/jakobhviid/vox-nubis/environments/github-pages/deployment-branch-policies -f name='v*' -f type=tag`. Without
   the tag rule the deploy is refused after the release is published; run the `pages` job again once it is there.
+- **A stable release from its beta's commit keeps the beta's page:** Pages names a deployment by its commit
+  (`pages_build_version`, the run's SHA), and a second deployment of a commit is reported a success while the first
+  one's files stay served. 1.2.0, from 1.2.0-beta.5's commit, kept beta.5's page and feed after three deploys (the
+  ETag's first part is the served files' time, in hex seconds). Deploy from another commit: a docs commit on `main`
+  (`git push origin develop:main` where develop is the release's commit with docs after it), then `gh workflow run
+  pages.yml --ref main`. A run on `develop` is refused by the environment's rules (main and `v*` alone).
 - **The Developer ID profile and the certificate expire together:** a release with an expired one stops at the
   export. The `macos` job's log prints the profile's end date.
 - **aarch64 is unproven until a tag runs it:** the arm runners with a `fedora:44` container, the Flatpak action's
