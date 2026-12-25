@@ -48,7 +48,6 @@ Agreed with the maintainer on 2026-12-25, after 2.0.0, in this order:
   and the feed; Verso's full page is the pattern (`style.css`, the screenshots, `llms.txt`, the social preview; Verso's
   DESIGN.md, "The website"), and its place on `jakob.hviid.phd` (the `jakobhviid.github.io` repository) beside Verso
   and Immich Mount.
-- (lab) **CI running on GitHub** (below, "Core, the API and the lab"), early in 2.x, as 3.0.0's store needs it.
 
 ## 3.0.0: one state for each account in the core, and more than one account
 
@@ -115,7 +114,8 @@ hover bar on two rows.
 - **In stages, each shippable, each through the gate and the lab:** the conversation list and archive state; read
   state and threads; the apps' derived state moved into the core; targeted refresh.
 - **The order around it, after 2.0.0:**
-  1. CI running on GitHub (below, "Core, the API and the lab"): a refactor of the core's most used part needs it.
+  1. CI on GitHub: green since 2026-12-25 (9334654 and 13cfcec made it run). Each store stage's branch runs it by hand
+     before it merges (`gh workflow run ci.yml --ref <branch>`), as a push runs nothing.
   2. MCP's interface tools (below, "Vox Nubis for AI agents"): agents check both apps through what the app reports
      (its state, a picture of its window) rather than synthetic clicks and screenshots alone, which makes the store's
      stages much easier to verify.
@@ -396,8 +396,10 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
   one page early.
 - (both) **A conversation deleted elsewhere,** while another is open, waits for the full list (up to 5 minutes); only
   the open one's and the window's return are sooner.
-- (lab) **CI** (`ci.yml`: the gate, the window, the portability check, the chat's contract tests on Nextcloud 35 and
-  34) has not run on GitHub yet, nor its `macos` job (runner label `xcode-27`, Verso's).
+- (lab) **vox-linux's tests crash on Ubuntu 24.04** (SIGSEGV inside GStreamer, after the camera tests, with
+  `gstreamer1.0-plugins-base` and `-good`; CI run 51806010012). CI checks vox-linux in Fedora 44 with the window
+  instead, where they pass. To look into before Debian or Ubuntu packages: run `cargo test -p vox-linux` in an Ubuntu
+  24.04 container with `RUST_TEST_THREADS=1` and a backtrace to find the test and the element.
 - (lab) **Client Push in CI's stack** (`lab/nextcloud-server/ci.sh`), so `push_contract` and `updates_contract` run
   there too; and the calls layer (coturn, the HPB, the browser peer) in CI's weekly run, if call tests are to run there.
 - (lab) **An HTTPS account in the lab,** for the checks that need one (below).
