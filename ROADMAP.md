@@ -60,15 +60,16 @@ Agreed with the maintainer on 2026-12-25, after 2.0.0, in this order:
     image on the maintainer's Mac over SSH (releases allowed there, the maintainer, 2026-12-25; the Mac mini later)
     with `mac/release.sh` (exists, Verso's): the Developer ID identity and profiles in its keychain (`security
     find-identity -v -p codesigning`), the notary key sent for the run alone, never kept there; Sparkle's signature
-    here (`~/.config/vox-release/sparkle-ed25519.pem`). Linux aarch64: no ARM machine yet and emulation is slower
-    than GitHub, so until the Mac mini runs an ARM Fedora VM, a one-job workflow on GitHub's ARM runner builds it,
-    started by the script; publishing waits for it only for the Linux cask.
+    here (`~/.config/vox-release/sparkle-ed25519.pem`).
+  - **No Linux aarch64 builds** from then (the maintainer, 2026-12-25): ARM desktops running Linux are few and mostly
+    VMs. 2.0.0 is the last release with them; the tap's casks drop their ARM Linux part, and the packaging matrix and
+    the layout check its rows. Brought back if a need shows (an ARM Fedora VM on the Mac mini would build it).
   - **Publishing is the script's,** with `gh`: releases, uploads, `SHA256SUMS`, the tap's casks, the appcast, and the
     page pushed to a `gh-pages` branch (Pages deploying from it), which ends the trap of a stable showing its beta's
     page.
-  - **GitHub workflows afterwards:** `ci.yml` (pull requests from others; the weekly contract run that catches a change
-    in Talk) without its `macos` job; the ARM job until the Mac mini. `release.yml` and `pages.yml` are deleted in the
-    change that makes the script publish. Each store stage goes through the local gate, the Mac's build and the lab's
+  - **GitHub workflows afterwards:** `ci.yml` alone (pull requests from others; the weekly contract run that catches a
+    change in Talk), without its `macos` job. `release.yml` and `pages.yml` are deleted in the change that makes the
+    script publish. Each store stage goes through the local gate, the Mac's build and the lab's
     contract tests, not CI.
   - **Done when** one build has gone to beta and then to stable through the script, with the files, digests, casks
     and appcast checked (`lab/packaging/matrix.sh`, Sparkle on the test VM), and AGENTS.md's "Versioning" and
