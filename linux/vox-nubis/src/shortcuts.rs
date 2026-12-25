@@ -94,6 +94,7 @@ const SECTIONS: &[(&str, &[Item])] = &[
             Key(to_translate("Push to Talk (Hold)"), "space"),
             Key(to_translate("Camera On or Off"), "v"),
             Key(to_translate("Raise or Lower Hand"), "r"),
+            Key(to_translate("Show or Hide the Chat"), "F9"),
             Key(to_translate("Full Screen"), "F11"),
         ],
     ),

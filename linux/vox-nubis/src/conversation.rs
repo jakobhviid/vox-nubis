@@ -109,8 +109,24 @@ struct ViewState {
     mentions_named: Vec<vox_core::drafts::DraftMention>,
 }
 
+/// The call window's chat panel (DESIGN.md, "The call window"): the call's conversation beside the stage, a view of
+/// the same driver as the main window's (ARCHITECTURE.md, "One conversation in two places"). It has no header of the
+/// conversation's own, no details panel and no call buttons; its toasts show over it.
+pub struct Panel {
+    /// The call window it is in, whose showing it follows.
+    host: glib::WeakRef<gtk::Window>,
+    bin: adw::BreakpointBin,
+    toasts: adw::ToastOverlay,
+    /// Whether the panel is open (the call window's Chat button).
+    open: std::cell::Cell<bool>,
+}
+
 pub struct ConversationView {
     window: Weak<Window>,
+    /// In the call window's chat panel rather than the main window.
+    panel: Option<Panel>,
+    /// Set while another view's draft is put into the composer, so it is not told back.
+    following_draft: std::cell::Cell<bool>,
     pub session: Session,
     pub token: String,
     conversation: RefCell<Conversation>,
@@ -279,29 +295,49 @@ pub struct ConversationView {
 }
 
 impl ConversationView {
+    /// The conversation in the main window.
     pub fn new(window: &Rc<Window>, session: Session, conversation: Conversation) -> Rc<Self> {
+        Self::make(window, session, conversation, None)
+    }
+
+    /// The conversation in the call window's chat panel, closed until `set_panel_open`; in `host`, the call window.
+    pub fn panel(window: &Rc<Window>, session: Session, conversation: Conversation, host: &impl IsA<gtk::Window>) -> Rc<Self> {
+        let toasts = adw::ToastOverlay::new();
+        // Its own size request, which a breakpoint bin needs: the narrowest the panel goes.
+        let bin = adw::BreakpointBin::builder().width_request(300).height_request(200).child(&toasts).build();
+        let panel = Panel { host: host.upcast_ref::<gtk::Window>().downgrade(), bin, toasts, open: std::cell::Cell::new(false) };
+        Self::make(window, session, conversation, Some(panel))
+    }
+
+    fn make(window: &Rc<Window>, session: Session, conversation: Conversation, panel: Option<Panel>) -> Rc<Self> {
         let token = conversation.token.clone();
         let talk = session.talk();
         let (updates, updates_receiver) = async_channel::unbounded::<ConversationEvent>();
         let store = window.store.clone();
-        let shown = window.window.is_visible() && !window.window.is_suspended();
+        // The panel shows once opened.
+        let shown = panel.is_none() && window.window.is_visible() && !window.window.is_suspended();
         let platform = Arc::new(Platform { updates, store: store.clone() });
         let opening = vox_core::conversation::Opening { local_previews: store.settings().local_link_previews, shown };
-        let driver = ConversationDriver::open(tasks::runtime().handle().clone(), platform, Arc::new(vox_core::session::PathReferences), store.files().clone(), &session, &token, opening);
-        let unread_from = if conversation.unread_messages > 0 { conversation.last_read_message } else { 0 };
+        // One driver for the main window's view and the panel's, when both show this conversation.
+        let driver = window.open_conversations.open(tasks::runtime().handle().clone(), platform, Arc::new(vox_core::session::PathReferences), store.files().clone(), &session, &token, opening);
+        // The "New Messages" line as the first view of the conversation placed it.
+        let unread_from = driver.line(if conversation.unread_messages > 0 { conversation.last_read_message } else { 0 });
         let read_from = conversation.last_read_message;
         // Opened again where it was left, in this session or before it (the place kept with the cache), unless unread
         // messages open it at their line (`vox_core::reading_place`; a message gone to after opening wins too,
-        // `reveal_message`).
+        // `reveal_message`). The panel opens at the newest, as a call's chat is read as it goes.
         window.reading_places.borrow_mut().keep_in(store.files().clone(), &session.account.key());
-        let returning = match window.reading_places.borrow_mut().open(&token, conversation.unread_messages > 0) {
-            vox_core::reading_place::Opening::Place(place) => Some((place, false)),
+        let returning = match panel.is_none().then(|| window.reading_places.borrow_mut().open(&token, conversation.unread_messages > 0)) {
+            Some(vox_core::reading_place::Opening::Place(place)) => Some((place, false)),
             _ => None,
         };
         let breakout_banner = crate::breakout_rooms::Banner::new(window, &session, &token);
         let call_bar = crate::call_bar::CallBar::new(window, session.client.clone(), &token);
+        let host: gtk::Window = panel.as_ref().and_then(|panel| panel.host.upgrade()).unwrap_or_else(|| window.window.clone().upcast());
         let this = Rc::new(ConversationView {
             window: Rc::downgrade(window),
+            panel,
+            following_draft: std::cell::Cell::new(false),
             session,
             token,
             here: RefCell::new(Here::of(&conversation, &talk)),
@@ -420,12 +456,13 @@ impl ConversationView {
         {
             // The wait for new messages is shorter while the window shows, and gives up when it shows again; the
             // session's state follows it (`ConversationDriver::set_shown`): as a browser tab counts as looked at while
-            // it shows, minimised, hidden or closed into the background, the window is not.
-            let window = window.window.clone();
+            // it shows, minimised, hidden or closed into the background, the window is not. The panel shows while it
+            // is open in a call window that shows.
+            let window = host.clone();
             let follow = glib::clone!(
                 #[weak]
                 this,
-                move |window: &adw::ApplicationWindow| this.driver.set_shown(window.is_visible() && !window.is_suspended())
+                move |_: &gtk::Window| this.follow_shown()
             );
             let handlers = RefCell::new(vec![window.connect_suspended_notify(follow.clone()), window.connect_visible_notify(follow)]);
             // The window outlives the view: its handlers go with the view.
@@ -438,7 +475,7 @@ impl ConversationView {
         {
             // Read when seen: a look at the screen as the window comes to the front, and the timeline drawn again
             // (mentions in the accent colour, avatars for the style) when the accent or the style changes.
-            let main_window = window.window.clone();
+            let main_window = host.clone();
             let active = main_window.connect_is_active_notify(glib::clone!(
                 #[weak]
                 this,
@@ -490,7 +527,35 @@ impl ConversationView {
     }
 
     pub fn widget(&self) -> &adw::BreakpointBin {
-        self.details.get().expect("built with the view").widget()
+        match &self.panel {
+            Some(panel) => &panel.bin,
+            None => self.details.get().expect("built with the view").widget(),
+        }
+    }
+
+    /// The call window's chat panel opened or closed: the conversation shows in it, or not.
+    pub fn set_panel_open(self: &Rc<Self>, open: bool) {
+        let Some(panel) = &self.panel else { return };
+        if panel.open.replace(open) == open {
+            return;
+        }
+        self.follow_shown();
+        if open {
+            // Opened at the newest; what shows reads it.
+            self.came_back();
+            self.schedule_seen();
+        } else {
+            self.typing_label.set_label("");
+        }
+    }
+
+    /// Whether the conversation shows here: the main window shown and not minimised, or the panel open in a call
+    /// window that is.
+    fn follow_shown(&self) {
+        let window = self.root.root().and_downcast::<gtk::Window>().or_else(|| self.panel.as_ref().and_then(|panel| panel.host.upgrade()));
+        let window_shown = window.is_some_and(|window| window.is_visible() && !window.is_suspended());
+        let open = self.panel.as_ref().is_none_or(|panel| panel.open.get());
+        self.driver.set_shown(window_shown && open);
     }
 
     pub fn send(&self, command: Command) {
@@ -502,8 +567,9 @@ impl ConversationView {
     }
 
     pub fn close(&self) {
-        // Not where it no longer shows (the window hid first, having kept it: `leave_place`).
-        if self.root.is_mapped() {
+        // Not where it no longer shows (the window hid first, having kept it: `leave_place`). The panel keeps no
+        // place: it opens at the newest.
+        if self.root.is_mapped() && self.panel.is_none() {
             self.leave_place();
         }
         self.save_draft();
@@ -690,8 +756,10 @@ impl ConversationView {
         if self.unread_before.get().is_none() {
             self.unread_before.set(Some((marker, line)));
         }
-        // The line goes before the first message from someone else after this; the message is one.
+        // The line goes before the first message from someone else after this; the message is one. The conversation's
+        // other view (the call window's chat, or the main window's) moves it too.
         self.unread.set((id - 1, true));
+        self.driver.move_line(id - 1);
         self.move_line();
         self.send(Command::MarkUnreadFrom { id });
     }
@@ -700,6 +768,11 @@ impl ConversationView {
     /// and a toast says so, with Undo.
     fn marked_unread(self: &Rc<Self>, marker: i64, conversation: Option<Conversation>) {
         let mut read = self.read.get();
+        // Marked unread in the conversation's other view: what this one shows does not read it again either, until
+        // the person writes here or comes back to it.
+        if self.unread_before.get().is_none() {
+            read.hold();
+        }
         read.moved_back(marker);
         self.read.set(read);
         let Some(window) = self.window.upgrade() else { return };
@@ -719,6 +792,7 @@ impl ConversationView {
     fn take_back_unread(self: &Rc<Self>, undo: bool) {
         let Some((marker, line)) = self.unread_before.take() else { return };
         self.unread.set((line, true));
+        self.driver.move_line(line);
         self.move_line();
         self.release_read_hold();
         if undo {
@@ -802,16 +876,27 @@ impl ConversationView {
         &self.session.account.user_id
     }
 
+    /// A toast in the window the view is in: over the panel in the call window.
     pub fn toast(&self, text: &str) {
-        if let Some(window) = self.window.upgrade() {
-            window.toast(text);
+        match &self.panel {
+            Some(panel) => panel.toasts.add_toast(adw::Toast::new(text)),
+            None => {
+                if let Some(window) = self.window.upgrade() {
+                    window.toast(text);
+                }
+            }
         }
     }
 
     /// A toast the caller keeps, to dismiss once what it announces is done.
     pub fn add_toast(&self, toast: adw::Toast) {
-        if let Some(window) = self.window.upgrade() {
-            window.add_toast(toast);
+        match &self.panel {
+            Some(panel) => panel.toasts.add_toast(toast),
+            None => {
+                if let Some(window) = self.window.upgrade() {
+                    window.add_toast(toast);
+                }
+            }
         }
     }
 
@@ -824,125 +909,13 @@ impl ConversationView {
         if has_participant_line(&conversation) {
             self.load_participants();
         }
-        // The picture left of the name and subtitle, the three centred together, as GNOME's chat apps head a
-        // conversation.
-        let picture = gtk::Overlay::builder().child(&self.header_avatar).valign(gtk::Align::Center).build();
-        picture.add_overlay(&self.header_dot);
-        let heading = gtk::Box::builder().spacing(10).build();
-        heading.append(&picture);
-        heading.append(&self.title);
-        self.show_header_picture(&conversation);
-        let header = adw::HeaderBar::builder().title_widget(&heading).build();
-
-        let audio = self.call_button.clone();
-        let video = self.video_button.clone();
-        let leave = self.leave_button.clone();
-        self.update_call_buttons();
-        // In the call already, the audio button brings its window forward (the window decides: `Window::start_call`).
-        audio.connect_clicked(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |_| this.start_call(false)
-        ));
-        video.connect_clicked(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |_| this.start_call(true)
-        ));
-        leave.connect_clicked(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |_| {
-                if let Some(window) = this.window.upgrade() {
-                    window.hang_up_in(&this.token);
-                }
+        let header = match &self.panel {
+            Some(_) => {
+                self.add_actions();
+                self.build_panel_header()
             }
-        ));
-        let details = crate::details::Details::new(self, self.window.clone(), &conversation, &self.root);
-        // Translators: the panel beside a conversation with its participants, shared items and settings.
-        let details_button = gtk::ToggleButton::builder().icon_name("vox-sidebar-right-symbolic").tooltip_text(tr("Conversation Details")).build();
-        details.split().bind_property("show-sidebar", &details_button, "active").bidirectional().sync_create().build();
-        // Closed with the focus in it (its own close, Escape, a shortcut), the panel gives the focus back to the button
-        // that opens it, rather than leave it nowhere; closed for a message it went to, the message keeps it.
-        details.split().connect_show_sidebar_notify(glib::clone!(
-            #[weak]
-            details_button,
-            move |split| {
-                if split.shows_sidebar() {
-                    return;
-                }
-                let Some(sidebar) = split.sidebar() else { return };
-                if split.root().and_then(|root| root.focus()).is_some_and(|focus| focus.is_ancestor(&sidebar)) {
-                    details_button.grab_focus();
-                }
-            }
-        ));
-        let _ = self.details.set(details);
-        let menu = gio::Menu::new();
-        // Narrow, Video Call is here rather than in the header (`update_video_menu`).
-        menu.append_section(None, &self.video_menu);
-        let section = gio::Menu::new();
-        // Translators: the conversation's menu, in its header.
-        section.append(Some(tr("Conversation Details")), Some("conversation.details"));
-        section.append(Some(tr("Find in Conversation")), Some("app.find"));
-        menu.append_section(None, &section);
-        let section = gio::Menu::new();
-        if self.session.talk().has("threads") {
-            section.append(Some(tr("Threads")), Some("conversation.threads"));
-        }
-        section.append(Some(tr("Scheduled Messages")), Some("conversation.scheduled"));
-        menu.append_section(None, &section);
-        let section = gio::Menu::new();
-        // Translators: the conversation's menu, shown to those who may manage breakout rooms there.
-        let item = gio::MenuItem::new(Some(tr("Breakout Rooms")), Some("conversation.breakout-rooms"));
-        item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
-        section.append_item(&item);
-        menu.append_section(None, &section);
-        let section = gio::Menu::new();
-        section.append(Some(tr("Mark as Unread")), Some("conversation.mark-unread"));
-        section.append(Some(tr("Favorite")), Some("conversation.favorite"));
-        menu.append_section(None, &section);
-        if self.session.talk().has("archived-conversations-v2") {
-            let section = gio::Menu::new();
-            for (label, action) in [(tr_in("verb", "Archive"), "conversation.archive"), (tr("Unarchive"), "conversation.unarchive")] {
-                let item = gio::MenuItem::new(Some(label), Some(action));
-                item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
-                section.append_item(&item);
-            }
-            menu.append_section(None, &section);
-        }
-        let menu_button = gtk::MenuButton::builder().icon_name("view-more-symbolic").menu_model(&menu).tooltip_text(tr("Conversation Menu")).build();
-        header.pack_end(&menu_button);
-        header.pack_end(&details_button);
-        // The video button sits in a slot of its own, which the narrow layout hides: its own visibility is the call's.
-        let video_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        video_slot.append(&video);
-        if conversation.kind != ConversationType::NoteToSelf && conversation.kind != ConversationType::Changelog {
-            // Leave Call takes the video button's place, so the audio button stays where it was: pressed twice
-            // quickly, the second press shows the call rather than hanging it up.
-            header.pack_end(&video_slot);
-            header.pack_end(&leave);
-            header.pack_end(&audio);
-        }
-        self.add_actions();
-        // A phone's width (360 to 450 points): the header keeps back, the title, the call button, details and the
-        // menu, and Video Call moves into the menu. The panel opens over the conversation there too.
-        if let Some(details) = self.details.get() {
-            let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 450sp").expect("a valid condition"));
-            narrow.add_setter(details.split(), "collapsed", Some(&true.to_value()));
-            narrow.add_setter(&video_slot, "visible", Some(&false.to_value()));
-            narrow.connect_apply(glib::clone!(
-                #[weak(rename_to = this)]
-                self,
-                move |_| this.set_narrow(true)
-            ));
-            narrow.connect_unapply(glib::clone!(
-                #[weak(rename_to = this)]
-                self,
-                move |_| this.set_narrow(false)
-            ));
-            details.widget().add_breakpoint(narrow);
-        }
+            None => self.build_header(&conversation),
+        };
 
         // The timeline.
         // The model holds each row's plan (`message::Row`); its widget is built the first time a list item binds it,
@@ -1422,6 +1395,154 @@ impl ConversationView {
         self.root.add_controller(drop);
     }
 
+    /// The main window's header: the conversation's picture, name and subtitle, the call buttons, details and the
+    /// menu; and the details panel beside the conversation.
+    fn build_header(self: &Rc<Self>, conversation: &Conversation) -> gtk::Widget {
+        // The picture left of the name and subtitle, the three centred together, as GNOME's chat apps head a
+        // conversation.
+        let picture = gtk::Overlay::builder().child(&self.header_avatar).valign(gtk::Align::Center).build();
+        picture.add_overlay(&self.header_dot);
+        let heading = gtk::Box::builder().spacing(10).build();
+        heading.append(&picture);
+        heading.append(&self.title);
+        self.show_header_picture(conversation);
+        let header = adw::HeaderBar::builder().title_widget(&heading).build();
+
+        let audio = self.call_button.clone();
+        let video = self.video_button.clone();
+        let leave = self.leave_button.clone();
+        self.update_call_buttons();
+        // In the call already, the audio button brings its window forward (the window decides: `Window::start_call`).
+        audio.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.start_call(false)
+        ));
+        video.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.start_call(true)
+        ));
+        leave.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                if let Some(window) = this.window.upgrade() {
+                    window.hang_up_in(&this.token);
+                }
+            }
+        ));
+        let details = crate::details::Details::new(self, self.window.clone(), conversation, &self.root);
+        // Translators: the panel beside a conversation with its participants, shared items and settings.
+        let details_button = gtk::ToggleButton::builder().icon_name("vox-sidebar-right-symbolic").tooltip_text(tr("Conversation Details")).build();
+        details.split().bind_property("show-sidebar", &details_button, "active").bidirectional().sync_create().build();
+        // Closed with the focus in it (its own close, Escape, a shortcut), the panel gives the focus back to the button
+        // that opens it, rather than leave it nowhere; closed for a message it went to, the message keeps it.
+        details.split().connect_show_sidebar_notify(glib::clone!(
+            #[weak]
+            details_button,
+            move |split| {
+                if split.shows_sidebar() {
+                    return;
+                }
+                let Some(sidebar) = split.sidebar() else { return };
+                if split.root().and_then(|root| root.focus()).is_some_and(|focus| focus.is_ancestor(&sidebar)) {
+                    details_button.grab_focus();
+                }
+            }
+        ));
+        let _ = self.details.set(details);
+        let menu = gio::Menu::new();
+        // Narrow, Video Call is here rather than in the header (`update_video_menu`).
+        menu.append_section(None, &self.video_menu);
+        let section = gio::Menu::new();
+        // Translators: the conversation's menu, in its header.
+        section.append(Some(tr("Conversation Details")), Some("conversation.details"));
+        section.append(Some(tr("Find in Conversation")), Some("app.find"));
+        menu.append_section(None, &section);
+        let section = gio::Menu::new();
+        if self.session.talk().has("threads") {
+            section.append(Some(tr("Threads")), Some("conversation.threads"));
+        }
+        section.append(Some(tr("Scheduled Messages")), Some("conversation.scheduled"));
+        menu.append_section(None, &section);
+        let section = gio::Menu::new();
+        // Translators: the conversation's menu, shown to those who may manage breakout rooms there.
+        let item = gio::MenuItem::new(Some(tr("Breakout Rooms")), Some("conversation.breakout-rooms"));
+        item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+        section.append_item(&item);
+        menu.append_section(None, &section);
+        let section = gio::Menu::new();
+        section.append(Some(tr("Mark as Unread")), Some("conversation.mark-unread"));
+        section.append(Some(tr("Favorite")), Some("conversation.favorite"));
+        menu.append_section(None, &section);
+        if self.session.talk().has("archived-conversations-v2") {
+            let section = gio::Menu::new();
+            for (label, action) in [(tr_in("verb", "Archive"), "conversation.archive"), (tr("Unarchive"), "conversation.unarchive")] {
+                let item = gio::MenuItem::new(Some(label), Some(action));
+                item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+                section.append_item(&item);
+            }
+            menu.append_section(None, &section);
+        }
+        let menu_button = gtk::MenuButton::builder().icon_name("view-more-symbolic").menu_model(&menu).tooltip_text(tr("Conversation Menu")).build();
+        header.pack_end(&menu_button);
+        header.pack_end(&details_button);
+        // The video button sits in a slot of its own, which the narrow layout hides: its own visibility is the call's.
+        let video_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        video_slot.append(&video);
+        if conversation.kind != ConversationType::NoteToSelf && conversation.kind != ConversationType::Changelog {
+            // Leave Call takes the video button's place, so the audio button stays where it was: pressed twice
+            // quickly, the second press shows the call rather than hanging it up.
+            header.pack_end(&video_slot);
+            header.pack_end(&leave);
+            header.pack_end(&audio);
+        }
+        self.add_actions();
+        // A phone's width (360 to 450 points): the header keeps back, the title, the call button, details and the
+        // menu, and Video Call moves into the menu. The panel opens over the conversation there too.
+        if let Some(details) = self.details.get() {
+            let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 450sp").expect("a valid condition"));
+            narrow.add_setter(details.split(), "collapsed", Some(&true.to_value()));
+            narrow.add_setter(&video_slot, "visible", Some(&false.to_value()));
+            narrow.connect_apply(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| this.set_narrow(true)
+            ));
+            narrow.connect_unapply(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| this.set_narrow(false)
+            ));
+            details.widget().add_breakpoint(narrow);
+        }
+        header.upcast()
+    }
+
+    /// The call window's chat panel's header: "Chat", as the call window's own header names the conversation. A
+    /// phone's width is the panel's own: no hover toolbar beside bubbles, as in a narrow main window.
+    fn build_panel_header(self: &Rc<Self>) -> gtk::Widget {
+        let Some(panel) = &self.panel else { return gtk::Box::new(gtk::Orientation::Horizontal, 0).upcast() };
+        panel.toasts.set_child(Some(&self.root));
+        // Translators: the title of the call window's side panel with the call's conversation: its messages and the
+        // message field.
+        let header = adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new(tr_in("noun", "Chat"), "")).build();
+        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 450sp").expect("a valid condition"));
+        narrow.connect_apply(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.set_narrow(true)
+        ));
+        narrow.connect_unapply(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.set_narrow(false)
+        ));
+        panel.bin.add_breakpoint(narrow);
+        header.upcast()
+    }
+
     fn add_actions(self: &Rc<Self>) {
         let group = gio::SimpleActionGroup::new();
         let unread = gio::SimpleAction::new("mark-unread", None);
@@ -1631,8 +1752,11 @@ impl ConversationView {
             ConversationEvent::Revealed { id, found } => self.revealed(id, found),
             ConversationEvent::TakenBack { text, reply_to, reply_from } => self.edit_taken_back(&text, reply_to, reply_from),
             ConversationEvent::EditFailed { id, text, reason } => self.edit_refused(id, &text, &reason),
-            // One view of a conversation until the call window's chat panel.
-            ConversationEvent::Draft(_) | ConversationEvent::Line(_) => {}
+            ConversationEvent::Draft(draft) => self.follow_draft(&draft),
+            ConversationEvent::Line(after) => {
+                self.unread.set((after, true));
+                self.move_line();
+            }
             ConversationEvent::Read { marker } => {
                 let mut read = self.read.get();
                 read.confirmed(marker);
@@ -2617,7 +2741,9 @@ impl ConversationView {
     }
 
     fn restore_draft(self: &Rc<Self>) {
-        if let Some(draft) = self.store.load(&self.session.account.key(), &self.token) {
+        // The draft as the conversation's other view has it, where one is open (the call window's chat beside the main
+        // window), else the one kept.
+        if let Some(draft) = self.driver.draft().or_else(|| self.store.load(&self.session.account.key(), &self.token)) {
             // The reply first: setting the text saves the draft, which would otherwise be kept without it. Named as
             // the draft kept it; a draft kept without its name has it once the message it answers is loaded
             // (`name_reply`). Linux keeps mentions as text; their names stay for the draft.
@@ -2639,6 +2765,37 @@ impl ConversationView {
         let Some(draft) = state.composer.draft(&parts) else { return };
         drop(state);
         self.store.save(&self.session.account.key(), &self.token, &draft);
+        if !self.following_draft.get() {
+            self.driver.set_draft(draft);
+        }
+    }
+
+    /// The conversation's other view changed the draft: this composer follows, its text and the reply being written,
+    /// unless an edit is being written here (an edit is no draft, and stays in its view).
+    fn follow_draft(self: &Rc<Self>, draft: &vox_core::drafts::Draft) {
+        if self.state.borrow().composer.editing.is_some() {
+            return;
+        }
+        let parts = composer::parts_of(&self.composer_text(), &self.state.borrow().mentions_named);
+        if self.state.borrow().composer.draft(&parts).as_ref() == Some(draft) {
+            return;
+        }
+        self.following_draft.set(true);
+        let (context, _) = Context::from_draft(draft);
+        {
+            let mut state = self.state.borrow_mut();
+            state.composer = context;
+            state.mentions_named = draft.mentions.clone();
+        }
+        self.show_context();
+        if self.composer_text() != draft.text {
+            let buffer = self.composer.buffer();
+            buffer.set_text(&draft.text);
+            buffer.place_cursor(&buffer.end_iter());
+        }
+        self.following_draft.set(false);
+        self.name_reply();
+        self.update_send_button();
     }
 
     pub fn choose_file(self: &Rc<Self>) {

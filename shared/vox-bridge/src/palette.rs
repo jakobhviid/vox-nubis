@@ -250,6 +250,8 @@ impl From<PaletteCall> for commands::CallContext {
             can_share_screen: call.can_share_screen,
             speaker_view: call.speaker_view,
             moderator: call.moderator,
+            // The Mac's call window has no chat yet (ROADMAP.md, M4, "Where a call lives").
+            chat_shown: false,
         }
     }
 }

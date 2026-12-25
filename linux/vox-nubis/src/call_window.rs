@@ -322,6 +322,20 @@ pub struct CallWindow {
     pointer_on_controls: std::cell::Cell<bool>,
     /// This window, for timers started where only a reference is at hand (the layout's `arrange`).
     me: RefCell<std::rc::Weak<CallWindow>>,
+    /// The chat panel (DESIGN.md, "The call window"): the call's conversation at the window's end, its view made the
+    /// first time it opens (a view of the same driver as the main window's), the Chat button at the controls' end with
+    /// the unread count while the panel is hidden, whether it was open as the Compact View closed it, and whether
+    /// this window told the account's driver that the conversation shows beside the call. `focus_in_chat_before`:
+    /// whether the focus was in the panel before its last move, as libadwaita moves it out of a closing panel before
+    /// saying the panel closed.
+    split: adw::OverlaySplitView,
+    chat: RefCell<Option<Rc<crate::conversation::ConversationView>>>,
+    chat_button: gtk::ToggleButton,
+    chat_badge: gtk::Label,
+    chat_before_compact: std::cell::Cell<bool>,
+    beside_told: std::cell::Cell<bool>,
+    focus_in_chat_now: std::cell::Cell<bool>,
+    focus_in_chat_before: std::cell::Cell<bool>,
 }
 
 /// The processing for a call, as the person chose it (both on by default): AEC3 (behind PipeWire's echo-cancel too,
@@ -632,6 +646,23 @@ impl CallWindow {
                 .build(),
             pointer_on_controls: std::cell::Cell::new(false),
             me: RefCell::new(std::rc::Weak::new()),
+            // At the window's end, a third of it (320 to 420 points), narrowing the stage; over the stage below 880
+            // points (`build`'s breakpoints). Opened by its button or F9, not by a swipe that would fight a tile's drag.
+            split: adw::OverlaySplitView::builder()
+                .sidebar_position(gtk::PackType::End)
+                .min_sidebar_width(320.0)
+                .max_sidebar_width(420.0)
+                .sidebar_width_fraction(0.34)
+                .show_sidebar(false)
+                .enable_show_gesture(false)
+                .build(),
+            chat: RefCell::new(None),
+            chat_button: gtk::ToggleButton::builder().icon_name("vox-chat-symbolic").css_classes(["circular"]).build(),
+            chat_badge: gtk::Label::builder().css_classes(["call-chat-badge", "numeric"]).halign(gtk::Align::End).valign(gtk::Align::Start).visible(false).can_target(false).accessible_role(gtk::AccessibleRole::Presentation).build(),
+            chat_before_compact: std::cell::Cell::new(false),
+            beside_told: std::cell::Cell::new(false),
+            focus_in_chat_now: std::cell::Cell::new(false),
+            focus_in_chat_before: std::cell::Cell::new(false),
         });
         *this.me.borrow_mut() = Rc::downgrade(&this);
         let talk = session.talk();
@@ -843,6 +874,7 @@ impl CallWindow {
             can_share_screen: share,
             speaker_view: self.layout.borrow().choice == vox_core::call_layout::LayoutChoice::Speaker,
             moderator: self.actions.lookup_action("end-for-everyone").is_some_and(|action| action.is_enabled()),
+            chat_shown: self.chat_shown(),
         }
     }
 
@@ -874,6 +906,10 @@ impl CallWindow {
             "end-call-for-everyone" => {
                 self.present();
                 self.confirm_end_for_everyone();
+            }
+            "show-chat" | "hide-chat" => {
+                self.present();
+                self.toggle_chat();
             }
             _ => {}
         }
@@ -1042,13 +1078,17 @@ impl CallWindow {
             leave.clone().upcast()
         };
         self.list_devices();
+        // The chat panel's button, with the conversation's unread count on it while the panel is hidden.
+        let chat = gtk::Overlay::builder().child(&self.chat_button).build();
+        chat.add_overlay(&self.chat_badge);
+        self.show_chat_state();
         let controls = self.controls_row.clone();
-        for control in [microphone_pair.upcast_ref::<gtk::Widget>(), camera_pair.upcast_ref(), share.upcast_ref(), self.stop_sharing.upcast_ref(), hand.upcast_ref(), react.upcast_ref(), transcription.upcast_ref(), &leave_control] {
+        for control in [microphone_pair.upcast_ref::<gtk::Widget>(), camera_pair.upcast_ref(), share.upcast_ref(), self.stop_sharing.upcast_ref(), hand.upcast_ref(), react.upcast_ref(), transcription.upcast_ref(), chat.upcast_ref(), &leave_control] {
             control.set_height_request(48);
             controls.append(control);
         }
         self.wire_compact(&camera, &share);
-        for single in [mute.upcast_ref::<gtk::Widget>(), camera.upcast_ref(), share.upcast_ref(), hand.upcast_ref(), react.upcast_ref(), transcription.upcast_ref(), leave.upcast_ref()] {
+        for single in [mute.upcast_ref::<gtk::Widget>(), camera.upcast_ref(), share.upcast_ref(), hand.upcast_ref(), react.upcast_ref(), transcription.upcast_ref(), self.chat_button.upcast_ref(), leave.upcast_ref()] {
             single.set_size_request(48, 48);
         }
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -1170,11 +1210,57 @@ impl CallWindow {
         header.pack_end(&self.layout_switch);
         view.add_top_bar(&header);
         view.set_content(Some(&column));
-        self.window.set_content(Some(&view));
+        // The chat panel at the window's end, beside the stage and its controls, each with a header of its own.
+        self.split.set_content(Some(&view));
+        self.window.set_content(Some(&self.split));
+        self.split.bind_property("show-sidebar", &self.chat_button, "active").bidirectional().sync_create().build();
+        self.split.connect_show_sidebar_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.chat_toggled()
+        ));
+        self.window.connect_focus_widget_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |window| {
+                let inside = this.chat.borrow().as_ref().is_some_and(|chat| gtk::prelude::RootExt::focus(window).is_some_and(|focus| focus.is_ancestor(chat.widget())));
+                this.focus_in_chat_before.set(this.focus_in_chat_now.replace(inside));
+            }
+        ));
+        for notify in ["visible", "suspended"] {
+            self.window.connect_notify_local(Some(notify), glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_, _| this.follow_chat_shown()
+            ));
+        }
         self.window.insert_action_group("call", Some(&self.actions));
         // One's own corner tile follows the window's size (its height; its width follows the camera's shape), and a
         // narrow window stacks the tiles one to a line.
+        // Below 880 points (the controls and the narrowest panel side by side) the chat panel goes over the stage
+        // rather than beside it; added first, as the last breakpoint that applies wins, so the narrow one, which does
+        // the same, comes after it.
+        let middle = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 880sp").expect("a valid condition"));
+        middle.add_setter(&self.split, "collapsed", Some(&true.to_value()));
+        self.window.add_breakpoint(middle.clone());
         let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 600sp").expect("a valid condition"));
+        narrow.add_setter(&self.split, "collapsed", Some(&true.to_value()));
+        // Widened past them, the panel stays as it was over the stage: libadwaita would open it, as a sidebar.
+        for breakpoint in [&middle, &narrow] {
+            breakpoint.connect_unapply(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| {
+                    let shown = this.split.shows_sidebar();
+                    let weak = Rc::downgrade(&this);
+                    glib::idle_add_local_once(move || {
+                        if let Some(this) = weak.upgrade() {
+                            this.split.set_show_sidebar(shown);
+                        }
+                    });
+                }
+            ));
+        }
         let wide = adw::Breakpoint::new(adw::BreakpointCondition::parse("min-width: 1280sp").expect("a valid condition"));
         for (breakpoint, is_narrow, height) in [(&narrow, true, 90), (&wide, false, 180)] {
             breakpoint.connect_apply(glib::clone!(
@@ -1228,7 +1314,13 @@ impl CallWindow {
                 if modifiers.intersects(gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::ALT_MASK | gtk::gdk::ModifierType::SUPER_MASK) {
                     return glib::Propagation::Proceed;
                 }
-                if window.visible_dialog().is_some() || crate::util::text_has_focus(&window) {
+                // F9 shows and hides the chat, GNOME's key for a window's side pane, from its message field too.
+                if key == gtk::gdk::Key::F9 && window.visible_dialog().is_none() {
+                    this.toggle_chat();
+                    return glib::Propagation::Stop;
+                }
+                // The chat panel's keys are its own: a letter typed on a message goes to its message field.
+                if window.visible_dialog().is_some() || crate::util::text_has_focus(&window) || this.focus_in_chat() {
                     return glib::Propagation::Proceed;
                 }
                 match key {
@@ -1339,6 +1431,7 @@ impl CallWindow {
             glib::Propagation::Proceed,
             move |_| {
                 this.closed.set(true);
+                this.close_chat();
                 if let Some(prejoin) = this.prejoin.borrow_mut().take() {
                     prejoin.close();
                 }
@@ -1922,15 +2015,13 @@ impl CallWindow {
             self,
             move |_| this.close_window()
         ));
-        // The unread badge opens the call's chat: its conversation in the main window (where a call lives and its chat
-        // is undecided, ROADMAP.md, M4).
+        // The unread badge opens the call's chat: the full view, with its chat panel.
         compact.unread.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |_| {
-                if let Some(app) = this.window.application() {
-                    app.activate_action("open-conversation", Some(&this.token().to_variant()));
-                }
+                this.leave_compact();
+                this.split.set_show_sidebar(true);
             }
         ));
         let stage = &self.stage_overlay;
@@ -2055,6 +2146,9 @@ impl CallWindow {
         }
         self.view.set_reveal_top_bars(false);
         self.lower.set_visible(false);
+        // The chat panel is closed in the Compact View, and opens again with the full view.
+        self.chat_before_compact.set(self.split.shows_sidebar());
+        self.split.set_show_sidebar(false);
         window.add_css_class("call-compact");
         self.grid.set_margin_start(0);
         self.grid.set_margin_end(0);
@@ -2113,6 +2207,9 @@ impl CallWindow {
         if self.closed.get() {
             return;
         }
+        if self.chat_before_compact.take() {
+            self.split.set_show_sidebar(true);
+        }
         self.arrange();
         let saved = self.saved_size.take();
         self.view.set_reveal_top_bars(!saved.is_some_and(|saved| saved.fullscreen));
@@ -2170,7 +2267,108 @@ impl CallWindow {
     pub fn set_unread(&self, count: u32) {
         if self.unread.replace(count) != count {
             self.show_compact_state();
+            self.show_chat_state();
         }
+    }
+
+    /// Shows or hides the chat panel (its button, F9, Go To).
+    pub fn toggle_chat(self: &Rc<Self>) {
+        if self.compact_on.get() {
+            self.leave_compact();
+            self.split.set_show_sidebar(true);
+            return;
+        }
+        self.split.set_show_sidebar(!self.split.shows_sidebar());
+    }
+
+    /// Whether the keyboard's focus is in the chat panel.
+    fn focus_in_chat(&self) -> bool {
+        let chat = self.chat.borrow();
+        let Some(chat) = chat.as_ref().filter(|_| self.split.shows_sidebar()) else { return false };
+        gtk::prelude::RootExt::focus(&self.window).is_some_and(|focus| focus.is_ancestor(chat.widget()))
+    }
+
+    /// Whether the chat panel shows, for Go To.
+    pub fn chat_shown(&self) -> bool {
+        self.split.shows_sidebar()
+    }
+
+    /// The panel opened or closed: its view, made the first time, shows the conversation or stops; the account's
+    /// driver hears whether it shows; the focus goes to its message field as it opens, and back to the button as it
+    /// closes with the focus in it.
+    fn chat_toggled(self: &Rc<Self>) {
+        let open = self.split.shows_sidebar();
+        if open && self.chat.borrow().is_none() {
+            self.make_chat();
+        }
+        let chat = self.chat.borrow().clone();
+        if let Some(chat) = &chat {
+            let focus_inside = self.focus_in_chat_now.get() || self.focus_in_chat_before.get();
+            chat.set_panel_open(open);
+            if open {
+                chat.focus_composer();
+            } else if focus_inside {
+                // Hidden controls take no focus: they show first.
+                self.show_controls();
+                self.chat_button.grab_focus();
+            }
+        }
+        self.follow_chat_shown();
+        self.show_chat_state();
+    }
+
+    /// The panel's view: the call's conversation as the list has it, a view of the driver the main window's view
+    /// shares when it shows the same conversation.
+    fn make_chat(self: &Rc<Self>) {
+        let Some(parent) = self.parent.upgrade() else { return };
+        let (Some(session), Some(conversation)) = (parent.session(), parent.driver.conversation(&self.token)) else { return };
+        let chat = crate::conversation::ConversationView::panel(&parent, session, conversation, &self.window);
+        self.split.set_sidebar(Some(chat.widget()));
+        *self.chat.borrow_mut() = Some(chat);
+    }
+
+    /// The panel's view, while it is made, for the main window to keep up to date (its conversation, the clock).
+    pub fn chat(&self) -> Option<Rc<crate::conversation::ConversationView>> {
+        self.chat.borrow().clone()
+    }
+
+    /// Closes the panel's view with the window or the app; done once its conversation's signaling session left, for
+    /// Quit to wait on.
+    pub fn close_chat(&self) -> Option<impl std::future::Future<Output = ()> + 'static> {
+        let chat = self.chat.borrow_mut().take()?;
+        chat.close();
+        self.follow_chat_shown();
+        Some(chat.left())
+    }
+
+    /// No notification alerts about the call's conversation while the panel shows it in a window that shows; showing
+    /// it takes its notifications off the desktop (`AccountDriver::set_beside`).
+    fn follow_chat_shown(&self) {
+        let shown = self.chat.borrow().is_some() && self.split.shows_sidebar() && self.window.is_visible() && !self.window.is_suspended() && !self.closed.get();
+        if !shown && !self.beside_told.get() {
+            return;
+        }
+        self.beside_told.set(shown);
+        if let Some(parent) = self.parent.upgrade() {
+            let withdraw = parent.driver.set_beside(shown.then_some(self.token.as_str()));
+            parent.withdraw_notifications(&withdraw);
+        }
+    }
+
+    /// The Chat button's tooltip and unread count: the count while the panel is hidden, as the conversation list
+    /// counts it.
+    fn show_chat_state(&self) {
+        let open = self.split.shows_sidebar();
+        // Translators: the call window's button that shows or hides the side panel with the call's conversation; F9 is
+        // its key.
+        self.chat_button.set_tooltip_text(Some(if open { tr("Hide Chat (F9)") } else { tr("Show Chat (F9)") }));
+        let count = self.unread.get();
+        let shown = !open && count > 0;
+        self.chat_badge.set_visible(shown);
+        self.chat_badge.set_label(&if count > 99 { "99+".to_string() } else { count.to_string() });
+        // A screen reader hears the count with the button, as the badge is left out.
+        let description = if shown { mini_call::unread_label(count) } else { String::new() };
+        self.chat_button.update_property(&[gtk::accessible::Property::Description(&description)]);
     }
 
     /// Mutes or unmutes, as the microphone's button does (the top bar icon's menu, the global key).
@@ -2282,10 +2480,11 @@ impl CallWindow {
                 if this.push_to_talk.borrow().is_held() {
                     return glib::Propagation::Stop;
                 }
-                // Only for the window itself: a dialog over it, or a popover's own surface, keeps its Space.
+                // Only for the window itself: a dialog over it, or a popover's own surface, keeps its Space, and so
+                // does the chat panel with the focus in it (its message field, a message).
                 let own_surface = controller.current_event().and_then(|event| event.surface()) == this.window.surface();
                 let enabled = this.parent.upgrade().is_some_and(|parent| parent.store.settings().push_to_talk);
-                if !enabled || !own_surface || this.window.visible_dialog().is_some() || this.call.borrow().is_none() {
+                if !enabled || !own_surface || this.window.visible_dialog().is_some() || this.call.borrow().is_none() || this.focus_in_chat() {
                     return glib::Propagation::Proceed;
                 }
                 if this.push_to_talk.borrow_mut().press(this.mute_button.is_active()) {
@@ -3268,6 +3467,9 @@ impl CallWindow {
         if over == self.controls_over.replace(over) {
             return;
         }
+        // The focus in the controls stays on its button as they move (the Chat button, as the panel closes and the
+        // strip goes to the side).
+        let focused = gtk::prelude::RootExt::focus(&self.window).filter(|focus| focus.is_ancestor(&self.lower));
         if over {
             self.view.remove(&self.lower);
             self.controls_float.set_child(Some(&self.lower));
@@ -3283,6 +3485,9 @@ impl CallWindow {
         self.dress_controls();
         self.show_controls();
         self.lift_over_controls();
+        if let Some(focused) = focused {
+            focused.grab_focus();
+        }
     }
 
     /// The controls' looks where they are: over video the row is a pill, and each line above it (live

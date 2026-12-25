@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 226 | 219 |
+| Built | 227 | 219 |
 | Partly | 1 | 14 |
-| Not built | 17 | 27 |
+| Not built | 16 | 27 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 30 |
 
 Of the 278 rows, 145 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-30 are **not yet** (a step brings it), 95 **on purpose**, 6 **gaps** and 2 **unclear**, counted from the rows' first
+31 are **not yet** (a step brings it), 95 **on purpose**, 6 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 6 gap rows make the 5 items below.
 
 ### The gaps, with a recommendation
@@ -422,7 +422,7 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 | The call kept in reach | Built (Compact View, top bar menu, global mute key) [6] | Built (the mini window) [6] | on purpose |
 | Closing the call window hangs up | Built | N/A [6] | on purpose |
 | Quitting during a call | Built (leaves it) | Built (asks first) | on purpose |
-| Chat inside the call window | Not built | Not built | unclear [12] |
+| Chat inside the call window | Built (a side panel, F9) [12] | Not built | not yet (M4) [12] |
 | Controls hide over video | Built [15] | Not built | not yet (step 12) |
 | Background blur, video effects | Not built | Built (the system's, unchecked) [7] | on purpose |
 | End-to-end encrypted calls | Not built | Not built | (M4) |
@@ -457,8 +457,11 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
    pauses, so the dialog does not take a Return meant for the field. The Mac's panel takes no focus until clicked.
 11. Both: the camera's preview and switch, the microphone and its level, the speakers, joining muted, the
    recording's line where the server asks for consent.
-12. Where a call lives and its chat is undecided for both apps (ROADMAP.md, M4, "Where a call lives, and its chat");
-   the Mac's design has a chat inspector in the call window, Linux's has none.
+12. A call lives in a window of its own with its chat in a side panel, on both apps (decided 2026-12-25; ROADMAP.md,
+   M4, "Where a call lives, and its chat"). The two views of one open conversation are the core's (ARCHITECTURE.md,
+   "One conversation in two places"). Linux's panel: the Chat button before Leave Call, F9, an unread pill while
+   hidden (DESIGN.md, "The call window"). The Mac's Chat inspector (`docs/mac-design.md`, "The call window") is a
+   later round; the bridge does not carry the two views yet.
 13. The Mac takes the cameras AVFoundation lists, by name, with System Default following the system's choice
    (Continuity Camera included); a camera's own encoding is the system's concern. Linux decodes MJPEG and H.264
    cameras itself.

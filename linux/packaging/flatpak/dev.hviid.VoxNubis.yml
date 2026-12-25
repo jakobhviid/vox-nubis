@@ -123,6 +123,7 @@ modules:
       - install -Dm644 linux/packaging/icons/vox-read-symbolic.svg /app/share/vox-nubis/icons/vox-read-symbolic.svg
       - install -Dm644 linux/packaging/icons/vox-raise-hand-symbolic.svg /app/share/vox-nubis/icons/vox-raise-hand-symbolic.svg
       - install -Dm644 linux/packaging/icons/vox-speaker-view-symbolic.svg /app/share/vox-nubis/icons/vox-speaker-view-symbolic.svg
+      - install -Dm644 linux/packaging/icons/vox-chat-symbolic.svg /app/share/vox-nubis/icons/vox-chat-symbolic.svg
       # The kit's drawings of icons Breeze lacks, under names of the app's own, so they show on Plasma.
       - install -Dm644 linux/packaging/icons/vox-sidebar-right-symbolic.svg /app/share/vox-nubis/icons/vox-sidebar-right-symbolic.svg
       - install -Dm644 linux/packaging/icons/vox-camera-off-symbolic.svg /app/share/vox-nubis/icons/vox-camera-off-symbolic.svg

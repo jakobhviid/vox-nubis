@@ -495,12 +495,20 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   screen is on the stage (no grid pages), the controls lie over it and hide 3 s after the pointer last moved over the
   window; the pointer, a key, the window coming forward or a line under them brings them back; not while one of
   their menus is open, the keyboard is in them, or GNOME's screen reader is on.
+- **The chat beside the call**: the call window's Chat button (before Leave Call), F9, or Go To's Show Chat and Hide
+  Chat open the call's conversation in a panel at the window's end: its timeline and composer, the same
+  conversation as the main window's, on one driver (ARCHITECTURE.md, "One conversation in two places"). The draft
+  follows from one to the other, both show the new-messages line in one place, and a read mark goes to the server
+  once. The panel narrows the stage; under 880 pixels it lies over it. While it is hidden, the button counts the
+  conversation's unread messages (the list's count, "99+" above 99). While it shows, the conversation alerts nothing
+  and its alerts are withdrawn. Compact View closes it and Back to Full View opens it again. With the focus in the
+  panel, M, V, R, L, P, S and Space type into it.
 - **Compact View** (the call window's header button; by itself while sharing): the window at 384 by 216, no header,
   one tile edge to edge, dragged by the whole picture. The tile (`vox_core::mini_call`, the Mac mini window's rule):
   a shared screen, else the pinned tile, else whoever speaks (after 1.5 s of speech, held at least 3 s; in silence
   the last speaker stays), else the first other person. Always over it: a muted badge, raised hands with their
-  count, the recording dot, the conversation's unread messages (the list's count; a click opens the conversation in
-  the main window), and a line for "Sharing Your Screen" (red), "Reconnecting…" or the end ("Call ended",
+  count, the recording dot, the conversation's unread messages (the list's count; a click goes back to the full view
+  with the chat panel open), and a line for "Sharing Your Screen" (red), "Reconnecting…" or the end ("Call ended",
   "Connection lost", "Bob ended the call", who ended it from the conversation's last message), the end shown 3 s
   before the window closes. The controls (Mute, Camera, Raise Hand, Stop while sharing, Back to Full View, Leave
   Call) show while the pointer moves over it or a key is pressed and hide 3 s after, not while the keyboard is in
@@ -880,7 +888,7 @@ holds a status code, a URL, a library's words or an "Error:".
 - An important conversation's alerts are urgent, which GNOME shows on Do not disturb too. A sensitive one's carry
   no message text: the server leaves its last message out of the account's conversation list.
 - A new notification alerts once, when the server says it should, and not when it is about the conversation the
-  person is looking at. Two notifications about the same message alert once.
+  person is looking at, nor the one shown beside a call. Two notifications about the same message alert once.
 - Only Talk's notifications alert, and a call's does not: a call rings from the conversation list ("Sounds").
   Nextcloud's other apps' notifications are left to the desktop's Nextcloud client.
 - A message's alert reads as the list does: the conversation's name, then the text, "Bob: ..." in a group; in a

@@ -72,7 +72,8 @@ right reads as a location arrow at 16 pixels); `vox-read-symbolic`, two ticks, f
 tick, `object-select-symbolic`, is a message the server has). In a call, `vox-raise-hand-symbolic` is the kit's open
 hand, under a name of the app's own, as a theme's `hand` may be a pointer; `vox-speaker-view-symbolic`, the app's
 own, is one large tile over a strip of three small ones, filled and on the same margins as Adwaita's
-`view-grid-symbolic` beside it, so the two weigh alike. The program carries the app's symbolic
+`view-grid-symbolic` beside it, so the two weigh alike; `vox-chat-symbolic`, the app's own, a filled speech bubble
+with its tail at the lower left, is the call window's Chat button. The program carries the app's symbolic
 cloud too, `dev.hviid.VoxNubis-symbolic`, which "No Conversation Open" shows: a program run without an install has
 no icon theme entry for it.
 
@@ -731,8 +732,9 @@ into the composer with the focus and is kept there, as in Slack and Telegram; ke
 arrows, Page Up and Down, Home and End, Enter (the message's menu), Space, Tab, the Menu key and Shift+F10 stay the
 messages', and a read-only conversation takes nothing. Message actions have no keys of their own on Linux: they are
 in the message's menu (Enter, Shift+F10); any added later take Ctrl, never single letters. None of these act while a
-dialog is open over the window. In a call: M mutes, V turns the camera on or off, R raises the hand, as in Talk's web client; the call
-window has no text field, so single keys are safe there, and the buttons' tooltips name them. Space held is push to
+dialog is open over the window. In a call: M mutes, V turns the camera on or off, R raises the hand, as in Talk's web client; the
+buttons' tooltips name them. The call window's only text field is the chat panel's composer, and while the focus is
+in the panel the single keys and Space go to it. F9 shows and hides the chat panel, from its composer too. Space held is push to
 talk, as in Talk's web client: while it is down in the call window, a muted microphone is on, and it is muted again
 when Space is let go or the window loses the focus (Enter still presses a focused button there; Preferences can turn
 it off). In the sheet before joining, Enter joins. F11 makes the call
@@ -820,6 +822,23 @@ End Call for Everyone…, which asks in an `AdwAlertDialog` ("End the Call for E
 Call destructive): kept apart from Leave, so leaving never ends it for others by a slip. The tooltips say what a press
 does now and its key (Mute (M) or Unmute (M), Turn Camera On (V), Raise Hand (R) or Lower Hand (R)).
 
+**The chat beside the call**: the call's conversation opens in a panel at the window's end (`AdwOverlaySplitView`, 320
+to 420 pixels, a third of the window), so one reads and writes without leaving the call, as Teams, Meet and Talk's web
+client keep their chat beside the stage. It is the same conversation as in the main window, one driver behind both
+(ARCHITECTURE.md, "One conversation in two places"): its timeline and composer, a header titled "Chat", the draft
+following from one to the other, the new-messages line in the same place, read marks sent once. The Chat button
+(`vox-chat-symbolic`, a speech bubble) is the last but one of the controls, before Leave Call, a toggle that says "Show
+Chat (F9)" or "Hide Chat (F9)"; F9 toggles it, as F9 shows GNOME's side panes (Files, the main window's details), also
+from the panel's composer; Go To has Show Chat and Hide Chat in a call, and the shortcuts window lists F9 under In a
+Call. While the panel is hidden, a small accent pill on the button counts the conversation's unread messages (the list's
+count, "99+" above 99). The panel narrows the stage, so the tiles, the floating controls and the OSD pills stay centred
+on what is left; under 880 pixels it lies over the stage instead, closed by Escape or a click outside, and a window
+narrowed past that closes it, as libadwaita's split views do; widened again, it stays as it was over the stage. Closed
+with the focus in it, the focus goes to the Chat button. While it shows (the window visible, not minimised) the
+conversation alerts nothing, as the conversation open in the main window does, and its alerts already on the desktop are
+withdrawn. Compact View closes the panel; Back to Full View opens it again if it was open. While the focus is in the
+panel, the call window's single keys (M, V, R, L) and Space for push to talk type into the composer instead.
+
 **Over video the controls float, and hide**, as FaceTime's do and as the Mac's call window is designed: while
 someone's video or a shared screen is on the stage (one's own corner tile aside), the controls leave the bar under the
 stage and float over the stage's foot in a dark pill, centred, 16 pixels from the stage's foot and sides, GNOME's
@@ -868,7 +887,7 @@ mini window): a shared screen, else the pinned tile, else whoever speaks (after 
 at least three seconds; in silence the last speaker stays), else the first other person. Over it, in `.osd` pills
 at the upper left, one's own state is always shown: a muted badge, raised hands with their count, the recording dot,
 the call's conversation's unread messages (mail-unread and the count, as the conversation list counts them; a click
-opens the conversation in the main window, as where a call's chat lives is undecided), and a line for "Sharing Your Screen" (red), "Reconnecting…", or the end ("Call ended", "Bob ended the call"), which
+goes back to the full view with the chat panel open), and a line for "Sharing Your Screen" (red), "Reconnecting…", or the end ("Call ended", "Bob ended the call"), which
 stays three seconds before the window closes. The controls are an `.osd` toolbar at the bottom, in a revealer: they
 show while the pointer moves over the window or a key is pressed, and hide three seconds after, never while the
 keyboard is in them; while they show, the tile's name steps aside. They are Mute, Camera, Raise Hand, Stop (while

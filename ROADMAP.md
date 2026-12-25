@@ -972,7 +972,8 @@ list") and in M2 and M4, for the maintainer to decide.
    call's notification, the sign-in page and About; then English without the argument. Open: "Translations" below.
 2. **A round on the test VM over the Mac's rows marked "(unchecked)"** in docs/parity.md (30), with the full version
    in Sparkle's window and About (step 15).
-3. **The call window's chat panel on both apps** (M4, "Where a call lives").
+3. **The call window's chat panel on both apps** (M4, "Where a call lives"): the core's rules and Linux's panel are
+   built; the Mac's Chat inspector is to come.
 4. **Communication Notifications and Time Sensitive Notifications:** the maintainer turns both on for the app's
    identifier in Apple's developer portal and makes a new Developer ID provisioning profile for the release secret,
    at the Mac (planned for the maintainer's next session there); then a signed build on the test VM (step 11's
@@ -2259,10 +2260,23 @@ and FaceTime work so; option 2 needs a mini call kept on top, which GNOME cannot
 dropped: it was twice the work. Calls inside the main window stay possible later as a pop-in, only if using option 1
 shows a need. Built: the core's two views of one open conversation (ARCHITECTURE.md, "One conversation in two
 places": one driver for both views, read marks, the draft and the reply being written, the outbox, the "New Messages"
-line, no alert for the conversation beside a call), with unit tests and a contract test against the lab. To build:
-the panel on each app (the Mac: the Chat inspector of docs/mac-design.md, "The call window"; Linux: a Chat button
-at the controls' end opening a side panel; Linux's DESIGN.md gets the panel). It is part of the way to 1.2.0 (M3,
-"The way to 1.2.0"). The options as they were weighed:
+line, no alert for the conversation beside a call), with unit tests and a contract test against the lab; Linux's
+panel (DESIGN.md, "The call window": the Chat button before Leave Call, F9, Go To's Show Chat and Hide Chat, the
+unread pill, over the stage under 880 pixels, closed in Compact View). To build: the Mac's Chat inspector
+(docs/mac-design.md, "The call window"), on the core's rules; the bridge has none of the two views' handles yet
+(`ConversationDriver::join`, `OpenConversations`, the `Draft` and `Line` events are dropped there). It is part of
+the way to 1.2.0 (M3, "The way to 1.2.0"). Linux's panel was checked in the GNOME VM against the lab with a browser
+peer (the draft both ways, sends, the badge, no alert while it shows and the alert withdrawn as it opens, Go To,
+Compact View, over the stage in a narrow window, Space and the single keys in its composer). Still open on Linux:
+- Orca in the panel (its header, the badge's description on the button) is unchecked.
+- Mark Unread and its Undo in one view, seen in the other, are checked by the contract test only.
+- The controls with Live Transcription's button may be wider than the stage beside the panel in a window just over
+  880 points; the lab has no transcription service.
+- With the strip at the side, the floating controls are centred on the stage and the strip together, not the stage
+  alone (as before the panel); with the panel open the strip moves under the stage in most windows.
+- After the app was stopped by a signal during a call, the timeline showed "You left the call" twice; a Leave Call
+  shows it once. Not looked into.
+The options as they were weighed:
 1. **A call window with the chat in a side panel** (Teams, Zoom; Talk's own clients show the chat beside the call):
    a Chat button (Linux: in the controls at their end, beside People; the Mac: the title bar, the inspector's place),
    the panel the main window's own timeline and composer for the same conversation, an unread count on the button

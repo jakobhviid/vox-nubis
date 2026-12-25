@@ -2040,7 +2040,7 @@ fn stays_in_go_to(name: &str) -> bool {
 fn stays_in_call(name: &str) -> bool {
     matches!(
         name,
-        "mute" | "unmute" | "camera-on" | "camera-off" | "raise-hand" | "lower-hand" | "share-screen" | "grid-view" | "speaker-view" | "end-call-for-everyone" | "leave-call" | "show-call"
+        "mute" | "unmute" | "camera-on" | "camera-off" | "raise-hand" | "lower-hand" | "share-screen" | "grid-view" | "speaker-view" | "end-call-for-everyone" | "leave-call" | "show-call" | "show-chat" | "hide-chat"
     )
 }
 
@@ -2128,7 +2128,7 @@ fn run(window: &Rc<Window>, name: &str) {
         }
         "show-call" => window.show_call(),
         "leave-call" => window.leave_call(),
-        "mute" | "unmute" | "camera-on" | "camera-off" | "raise-hand" | "lower-hand" | "share-screen" | "grid-view" | "speaker-view" | "end-call-for-everyone" => {
+        "mute" | "unmute" | "camera-on" | "camera-off" | "raise-hand" | "lower-hand" | "share-screen" | "grid-view" | "speaker-view" | "end-call-for-everyone" | "show-chat" | "hide-chat" => {
             if let Some(call) = call() {
                 call.run_palette_command(name);
             }
@@ -2193,7 +2193,7 @@ mod tests {
         // Each is one of Go To's commands, so a renamed one is not silently sent to the main window.
         let names: Vec<String> = commands::registry(Platform::Linux).all().map(|command| command.entry.id.trim_start_matches("cmd:").to_string()).collect();
         let staying: Vec<&String> = names.iter().filter(|name| stays_in_call(name)).collect();
-        assert_eq!(staying.len(), 12, "{staying:?}");
+        assert_eq!(staying.len(), 14, "{staying:?}");
         assert!(!stays_in_call("new-conversation") && !stays_in_call("preferences") && !stays_in_call("start-call"));
     }
 

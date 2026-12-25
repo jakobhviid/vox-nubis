@@ -353,6 +353,26 @@ menubutton.vox-account > button:checked {
   margin-top: -6px;
 }
 
+/* The call window's Chat button's count of unread messages while the panel is hidden: the same small accent pill, on
+   the button's upper end. The pill of controls is an `.osd`, which greys the accent inside it, so the window's own
+   accent is taken from outside it. */
+window {
+  --vox-window-accent-bg: var(--accent-bg-color);
+  --vox-window-accent-fg: var(--accent-fg-color);
+}
+
+.call-chat-badge {
+  background-color: var(--vox-window-accent-bg, var(--accent-bg-color));
+  color: var(--vox-window-accent-fg, var(--accent-fg-color));
+  border-radius: 999px;
+  font-size: 0.75em;
+  font-weight: bold;
+  padding: 0 5px;
+  min-width: 10px;
+  margin-top: -4px;
+  margin-right: -4px;
+}
+
 button.jump-down {
   min-width: 36px;
   min-height: 36px;

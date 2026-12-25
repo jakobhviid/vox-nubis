@@ -45,6 +45,7 @@ pub const EMBEDDED_ICONS: &[(&str, &str)] = &[
     ("vox-read-symbolic", include_str!("../../packaging/icons/vox-read-symbolic.svg")),
     ("vox-raise-hand-symbolic", include_str!("../../packaging/icons/vox-raise-hand-symbolic.svg")),
     ("vox-speaker-view-symbolic", include_str!("../../packaging/icons/vox-speaker-view-symbolic.svg")),
+    ("vox-chat-symbolic", include_str!("../../packaging/icons/vox-chat-symbolic.svg")),
     ("vox-sidebar-right-symbolic", include_str!("../../packaging/icons/vox-sidebar-right-symbolic.svg")),
     ("vox-camera-off-symbolic", include_str!("../../packaging/icons/vox-camera-off-symbolic.svg")),
     ("vox-microphone-off-symbolic", include_str!("../../packaging/icons/vox-microphone-off-symbolic.svg")),

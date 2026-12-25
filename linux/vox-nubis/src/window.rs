@@ -106,6 +106,9 @@ pub struct Window {
     /// The account while it runs (`vox_core::driver`): the session, the list, the notifications, the rings, the
     /// heartbeat and this client's call. The window renders from it, and gives it what only the window knows.
     pub driver: AccountDriver,
+    /// The open conversations' drivers, one each however many views show it: the main window's and the call window's
+    /// chat panel's (ARCHITECTURE.md, "One conversation in two places").
+    pub open_conversations: vox_core::conversation::OpenConversations,
     state: RefCell<State>,
     /// The call's window: the current call's, or the last one's while it says how it ended or why it failed.
     call: RefCell<Option<Rc<crate::call_window::CallWindow>>>,
@@ -160,6 +163,7 @@ impl Window {
             palette: crate::palette::Palette::new(store.palette_path()),
             store,
             driver,
+            open_conversations: Default::default(),
             call: RefCell::new(None),
             breakout: RefCell::new(Default::default()),
             suspended: RefCell::new(None),
@@ -301,6 +305,8 @@ impl Window {
             move |_| {
                 crate::ring_notification::withdraw_all();
                 this.palette.save_now();
+                // The call window's chat panel closes first: its conversation's driver ends with its last view.
+                let chat_left = this.call.borrow().as_ref().and_then(|window| window.close_chat());
                 let leave = this.hang_up_for_quit();
                 let leaving: Vec<Arc<vox_call::call::Call>> = this.leaving_calls.borrow_mut().drain(..).collect();
                 // The open conversation's own session (for typing) leaves it as well.
@@ -308,7 +314,7 @@ impl Window {
                     view.close();
                     view.left()
                 });
-                if leave.is_none() && leaving.is_empty() && view_left.is_none() {
+                if leave.is_none() && leaving.is_empty() && view_left.is_none() && chat_left.is_none() {
                     return;
                 }
                 tasks::runtime().block_on(async move {
@@ -322,6 +328,9 @@ impl Window {
                             call.ended().await;
                         }
                         if let Some(left) = view_left {
+                            left.await;
+                        }
+                        if let Some(left) = chat_left {
                             left.await;
                         }
                     };
@@ -2075,6 +2084,16 @@ impl Window {
                 view.update_conversation(conversation);
             }
         }
+        if let Some(chat) = self.call_chat() {
+            if let Some(conversation) = self.driver.conversation(&chat.token) {
+                chat.update_conversation(conversation);
+            }
+        }
+    }
+
+    /// The call window's chat panel's view, while it is made.
+    pub fn call_chat(&self) -> Option<Rc<ConversationView>> {
+        self.call.borrow().as_ref().and_then(|window| window.chat())
     }
 
     /// Retry on the banner: the list and the notifications fetched at once, or connecting again.
@@ -2139,7 +2158,7 @@ impl Window {
     }
 
     /// Takes notifications off the desktop, by the server's ids.
-    fn withdraw_notifications(&self, ids: &[i64]) {
+    pub fn withdraw_notifications(&self, ids: &[i64]) {
         let Some(app) = self.window.application() else { return };
         for id in ids {
             app.withdraw_notification(&notification_id(*id));
@@ -3249,8 +3268,11 @@ impl Window {
         let open = self.state.borrow().open.clone();
         if let Some((open_token, view)) = open {
             if open_token == token {
-                view.update_conversation(conversation);
+                view.update_conversation(conversation.clone());
             }
+        }
+        if let Some(chat) = self.call_chat().filter(|chat| chat.token == token) {
+            chat.update_conversation(conversation);
         }
     }
 
@@ -3259,6 +3281,9 @@ impl Window {
         self.render_list();
         if let Some(view) = self.open_view() {
             view.redraw_times();
+        }
+        if let Some(chat) = self.call_chat() {
+            chat.redraw_times();
         }
     }
 
