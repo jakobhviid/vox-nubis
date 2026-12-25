@@ -84,12 +84,28 @@ answers 404 until the flow is done"), not as the run that showed it.
 
 ## Versioning
 
-A release is cut by a signed tag (`v0.1.0`), one version line for every platform, and its version is the tag's.
-`ci/version.sh` numbers any tree from the tags: at a tag, the tag's version; after one, the last tag with one bump,
-by the largest kind among the commit subjects since it. Nobody edits `version` by hand: Cargo.toml stays at 0.0.0,
-which a build of one's own shows. Until the first tag there is no version, and `ci/version.sh` says so.
+**A release is a build published to a channel; nothing is built for a channel** (ARCHITECTURE.md, "Releases", which
+another project can follow; Verso and Cera are to move to it). A **build** is made once, on the maintainer's machines,
+from a clean worktree of a commit: `ci/release.sh build` (Linux here in the toolbox, the Mac's signed and notarized
+disk image on the Mac), with a manifest of the commit, the version, the build number and every file's sha256. Most
+builds are never published; they are what the lab and the test VMs run. **Publishing** puts one build's files, byte
+for byte, on beta (`ci/release.sh publish BUILD beta`) and later, usually the same build, on stable (`publish BUILD
+stable --notes FILE`), so stable is exactly what beta tested (PRINCIPLES.md, "Stable is what beta tested"). One
+command each, the `release` skill; no CI builds a release.
 
-| Subjects since the last tag | Bump |
+**A build has a version and a build number, nothing else:** "2.0.0 (build 202612251530)" in About, `--version`,
+Sparkle's window and the files' names (`vox-nubis-2.0.0-202612251530-x86_64.tar.gz`). No channel, no "beta.N"
+anywhere. The build number is the build's UTC time to the minute, so it always rises. A beta's tag is
+`v2.0.0-build.202612251530` (a pre-release, "Vox Nubis 2.0.0 (build 202612251530)"), stable's `v2.0.0` on the same
+commit ("Vox Nubis 2.0.0"); the casks carry `version "2.0.0,202612251530"`, the appcast the build number as
+`sparkle:version` and the version as `shortVersionString`.
+
+`ci/version.sh` numbers any tree from the tags: the last stable tag (`v1.2.0`) with one bump, by the largest kind
+among the commit subjects since it; at a stable tag, its version. A pre-release tag since that release (a beta's) is
+the least it gives, so a version chosen by hand for a beta (`build --version 2.0.0`) holds for the builds after it.
+Nobody edits `version` by hand: Cargo.toml stays at 0.0.0, which a build of one's own shows.
+
+| Subjects since the last stable tag | Bump |
 |---|---|
 | any `type!: ...` (breaking) | major; the minor while the major is 0 |
 | else any `feat: ...` | minor |
@@ -100,12 +116,7 @@ Subjects stay Conventional Commits, because they make the release notes (`ci/rel
 `fix` under Fixed), so a `feat` or `fix` is something a person using Vox Nubis notices; building, releasing and the
 lab are `ci:` or `chore:`. A `feat` or `fix` names the platforms it is for in its scope, `linux` or `mac`
 (`fix(linux): ...`), and has none when it is for every platform. A version number says nothing about maturity.
-
-**Releases follow Verso's three stages** (internal testing, a beta from `develop`, stable from `main`; PRINCIPLES.md,
-"Stable is what beta tested"), with Verso's tooling adapted for Linux: `ci/release.sh internal`, `beta` and `stable`,
-each one command (the `release` skill; ARCHITECTURE.md, "Releases"). A pushed tag starts the release workflow, which
-builds the tarball, publishes the release and moves the Homebrew casks; a push to a branch releases nothing. The first
-release is 0.1.0, so the first tag is `v0.1.0-beta.1`.
+Tags before 2.0.0's builds keep their old form (`v2.0.0-beta.2`, `v1.2.0`); the first release was 0.1.0.
 
 ## The green gate
 
@@ -118,7 +129,8 @@ cargo check -p talk-api -p vox-core --no-default-features --target aarch64-apple
 python3 -I po/i18n.py check                                                                # the translations
 ```
 
-The third line needs `rustup`, which Fedora's Rust lacks; CI runs it (`.github/workflows/ci.yml`). CI runs on pull
+The third line needs `rustup`, which Fedora's Rust lacks; a build runs it in a `rust:1` container (`ci/release.sh
+build`), and so does CI (`.github/workflows/ci.yml`). CI runs on pull
 requests, weekly and by hand (`gh workflow run ci.yml`): the gate on Ubuntu with `--exclude vox-nubis`, the window in
 a `fedora:44` container (GTK 4.18, libadwaita 1.8), the portability check, and the chat's contract tests against the
 lab's Nextcloud in Docker (`lab/nextcloud-server/ci.sh`). A push runs nothing on GitHub.
@@ -225,7 +237,7 @@ The procedures are skills in `.claude/skills/`; agents that do not load skills r
 | Environment | What it gives you | Skill |
 |---|---|---|
 | `lab/gnome-vm/` | A Fedora 44 VM with a headless GNOME 50 session, PipeWire, the portals and the keyring, that you can drive and screenshot; or Ubuntu 26.04's or Arch's (`GNOME_DISTRO`) | `lab-desktop-vm` |
-| `lab/packaging/` | The release tarball installed as README.md says on Fedora 44, Ubuntu 26.04 and Arch, refused on Ubuntu 24.04, and the Flatpak there, in throwaway containers; the aarch64 tarball built under qemu | `lab-packaging-matrix` |
+| `lab/packaging/` | The release tarball installed as README.md says on Fedora 44, Ubuntu 26.04 and Arch, refused on Ubuntu 24.04, and the Flatpak there, in throwaway containers (a build's files with `--dist`); an aarch64 tarball under qemu, should one be needed | `lab-packaging-matrix` |
 | `lab/kde-vm/` | A Fedora Kinoite VM with a headless KDE Plasma 6 session, its notifications and system tray, the portals with KDE's backend, Homebrew and Flathub, that you can drive and screenshot | `lab-kde-vm` |
 | `lab/nextcloud-server/` | A disposable Nextcloud with Talk, Postgres, Redis and coturn, seeded users, conversations and messages, with internal signaling or (`--hpb`) the High Performance Backend, a headless browser peer for calls, reached from this host through a tunnel | `lab-nextcloud-server` |
 

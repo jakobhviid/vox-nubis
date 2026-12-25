@@ -49,9 +49,9 @@ marked so.
 12. **No platform left behind** (from Verso). A feature added to one app is built for the other in the same piece of
     work, or gets a line in ROADMAP.md saying why not yet and when. Every `feat:` commit says which apps it reached.
 
-13. **Stable is what beta tested** (from Verso). Three stages, one version line: internal testing, a beta from
-    `develop`, and stable from `main`. A stable release promotes what its beta tested, the same commit and, where a
-    store allows it, the same build.
+13. **Stable is what beta tested** (from Verso). A build is made once and numbered; publishing puts its files on
+    beta, and later the same files on stable, nothing built again. A version and a build number, no channel in
+    either (AGENTS.md, "Versioning").
 
 14. **Kind to the battery.** Vox Nubis mostly runs on laptops, open all day, where battery is a real cost. Every
     piece of work keeps that in mind and takes the savings where they present themselves: the hardware the machine

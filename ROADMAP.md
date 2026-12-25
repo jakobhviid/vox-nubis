@@ -23,8 +23,19 @@ unread. What is left of a step is below under its area.
 ## Now: the way to 2.0.0
 
 Everything agreed for 2.0.0 is built; 2.0.0-beta.2 is out. Left:
-- **2.0.0-beta.3,** Sparkle from an earlier beta on the test VM, the packaging matrix on its files
-  (`lab/packaging/matrix.sh v2.0.0-beta.3`), and the stable 2.0.0 from its commit.
+- **The first build published through `ci/release.sh`** (build once, publish the same files to beta or stable;
+  AGENTS.md, "Versioning", ARCHITECTURE.md, "Releases"; built 2026-12-25, tested with `publish --dry-run` alone):
+  a build of develop published to beta (`v2.0.0-build.<build>`), checked live: the release's files and digests
+  against the manifest, the beta cask installed from the tap, the appcast's item, Sparkle from 2.0.0-beta.2 on the
+  test VM (its build number, `20261225.1318`, compares lower than a new one). Then the stable 2.0.0 from the same
+  build, with Sparkle from 1.2.0 to it.
+  - **GitHub Pages from the `gh-pages` branch** (the maintainer: the `gh api` call that switches it), before the
+    first publish, or the feed stays the one `pages.yml` deployed.
+  - `ci/cask.py`'s casks through `brew style`, which did not run here (bundler could not install its gems).
+  - The first publish makes the casks' `on_linux` part x86_64's alone; 2.0.0-beta.2 was the last release with
+    aarch64 files (the maintainer, 2026-12-25: ARM desktops running Linux are few and mostly VMs; brought back if a
+    need shows, an ARM Fedora VM on the Mac mini would build it).
+  - Then the pattern goes to Verso's and Cera's ROADMAPs, pointing here as the worked example.
 - **2.0.0's release notes:** `docs/releases/2.0.0.md`, approved by the maintainer on 2026-12-25; the stable release uses
   them as written (add a line for the release-flow round's "Get Beta Versions" and restart after an update if it
   ships in 2.0.0).
@@ -32,50 +43,6 @@ Everything agreed for 2.0.0 is built; 2.0.0-beta.2 is out. Left:
 ## 2.1: the Mac's group calls first
 
 Agreed with the maintainer on 2026-12-25, after 2.0.0, in this order:
-- (lab) **Releases: build once, publish the same files to beta or stable** (decided 2026-12-25, first after 2.0.0;
-  today's flow builds a stable again from its beta's commit, 27 minutes on GitHub each time, and the stable's files
-  were never the ones tested).
-  - **A build** is a candidate: from a clean worktree of a commit, numbered, signed and notarized, its files and a
-    manifest (commit, version, build number, toolchains, digests) in `target/builds/<version>-<build>/`. Most builds
-    are never published; they are what the lab's VMs and the test VM run. `ci/release.sh build` replaces `internal`
-    and the tag-started workflow.
-  - **The version in the files has no channel in it:** `2.1.0 (build 202612251530)`, the version being the release it
-    is a candidate for (ci/version.sh, counted from the last stable tag alone), the build number as today (UTC to the
-    minute, so Sparkle's order holds for the installs out there). The apps show both.
-  - **Publishing** puts one build's files, unchanged, on a channel. Beta: a GitHub pre-release tagged
-    `vX.Y.Z-beta.N` (N counts the version's published betas), the `vox-nubis@beta` cask, an appcast item in Sparkle's
-    beta channel, short notes from the commits. Stable: the same build (normally one that was on beta; straight to
-    stable only by an explicit choice), tag `vX.Y.Z` on its commit, a release of its own with the same files (same
-    digests) as GitHub's Latest, both casks, the appcast item without a channel, the story notes the maintainer
-    approves; main moves to its commit. No rebuild, no second notarization: minutes.
-  - **Before beta:** the gate at the commit (from the build), the build on the GNOME VM and the test VM (sign in, list,
-    a message), the packaging matrix on its files. **Before stable:** time on beta without a blocking report, the
-    adversarial review (AGENTS.md), Sparkle from the last stable to it on the test VM, approved notes.
-  - **Development runs are not builds:** running from the tree (Xcode's Debug, `cargo run`) keeps its own identity on
-    the Mac (Vox Nubis Dev, `dev.hviid.VoxNubis.Dev`) so it never touches the installed app's settings, Keychain or
-    sign-in; it is never published and never updates.
-  - **Small app changes this needs:** the version without "-beta.N" and the build shown beside it (About, `--version`,
-    Sparkle's window); (Mac) Sparkle's channel as a setting, Settings, Updates, "Get Beta Versions", since the same
-    file now serves both channels and `VoxUpdateChannel` can no longer be baked in; its default on where the running
-    build is newer than the feed's newest stable item (a beta tester), off otherwise.
-  - **Where each part is built:** Linux x86_64's tarball and Flatpak in the Fedora 44 toolbox here; the Mac's disk
-    image on the maintainer's Mac over SSH (releases allowed there, the maintainer, 2026-12-25; the Mac mini later)
-    with `mac/release.sh` (exists, Verso's): the Developer ID identity and profiles in its keychain (`security
-    find-identity -v -p codesigning`), the notary key sent for the run alone, never kept there; Sparkle's signature
-    here (`~/.config/vox-release/sparkle-ed25519.pem`).
-  - **No Linux aarch64 builds** from then (the maintainer, 2026-12-25): ARM desktops running Linux are few and mostly
-    VMs. 2.0.0 is the last release with them; the tap's casks drop their ARM Linux part, and the packaging matrix and
-    the layout check its rows. Brought back if a need shows (an ARM Fedora VM on the Mac mini would build it).
-  - **Publishing is the script's,** with `gh`: releases, uploads, `SHA256SUMS`, the tap's casks, the appcast, and the
-    page pushed to a `gh-pages` branch (Pages deploying from it), which ends the trap of a stable showing its beta's
-    page.
-  - **GitHub workflows afterwards:** `ci.yml` alone (pull requests from others; the weekly contract run that catches a
-    change in Talk), without its `macos` job. `release.yml` and `pages.yml` are deleted in the change that makes the
-    script publish. Each store stage goes through the local gate, the Mac's build and the lab's
-    contract tests, not CI.
-  - **Done when** one build has gone to beta and then to stable through the script, with the files, digests, casks
-    and appcast checked (`lab/packaging/matrix.sh`, Sparkle on the test VM), and AGENTS.md's "Versioning" and
-    ARCHITECTURE.md's "Releases" describe it.
 - (Mac) **The rest of calls on the Mac** (step 12): reactions in a call; the raised hand's toast (the core's
   `HandToast`); the grid's pages (the bridge hands the page and the count; the window shows the first page); a share in
   a window of its own with zoom; calls following breakout rooms; live transcription; the controls hiding over video
@@ -725,9 +692,9 @@ Built, not yet seen where it matters.
 
 ### On ARM
 
-- aarch64's tarball and Flatpak (released since 0.1.0-beta.6, with libvpx and the audio module built in on GitHub's
-  ARM runner) have not run on an ARM machine with a desktop, nor a call; `lab/packaging/aarch64.sh` with libvpx and the
-  audio module is untried (its VM went down mid-run).
+- No aarch64 Linux builds since 2.0.0's (above). Should they come back: aarch64's tarball and Flatpak never ran on an
+  ARM machine with a desktop, nor a call, and `lab/packaging/aarch64.sh` with libvpx and the audio module is untried
+  (its VM went down mid-run).
 
 ### With the HPB lab
 

@@ -4,8 +4,9 @@
 # where and what is checked). Adapted from Verso's (THIRD-PARTY-NOTICES.md).
 #
 #   lab/packaging/matrix.sh [TAG] [ROW ...]          a release's files (default: the latest release, a beta too)
-#   lab/packaging/matrix.sh --dist DIR [ROW ...]     files built here: vox-nubis-x86_64.tar.gz (ci/release.sh internal
-#                                                    puts it in target/dist/internal) and vox-nubis-x86_64.flatpak
+#   lab/packaging/matrix.sh --dist DIR [ROW ...]     a build's files: its x86_64 tarball and Flatpak
+#                                                    (target/builds/VERSION-BUILD, ci/release.sh build), held to its
+#                                                    manifest's version
 #
 # Rows: fedora/44, ubuntu/26.04 and archlinux take the tarball with README.md's lines; ubuntu/24.04, too old, must have
 # its launcher say why; flatpak:ubuntu/24.04 installs the Flatpak there. README.md is this checkout's. Instances are
@@ -27,7 +28,10 @@ trap 'rm -rf "$packages"' EXIT
 if [ "${1:-}" = --dist ]; then
   source_dir=${2:?usage: lab/packaging/matrix.sh --dist DIR [ROW ...]}
   shift 2
-  cp "$source_dir"/vox-nubis-x86_64.tar.gz "$source_dir"/vox-nubis-x86_64.flatpak "$packages/" 2>/dev/null || true
+  cp "$source_dir"/vox-nubis-*x86_64.tar.gz "$source_dir"/vox-nubis-*x86_64.flatpak "$packages/" 2>/dev/null || true
+  # The build's version, which --version must say (`2.0.0 (build ...)`: its first word).
+  [ ! -f "$source_dir/manifest.json" ] ||
+    python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$source_dir/manifest.json" >"$packages/VERSION"
   what="the files in $source_dir"
 else
   tag=${1:-$(gh release list -R jakobhviid/vox-nubis --limit 1 --json tagName -q '.[0].tagName' </dev/null)}
@@ -35,9 +39,11 @@ else
   step "downloading $tag"
   # gh can hang after the last asset; the files are complete by then, so a timeout is safe.
   (cd "$packages" && timeout 300 gh release download "$tag" -R jakobhviid/vox-nubis --pattern SHA256SUMS \
-    --pattern 'vox-nubis-x86_64.tar.gz' --pattern 'vox-nubis-x86_64.flatpak' </dev/null) || true
+    --pattern 'vox-nubis-*x86_64.tar.gz' --pattern 'vox-nubis-*x86_64.flatpak' </dev/null) || true
   (cd "$packages" && sha256sum --check --ignore-missing --quiet SHA256SUMS) || die "$tag's files do not match its SHA256SUMS"
-  echo "${tag#v}" >"$packages/VERSION"
+  # A beta's tag carries the build (v2.0.0-build.202612251530); its files say the version alone.
+  version=${tag#v}
+  echo "${version%-build.*}" >"$packages/VERSION"
   what=$tag
 fi
 ls "$packages"/vox-nubis-* >/dev/null 2>&1 || die "no tarball or Flatpak in $what"

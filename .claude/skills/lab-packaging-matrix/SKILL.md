@@ -9,9 +9,8 @@ Read AGENTS.md, "Testing on Erebus", first: its rules apply here too. From a wor
 `EREBUS_DIR` (the scripts look for `erebus` beside the checkout, which a worktree is not).
 
 ```sh
-ci/release.sh internal                                        # the tarball from HEAD, in target/dist/internal
-linux/packaging/flatpak/build.sh target/dist/internal         # the Flatpak from HEAD, beside it
-lab/packaging/matrix.sh --dist target/dist/internal           # those, on every row
+ci/release.sh build --no-mac                                  # a build: the tarball and the Flatpak in target/builds/
+lab/packaging/matrix.sh --dist target/builds/2.0.0-202612251530   # a build's files, on every row
 lab/packaging/matrix.sh                                       # the latest release's, a beta too
 lab/packaging/matrix.sh v0.1.0-beta.5 fedora/44 ubuntu/24.04  # one tag, chosen rows
 ```
@@ -41,7 +40,7 @@ lab/packaging/matrix.sh v0.1.0-beta.5 fedora/44 ubuntu/24.04  # one tag, chosen 
 
 ## aarch64
 
-The release workflow builds aarch64 on GitHub's arm runners. Here, `lab/packaging/aarch64.sh` builds and checks it in
+No release carries aarch64 since 2.0.0 (ROADMAP.md, "On ARM"). Should one be needed, `lab/packaging/aarch64.sh` builds and checks it in
 a Fedora 44 VM on Erebus (`ind-vox-arm-1`, 8 vCPUs, with a `user.expires`) that runs arm64 containers through
 qemu-user:
 

@@ -20,9 +20,10 @@ name: release
 # notary service; the .p8 base64), and SPARKLE_KEY_PEM (Vox Nubis's own Ed25519 key for Sparkle's updates, the PEM).
 # Without them the macos job says so, and the release carries Linux alone. MAC_LOGIN_ITEM_PROFILE (the login item
 # helper's Developer ID profile, base64) is optional: without it the helper is signed with the certificate alone.
+# Superseded by ci/release.sh build and publish (ARCHITECTURE.md, "Releases"), whose publish pushes tags: so a tag no
+# longer starts this, and it runs only by hand, until it is deleted once a beta and a stable release have gone out
+# through the script.
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:

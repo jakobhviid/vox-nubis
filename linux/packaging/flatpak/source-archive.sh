@@ -18,6 +18,7 @@ mkdir -p "$out"
 out=$(cd "$out" && pwd)
 # The version the Flatpak is built as (`vox_core::product::VERSION`): VOX_NUBIS_VERSION where given (build.sh passes
 # the tree's), else the tree's from its tags (ci/version.sh), else none, and it builds as 0.0.0.
+# VOX_NUBIS_BUILD, where given, is its build number (`vox_core::product::BUILD`).
 version=${VOX_NUBIS_VERSION:-$( [ -x ci/version.sh ] && ci/version.sh 2>/dev/null || true)}
 metainfo=${VOX_NUBIS_METAINFO:+$(realpath "$VOX_NUBIS_METAINFO")}
 stage=$(mktemp -d)
@@ -35,6 +36,8 @@ mkdir -p .cargo
 cargo vendor --locked vendor > .cargo/config.toml
 printf '\n[net]\noffline = true\n' >> .cargo/config.toml
 [ -z "$version" ] || printf '\n[env]\nVOX_NUBIS_VERSION = "%s"\n' "$version" >> .cargo/config.toml
+# The build number beside it, where one is given (ci/release.sh build), as the tarball of the same build carries.
+[ -z "$version" ] || [ -z "${VOX_NUBIS_BUILD:-}" ] || printf 'VOX_NUBIS_BUILD = "%s"\n' "$VOX_NUBIS_BUILD" >> .cargo/config.toml
 tar -czf "$out/vox-nubis-source.tar.gz" -C "$stage" vox-nubis
 sum=$(sha256sum "$out/vox-nubis-source.tar.gz" | cut -d' ' -f1)
 sed "s|^\( *\)path: vox-nubis-source.tar.gz\$|&\n\1sha256: $sum|" linux/packaging/flatpak/dev.hviid.VoxNubis.yml \

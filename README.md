@@ -66,13 +66,14 @@ EOF
 
 GNOME Shell reads it at its next login.
 
-**The tarball**, without Homebrew: each release has `vox-nubis-x86_64.tar.gz` with its checksum, and each one after
-0.1.0-beta.5 `vox-nubis-aarch64.tar.gz` too. It unpacks anywhere, here into `~/.local/opt`, and wants the app grid's
-entry and icon, which its notifications need:
+**The tarball**, without Homebrew: each release has it for x86_64 with its checksum, named by its version and build
+(`vox-nubis-2.0.0-202612251530-x86_64.tar.gz`; releases before 2.0.0 had `vox-nubis-x86_64.tar.gz`, and an aarch64
+one). It unpacks anywhere, here into `~/.local/opt`, and wants the app grid's entry and icon, which its notifications
+need:
 
 ```sh
 mkdir -p ~/.local/opt ~/.local/share/applications
-tar -xzf vox-nubis-x86_64.tar.gz -C ~/.local/opt
+tar -xzf vox-nubis-*-x86_64.tar.gz -C ~/.local/opt
 cp -r ~/.local/opt/vox-nubis/share/icons ~/.local/share/
 sed "s|^Exec=vox-nubis|Exec=$HOME/.local/opt/vox-nubis/bin/vox-nubis|" \
   ~/.local/opt/vox-nubis/share/applications/dev.hviid.VoxNubis.desktop \
@@ -86,12 +87,12 @@ the system's libspelling and dictionaries where they are installed (Fedora and A
 `libspelling-1-2`, with a hunspell dictionary for each language, such as `hunspell-da`); GNOME Text Editor needs
 the same, so GNOME desktops usually have them.
 
-**The Flatpak** runs on older systems too, on any Linux with Flatpak. Each release after 0.1.0-beta.5 has it,
-`vox-nubis-x86_64.flatpak` (and `vox-nubis-aarch64.flatpak`), beside the tarball; install it with GNOME's runtime from
-Flathub, and run it from the app grid:
+**The Flatpak** runs on older systems too, on any Linux with Flatpak. Each release after 0.1.0-beta.5 has it beside
+the tarball, named alike (`vox-nubis-2.0.0-202612251530-x86_64.flatpak`); install it with GNOME's runtime from Flathub,
+and run it from the app grid:
 
 ```sh
-flatpak install --user ./vox-nubis-x86_64.flatpak
+flatpak install --user ./vox-nubis-*-x86_64.flatpak
 ```
 
 A newer release installs from its own file the same way. To build it yourself: [WORKFLOWS.md](WORKFLOWS.md), "The

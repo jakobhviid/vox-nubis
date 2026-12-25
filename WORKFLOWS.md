@@ -36,8 +36,8 @@ install -Dm644 linux/packaging/dev.hviid.VoxNubis.desktop ~/.local/share/applica
 
 ## The Flatpak
 
-`dev.hviid.VoxNubis` (ARCHITECTURE.md, "Vox Nubis as a Flatpak") is on each release as `vox-nubis-x86_64.flatpak` (and
-`vox-nubis-aarch64.flatpak`), which `flatpak install --user ./vox-nubis-x86_64.flatpak` installs with GNOME's runtime
+`dev.hviid.VoxNubis` (ARCHITECTURE.md, "Vox Nubis as a Flatpak") is on each release as
+`vox-nubis-VERSION-BUILD-x86_64.flatpak`, which `flatpak install --user ./vox-nubis-*-x86_64.flatpak` installs with GNOME's runtime
 from Flathub. A build of one's own is made from what git holds at HEAD, so commit first. On a host with podman or docker
 and without flatpak-builder (Silverblue), one script builds it in a Fedora 44 container, the GNOME runtime and SDK
 included the first time (a few GB, kept in `~/.cache/vox-nubis-flatpak`):
@@ -129,49 +129,48 @@ The VM needs `webrtc-audio-processing` (`dnf install`) for the example built wit
 
 ## The version
 
-`ci/version.sh` prints the version the tree would have, from the tags; until the first tag it stops and says there
-is none, and `ci/release.sh` takes 0.1.0. `ci/release-notes.sh [PREVIOUS_TAG]` prints the notes since a tag.
+`ci/version.sh` prints the version the tree would have, from the tags (AGENTS.md, "Versioning").
+`ci/release-notes.sh [PREVIOUS_TAG]` prints the notes since a tag.
 
-## Cut a beta
+## Build, then publish
 
-AGENTS.md, "Versioning", has the rules, and the `release` skill the whole procedure. From a clean `develop` on the
-workstation, with `gh` signed in, the SSH agent holding the signing key, and the Fedora 44 toolbox `vox-nubis`:
+AGENTS.md, "Versioning", has the rules, ARCHITECTURE.md, "Releases", the design, and the `release` skill the whole
+procedure. On the workstation, with `gh` signed in, the SSH agent holding the signing key, the Fedora 44 toolbox
+`vox-nubis`, and the Mac reachable (`ci/.env.local`, `ci/mac.sh`):
 
 ```sh
-ci/release.sh                    # the next version, and its notes
-ci/release.sh internal --vm      # the tarball from HEAD, unpacked in the GNOME lab VM in ~/.local/opt/vox-nubis
-ci/release.sh beta --dry-run     # what the beta would run
-ci/release.sh beta               # check, layout, push develop, tag v0.1.0-beta.1, follow the release workflow
+ci/release.sh                              # the next version, and its notes
+ci/release.sh build --vm                   # develop's head: the gate, Linux here, the Mac's disk image there,
+                                           # into target/builds/2.0.0-202612251530/, then on the GNOME lab VM
+ci/release.sh builds                       # the builds, newest last
+lab/packaging/matrix.sh --dist target/builds/2.0.0-202612251530   # its files on Fedora, Ubuntu and Arch
+ci/release.sh publish latest beta --dry-run
+ci/release.sh publish latest beta          # tag v2.0.0-build.202612251530, the pre-release, vox-nubis@beta, the feed
+ci/release.sh publish 202612251530 stable --notes notes.md   # the same files: v2.0.0, Latest, both casks, main
 ```
 
-The tag starts the release workflow: it builds `vox-nubis-x86_64.tar.gz` and `vox-nubis-aarch64.tar.gz` and the Flatpaks
-from the tag, publishes the pre-release with them and `SHA256SUMS`, and moves the tap's `vox-nubis@beta` cask to it,
-with the repository's `TAP_DEPLOY_KEY` secret (the private half of a deploy key with write access on
-`jakobhviid/homebrew-tap`). Without the secret the casks stay, and `ci/release.sh publish v0.1.0-beta.1` moves them from
-here. With GitHub's runners away, the workstation does the workflow's steps for x86_64 alone, with
-`VOX_NUBIS_ARCHES=x86_64` exported: `ci/release.sh build TAG`, `ci/release.sh flatpak TAG`, then `ci/release.sh publish
-TAG`. A stable release, later, is `ci/release.sh stable`: the last published beta, made `main`'s and tagged `v0.1.0`.
+`build` takes a ref (any commit; develop by default), `--version X.Y.Z` to choose the version by hand, `--no-mac` for a Linux build for the lab alone, and runs the Mac's part over SSH: a
+checkout of its own there (`Developer/Private/vox-nubis-release`, `VOX_NUBIS_MAC_CHECKOUT`) gets the build's tree, and
+`mac/release.sh` runs in a Terminal window of the maintainer's session (`ci/mac.sh release VERSION BUILD`), where the
+login keychain is open. Publishing needs Sparkle's key, `~/.config/vox-release/sparkle-ed25519.pem`, and push access
+to `jakobhviid/homebrew-tap`; nothing on GitHub builds.
 
-**The Mac** joins the same tag (ARCHITECTURE.md, "Releases"): the workflow's `macos` job builds
-`vox-nubis-VERSION.dmg` for Apple silicon with `mac/release.sh`, signed with Developer ID and notarized, signs it for
-Sparkle and attaches it to the draft (`ci/release.sh mac TAG DMG BUILD`), and `publish` moves each cask's `on_macos`
-part (writing it the first time) and the page with Sparkle's feed follows (`pages.yml`). Without the Mac's secrets the
-job says so and the release carries Linux alone. On a Mac, the same disk image, to check the build:
+On a Mac, the disk image alone, to check the build:
 
 ```sh
 mac/release.sh --unsigned        # no certificate needed: the disk image, not signed (as over SSH)
-mac/release.sh --not-notarized   # signed with Developer ID (TEAM_ID, APP_PROFILE, LOGIN_ITEM_PROFILE; in Terminal)
-mac/release.sh                   # signed and notarized (NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER)
+mac/release.sh --not-notarized   # signed with Developer ID (from Config/Local.xcconfig; in Terminal)
+mac/release.sh                   # signed and notarized (the App Store Connect key named in mac/.env.local)
 mac/release-profile.py check     # the App IDs and their Developer ID profiles, through the App Store Connect API key
-lab/mac-vm/vm.sh judge mac/build/release/vox-nubis-VERSION.dmg   # Gatekeeper on the test VM, as a download
+lab/mac-vm/vm.sh judge mac/build/release/vox-nubis-VERSION-BUILD.dmg   # Gatekeeper on the test VM, as a download
 ```
 
-A tarball alone, to try, from the toolbox (with a version given until the first tag). It builds libvpx and Google's
+A tarball alone, to try, from the toolbox. It builds libvpx and Google's
 audio processing module from source for the window to link, which needs `nasm` on x86_64, `meson`, `ninja-build` and
 `clang` (`sudo dnf install nasm meson ninja-build clang`), and the network for abseil's source:
 
 ```sh
-VOX_NUBIS_VERSION=0.1.0-beta.1 linux/packaging/vox-nubis-tarball.sh /tmp/vox-tarball
+VOX_NUBIS_VERSION=2.0.0 VOX_NUBIS_BUILD=202612251530 linux/packaging/vox-nubis-tarball.sh /tmp/vox-tarball
 /tmp/vox-tarball/vox-nubis/bin/vox-nubis --version
 ```
 

@@ -31,10 +31,15 @@ ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
 PAGE = "https://jakob.hviid.phd/vox-nubis/"
 REPOSITORY = "https://github.com/jakobhviid/vox-nubis"
-TARBALL = "vox-nubis-x86_64.tar.gz"
-ARM_TARBALL = "vox-nubis-aarch64.tar.gz"
-FLATPAK = "vox-nubis-x86_64.flatpak"
+# A build's files carry its version and build number (vox-nubis-2.0.0-202612251530-x86_64.tar.gz); releases before
+# 2.0.0's builds had them without (vox-nubis-x86_64.tar.gz, vox-nubis-1.2.0.dmg).
+TARBALL = r"vox-nubis-(?:[0-9.]+-[0-9]{12}-)?x86_64\.tar\.gz"
+FLATPAK = r"vox-nubis-(?:[0-9.]+-[0-9]{12}-)?x86_64\.flatpak"
 DISK_IMAGE = r"vox-nubis-.*\.dmg"
+# A build's disk image: its version without a channel, and its build number.
+BUILD_IMAGE = re.compile(r"vox-nubis-([0-9]+\.[0-9]+\.[0-9]+)-([0-9]{12})\.dmg")
+# A beta's tag: the version as a pre-release with the build number (v2.0.0-build.202612251530).
+BUILD_TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+)-build\.([0-9]+)")
 # The oldest macOS the app runs on (mac/project.yml's deploymentTarget), which Sparkle checks before it offers an update.
 MINIMUM_MACOS = "26.0"
 ICON = "linux/packaging/icons/dev.hviid.VoxNubis.svg"
@@ -57,18 +62,25 @@ def newest_with(releases, pattern):
     return None, None
 
 
-def asset_url(release, name):
+def asset_url(release, pattern):
     for asset in (release or {}).get("assets", []):
-        if asset["name"] == name:
+        if re.fullmatch(pattern, asset["name"]):
             return asset["browser_download_url"]
     return None
+
+
+def shown(release):
+    """A release's version as a person reads it: 2.0.0 (build 202612251530) for a beta, 2.0.0 for a release."""
+    tag = release["tag_name"]
+    beta = BUILD_TAG.fullmatch(tag)
+    return f"{beta.group(1)} (build {beta.group(2)})" if beta else tag.lstrip("v")
 
 
 def mac_update(release):
     """A release's disk image (its asset) and its update file's fields (ci/sign-mac-update.sh: the build number and the
     signature), or (None, None) when it carries no disk image with an update file."""
     image = next((asset for asset in release.get("assets", []) if re.fullmatch(DISK_IMAGE, asset["name"])), None)
-    update_url = asset_url(release, image["name"] + ".update") if image else None
+    update_url = asset_url(release, re.escape(image["name"] + ".update")) if image else None
     if update_url is None:
         return None, None
     return image, update_fields(update_url)
@@ -112,16 +124,24 @@ def mac_notes(releases):
     def inline(text):
         text = re.sub(r"`([^`]+)`", r"<code>\1</code>", html.escape(text))
         return re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", r'<a href="\2">\1</a>', text)
-    sections, shown, seen = [], 0, set()
+    sections, count, seen = [], 0, set()
     for release in releases:
-        if shown == NOTES_RELEASES:
+        if count == NOTES_RELEASES:
             break
         _, update = mac_update(release)
-        found = re.search(r"^## macOS\s*\n(.*?)(?=^## |\Z)", release.get("body") or "", re.M | re.S)
-        if update is None or not found:
+        body = release.get("body") or ""
+        # A beta's notes have a macOS section, whose first paragraph is the disk image and how to install it; a stable
+        # release's are the maintainer's, for both systems, before its "Installing" (ci/release.sh, release_text).
+        found = re.search(r"^## macOS\s*\n(.*?)(?=^## |\Z)", body, re.M | re.S)
+        blocks = re.split(r"\n\s*\n", found.group(1).strip())[1:] if found else []
+        if not found and re.search(r"^## Installing\s*$", body, re.M):
+            blocks = re.split(r"\n\s*\n", re.split(r"^## Installing\s*$", body, flags=re.M)[0].strip())
+        if update is None or not blocks:
             continue
         parts = []
-        for block in re.split(r"\n\s*\n", found.group(1).strip())[1:]:
+        for block in blocks:
+            if re.match(r"^Vox Nubis [0-9.]+ \(build [0-9]+\), from [0-9a-f]+\.$", block.strip()):
+                continue
             lines = [line for line in block.splitlines() if line.strip()]
             if len(lines) == 1 and lines[0].startswith("### "):
                 parts.append(f"<h4>{inline(lines[0][4:])}</h4>")
@@ -136,12 +156,12 @@ def mac_notes(releases):
                 parts.append(f"<p>{inline(' '.join(lines))}</p>")
         marker = f'<section data-sparkle-version="{html.escape(update["build"])}"'
         if any(part.startswith(("<ul>", "<p>")) for part in parts):
-            shown += 1
-            sections.append(f'{marker}><h3>Vox Nubis {html.escape(release["tag_name"].lstrip("v"))}</h3>'
+            count += 1
+            sections.append(f'{marker}><h3>Vox Nubis {html.escape(shown(release))}</h3>'
                             + "".join(parts) + "</section>")
         else:
             sections.append(f"{marker} hidden></section>")
-    if not shown:
+    if not count:
         return ""
     style = ("<style>:root{color-scheme:light dark}body{font:13px -apple-system,sans-serif;margin:8px 10px}"
              "section{margin-bottom:14px}h3{font-size:13px;margin:0 0 4px}"
@@ -157,13 +177,16 @@ def appcast_item(release, disk_image, notes="", channel=None):
     image, update = mac_update(release)
     if update is None:
         return ""
-    version = release["tag_name"].lstrip("v")
+    # Sparkle's short version is the build's version, without a channel (the disk image's name has it); before 2.0.0's
+    # builds, the tag's.
+    named = BUILD_IMAGE.fullmatch(image["name"])
+    version = named.group(1) if named else release["tag_name"].lstrip("v")
     when = datetime.fromisoformat(release["published_at"].replace("Z", "+00:00"))
     # CDATA keeps the notes' HTML as it is; their text is escaped, so "]]>" cannot occur in it.
     description = f"      <description><![CDATA[{notes}]]></description>\n" if notes else ""
     beta = f"      <sparkle:channel>{html.escape(channel)}</sparkle:channel>\n" if channel else ""
     return f"""    <item>
-      <title>Vox Nubis {html.escape(version)}</title>
+      <title>Vox Nubis {html.escape(shown(release))}</title>
       <pubDate>{email.utils.format_datetime(when)}</pubDate>
       <sparkle:version>{html.escape(update["build"])}</sparkle:version>
       <sparkle:shortVersionString>{html.escape(version)}</sparkle:shortVersionString>
@@ -194,18 +217,18 @@ def link(url, text):
 
 
 def released(release, kind):
-    return (f'<p class="when">{kind} {html.escape(release["tag_name"].lstrip("v"))}, {html.escape(day(release["published_at"]))}: '
+    return (f'<p class="when">{kind} {html.escape(shown(release))}, {html.escape(day(release["published_at"]))}: '
             f'{link(release["html_url"], "its notes and files")}</p>')
 
 
 def main(releases_file, output):
     every = json.loads(Path(releases_file).read_text())
     releases = published(every)
-    linux, tarball = newest_with(releases, re.escape(TARBALL))
+    linux, tarball = newest_with(releases, TARBALL)
     if linux is None:
         sys.exit(f"no published release in {releases_file} carries {TARBALL}")
     mac, disk_image = newest_mac(releases)
-    linux_beta, _ = newest_beta(every, linux, lambda betas: newest_with(betas, re.escape(TARBALL)))
+    linux_beta, _ = newest_beta(every, linux, lambda betas: newest_with(betas, TARBALL))
     mac_beta, beta_disk_image = newest_beta(every, mac, newest_mac)
 
     linux_card = (
@@ -213,7 +236,7 @@ def main(releases_file, output):
         + '<p>With <a href="https://brew.sh">Homebrew</a>, which keeps it up to date:</p>'
         '<pre><code>brew install --cask jakobhviid/tap/vox-nubis</code></pre>'
         '<p>Or download it: '
-        f'{link(tarball, "the tarball")} (x86_64; {link(asset_url(linux, ARM_TARBALL), "aarch64")}), which needs '
+        f'{link(tarball, "the tarball")} (x86_64), which needs '
         'Fedora 44, Ubuntu 26.04 or newer, or Arch, or '
         f'{link(asset_url(linux, FLATPAK), "the Flatpak")} for older systems.</p>'
     )
@@ -259,8 +282,8 @@ def main(releases_file, output):
                                     key=lambda release: release.get("published_at") or "", reverse=True)
         items.append(appcast_item(mac_beta, beta_disk_image, mac_notes(betas_and_releases), channel="beta"))
     (output / "appcast.xml").write_text(appcast(items))
-    mac_line = (f", the Mac {mac['tag_name'].lstrip('v')}" if mac else ", no Mac release yet")
-    print(f"built the page for Linux {linux['tag_name'].lstrip('v')}{mac_line}, "
+    mac_line = (f", the Mac {shown(mac)}" if mac else ", no Mac release yet")
+    print(f"built the page for Linux {shown(linux)}{mac_line}, "
           f"{len([item for item in items if item])} update(s) in appcast.xml, in {output}")
 
 

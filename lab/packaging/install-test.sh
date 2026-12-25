@@ -2,14 +2,15 @@
 # In a throwaway container, as root: install Vox Nubis from /root/packages as a user would, check it, and say how it
 # went. The last line is the verdict; the exit code is the result. Adapted from Verso's (THIRD-PARTY-NOTICES.md).
 #
-#   install-test.sh            the tarball, vox-nubis-ARCH.tar.gz, with README.md's lines ("The tarball"), run as the
+#   install-test.sh            the tarball (vox-nubis-VERSION-BUILD-ARCH.tar.gz, or an older release's vox-nubis-ARCH.tar.gz),
+#                              with README.md's lines ("The tarball"), run as the
 #                              user tester: the launcher hands on to the window (`--version` says the release's version,
 #                              or any where /root/packages/VERSION is missing), every library is found, the app grid's
 #                              entry runs the install's launcher, both icons are in the icon theme, and the window keeps
 #                              running for 10 seconds under a headless Wayland compositor with a session bus. On a system
 #                              too old for it (glibc before 2.43), the launcher must say why and exit with 1, without
 #                              libadwaita and with the system's.
-#   install-test.sh flatpak    vox-nubis-ARCH.flatpak, installed for tester with GNOME's runtime from Flathub: it says
+#   install-test.sh flatpak    the Flatpak, named alike, installed for tester with GNOME's runtime from Flathub: it says
 #                              its version and its window keeps running for 10 seconds, as above.
 #
 # The packages a GNOME desktop already has are installed first: GTK 4, libadwaita and GStreamer's base plugins.
@@ -56,8 +57,8 @@ window_runs() {
 }
 
 if [ "$mode" = flatpak ]; then
-  bundle=vox-nubis-$arch.flatpak
-  [ -f "$bundle" ] || fail "no $bundle in /root/packages"
+  bundle=$(ls vox-nubis-*"$arch".flatpak 2>/dev/null | head -n 1)
+  [ -n "$bundle" ] || fail "no Flatpak for $arch in /root/packages"
   install_quietly flatpak weston dbus-daemon dbus-user-session || install_quietly flatpak weston dbus ||
     fail "could not install flatpak: $(tail -2 /tmp/packages.log | tr '\n' ' ')"
   cp "$bundle" /home/tester/ && chown tester "/home/tester/$bundle"
@@ -73,14 +74,14 @@ if [ "$mode" = flatpak ]; then
   exit 0
 fi
 
-tarball=vox-nubis-$arch.tar.gz
-[ -f "$tarball" ] || fail "no $tarball in /root/packages"
+tarball=$(ls vox-nubis-*"$arch".tar.gz 2>/dev/null | head -n 1)
+[ -n "$tarball" ] || fail "no tarball for $arch in /root/packages"
 [ -f README.md ] || fail "no README.md in /root/packages"
 # README.md's lines for the tarball: the first sh block after "**The tarball**".
 awk '/^\*\*The tarball\*\*/ { found = 1 } found && /^```sh$/ { inside = 1; next } inside && /^```$/ { exit }
   inside { print }' README.md >/tmp/readme-install.sh
 [ -s /tmp/readme-install.sh ] || fail "no sh block after **The tarball** in README.md"
-sed "s/vox-nubis-x86_64\\.tar\\.gz/$tarball/g" /tmp/readme-install.sh >/home/tester/install.sh
+sed "s/vox-nubis-[^ ]*x86_64\\.tar\\.gz/$tarball/g" /tmp/readme-install.sh >/home/tester/install.sh
 cp "$tarball" /home/tester/ && chown tester "/home/tester/$tarball" /home/tester/install.sh
 launcher=/home/tester/.local/opt/vox-nubis/bin/vox-nubis
 

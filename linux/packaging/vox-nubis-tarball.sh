@@ -32,10 +32,11 @@
 # system's abseil (Fedora's has a new soname each release) would make the window need that one's .so. Its symbols stay
 # its own: the crate renames them, and the window exports none.
 #
-# Its version is the tree's (ci/version.sh), or VOX_NUBIS_VERSION where that is given (ci/release.sh build, rehearsing a
-# tag not made yet), built into the window (`vox_core::product::VERSION`). With VOX_NUBIS_LAYOUT_ONLY set, it lays the
-# files out in OUT_DIR/vox-nubis and builds nothing: the window is an empty stand-in, and nothing is stripped, checked
-# or packed (ci/release.sh layout, the packaging check). Adapted from Verso's (THIRD-PARTY-NOTICES.md).
+# Its version is the tree's (ci/version.sh), or VOX_NUBIS_VERSION where that is given (ci/release.sh build), and its build
+# number VOX_NUBIS_BUILD where given (none for a tarball of one's own), both built into the window
+# (`vox_core::product::VERSION` and `BUILD`, which About and `--version` show). With VOX_NUBIS_LAYOUT_ONLY set, it lays
+# the files out in OUT_DIR/vox-nubis and builds nothing: the window is an empty stand-in, and nothing is stripped,
+# checked or packed (ci/release.sh layout, the packaging check). Adapted from Verso's (THIRD-PARTY-NOTICES.md).
 set -euo pipefail
 # A step that fails says which, where set -e alone would end the script without a word.
 trap 'echo "vox-nubis-tarball.sh: line $LINENO failed: $BASH_COMMAND" >&2' ERR
@@ -50,6 +51,8 @@ case $arch in
 esac
 VOX_NUBIS_VERSION=${VOX_NUBIS_VERSION:-$(ci/version.sh)}
 export VOX_NUBIS_VERSION
+VOX_NUBIS_BUILD=${VOX_NUBIS_BUILD:-}
+export VOX_NUBIS_BUILD
 # A fixed place for the build where one is given (VOX_NUBIS_TARGET_ROOT, the release workflow's cache), else the tree's:
 # a folder of its own, as libvpx built in makes the call's crates build again.
 target=${VOX_NUBIS_TARGET_ROOT:-$PWD/target}/package
@@ -192,7 +195,8 @@ if nm -D --defined-only "$stage/libexec/vox-nubis" | grep -E 'webrtc|absl'; then
     exit 1
 fi
 built=$("$stage/bin/vox-nubis" --version)
-[ "$built" = "Vox Nubis $VOX_NUBIS_VERSION" ] || { echo "the window says \"$built\", not Vox Nubis $VOX_NUBIS_VERSION" >&2; exit 1; }
+expected="Vox Nubis $VOX_NUBIS_VERSION${VOX_NUBIS_BUILD:+ (build $VOX_NUBIS_BUILD)}"
+[ "$built" = "$expected" ] || { echo "the window says \"$built\", not $expected" >&2; exit 1; }
 cd "$out"
 tar --owner=0 --group=0 --numeric-owner -czf "vox-nubis-$arch.tar.gz" vox-nubis
 echo "$built"

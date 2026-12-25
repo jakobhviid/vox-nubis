@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""A release's `<releases>` in the AppStream metadata (ci/release.sh build; ARCHITECTURE.md, "Releases"): written into
-METAINFO at release time, never by hand, so the tarball and the Flatpak of one release carry the same list.
+"""A build's `<releases>` in the AppStream metadata (ci/release.sh build; ARCHITECTURE.md, "Releases"): written into
+METAINFO as the build is made, never by hand, so the tarball and the Flatpak of one build carry the same list.
 
-    linux/packaging/metainfo-releases.py METAINFO [--notes NOTES] [--details URL] TAG=DATE ...
+    linux/packaging/metainfo-releases.py METAINFO [--notes NOTES] [--details URL [--unpublished]] TAG=DATE ...
 
 Each TAG=DATE is a release, newest first (v0.1.0=2027-01-15). A pre-release (v0.1.0-beta.2) is a `development` release,
-its version written with a tilde (0.1.0~beta.2), so it sorts before its release, as AppStream compares versions. The
-first release takes its description from NOTES, the Markdown ci/release-notes.sh prints ("### New", then "- " lines);
-with --details, each release links to URL followed by its tag. A `<releases>` already in METAINFO is replaced.
+its version written with a tilde (0.1.0~beta.2), so it sorts before its release, as AppStream compares versions; a
+build names its own version without a channel (v2.0.0), as the same files go to beta and to stable. The first release
+takes its description from NOTES, the Markdown ci/release-notes.sh prints ("### New", then "- " lines); with
+--details, each release links to URL followed by its tag, but the first where --unpublished says it is the build's
+own, whose release page is not there yet. A `<releases>` already in METAINFO is replaced.
 """
 import argparse
 import re
@@ -44,7 +46,7 @@ def description(notes):
     return lines
 
 
-def releases_block(releases, notes, details):
+def releases_block(releases, notes, details, unpublished=False):
     lines = [f"{INDENT}<releases>"]
     for index, (tag, date) in enumerate(releases):
         version = tag[1:] if tag.startswith("v") else tag
@@ -58,7 +60,7 @@ def releases_block(releases, notes, details):
             if body:
                 inner += [f"{INDENT * 3}<description>"] + [f"{INDENT * 4}{line}" for line in body]
                 inner += [f"{INDENT * 3}</description>"]
-        if details:
+        if details and not (index == 0 and unpublished):
             inner.append(f'{INDENT * 3}<url type="details">{escape(details + tag)}</url>')
         opening = f'{INDENT * 2}<release version="{escape(version)}" date="{date}"{kind}'
         if inner:
@@ -74,6 +76,7 @@ def main():
     parser.add_argument("metainfo")
     parser.add_argument("--notes")
     parser.add_argument("--details")
+    parser.add_argument("--unpublished", action="store_true")
     parser.add_argument("releases", nargs="+")
     arguments = parser.parse_args()
     releases = []
@@ -87,7 +90,7 @@ def main():
     text = re.sub(r"[ \t]*<releases>.*?</releases>[ \t]*\n", "", path.read_text(), flags=re.DOTALL)
     if "</component>" not in text:
         sys.exit(f"metainfo-releases.py: {path} has no </component>")
-    text = text.replace("</component>", releases_block(releases, notes, arguments.details) + "</component>", 1)
+    text = text.replace("</component>", releases_block(releases, notes, arguments.details, arguments.unpublished) + "</component>", 1)
     path.write_text(text)
 
 

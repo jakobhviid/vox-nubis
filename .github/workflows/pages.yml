@@ -5,14 +5,11 @@ name: pages
 # release workflow runs it after each release; by hand, `gh workflow run pages.yml` once it is on main; and a push to
 # main that changes site/. It needs GitHub Pages on, with GitHub Actions as its source: until then its build says so
 # and nothing is deployed. Adapted from Verso's.
+# Superseded by ci/release.sh publish, which pushes the page to the gh-pages branch: so a push to main no longer
+# starts this, and it runs only by hand or from release.yml, until both are deleted.
 on:
   workflow_call:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "site/**"
-      - ".github/workflows/pages.yml"
 
 permissions:
   contents: read

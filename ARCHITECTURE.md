@@ -2049,7 +2049,7 @@ Vox Nubis installs from two channels, as Verso does: the release tarball, which 
 Flatpak (below), a bundle on each release beside the tarball.
 
 **The release tarball** (`linux/packaging/vox-nubis-tarball.sh`, built in Fedora 44 for the machine it runs on: the
-toolbox, or the release workflow's container, on x86_64 and on aarch64) is laid out as a prefix, `vox-nubis/`:
+toolbox, by `ci/release.sh build`, on x86_64; no aarch64 since 2.0.0, "Releases") is laid out as a prefix, `vox-nubis/`:
 - `bin/vox-nubis`, the launcher (below), and the window behind it, `libexec/vox-nubis`, with libvpx built in: the
   script builds libvpx 1.17.0 from its tag (the commit checked) as a static library, and `libvpx-native-sys` links it
   (`VPX_STATIC`). Distributions ship libvpx under different versions (Fedora 44's is `libvpx.so.9`, Ubuntu 26.04's
@@ -2121,8 +2121,8 @@ rather than fetch nothing.
 `dev.hviid.VoxNubis` in a Flatpak is the same program as every other build, with nothing left out on purpose: every part
 that reaches outside the window has a portal (AGENTS.md, "Keep a Flatpak possible"). The manifest is
 `linux/packaging/flatpak/dev.hviid.VoxNubis.yml`, built as WORKFLOWS.md, "The Flatpak" has it. It is the manifest for
-our own builds, for testing and for the bundles on each release (`vox-nubis-x86_64.flatpak` and
-`vox-nubis-aarch64.flatpak`, "Releases"); Flathub's rules (2026-11) want the maintainer to write the one submitted
+our own builds, for testing and for the bundle on each release (`vox-nubis-VERSION-BUILD-x86_64.flatpak`,
+"Releases"); Flathub's rules (2026-11) want the maintainer to write the one submitted
 there, and forbid AI tools for it (ROADMAP.md, "First release").
 
 - **The runtime is GNOME's** (`org.gnome.Platform` 51) with the `rust-stable` SDK extension: it has GTK 4.24,
@@ -2254,7 +2254,8 @@ The choices made so far, each the system's own:
   bridge behind its `bindgen` feature, so they always match), wraps library and headers in
   `mac/build/VoxBridge.xcframework`, and writes `mac/build/Version.xcconfig`: the release line's version
   (`ci/version.sh`, also built into the core as `VOX_NUBIS_VERSION`, so the window and the user agent say it) and a
-  build number, the build's UTC time to the minute, which rises with every build as Sparkle needs.
+  build number, the build's UTC time to the minute (`VOX_NUBIS_BUILD` where `ci/release.sh build` gives it, also built
+  into the core then), which rises with every build as Sparkle needs.
   `MACOSX_DEPLOYMENT_TARGET` is the app's, macOS 26, so ring's C code is built for it.
 - **The call's C and C++ parts** are built from source with the bridge: libopus with cmake, and AEC3
   (webrtc-audio-processing, `vox-call`'s `apm-bundled`) with meson and ninja, with its own abseil; the app links
@@ -2289,8 +2290,9 @@ The choices made so far, each the system's own:
   keeps the xcframework's first copy, and the bindings then miss the new functions' checksums), so
   `mac/build-rust.sh` deletes each `mac/build/*/Build/Intermediates.noindex/XCBuildData`, which costs seconds.
 - **Checks:** `mac/check.py` compiles each check in `mac/Tests/` with the app's sources it checks, linking VoxCore and
-  the bridge where it calls the core, and runs it. CI's `macos` job runs the bridge's clippy and tests, builds the app
-  unsigned and runs the checks; the bridge's tests run on Linux too (the green gate).
+  the bridge where it calls the core, and runs it. They run on the Mac after Swift changes (the
+  `mac-dev` skill), and a release build runs the release's own checks (`mac/release.sh`); the bridge's tests run on
+  Linux too (the green gate).
 
 ### The bridge
 
@@ -2762,13 +2764,22 @@ stays off. A release run from Applications reads the feed on Vox Nubis's page (`
 `mac/Config/Base.xcconfig`, Vox Nubis's own, not Verso's. Vox Nubis Dev updates only from a feed given on its command
 line (`-updateFeed`), so no release ever replaces it.
 
-Sparkle's window names the running copy by its whole version, `1.2.0-beta.3` rather than `1.2.0`, and so does About.
-`CFBundleShortVersionString` holds only the numbers (Apple's rule for it, which keeps the App Store possible), and
-Sparkle's beta channel, not the number, makes a build a beta; so `mac/build-rust.sh` writes the whole version into a
-key of Vox Nubis's own, `VoxFullVersion` (Vox Nubis Dev's ending in `-dev`), the standard user driver's version
-displayer puts it in place of the numbers, and the app menu's About passes it to the system's panel. An update's
-version in that window is the feed's `sparkle:shortVersionString`, already whole. `mac/release.sh` refuses a build
-whose key is not the release's version.
+Sparkle's window names the running copy by its version with the build number beside it, "2.0.0 (build
+202612251530)", and so does About. `CFBundleShortVersionString` holds the version and `CFBundleVersion` the build
+number, which is what Sparkle compares; the version has no channel in it, as the same build is published to beta and
+then to stable ("Releases"). `mac/build-rust.sh` writes the version into a key of Vox Nubis's own too,
+`VoxFullVersion`, where Vox Nubis Dev's ends in `-dev`; the standard user driver's version displayer and the app
+menu's About show `AppVersion.shown`, and About's bracketed build number is left out, as it is in the line already.
+An update's version in that window is the feed's `sparkle:shortVersionString` with its `sparkle:version`.
+`mac/release.sh` refuses a build whose version or build number is not the release's.
+
+**The channel is a setting** (Settings, General, Get Beta Versions), as the disk image cannot know which channel it
+was published to: Sparkle's `allowedChannels(for:)` gives `beta` where it is on. Its default is decided the first
+time the feed is read (`updater(_:didFinishLoading:)`, which sees the whole feed before the channel filter): on where
+the running build is newer than the feed's newest stable item (it is a beta, so its owner chose betas), off
+otherwise; it is then kept (`updates.getBetaVersions`), so a beta tester stays on betas once their build is the
+release. Until the feed has been read once the toggle waits, and opening Settings reads it
+(`checkForUpdateInformation`, which shows nothing).
 
 ### Open at Login
 
@@ -2882,94 +2893,132 @@ ARCHITECTURE.md says why these). How a translation is made, and the terms, are i
 
 ### Releases
 
-Verso's three stages and two channels (AGENTS.md, "Versioning"; PRINCIPLES.md, 13), for Linux, with Verso's scripts
-adapted: `ci/release.sh`, whose procedure is the `release` skill.
+**The model, which another project can follow** (Verso and Cera are to move to it; this repository is the worked
+example): a release is never built for a channel. A **build** is made once, from a clean worktree of a commit, signed
+and notarized where its platform needs it, numbered, and kept with a manifest; most builds are never published, and are
+what the lab and the test VMs run. **Publishing** puts one build's files, byte for byte and under the same names, on a
+channel: first beta, then (normally the same build, after its time on beta) stable. Nothing is built again for stable
+and nothing is notarized again, so the stable release is exactly what beta tested, and it takes minutes. Every part is
+built on the maintainer's own machines (the workstation and the Mac), not on CI, whose runners took 27 minutes for each
+of a beta and its stable (AGENTS.md, "Versioning"). `ci/release.sh` is the whole of it, with `gh`; the `release` skill
+is its procedure.
 
-- **Internal testing, untagged:** `ci/release.sh internal --vm` builds the tarball from a commit and unpacks it in the
-  GNOME lab VM, in tester's `~/.local/opt` as a user would.
-- **A beta from `develop`,** tagged `v0.1.0-beta.N`: a GitHub pre-release and the `vox-nubis@beta` cask. **Stable from
-  `main`,** tagged `v0.1.0`: GitHub's Latest, the `vox-nubis` cask, and `vox-nubis@beta` too, so the beta channel
-  takes every release. A stable release ships what its beta tested: the beta's commit, or `develop`'s head where only
-  what does not ship changed since.
-- **Checked on the workstation, before the tag:** `ci/release.sh check` runs the green gate, the portable crates for
-  macOS and the chat's contract tests against the lab's Nextcloud on Erebus, from a clean worktree of the commit, and
-  `tag` takes only a commit that passed; `layout` is the packaging check.
-- **Built and published on GitHub's runners, from the tag** (`.github/workflows/release.yml`), each architecture on a
-  runner of its own (x86_64 on `ubuntu-latest`, aarch64 on `ubuntu-24.04-arm`), with no cross-compiling: the tarball in
-  a `fedora:44` container (`ci/release.sh build --no-draft`); the Flatpak from x86_64's source archive in Flatpak's
-  image, for each architecture, held to that architecture's tarball (`ci/release.sh flatpak --no-draft`); then one job
-  makes the draft release with all four and their `SHA256SUMS` (`ci/release.sh draft`), and the release is published and
-  the casks moved (`ci/release.sh publish`, which refuses a draft without each architecture's tarball and Flatpak),
-  pushed to the tap with a deploy key (the `TAP_DEPLOY_KEY` secret, as the maintainer's other projects push there). The
-  workstation runs the same steps where the runners are away or the key is not set, for its own architecture
-  (`VOX_NUBIS_ARCHES=x86_64` for a release without aarch64; `build` and `flatpak` without `--no-draft` add to the draft
-  themselves). This is the other way round from Verso, whose workstation builds with the runners as its backup: Verso's
-  release is five Linux packages in three lanes from warm caches and the Mac's disk image, where Vox Nubis's is a
-  tarball and a Flatpak, an optimised build each, which runners make in minutes; and the maintainer tries the tarball in
-  the GNOME VM before the tag (`internal --vm`) rather than a draft after it.
-- **One tree, one metadata, two packages.** `build` writes the release's `<releases>` into the AppStream metadata of
-  the tag's worktree before anything is built (`linux/packaging/metainfo-releases.py`): the release with its date and
-  its notes (`ci/release-notes.sh`, as the GitHub release has them), then the published releases before it, every
-  stable one and, for a beta, the earlier betas of its version, each with its date and a link to its release. A beta
-  is a `development` release, its version written `0.1.0~beta.2` so it sorts before its release, as AppStream compares
-  versions. The tarball is built from that worktree, and the Flatpak's source archive from it too
-  (`VOX_NUBIS_METAINFO`), as `git archive` alone would leave the list out. Before the bundle is attached,
-  `layout-check.py --bundle` holds its files to the tarball's, each file both carry but the window the same byte for
-  byte, so the two of one release say the same.
-- **The Flatpak's job runs in Flatpak's own image with its own action** (`flatpak/flatpak-github-actions`, the action
-  pinned by its commit and the image by its digest): the image carries GNOME's runtime and SDK, so a run fetches only
-  the Rust extension, and the source archive comes from the tarball's job, which has cargo and its downloads. The
-  action keeps flatpak-builder's state in GitHub's cache, safe with the archive's checksum in the manifest. Not
-  chosen: `build.sh`'s Fedora container in the runner, which fetches the runtime and SDK (a few GB) on every run.
-- **The first release is 0.1.0:** before the first tag there is no version to count from, and `ci/release.sh` takes
-  0.1.0, so the first tag is `v0.1.0-beta.1`. Cargo.toml stays at 0.0.0; a release's build takes the tag's version
-  through `VOX_NUBIS_VERSION` (`vox_core::product::VERSION`).
-- **The Mac's disk image is built from the tag on GitHub's macOS runner,** as Verso's is (the workflow's `macos` job,
-  on the `xcode-27` image), while the Linux jobs build: `mac/release.sh` builds the bridge and archives the Release
-  build for Apple silicon, signs it with Developer ID under the hardened runtime, the login item helper inside,
-  notarizes it with an App Store Connect API key and staples it, then puts it in `vox-nubis-VERSION.dmg`, which is
-  signed, notarized and stapled in turn, and checks it as Gatekeeper will (`codesign --verify --deep --strict`,
-  `stapler validate`, `spctl` saying "Notarized Developer ID"). Then `ci/release.sh mac` signs the disk image for
-  Sparkle (`ci/sign-mac-update.sh`: an Ed25519 signature over the whole file and the app's build number, beside it as
-  `vox-nubis-VERSION.dmg.update`), attaches both to the draft, and makes the draft's title "(Linux and macOS)" and its
-  notes begin with a macOS section: the Mac's changes since the last stable release that carried a disk image, a
-  beta's since the last beta or release that did (`ci/release-notes.sh --platform mac`), so the Mac's users skip Linux's. A beta's disk image carries the beta's
-  whole version in its name, its app the bare version with the beta channel (`mac/build-rust.sh`).
-- **Without the Mac's secrets the release carries Linux alone;** with them, a Mac build that fails holds `publish`
-  back, its draft kept, rather than send out a release the Mac's users silently miss: the failed job is run again, or
-  `ci/release.sh publish TAG` here publishes Linux alone. The secrets are Verso's names, and the certificate, the API
-  key and the team are the same (`MAC_CERTIFICATE_P12`, `MAC_CERTIFICATE_PASSWORD`, `MAC_TEAM_ID`, `ASC_KEY_P8`,
-  `ASC_KEY_ID`, `ASC_ISSUER_ID`); `MAC_APP_PROFILE`, `SPARKLE_KEY_PEM` and the optional `MAC_LOGIN_ITEM_PROFILE` are
-  Vox Nubis's own.
-- **Signing for release:** Developer ID provisioning profiles. The app's is for its Keychain access group, an
-  entitlement only a profile grants (Apple's TN3125); its App ID (`dev.hviid.VoxNubis`) has App Groups on, so the
-  profile grants the team's App Groups (`TEAM.*`) and `group.dev.hviid.VoxNubis`, as Verso's does. The app keeps the
-  team-prefixed group (`TEAM.dev.hviid.VoxNubis`), which macOS gives the signing team by its signature in any case,
-  where a `group.` name needs the profile (Vox Nubis Dev runs with its group under the team's wildcard development
-  profile, which carries no App Groups). The login item helper's one entitlement is the sandbox: it has an App ID and
-  a profile of its own (`dev.hviid.VoxNubis.LoginItem`, no capability), optional, and without them it is signed with
-  the certificate alone. The profiles are made in the developer portal, or through the App Store Connect API with a
-  key whose role may manage profiles (`mac/release-profile.py make`); the workflow installs them from
-  `MAC_APP_PROFILE` and `MAC_LOGIN_ITEM_PROFILE` and names each to the build by the name inside it (`APP_PROFILE`,
-  `LOGIN_ITEM_PROFILE`, which `mac/release.sh` maps in the export). Notarization uses the API key (scoped to the team, revocable on its own), not an Apple ID.
-- **Sparkle's feed is on Vox Nubis's page** (`site/build.py`, at `https://jakob.hviid.phd/vox-nubis/`, the
-  repository's GitHub Pages under the maintainer's domain, as Verso's page is): `appcast.xml` holds the stable
-  release's update and, where a beta came out after it, the beta's on Sparkle's `beta` channel. A release's build
-  takes releases alone; a beta's (`VoxUpdateChannel`, which `mac/build-rust.sh` writes from the version) takes betas
-  and releases. Each update's notes are the macOS sections of the releases since the installed one. A feed with no
-  update is written too, so a check finds nothing newer rather than an error. The key is Vox Nubis's own Ed25519 pair,
-  made with openssl (no Keychain): the private half is the `SPARKLE_KEY_PEM` secret, kept outside the repository on
-  the maintainer's workstation (`~/.config/vox-release/`), the public half `VOX_UPDATE_KEY`.
-- **The page follows each release from the release workflow** (its `pages` job, which calls `pages.yml` at the tag),
-  not from `gh workflow run pages.yml --ref main` as Verso's `publish` does: GitHub runs a workflow by hand only from
-  the default branch, where `pages.yml` arrives only with a stable release, and a beta's tag is on `develop`. So the
-  `github-pages` environment allows the release tags (`v*`) besides `main`. Until GitHub Pages is on for the
-  repository, the page's job says so and deploys nothing.
-- **Each cask's `on_macos` part,** with a version of its own as Verso's has, is written by the first `publish` whose
-  release carries a disk image (`mac_part`, before `on_linux`) and moved by each one after it, as `on_linux` is
-  (`cask_at`): the notarized app, `depends_on arch: :arm64` and `macos: :tahoe`, `auto_updates true` (Sparkle updates
-  it, so `brew upgrade` leaves it be), and its sandbox's folders to zap. `ci/release.sh layout` holds the part, in the
-  tap's casks and as `publish` would write it, to what `mac/release.sh` builds.
+**The naming:** a version and a build number, and nothing else; no channel anywhere, not in the files, the apps, the
+tags or the release names.
+- **The version** (`2.0.0`) is the release a build is a candidate for: `ci/version.sh`, counted from the last stable
+  tag with one bump for the commits since it (AGENTS.md, "Versioning"); a beta tag since that release is the least it
+  takes, so a version chosen by hand for a beta (`build --version`, 2.0.0 for a major the commits did not ask for)
+  holds for the builds after it.
+- **The build number** is the build's UTC time to the minute, `202612251530`: it rises with every build, so Sparkle's
+  order holds, also above the numbers installs carry from before (`20261225.1318` compares lower). The apps show both:
+  "2.0.0 (build 202612251530)" in About (both apps), `--version` and Sparkle's window. Vox-specific: Linux has them as
+  `VOX_NUBIS_VERSION` and `VOX_NUBIS_BUILD` built into the core (`vox_core::product::version_shown`), the Mac as
+  `CFBundleShortVersionString` and `CFBundleVersion` (`AppVersion.shown`).
+- **The files** carry both, so two builds of one version never share a name and the stable release reuses its beta's
+  files as they are: `vox-nubis-2.0.0-202612251530-x86_64.tar.gz`, `vox-nubis-2.0.0-202612251530-x86_64.flatpak`,
+  `vox-nubis-2.0.0-202612251530.dmg` and its Sparkle file `vox-nubis-2.0.0-202612251530.dmg.update`, beside
+  `SHA256SUMS` (Linux's two files; the disk image is signed and notarized, and its sha256 is on the release).
+- **The tags:** a beta is `v2.0.0-build.202612251530`, a semver pre-release, so it sorts before `v2.0.0`, and
+  `ci/version.sh` reads it as leading to 2.0.0; stable is `v2.0.0` on the same commit. Both are signed.
+- **The releases:** a beta is a GitHub pre-release, "Vox Nubis 2.0.0 (build 202612251530)", never Latest, with notes
+  from the commit subjects (`ci/release-notes.sh`: the Mac's since the last Mac release, Linux's since the last stable
+  one); stable is a release of its own, "Vox Nubis 2.0.0", GitHub's Latest, with the same files and the notes the
+  maintainer approved (`publish --notes FILE`, followed by how to install it under "Installing").
+- **The casks** (Homebrew, `jakobhviid/homebrew-tap`): `version "2.0.0,202612251530"`, Homebrew's comma form, each URL
+  made from it (`version.csv.first`, `.second`): the tag (`v#{version.csv.first}-build.#{version.csv.second}` in the
+  beta cask, `v#{version.csv.first}` in the stable one) and the file's name. A beta moves `vox-nubis@beta`; stable
+  moves both, so the beta channel takes every release (`ci/cask.py`).
+- **The appcast** (Sparkle, `appcast.xml` on the project's page): each item's `sparkle:version` is the build number,
+  its `sparkle:shortVersionString` the version; a beta's item is on Sparkle's `beta` channel, a stable release's on
+  none. The feed holds the newest stable item and, where a beta came after it, the newest beta's (`site/build.py`).
+  The same disk image serves both, so the app cannot know its channel: Settings, General, Get Beta Versions chooses
+  (Vox-specific: `UpdateChannel` in `mac/VoxNubis/App/Updates.swift`), its default decided the first time the feed is
+  read, on where the running build is newer than the feed's newest stable item (a beta tester), off otherwise, and
+  kept from then on, so a beta that becomes the release leaves its testers on the beta channel.
+- **The AppStream metadata** in the Linux files names the build's version (2.0.0, dated the day of the build, its
+  notes from the commits since the last stable release) and the stable releases before it, no beta: the files are
+  the same on both channels (`linux/packaging/metainfo-releases.py --unpublished`, so the build's own entry links to no
+  release page yet).
+
+**The commands** (`ci/release.sh`; `--dry-run` anywhere prints what would change and changes nothing outside the
+checkout):
+- **`build [REF] [--version X.Y.Z] [--vm] [--no-mac] [--no-gate]`** builds REF (default `develop`) from a clean
+  worktree of its commit into `target/builds/VERSION-BUILD/`: the green gate there (AGENTS.md); Linux's tarball, its
+  AppStream `<releases>` written first, and the Flatpak from the same tree, held to the tarball file for file; meanwhile
+  the Mac's disk image on the Mac; then `manifest.json` (the commit, the version, the build number, the toolchains here
+  and on the Mac, the gate, the Mac's notarization lines, every file's sha256 and size), and each step's log in
+  `logs/`. `--vm` unpacks the tarball in the GNOME lab VM as tester would (also `ci/release.sh vm [BUILD]`); a build
+  with `--no-mac` or `--no-gate` is for the lab alone, and `publish` refuses it. `ci/release.sh builds` lists them.
+- **`publish BUILD beta|stable [--notes FILE] [--straight]`** holds each file to the manifest's sha256, signs the disk
+  image for Sparkle here (`ci/sign-mac-update.sh`, an Ed25519 signature over the file and the build number, the same
+  each time), tags the commit (which must be on `origin/develop`), makes the release as a draft, holds its uploaded
+  files' sha256s to the build's, publishes it, moves the casks in a clone of the tap, and pushes the page with the feed
+  to the `gh-pages` branch, which GitHub Pages serves. Stable also moves `main` to the commit (forward only) and
+  refuses a build that was never on beta unless `--straight` says so. A build goes to beta once.
+- **`check [REF]`** is the gate and the chat's contract tests against the lab's Nextcloud on Erebus; **`layout
+  [BUNDLE]`** the packaging check, in seconds (`linux/packaging/layout-check.py`: the tarball's files against the
+  Flatpak's manifest, the tap's casks and their Mac part, and a built bundle).
+
+**Where each part is built:**
+- **Linux x86_64,** the tarball and the Flatpak, on the workstation in the Fedora 44 toolbox (the tarball links Fedora
+  44's GTK, libadwaita and GStreamer, as the casks expect; ARCHITECTURE.md, "Packaging") and the Flatpak in a Fedora
+  container with flatpak-builder (`linux/packaging/flatpak/build.sh --from`), from caches kept between builds. No
+  aarch64 since 2.0.0 (the maintainer, 2026-12-25): ARM desktops running Linux are few and mostly VMs; it comes back
+  where a need shows (`lab/packaging/aarch64.sh` builds one under qemu).
+- **The Mac's disk image** on the maintainer's Mac (the Mac mini later), in a checkout of the build's own there
+  (`Developer/Private/vox-nubis-release`, never the everyday one): `ci/mac.sh sync` copies the build's worktree,
+  then `ci/mac.sh release` runs `mac/release.sh` in a Terminal window of the maintainer's session (`mac/release.command`),
+  where signing reaches the login keychain (over SSH it is locked), and the disk image comes back, its sha256 held to
+  the Mac's. `mac/release.sh` builds the bridge and archives the Release build for Apple silicon, signs it with
+  Developer ID under the hardened runtime, the login item helper inside, notarizes and staples it, puts it in the disk
+  image, which is signed, notarized and stapled in turn, and checks it as Gatekeeper will (`codesign --verify --deep
+  --strict`, `stapler validate`, `spctl` saying "Notarized Developer ID"). What it takes on the Mac, none of it copied
+  there by a build: the Developer ID Application identity in the login keychain (`security find-identity -v -p
+  codesigning`), the app's Developer ID profile, "Vox Nubis Provisioning Profile", installed, the team in the
+  git-ignored `mac/Config/Local.xcconfig` and the App Store Connect API key's IDs in `mac/.env.local` (both copied on
+  the Mac from Verso's checkout, the same team), the key itself in `~/.appstoreconnect/private_keys/`, where the
+  maintainer keeps it for Verso's builds.
+- **Sparkle's signature** on the workstation, with Vox Nubis's own Ed25519 key, `~/.config/vox-release/sparkle-ed25519.pem`
+  (made with openssl, no Keychain; its public half is `VOX_UPDATE_KEY`), never copied anywhere.
+
+**Before beta:** the gate at the commit (from the build), the build on the GNOME VM and the test VM (sign in, the
+list, a message), the packaging matrix on its files (`lab/packaging/matrix.sh --dist target/builds/VERSION-BUILD`).
+**Before stable:** time on beta without a blocking report, the adversarial review (AGENTS.md), Sparkle from the last
+stable release to it on the test VM, approved notes.
+
+**Development runs are not builds:** running from the tree (Xcode's Debug, `cargo run`) keeps its own identity on the
+Mac (Vox Nubis Dev, `dev.hviid.VoxNubis.Dev`), so it never touches the installed app's settings, Keychain or sign-in;
+its build number is not built into the core (so the core is not built again each minute), it is never published and
+never updates.
+
+**GitHub** keeps `ci.yml`: pull requests from others and the weekly contract run that catches a change in Talk.
+`release.yml` and `pages.yml` run only by hand until they go, with `ci.yml`'s `macos` job (ROADMAP.md, "2.1"). Not chosen: CI builds of the releases (Verso's and Vox Nubis's before 2.0.0's builds, the
+tag-started `release.yml`), which built a stable again from its beta's commit, so the files stable shipped were never
+the ones tested, took 27 minutes a run, and needed the Mac's certificate, key and profiles as repository secrets.
+
+- **Vox-specific: the Mac's own items.** Signing for release uses Developer ID provisioning profiles. The app's is for
+  its Keychain access group, an entitlement only a profile grants (Apple's TN3125); its App ID (`dev.hviid.VoxNubis`)
+  has App Groups on, so the profile grants the team's App Groups (`TEAM.*`) and `group.dev.hviid.VoxNubis`, as
+  Verso's does. The app keeps the team-prefixed group (`TEAM.dev.hviid.VoxNubis`), which macOS gives the signing team
+  by its signature in any case, where a `group.` name needs the profile (Vox Nubis Dev runs with its group under the
+  team's wildcard development profile, which carries no App Groups). The login item helper's one entitlement is the
+  sandbox: it may have an App ID and a profile of its own (`dev.hviid.VoxNubis.LoginItem`, `LOGIN_ITEM_PROFILE`), and
+  without them it is signed with the certificate alone. The profiles are made in the developer portal, or through the
+  App Store Connect API with a key whose role may manage profiles (`mac/release-profile.py make`). Notarization uses
+  the API key (scoped to the team, revocable on its own), not an Apple ID.
+- **Vox-specific: Sparkle's feed is on Vox Nubis's page** (`site/build.py`, at `https://jakob.hviid.phd/vox-nubis/`,
+  the repository's GitHub Pages under the maintainer's domain, as Verso's page is), deployed from the `gh-pages`
+  branch, which `publish` pushes: a commit of its own each time, which ends the trap of a stable release from its
+  beta's commit keeping the beta's page (Pages named a workflow's deployment by the commit). Each update's notes are
+  the macOS sections of the betas since the installed build, or a stable release's notes before "Installing". A feed
+  with no update is written too, so a check finds nothing newer rather than an error.
+- **Vox-specific: the casks' `on_macos` part** (`ci/cask.py`, written by the first publish whose cask has none): the
+  notarized app, `depends_on arch: :arm64` and `macos: :tahoe`, `auto_updates true` (Sparkle updates it, so `brew
+  upgrade` leaves it be), and its sandbox's folders to zap. `ci/release.sh layout` holds the part, in the tap's casks
+  and as `ci/cask.py --mac-part` writes it, to what `mac/release.sh` builds. The first publish of a build also makes
+  the casks' `on_linux` part x86_64's alone (their `on_arm` block goes).
+- **The first release was 0.1.0,** tagged `v0.1.0-beta.1` by the flow before builds; Cargo.toml stays at 0.0.0, which a
+  build of one's own shows.
 
 ### Testing
 

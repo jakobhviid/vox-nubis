@@ -7,7 +7,7 @@ out fails in seconds rather than in a tagged build or a `brew install`.
     linux/packaging/layout-check.py --bundle FLATPAK_FILES TARBALL
 
 TARBALL is the tarball's folder, `vox-nubis/`, as `vox-nubis-tarball.sh` with VOX_NUBIS_LAYOUT_ONLY lays it out (every
-file, with a stand-in for the window, nothing built), or a built `vox-nubis-x86_64.tar.gz`. The first form checks that
+file, with a stand-in for the window, nothing built), or a built tarball (`vox-nubis-VERSION-BUILD-x86_64.tar.gz`). The first form checks that
 the tarball and the Flatpak install the same files, each in its own place (the manifest's `install` lines in the
 vox-nubis module, under /app, and its `po/i18n.py` lines: the desktop entry, and a catalog for each language in po/;
 PLACES), but for those one of them alone holds (TARBALL_ONLY, FLATPAK_ONLY); that every
@@ -123,11 +123,11 @@ MACOS_NAMES = {"sequoia": 15, "tahoe": 26}
 
 
 def mac_build():
-    """What mac/release.sh builds: the disk image's name before its version, and the release's app name, bundle
+    """What mac/release.sh builds: the disk image's name before its version and build number, and the release's app name, bundle
     identifier and oldest macOS (mac/project.yml: the base settings come before the Debug configuration's)."""
     script = (REPOSITORY / "mac/release.sh").read_text()
     project = (REPOSITORY / "mac/project.yml").read_text()
-    image = re.search(r'^dmg="\$out/(.+)\$version\.dmg"$', script, re.MULTILINE)
+    image = re.search(r'^dmg="\$out/(.+)\$version-\$build\.dmg"$', script, re.MULTILINE)
     name = re.search(r"^\s+VOX_APP_NAME: (.+)$", project, re.MULTILINE)
     identity = re.search(r"^\s+VOX_IDENTITY: (.+)$", project, re.MULTILINE)
     oldest = re.search(r'^\s+macOS: "(\d+)', project, re.MULTILINE)
@@ -148,8 +148,9 @@ def mac_part_problems(cask):
         return [f"{label}: mac/release.sh or mac/project.yml no longer say what layout-check.py reads from them"]
     image, name, identity, oldest = built
     url = re.search(r'^\s+url "([^"]+)"', part, re.MULTILINE)
-    if not url or not url.group(1).endswith(f"/{image}#{{version}}.dmg"):
-        problems.append(f"{label}: its on_macos url is not mac/release.sh's {image}VERSION.dmg")
+    # The cask's version is VERSION,BUILD (ci/cask.py), and the disk image is named by both.
+    if not url or not url.group(1).endswith(f"/{image}#{{version.csv.first}}-#{{version.csv.second}}.dmg"):
+        problems.append(f"{label}: its on_macos url is not mac/release.sh's {image}VERSION-BUILD.dmg")
     if not re.search(rf'^\s+app "{re.escape(name)}\.app"$', part, re.MULTILINE):
         problems.append(f"{label}: its on_macos part does not install {name}.app, the release's app")
     macos = re.search(r"^\s+depends_on macos: :(\w+)$", part, re.MULTILINE)

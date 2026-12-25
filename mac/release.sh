@@ -2,39 +2,47 @@
 # Build Vox Nubis for the Mac as it is released (ARCHITECTURE.md, "Releases", "Signing for release"): the bridge for
 # Apple silicon (the app is arm64 alone), the app archived and signed with Developer ID under the hardened runtime,
 # the login item helper inside it, notarized with an App Store Connect API key and stapled, in a disk image that is
-# signed, notarized and stapled in turn, and checked as Gatekeeper will judge a downloaded copy. The release workflow's
-# `macos` job runs it on GitHub's macOS runner; on the maintainer's Mac it runs in a Terminal window, where the login
-# keychain is open (the mac-dev skill). Adapted from Verso's.
+# signed, notarized and stapled in turn, and checked as Gatekeeper will judge a downloaded copy. `ci/release.sh build`
+# runs it on the maintainer's Mac in a Terminal window (mac/release.command, `ci/mac.sh release`), where the login
+# keychain is open (the mac-dev skill), and copies the disk image back. Adapted from Verso's.
 #
 #   mac/release.sh [--unsigned | --not-notarized]
 #
-# The version is the release line's (ci/version.sh, which build-rust.sh hands to Xcode), the same as Linux's tarball:
-# a beta's disk image carries the beta's whole version in its name, its app the version without the suffix and the
-# beta channel, and the whole version in VoxFullVersion, which About and Sparkle's window show (build-rust.sh). --unsigned builds the same disk image without signing or notarizing it (a check of the
-# build where no Developer ID certificate is reachable, as over SSH); --not-notarized signs it but skips the notary
-# service, to check the signing on the Mac that built it.
+# The version is VOX_NUBIS_VERSION where given (ci/release.sh build's), else the release line's (ci/version.sh), and the
+# build number VOX_NUBIS_BUILD where given, else the build's UTC time (build-rust.sh hands both to Xcode): the same as
+# the Linux files of the build. Neither has a channel in it: the same disk image goes to beta and to stable, and the
+# person's Settings choose Sparkle's channel. --unsigned builds the same disk image without signing or notarizing it (a
+# check of the build where no Developer ID certificate is reachable, as over SSH); --not-notarized signs it but skips
+# the notary service, to check the signing on the Mac that built it.
 #
-# Signed, it reads from the environment:
-#   TEAM_ID                  the Apple Developer Program team
-#   APP_PROFILE              the name (or UUID) of the app's Developer ID provisioning profile, installed, as the
-#                            release workflow installs it: the Keychain's access group is an entitlement only a profile
-#                            grants, and it grants the App Group too. Without it, Xcode signs automatically and makes
-#                            the profile itself, which needs a Mac whose Xcode is signed in to the team (an individual
-#                            membership's export stops at "No Accounts").
+# Signed, it reads from the environment, each with a default on the maintainer's Mac:
+#   TEAM_ID                  the Apple Developer Program team; default Config/Local.xcconfig's DEVELOPMENT_TEAM
+#   APP_PROFILE              the name (or UUID) of the app's Developer ID provisioning profile, installed: the
+#                            Keychain's access group is an entitlement only a profile grants, and it grants the App
+#                            Group too. Default "Vox Nubis Provisioning Profile" where TEAM_ID came from
+#                            Local.xcconfig. Without it, Xcode signs automatically and makes the profile itself, which
+#                            needs a Mac whose Xcode is signed in to the team (an individual membership's export stops
+#                            at "No Accounts").
 #   LOGIN_ITEM_PROFILE       optional, with APP_PROFILE: the name (or UUID) of the login item helper's Developer ID
 #                            profile, installed; without it the helper, whose one entitlement is the sandbox, is
 #                            signed with the certificate alone.
-#   NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER   an App Store Connect API key (.p8 path) and its IDs, or
+#   NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER   an App Store Connect API key (.p8 path) and its IDs; default the git-
+#                            ignored mac/.env.local's ASC_KEY_ID and ASC_ISSUER_ID, with the key in
+#                            ~/.appstoreconnect/private_keys/AuthKey_<ASC_KEY_ID>.p8 (Verso's, the same team); or
 #   NOTARY_PROFILE           a notarytool keychain profile (`xcrun notarytool store-credentials`)
 #
-# The result: mac/build/release/vox-nubis-VERSION.dmg
+# The result: mac/build/release/vox-nubis-VERSION-BUILD.dmg (vox-nubis-2.0.0-202612251530.dmg)
 set -euo pipefail
 cd "$(dirname "$0")"
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 
 usage() { echo "usage: mac/release.sh [--unsigned | --not-notarized]" >&2; exit 2; }
 [ $# -le 1 ] || usage
-version=$(../ci/version.sh)
+version=${VOX_NUBIS_VERSION:-$(../ci/version.sh)}
+export VOX_NUBIS_VERSION=$version
+# The build number, given or now's; build-rust.sh writes it into the app, and the disk image is named by it.
+build=${VOX_NUBIS_BUILD:-$(date -u +%Y%m%d%H%M)}
+export VOX_NUBIS_BUILD=$build
 signed=yes
 notarized=yes
 case "${1:-}" in
@@ -50,10 +58,24 @@ archive="$out/VoxNubis.xcarchive"
 app_name="Vox Nubis.app"
 helper="Contents/Library/LoginItems/VoxNubisLoginItem.app"
 helper_id=$identity_id.LoginItem
-dmg="$out/vox-nubis-$version.dmg"
+dmg="$out/vox-nubis-$version-$build.dmg"
 rm -rf "$out"
 mkdir -p "$out"
 
+# The maintainer's Mac's defaults: the team of Config/Local.xcconfig, Vox Nubis's Developer ID profile, the API key
+# that mac/.env.local names.
+if [ "$signed" = yes ] && [ -z "${TEAM_ID:-}" ] && [ -f Config/Local.xcconfig ]; then
+  TEAM_ID=$(sed -n 's/^DEVELOPMENT_TEAM *= *//p' Config/Local.xcconfig | tr -d ' ')
+  APP_PROFILE=${APP_PROFILE:-Vox Nubis Provisioning Profile}
+fi
+if [ "$notarized" = yes ] && [ -z "${NOTARY_KEY:-}" ] && [ -z "${NOTARY_PROFILE:-}" ] && [ -f .env.local ]; then
+  # shellcheck source=/dev/null
+  . ./.env.local
+  NOTARY_KEY=$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID:-none}.p8
+  NOTARY_KEY_ID=${ASC_KEY_ID:-}
+  NOTARY_ISSUER=${ASC_ISSUER_ID:-}
+  [ -f "$NOTARY_KEY" ] || { echo "no App Store Connect API key at ~/.appstoreconnect/private_keys/ for mac/.env.local's ASC_KEY_ID" >&2; exit 1; }
+fi
 if [ "$signed" = yes ]; then
   : "${TEAM_ID:?TEAM_ID is the Apple Developer Program team}"
   if [ -n "${APP_PROFILE:-}" ]; then
@@ -146,19 +168,18 @@ else
 fi
 
 # What a release must carry, before anything is sent to Apple: the login item helper where SMAppService looks for it,
-# Sparkle's feed and key, the channel its version says, and its whole version for About and Sparkle's window.
+# Sparkle's feed and key, no channel of its own, and the version and build number it was asked for.
 [ -d "$app" ] || { echo "no $app_name in the build" >&2; exit 1; }
 [ -d "$app/$helper" ] || { echo "$app_name lacks its login item helper ($helper)" >&2; exit 1; }
 [ "$(info CFBundleIdentifier)" = "$identity_id" ] || { echo "$app_name is $(info CFBundleIdentifier), not $identity_id" >&2; exit 1; }
 [ -n "$(info SUFeedURL)" ] || { echo "$app_name has no SUFeedURL" >&2; exit 1; }
 [ -n "$(info SUPublicEDKey)" ] || { echo "$app_name has no SUPublicEDKey" >&2; exit 1; }
-channel=stable
-case $version in *-*) channel=beta ;; esac
-[ "$(info VoxUpdateChannel)" = "$channel" ] || { echo "$app_name updates on $(info VoxUpdateChannel), not $channel" >&2; exit 1; }
+[ -z "$(info VoxUpdateChannel)" ] || { echo "$app_name has a channel of its own (VoxUpdateChannel)" >&2; exit 1; }
 [ "$(info VoxFullVersion)" = "$version" ] || { echo "$app_name says it is $(info VoxFullVersion), not $version" >&2; exit 1; }
+[ "$(info CFBundleVersion)" = "$build" ] || { echo "$app_name is build $(info CFBundleVersion), not $build" >&2; exit 1; }
 architectures=$(lipo -archs "$app/Contents/MacOS/$(info CFBundleExecutable)")
 [ "$architectures" = arm64 ] || { echo "$app_name is built for $architectures, not arm64 alone" >&2; exit 1; }
-echo "$app_name $(info VoxFullVersion) (build $(info CFBundleVersion)), arm64, the $channel channel"
+echo "$app_name $(info VoxFullVersion) (build $(info CFBundleVersion)), arm64"
 
 if [ "$signed" = yes ]; then
   codesign --verify --deep --strict --verbose=2 "$app"

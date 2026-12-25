@@ -71,6 +71,7 @@ outside() {
     "$engine" run --rm --privileged --security-opt label=disable ${platform_option[@]+"${platform_option[@]}"} \
         -v "$PWD/linux/packaging:/packaging:ro" -v "$out:/out" -v "$home:/home/builder" ${mounts[@]+"${mounts[@]}"} \
         -e HOME=/home/builder -e CARGO_HOME=/home/builder/cargo -e VOX_NUBIS_VERSION="$version" \
+        -e VOX_NUBIS_BUILD="${VOX_NUBIS_BUILD:-}" \
         "$image" bash /packaging/flatpak/build.sh --inside /out
     rm -f "$out/head.tar"
 }
