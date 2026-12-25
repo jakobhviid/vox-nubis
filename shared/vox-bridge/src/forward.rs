@@ -23,6 +23,8 @@ use crate::{cancellable, BridgeError};
 pub struct ForwardOutcome {
     pub said: Option<String>,
     pub problems: Vec<String>,
+    /// How many conversations it reached, for the log.
+    pub reached: u32,
 }
 
 #[uniffi::export]
@@ -49,7 +51,7 @@ impl Conversation {
     /// that one file alone, dragged from its card (ROADMAP.md, "Drag and drop", cases 8 and 9).
     pub async fn pass_on(&self, id: i64, file: Option<String>, target: String) -> Result<ForwardOutcome, BridgeError> {
         if target == self.inner.token {
-            return Ok(ForwardOutcome { said: None, problems: Vec::new() });
+            return Ok(ForwardOutcome { said: None, problems: Vec::new(), reached: 0 });
         }
         self.forward_part(id, file, vec![target], String::new()).await
     }
@@ -65,7 +67,7 @@ impl Conversation {
         };
         if forwarded.is_empty() {
             // A file its owner did not let be shared on is said so, not sent.
-            return Ok(ForwardOutcome { said: None, problems: forwarded.withheld_words().into_iter().collect() });
+            return Ok(ForwardOutcome { said: None, problems: forwarded.withheld_words().into_iter().collect(), reached: 0 });
         }
         let inner = Arc::clone(&self.inner);
         let named: Vec<(String, String)> = targets
@@ -81,6 +83,6 @@ impl Conversation {
         inner.account_listener.event(AccountEvent::ListUpdated { removed: Vec::new() });
         inner.account.refresh();
         let (said, problems) = forward::said(&forwarded, &reached, &failures);
-        Ok(ForwardOutcome { said, problems })
+        Ok(ForwardOutcome { said, problems, reached: reached.len() as u32 })
     }
 }

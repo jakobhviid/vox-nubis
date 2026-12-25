@@ -26,7 +26,7 @@ struct ContentView: View {
         .sheet(isPresented: Binding(get: { account.certificate != nil },
                                     set: { if !$0 { account.declineCertificate() } })) {
             if let certificate = account.certificate {
-                CertificateSheet(certificate: certificate, trust: account.trustCertificate,
+                CertificateSheet(certificate: certificate, server: account.certificateServer, trust: account.trustCertificate,
                                  cancel: account.declineCertificate)
             }
         }

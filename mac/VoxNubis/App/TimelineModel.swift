@@ -328,7 +328,7 @@ final class TimelineModel {
                 let outcome = try await conversation.forward(id: message.id, targets: targets, note: note)
                 if let said = outcome.said { notice = said }
                 if !outcome.problems.isEmpty { problem = outcome.problems.joined(separator: "\n") }
-                Log.app.info("timeline: forwarded a message to \(targets.count) conversations")
+                Log.app.info("timeline: forwarded a message to \(outcome.reached, privacy: .public) of \(targets.count, privacy: .public) conversations")
             } catch {
                 problem = error.saying(.send)
             }

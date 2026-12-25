@@ -11,6 +11,8 @@ import VoxCore
 /// (PRINCIPLES.md, 6).
 struct CertificateSheet: View {
     let certificate: Certificate
+    /// The Server row: the host, with the port it was reached at (`AccountModel.certificateServer`).
+    let server: String
     let trust: () -> Void
     let cancel: () -> Void
 
@@ -28,7 +30,7 @@ struct CertificateSheet: View {
                 }
             }
             Form {
-                LabeledContent(tr("Server", comment: "A row of the certificate sheet: the server's host name."), value: certificate.host)
+                LabeledContent(tr("Server", comment: "A row of the certificate sheet: the server's host name."), value: server)
                 if certificate.usedFor == .clientPush {
                     LabeledContent(tr("Used For", comment: "A row of the certificate sheet: what the server with this certificate is used for."), value: tr("Client Push (updates as they happen)", comment: "The certificate sheet's Used For row, for the Client Push server."))
                 }

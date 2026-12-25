@@ -307,7 +307,7 @@ msgstr ""
 #: mac/VoxNubis/Views/BreakoutRooms.swift:62
 #: mac/VoxNubis/Views/CallWindow.swift:67
 #: mac/VoxNubis/Views/CallWindow.swift:579
-#: mac/VoxNubis/Views/CertificateSheet.swift:58
+#: mac/VoxNubis/Views/CertificateSheet.swift:60
 #: mac/VoxNubis/Views/Composer.swift:189
 #: mac/VoxNubis/Views/ComposerTextView.swift:299
 #: mac/VoxNubis/Views/DetailsSheets.swift:26
@@ -933,14 +933,14 @@ msgstr ""
 #. the dialog when a server's TLS certificate differs from the one trusted before. {host} is the server's name (cloud.example.org).
 #. The certificate sheet's heading when a certificate trusted before was replaced.
 #: linux/vox-nubis/src/certificates.rs:63
-#: mac/VoxNubis/Views/CertificateSheet.swift:69
+#: mac/VoxNubis/Views/CertificateSheet.swift:71
 msgid "Certificate Changed"
 msgstr ""
 
 #. the dialog when a server's TLS certificate differs from the one trusted before. {host} is the server's name (cloud.example.org).
 #. The certificate sheet's first line. {host} is the server's name.
 #: linux/vox-nubis/src/certificates.rs:63
-#: mac/VoxNubis/Views/CertificateSheet.swift:74
+#: mac/VoxNubis/Views/CertificateSheet.swift:76
 msgid "The certificate of {host} is not the one you trusted for it before."
 msgstr ""
 
@@ -948,26 +948,26 @@ msgstr ""
 #. The certificate sheet's heading.
 #: linux/vox-nubis/src/certificates.rs:67
 #: linux/vox-nubis/src/certificates.rs:68
-#: mac/VoxNubis/Views/CertificateSheet.swift:69
+#: mac/VoxNubis/Views/CertificateSheet.swift:71
 msgid "Untrusted Certificate"
 msgstr ""
 
 #. the dialog when the system does not trust a server's TLS certificate. {host} is the server's name, {problem} why ("it has expired").
 #. The certificate sheet's first line. {host} is the server's name, {problem} why the system refuses it.
 #: linux/vox-nubis/src/certificates.rs:67
-#: mac/VoxNubis/Views/CertificateSheet.swift:77
+#: mac/VoxNubis/Views/CertificateSheet.swift:79
 msgid "This system does not trust the certificate of {host}: {problem}."
 msgstr ""
 
 #. The certificate sheet's first line. {host} is the server's name.
 #: linux/vox-nubis/src/certificates.rs:68
-#: mac/VoxNubis/Views/CertificateSheet.swift:79
+#: mac/VoxNubis/Views/CertificateSheet.swift:81
 msgid "The certificate of {host} is not trusted."
 msgstr ""
 
 #. The sheet about a server's certificate the system does not trust, under its first line.
 #: linux/vox-nubis/src/certificates.rs:74
-#: mac/VoxNubis/Views/CertificateSheet.swift:26
+#: mac/VoxNubis/Views/CertificateSheet.swift:28
 msgid "Trust it only if its fingerprint below matches the one your server's administrator gave you. If it does not, someone may be between you and the server."
 msgstr ""
 
@@ -975,91 +975,91 @@ msgstr ""
 #. A row of the certificate sheet: the server's host name.
 #. Settings, Accounts: the row with the server's address.
 #: linux/vox-nubis/src/certificates.rs:87
-#: mac/VoxNubis/Views/CertificateSheet.swift:31
+#: mac/VoxNubis/Views/CertificateSheet.swift:33
 #: mac/VoxNubis/Views/SettingsAccounts.swift:120
 msgid "Server"
 msgstr "サーバ"
 
 #. A row of the certificate sheet: what the server with this certificate is used for.
 #: linux/vox-nubis/src/certificates.rs:89
-#: mac/VoxNubis/Views/CertificateSheet.swift:33
+#: mac/VoxNubis/Views/CertificateSheet.swift:35
 msgid "Used For"
 msgstr ""
 
 #. A row of the certificate sheet: whom the certificate was issued to.
 #: linux/vox-nubis/src/certificates.rs:91
-#: mac/VoxNubis/Views/CertificateSheet.swift:35
+#: mac/VoxNubis/Views/CertificateSheet.swift:37
 msgid "Subject"
 msgstr ""
 
 #. A row of the certificate sheet: who issued the certificate.
 #: linux/vox-nubis/src/certificates.rs:92
-#: mac/VoxNubis/Views/CertificateSheet.swift:36
+#: mac/VoxNubis/Views/CertificateSheet.swift:38
 msgid "Issuer"
 msgstr ""
 
 #. The certificate sheet's Issuer row, for a self-signed certificate.
 #: linux/vox-nubis/src/certificates.rs:92
-#: mac/VoxNubis/Views/CertificateSheet.swift:36
+#: mac/VoxNubis/Views/CertificateSheet.swift:38
 msgid "The certificate itself (self-signed)"
 msgstr ""
 
 #. the dates a certificate is valid between. {start} and {end} are dates (5 March 2026).
 #. A row of the certificate sheet: the dates the certificate is valid between.
 #: linux/vox-nubis/src/certificates.rs:94
-#: mac/VoxNubis/Views/CertificateSheet.swift:37
+#: mac/VoxNubis/Views/CertificateSheet.swift:39
 msgid "Valid"
 msgstr ""
 
 #. the dates a certificate is valid between. {start} and {end} are dates (5 March 2026).
 #. The dates a certificate is valid between. {start} and {end} are dates (5 March 2026).
 #: linux/vox-nubis/src/certificates.rs:94
-#: mac/VoxNubis/Views/CertificateSheet.swift:37
+#: mac/VoxNubis/Views/CertificateSheet.swift:39
 msgid "From {start} until {end}"
 msgstr ""
 
 #. the names a certificate was made for, where it names none.
 #. The names a certificate was made for, where it names none.
 #: linux/vox-nubis/src/certificates.rs:97
-#: mac/VoxNubis/Views/CertificateSheet.swift:39
+#: mac/VoxNubis/Views/CertificateSheet.swift:41
 msgid "no names"
 msgstr ""
 
 #. the names a certificate was made for, which do not include the server's: {names} are those names, {host} the server's.
 #. A row of the certificate sheet: the names the certificate was made for, which do not include the server's.
 #: linux/vox-nubis/src/certificates.rs:100
-#: mac/VoxNubis/Views/CertificateSheet.swift:39
+#: mac/VoxNubis/Views/CertificateSheet.swift:41
 msgid "Made For"
 msgstr ""
 
 #. the names a certificate was made for, which do not include the server's: {names} are those names, {host} the server's.
 #. The names a certificate was made for, which do not include the server's: {names} are those names, {host} the server's.
 #: linux/vox-nubis/src/certificates.rs:100
-#: mac/VoxNubis/Views/CertificateSheet.swift:39
+#: mac/VoxNubis/Views/CertificateSheet.swift:41
 msgid "{names}, not {host}"
 msgstr ""
 
 #. A row of the certificate sheet, for a certificate out of date.
 #: linux/vox-nubis/src/certificates.rs:103
-#: mac/VoxNubis/Views/CertificateSheet.swift:42
+#: mac/VoxNubis/Views/CertificateSheet.swift:44
 msgid "Warning"
 msgstr ""
 
 #. The certificate sheet's Warning row.
 #: linux/vox-nubis/src/certificates.rs:103
-#: mac/VoxNubis/Views/CertificateSheet.swift:42
+#: mac/VoxNubis/Views/CertificateSheet.swift:44
 msgid "It is not valid today"
 msgstr ""
 
 #. A row of the certificate sheet: the certificate's fingerprint.
 #: linux/vox-nubis/src/certificates.rs:105
-#: mac/VoxNubis/Views/CertificateSheet.swift:44
+#: mac/VoxNubis/Views/CertificateSheet.swift:46
 msgid "Fingerprint (SHA-256)"
 msgstr ""
 
 #. The certificate sheet's button that trusts the certificate by its fingerprint.
 #: linux/vox-nubis/src/certificates.rs:108
-#: mac/VoxNubis/Views/CertificateSheet.swift:59
+#: mac/VoxNubis/Views/CertificateSheet.swift:61
 msgid "Trust This Certificate"
 msgstr ""
 
@@ -4450,7 +4450,7 @@ msgstr ""
 #. what a server is used for, in the dialog about its untrusted certificate: Nextcloud's Client Push, by its name.
 #. The certificate sheet's Used For row, for the Client Push server.
 #: linux/vox-nubis/src/window.rs:2005
-#: mac/VoxNubis/Views/CertificateSheet.swift:33
+#: mac/VoxNubis/Views/CertificateSheet.swift:35
 msgid "Client Push (updates as they happen)"
 msgstr ""
 
@@ -6876,22 +6876,22 @@ msgid "This Week"
 msgstr ""
 
 #. A notice in the sidebar when the server's certificate was not trusted. {host} is the server's name.
-#: mac/VoxNubis/App/AccountModel.swift:182
+#: mac/VoxNubis/App/AccountModel.swift:194
 msgid "Not connected: the certificate of {host} is not trusted."
 msgstr ""
 
 #. A notice after signing out while not connected. Security is the name of a page in Nextcloud's personal settings.
-#: mac/VoxNubis/App/AccountModel.swift:208
+#: mac/VoxNubis/App/AccountModel.swift:221
 msgid "Signed out on this Mac. The app password could not be revoked while not connected: remove it in your Nextcloud's settings, Security."
 msgstr ""
 
 #. A notice when the sign-in could not be stored. {reason} is the system's words for why, in English.
-#: mac/VoxNubis/App/AccountModel.swift:282
+#: mac/VoxNubis/App/AccountModel.swift:302
 msgid "The credential could not be kept in the Keychain ({reason}). You will be asked to sign in again at the next start."
 msgstr ""
 
 #. A notice on the sign-in page after the server revoked the app password.
-#: mac/VoxNubis/App/AccountModel.swift:303
+#: mac/VoxNubis/App/AccountModel.swift:324
 msgid "The server no longer accepts this sign-in: sign in again."
 msgstr ""
 
@@ -7522,7 +7522,7 @@ msgid "Join Muted"
 msgstr ""
 
 #. The certificate sheet's button that shows the whole certificate in the system's panel.
-#: mac/VoxNubis/Views/CertificateSheet.swift:55
+#: mac/VoxNubis/Views/CertificateSheet.swift:57
 msgid "Show Certificate…"
 msgstr ""
 

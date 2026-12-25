@@ -175,6 +175,18 @@ final class AccountModel {
         }
     }
 
+    /// The certificate sheet's Server row: the host, with the port where the address it was met at names one
+    /// ("localhost:8443"), as the sign-in page's address has it. Client Push's host, whose address the app does not
+    /// hold, shows alone.
+    var certificateServer: String {
+        guard let certificate else { return "" }
+        let address = certificateSigningIn.flatMap { try? serverAddress(typed: $0) } ?? details?.server
+        guard certificate.usedFor == nil, let address, let url = URL(string: address), let port = url.port,
+              url.host(percentEncoded: false)?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")) == certificate.host.lowercased()
+        else { return certificate.host }
+        return certificate.host.contains(":") ? "[\(certificate.host)]:\(port)" : "\(certificate.host):\(port)"
+    }
+
     func declineCertificate() {
         guard let certificate else { return }
         self.certificate = nil
@@ -194,6 +206,7 @@ final class AccountModel {
     func signOut() {
         let toldServer = account.signOut()
         Log.app.info("signed out, the server told: \(toldServer, privacy: .public)")
+        keepAddress()
         details = nil
         connected = false
         banner = nil
@@ -207,6 +220,13 @@ final class AccountModel {
         if !toldServer {
             notice = tr("Signed out on this Mac. The app password could not be revoked while not connected: remove it in your Nextcloud's settings, Security.", comment: "A notice after signing out while not connected. Security is the name of a page in Nextcloud's personal settings.")
         }
+    }
+
+    /// After a sign-out, by the person or by the server: the sign-in page's address field holds the server signed out
+    /// of, unless something is typed there already.
+    private func keepAddress() {
+        guard let server = details?.server, AppModel.shared.typedAddress.isEmpty else { return }
+        AppModel.shared.typedAddress = server.hasSuffix("/") ? String(server.dropLast()) : server
     }
 
     /// Sets the account's status (the sidebar's foot, the app menu); the server's then follows as `ownStatus`.
@@ -298,6 +318,7 @@ final class AccountModel {
             // The Focus as it is now, for the next list's rings.
             Notifier.shared.readFocus()
         case .signedOutByServer:
+            keepAddress()
             connected = false
             phase = .signIn
             notice = tr("The server no longer accepts this sign-in: sign in again.", comment: "A notice on the sign-in page after the server revoked the app password.")
