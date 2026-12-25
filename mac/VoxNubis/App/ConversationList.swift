@@ -13,8 +13,18 @@ import VoxCore
 @Observable
 final class ConversationList {
     /// The sections as shown: the core's, in the order held while the pointer moves over the list.
-    private(set) var sections = ConversationSections(favorites: [], conversations: [], archived: [], archivedBadge: 0,
+    private(set) var sections = ConversationSections(favorites: [], conversations: [], archived: [], unread: [], archivedBadge: 0,
                                                      archivedAttention: false, canArchive: false)
+
+    /// What the sidebar shows (View > Show, the filter at the sidebar's top), as Messages filters its list: all the
+    /// conversations, the unread ones, or the archived ones; kept in the app's settings.
+    var show: SidebarShow = ConversationList.storedShow {
+        didSet {
+            guard show != oldValue else { return }
+            UserDefaults.standard.set(show.rawValue, forKey: Self.showKey)
+            Log.app.info("list: shows \(self.show.rawValue, privacy: .public)")
+        }
+    }
 
     /// Counts the list's readings: what shows more of a conversation than its row (the details inspector) reads it
     /// again when this changes.
@@ -79,12 +89,6 @@ final class ConversationList {
 
     /// Why the last row action failed, shown at the top of the sidebar until closed.
     var failure: String?
-
-    /// The conversation whose archive was the first, which turned Unarchive on New Messages to All Messages: its
-    /// note shows at the top of the sidebar until closed, with Change… and Undo (docs/mac-design.md, "The sidebar").
-    var archiveNote: String?
-    /// The conversation archived last, whose Undo Archive is the undo manager's newest.
-    @ObservationIgnored private var lastArchived: String?
 
     /// New Conversation's sheet, open in the main window, and the way it opened (⌘N, ⇧⌘N, Join Open Conversation…).
     var starting: StartMode?
@@ -151,7 +155,7 @@ final class ConversationList {
     /// Signed out: nothing is shown or open.
     func clear() {
         accountKey = ""
-        sections = ConversationSections(favorites: [], conversations: [], archived: [], archivedBadge: 0,
+        sections = ConversationSections(favorites: [], conversations: [], archived: [], unread: [], archivedBadge: 0,
                                         archivedAttention: false, canArchive: false)
         openToken = nil
         UserDefaults.standard.removeObject(forKey: Self.openKey)
@@ -175,6 +179,7 @@ final class ConversationList {
                 favorites: held(sections.favorites, wanted.favorites),
                 conversations: held(sections.conversations, wanted.conversations),
                 archived: held(sections.archived, wanted.archived),
+                unread: held(sections.unread, wanted.unread),
                 archivedBadge: wanted.archivedBadge, archivedAttention: wanted.archivedAttention, canArchive: wanted.canArchive)
             resortWhenPointerRests()
         } else {
@@ -226,6 +231,22 @@ final class ConversationList {
                     return
                 }
             }
+        }
+    }
+
+    // MARK: What shows
+
+    private static let showKey = "sidebar.show"
+    private static var storedShow: SidebarShow {
+        SidebarShow(rawValue: UserDefaults.standard.string(forKey: showKey) ?? "") ?? .all
+    }
+
+    /// The rows the sidebar lists while not searching, for what it shows (`show`).
+    var shownRows: [ConversationRow] {
+        switch show {
+        case .all: sections.conversations
+        case .unread: sections.unread
+        case .archived: sections.archived
         }
     }
 
@@ -364,19 +385,13 @@ final class ConversationList {
         act(favorite ? "adding to Favorites" : "removing from Favorites", .favorite) { [account] in try await account.setFavorite(token: token, favorite: favorite) }
     }
 
-    /// Archive and Unarchive. Archived, Edit > Undo Archive brings it back, on the undo manager of the window it was
-    /// archived in (Linux's toast's Undo), once the server took it; Redo archives it again. The first archive on an
-    /// account still at Off turns Unarchive on New Messages to All Messages (the bridge, as Linux), and says so in
-    /// the sidebar's note.
+    /// Archive and Unarchive, the same every time. Archived, Edit > Undo Archive brings it back, on the undo manager
+    /// of the window it was archived in (Linux's toast's Undo), once the server took it; Redo archives it again. No
+    /// note says so, as Mail says nothing after its Archive.
     func setArchived(_ token: String, _ archived: Bool) {
         let manager = archived ? UndoAction.manager : nil
-        if !archived, archiveNote == token { archiveNote = nil }
-        act(archived ? "archiving" : "unarchiving", archived ? .archive : .unarchive, { [weak self, account] in
-            let comesBack = try await account.setArchived(token: token, archived: archived)
-            if comesBack {
-                self?.archiveNote = token
-                Log.app.info("list: the first archive turned on Unarchive on New Messages")
-            }
+        act(archived ? "archiving" : "unarchiving", archived ? .archive : .unarchive, { [account] in
+            try await account.setArchived(token: token, archived: archived)
         }, done: { [weak self] in if archived { self?.archived(token, manager: manager) } })
     }
 
@@ -386,26 +401,11 @@ final class ConversationList {
     }
 
     private func archived(_ token: String, manager: UndoManager?) {
-        lastArchived = token
         UndoAction.register(manager, name: Self.archiveUndoName) { [weak self] in
             guard let self else { return }
-            if self.archiveNote == token { self.archiveNote = nil }
-            if self.lastArchived == token { self.lastArchived = nil }
-            self.act("unarchiving", .unarchive) { [account] in _ = try await account.setArchived(token: token, archived: false) }
+            self.act("unarchiving", .unarchive) { [account] in try await account.setArchived(token: token, archived: false) }
             Log.app.info("list: undid Archive")
             UndoAction.register(manager, name: Self.archiveUndoName) { [weak self] in self?.setArchived(token, true) }
-        }
-    }
-
-    /// The first archive's note's Undo: Edit > Undo Archive where that is still this archive's, so the menu does not
-    /// offer it again, else Unarchive.
-    func undoArchiveNote() {
-        guard let token = archiveNote else { return }
-        archiveNote = nil
-        if lastArchived == token, let manager = UndoAction.manager, manager.canUndo, manager.undoActionName == Self.archiveUndoName {
-            manager.undo()
-        } else {
-            setArchived(token, false)
         }
     }
 
@@ -714,6 +714,31 @@ extension ListOrder {
         case .name: tr("Name", comment: "The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.")
         case .unreadFirst: tr("Unread First", comment: "The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.")
         case .manual: tr("Manual", comment: "The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.")
+        }
+    }
+}
+
+/// What the sidebar lists (View > Show, the filter at its top), as Messages for Mac filters its list.
+enum SidebarShow: String, CaseIterable, Identifiable {
+    case all, unread, archived
+
+    var id: String { rawValue }
+
+    /// Its name in View > Show and the filter's menu.
+    var title: String {
+        switch self {
+        case .all: tr("All Conversations", comment: "View > Show and the sidebar's filter: every conversation not archived.")
+        case .unread: tr("Unread", context: "filter", comment: "View > Show and the sidebar's filter: the conversations with unread messages.")
+        case .archived: tr("Archived", comment: "View > Show and the sidebar's filter: the archived conversations.")
+        }
+    }
+
+    /// The filter's symbol, as Messages' and Mail's filters have them.
+    var symbol: String {
+        switch self {
+        case .all: "bubble.left.and.bubble.right"
+        case .unread: "envelope.badge"
+        case .archived: "archivebox"
         }
     }
 }

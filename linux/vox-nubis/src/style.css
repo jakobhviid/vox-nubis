@@ -647,3 +647,10 @@ menubutton.call-hang-up > button {
   border-radius: 12px;
   padding: 4px 12px;
 }
+
+/* The Archived row pinned under the conversation list, above the account (`Window::archived_list`): the sidebar's own
+   background, as the list above it, rather than a bar's. */
+list.vox-archived-entry {
+  background: none;
+  padding-bottom: 0;
+}

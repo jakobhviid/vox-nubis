@@ -14,7 +14,7 @@ import VoxCore
 @MainActor
 @Observable
 final class DetailsModel {
-    enum Tab: Hashable { case info, people, shared }
+    enum Tab: Hashable { case info, people, shared, settings }
 
     /// A question before something that cannot be undone, as a sheet on the window with no default button.
     enum Question: Identifiable {

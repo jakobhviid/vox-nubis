@@ -289,7 +289,7 @@ after the fix below. `hpb_contract` did not run (the instance has no HPB).
 | Files | works (28 to 32) | Vox's picture went through the conversation subfolder; bob's file shared the classic way showed. |
 | Polls | works (33 to 39) | Create, vote, end. |
 | Threads | works (40 to 42) | A thread bob started showed with its reply count; Vox replied in it. |
-| Archive | works (43 to 50) | Archive, still archived after 40 s, Unarchive. As Talk 24 has no `unarchive` setting, the first archive's toast is the plain "Archived" with Undo (44), and Preferences, General has no Unarchive on New Messages (47). |
+| Archive | works (43 to 50) | Archive, still archived after 40 s, Unarchive. As Talk 24 has no `unarchive` setting, the toast is the plain "Archived" with Undo (44), and Preferences, General has no Unarchive on New Messages (47). |
 | Call with Talk's web client | works (51 to 56) | peer60 in the browser peer: each heard the other (Vox's 660 Hz at 662, the peer's 440 Hz at 435), Vox showed the peer's camera, over host candidates. |
 | Allow Guests with a password | fixed (59 to 64) | See below. |
 

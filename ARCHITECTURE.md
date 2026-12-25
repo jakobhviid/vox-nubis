@@ -2316,9 +2316,11 @@ The sidebar reads the core's list through the bridge (`shared/vox-bridge/src/con
 list is in the core and shared with Linux, so the Mac renders and asks.
 
 - **Sections from the core.** `vox_core::sidebar` builds the sidebar's sections from the driver's list: Favorites,
-  Conversations and Archived (breakout rooms left out), sorted by `SortOrder` or by a manual order, filtered by a
-  search's text (archived matches then listed with the others), with Archived's badge and whether it needs the
-  person (`conversations::archived_badge`). The search's text goes through Go To's engine (`quickpick`, "The palette's
+  Conversations, Archived and Unread (the favourites and the rest with unread messages, not archived; breakout
+  rooms left out), sorted by `SortOrder` or by a manual order, filtered by a search's text (archived matches then
+  listed with the others), with Archived's badge and whether it needs the person (`conversations::archived_badge`).
+  The sidebar's filter (All Conversations, Unread, Archived) only chooses which of them Swift lists, so the rule of
+  what is unread or archived stays the core's. The search's text goes through Go To's engine (`quickpick`, "The palette's
   engine"), and while it is typed the sidebar shows the bridge's `Palette` rows for it ("Go To on the Mac"), so the
   field, the Mac's Go To and Linux's Go To find the same conversations in the same order for the same text. It also holds the order shown while the pointer is over the list
   (`sidebar::held_order`). `Account::conversations` hands Swift `ConversationSections` of `ConversationRow` records:
@@ -2330,7 +2332,11 @@ list is in the core and shared with Linux, so the Mac renders and asks.
 - **Row actions in the driver.** Favourite, archive, mark read and unread, the notifications level, leave and
   starting a one-to-one are `AccountDriver` methods (`set_favorite`, `set_archived`, `mark_read`, `mark_unread`,
   `set_notification_level`, `leave`, `one_to_one`): each puts its result in the list at once and holds it against
-  lists asked for before, and the bridge's async calls wrap them and tell `ListUpdated`. Linux's window still has
+  lists asked for before, and the bridge's async calls wrap them and tell `ListUpdated`. Unarchiving on one's own
+  message is the driver's too, in `AccountDriver::timeline_newest`, which both apps call with the open
+  conversation's newest message (`conversations::unarchives_on_send`): one place for every way a message leaves
+  (text, files, voice, polls, the call's chat), and a message found as the conversation opens, not newer than the
+  list's, never counts. It tells `ListUpdated` once the server answers. Linux's window still has
   its own copies of these (ROADMAP.md, M3, step 4).
 - **Opening in passing.** `Passing` is the core's rule for a selection the arrow keys move (open once it rests for
   300 ms); the app tells a key's move from a click with a local key monitor. `set_open` tells the driver which

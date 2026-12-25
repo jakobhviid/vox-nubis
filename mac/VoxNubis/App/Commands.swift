@@ -20,7 +20,6 @@ struct ListCommands: Commands {
     @FocusedValue(\.composer) private var composer
     @FocusedValue(\.timeline) private var timeline
     @Environment(\.openWindow) private var openWindow
-    @AppStorage("sidebar.archivedExpanded") private var archivedExpanded = false
     /// Read so the text size items' dimming follows the size (`TextSize` keeps it here).
     @AppStorage("text.sizeStep") private var sizeStep = 1
 
@@ -173,7 +172,18 @@ struct ListCommands: Commands {
                     Text(order.title).tag(order)
                 }
             }
-            Toggle(tr("Show Archived", comment: "A View menu item, ticked while the sidebar shows the archived conversations."), isOn: $archivedExpanded)
+            // As Messages' View menu filters its list, its choices in the menu itself; the sidebar's filter button is
+            // the same choice.
+            Divider()
+            Section(tr("Show", comment: "The View menu section over what the sidebar lists (All Conversations, Unread, Archived).")) {
+                Picker(tr("Show", comment: "The View menu section over what the sidebar lists (All Conversations, Unread, Archived)."), selection: Binding(get: { model.account.list.show }, set: { model.account.list.show = $0 })) {
+                    ForEach(SidebarShow.allCases) { show in
+                        Text(show.title).tag(show)
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            }
             Divider()
             Button(MenuCommand.title("threads")) { commands?.run("threads") }
                 .menuKey("threads")

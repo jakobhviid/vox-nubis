@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 227 | 225 |
+| Built | 230 | 229 |
 | Partly | 1 | 12 |
 | Not built | 16 | 23 |
-| N/A | 34 | 18 |
+| N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 9 |
 
-Of the 278 rows, 147 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-27 are **not yet** (a step brings it), 97 **on purpose**, 6 **gaps** and 1 **unclear**, counted from the rows' first
+Of the 282 rows, 149 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+27 are **not yet** (a step brings it), 99 **on purpose**, 6 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 6 gap rows make the 5 items below.
 
 ### The gaps, with a recommendation
@@ -270,9 +270,11 @@ The rows behind each are marked **gap** in the tables below.
 | Row menu | Built | Built [1] | |
 | Swipes on a row | N/A | Built (unchecked) [14] | on purpose |
 | Arrow keys open after a rest | N/A [2] | Built | on purpose |
-| Archived | Built (a page) | Built (a folded section) | on purpose |
+| Archived | Built (a page, its row pinned) | Built (the sidebar's filter) [15] | on purpose |
+| Show Unread | N/A | Built (the sidebar's filter) [15] | on purpose |
 | Archive's Undo | Built (toast) | Built (⌘Z) | on purpose |
-| The first archive's nudge | Built (toast) | Built (a note in the sidebar) | on purpose |
+| An open archived conversation says so | Built (the subtitle) | Built (a bar) [15] | on purpose |
+| Sending a message unarchives | Built | Built | |
 | Leave, with Archive Instead | Built | Built | |
 | Next and previous conversation, unread | Built (Alt+↑, Alt+↓) | Built (⌃Tab, ⌥⌘↓) [13] | on purpose (keys) |
 | Favourites by number (⌘1 to ⌘9) | N/A | Built | on purpose (Alt and a number are the areas on Linux) |
@@ -284,6 +286,8 @@ The rows behind each are marked **gap** in the tables below.
 | New Group, Join Open Conversation | Built | Built | |
 | First message to someone new | Built | Built | |
 | Details panel or inspector | Built (pages) | Built (tabs) | on purpose |
+| Archive beside Leave in the details | Built | Built | |
+| Moderators' settings apart from one's own | Built (a page, no row for members) | Built (a Settings tab) | on purpose |
 | Edit name, description, picture | Built | Built [5] | on purpose (the colours) |
 | Participants, moderation, bans | Built | Built | |
 | Add People | Built (a page) | Built (a sheet) | on purpose |
@@ -340,8 +344,8 @@ The rows behind each are marked **gap** in the tables below.
    checked.
 11. The Mac shows the favourites as Messages shows its pinned conversations: a grid three across of round pictures
    with names, a one-to-one's presence dot with its mark at the lower right and the unread capsule at the upper right
-   as an app's badge, no section headers above them or the other conversations; Archived stays
-   a folded section. Linux keeps titled sections, as GNOME's sidebars do, and with Show Favorites as a Grid
+   as an app's badge, no section headers above them or the other conversations; Archived is
+   the filter's (note 15). Linux keeps titled sections, as GNOME's sidebars do, and with Show Favorites as a Grid
    (Preferences, Appearance, on by default) its favourites are such tiles at the top too, under the Favorites
    heading, with the core's dot and capsule as on a row; off, they are rows. The row menu, VoiceOver's actions and Manual
    sorting by dragging are the same on both.
@@ -354,6 +358,12 @@ The rows behind each are marked **gap** in the tables below.
 14. The Mac's swipe actions (Read or Unread, Archive with its Undo) were checked on the test VM through each row's
    accessibility actions; the gesture itself needs a trackpad, which the VM has not (its scroll events do not reach a
    list's swipes).
+15. The Mac follows Messages for Mac: its filter over the sidebar (All Conversations, Unread, Archived, in the View
+   menu too) lists the unread or archived conversations under their title with Show All, and carries Archived's
+   badge; an open archived conversation has a bar under the toolbar with Unarchive, as the Mac's title has no
+   subtitle. Linux pushes the Archived page from a row pinned above the account, as GNOME's sidebars push a
+   sub-list, and says "Archived" in the header's subtitle; it has no Unread filter (Next Unread, Alt+Shift+↓, steps
+   through them).
 
 ## Search and Go To
 

@@ -94,10 +94,11 @@ pub struct Settings {
     /// (`favorites_grid_chosen`), the default stands, whatever a file written before kept.
     pub favorites_grid: bool,
     pub favorites_grid_chosen: bool,
-    /// Conversations have been archived in Vox Nubis before, by account key: the first archive may turn on Talk's
-    /// Unarchive on New Messages and says so.
+    /// Accounts, by key, on which an earlier Vox Nubis archived a conversation, written by versions whose first
+    /// archive turned on Talk's Unarchive on New Messages: that archive decided the setting, so the default is not
+    /// given there again ([`Settings::unarchive_default_due`]). Read, never written.
     pub archived_before: Vec<String>,
-    /// The person chose Unarchive on New Messages in Preferences, by account key: the first archive leaves it be.
+    /// The person chose Unarchive on New Messages in Preferences, by account key: the default leaves it be.
     pub unarchive_chosen: Vec<String>,
     /// Vox Nubis's default for Unarchive on New Messages, All Messages, was given on the account, by key
     /// ([`Settings::unarchive_default_due`]): not again, so Off chosen later, anywhere, stays.
@@ -143,32 +144,11 @@ impl Settings {
         !matches!(self.noise_suppression.as_str(), "off" | "platform")
     }
 
-    /// Whether archiving now on the account `key`, whose Talk setting Unarchive on New Messages is `unarchive`, is the
-    /// first archive that turns that setting to All Messages (SPEC.md, "Conversations"): nothing archived in Vox Nubis
-    /// on the account before, the setting not chosen in the app, and still the server's default (Off). Its outcome
-    /// says so, with the way to the setting.
-    /// Not where Vox Nubis's default was already given on the account (`unarchive_default_due`): the first archive
-    /// then catches an account whose default could not be given as it connected.
-    pub fn first_archive(&self, key: &str, unarchive: Option<talk_api::settings::Unarchive>) -> bool {
-        let key = key.to_string();
-        !self.archived_before.contains(&key)
-            && !self.unarchive_chosen.contains(&key)
-            && !self.unarchive_given.contains(&key)
-            && unarchive == Some(talk_api::settings::Unarchive::Never)
-    }
-
-    /// Whether the first archive in Vox Nubis on the account `key` says that an archived conversation comes back when
-    /// someone writes, with the way to the setting, its setting being `unarchive`: nothing archived here before, and
-    /// the setting at All Messages (Vox Nubis's default, given as the account connected, or the person's own).
-    pub fn first_archive_says_it_comes_back(&self, key: &str, unarchive: Option<talk_api::settings::Unarchive>) -> bool {
-        !self.archived_before.iter().any(|kept| kept == key) && unarchive == Some(talk_api::settings::Unarchive::Always)
-    }
-
     /// Whether Vox Nubis's default for Talk's Unarchive on New Messages, All Messages, is still to be given on the
     /// account `key`, whose setting is `unarchive` (SPEC.md, "Archived conversations"): once per account, as it
-    /// connects, where the setting is still the server's default (Off), was not chosen in the app, and the first
-    /// archive did not already decide it. Mentions Only or All Messages chosen anywhere stays, and so does Off chosen
-    /// after the default was given.
+    /// connects, where the setting is still the server's default (Off), was not chosen in the app, and no earlier
+    /// version's first archive decided it (`archived_before`). Mentions Only or All Messages chosen anywhere stays, and
+    /// so does Off chosen after the default was given.
     pub fn unarchive_default_due(&self, key: &str, unarchive: Option<talk_api::settings::Unarchive>) -> bool {
         let kept = |list: &[String]| list.iter().any(|kept| kept == key);
         !kept(&self.unarchive_given)
@@ -183,15 +163,6 @@ impl Settings {
             return false;
         }
         self.unarchive_given.push(key.to_string());
-        true
-    }
-
-    /// A conversation was archived on the account `key`: its next archive is not the first. Whether that changed.
-    pub fn archived_on(&mut self, key: &str) -> bool {
-        if self.archived_before.iter().any(|kept| kept == key) {
-            return false;
-        }
-        self.archived_before.push(key.to_string());
         true
     }
 
@@ -338,23 +309,6 @@ mod tests {
     }
 
     #[test]
-    fn only_the_first_archive_on_an_account_still_off_turns_unarchive_on() {
-        use talk_api::settings::Unarchive;
-        let mut settings = Settings::default();
-        assert!(settings.first_archive("ann@lab", Some(Unarchive::Never)));
-        assert!(!settings.first_archive("ann@lab", Some(Unarchive::Mention)), "a setting already chosen on the server stays");
-        assert!(!settings.first_archive("ann@lab", None), "a server without the setting");
-        assert!(settings.archived_on("ann@lab"));
-        assert!(!settings.archived_on("ann@lab"), "kept once");
-        assert!(!settings.first_archive("ann@lab", Some(Unarchive::Never)), "only the first");
-        assert!(settings.first_archive("ben@lab", Some(Unarchive::Never)), "each account has its first");
-        settings.unarchive_chosen.push("ben@lab".into());
-        assert!(!settings.first_archive("ben@lab", Some(Unarchive::Never)), "chosen in the app, Off stays");
-        assert!(settings.unarchive_default_given("cid@lab"));
-        assert!(!settings.first_archive("cid@lab", Some(Unarchive::Never)), "Off chosen after the default was given stays");
-    }
-
-    #[test]
     fn unarchive_is_turned_on_once_per_account_where_nobody_chose() {
         use talk_api::settings::Unarchive;
         let mut settings = Settings::default();
@@ -367,20 +321,9 @@ mod tests {
         assert!(!settings.unarchive_default_due("ann@lab", Some(Unarchive::Never)), "Off chosen after it was given stays");
         settings.unarchive_chosen.push("ben@lab".into());
         assert!(!settings.unarchive_default_due("ben@lab", Some(Unarchive::Never)), "Off chosen in the app stays");
-        settings.archived_on("cid@lab");
-        assert!(!settings.unarchive_default_due("cid@lab", Some(Unarchive::Never)), "the first archive decided it already");
+        settings.archived_before.push("cid@lab".into());
+        assert!(!settings.unarchive_default_due("cid@lab", Some(Unarchive::Never)), "an earlier version's first archive decided it");
         assert!(settings.unarchive_default_due("dan@lab", Some(Unarchive::Never)), "each account has its own");
-    }
-
-    #[test]
-    fn the_first_archive_says_it_comes_back_where_the_setting_is_all_messages() {
-        use talk_api::settings::Unarchive;
-        let mut settings = Settings::default();
-        assert!(settings.first_archive_says_it_comes_back("ann@lab", Some(Unarchive::Always)));
-        assert!(!settings.first_archive_says_it_comes_back("ann@lab", Some(Unarchive::Mention)));
-        assert!(!settings.first_archive_says_it_comes_back("ann@lab", Some(Unarchive::Never)));
-        settings.archived_on("ann@lab");
-        assert!(!settings.first_archive_says_it_comes_back("ann@lab", Some(Unarchive::Always)), "only the first archive");
     }
 
     #[test]

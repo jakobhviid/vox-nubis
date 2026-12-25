@@ -18,7 +18,6 @@ use std::time::Instant;
 use talk_api::capabilities::TalkCapabilities;
 use talk_api::conversations::{Conversation, ConversationType, NotificationLevel};
 use talk_api::search::MessageSearch;
-use talk_api::settings::{TalkSetting, Unarchive};
 use talk_api::user_status::StatusType;
 use vox_core::conversations::{self as core_conversations, RowPreview, SortOrder as CoreOrder};
 use vox_core::pictures::EmojiAvatar;
@@ -197,9 +196,11 @@ pub struct ConversationSections {
     pub favorites: Vec<ConversationRow>,
     /// The rest not archived; while searching, the archived matches after them (marked by their `archived`).
     pub conversations: Vec<ConversationRow>,
-    /// Folded at the foot; empty while searching.
+    /// The archived ones, the sidebar's Show Archived; empty while searching.
     pub archived: Vec<ConversationRow>,
-    /// The Archived header's badge: how many archived ones need the person; zero shows none.
+    /// The favourites and the rest with something unread, not archived: the sidebar's Show Unread.
+    pub unread: Vec<ConversationRow>,
+    /// The Archived filter's badge: how many archived ones need the person; zero shows none.
     pub archived_badge: u32,
     /// Something archived needs the person: the badge in the accent colour.
     pub archived_attention: bool,
@@ -358,6 +359,7 @@ impl Account {
             favorites: self.rows(sections.favorites),
             conversations: self.rows(sections.conversations),
             archived: self.rows(sections.archived),
+            unread: self.rows(sections.unread),
             archived_badge: u32::try_from(sections.archived_badge).unwrap_or(u32::MAX),
             archived_attention: sections.archived_attention,
             can_archive,
@@ -396,44 +398,10 @@ impl Account {
         result
     }
 
-    /// Archive or Unarchive. The first archive in Vox Nubis on an account whose Unarchive on New Messages is still Off,
-    /// and neither chosen in Settings nor given Vox Nubis's default as it connected, turns it to All Messages, as
-    /// Linux's does (`Settings::first_archive`). True when this is the first archive here and the setting is All
-    /// Messages (turned on now, or before: `Settings::first_archive_says_it_comes_back`), so the app says an archived
-    /// conversation comes back when someone writes. Failing, the setting is left and the archive stands.
-    pub async fn set_archived(&self, token: String, archived: bool) -> Result<bool, BridgeError> {
+    /// Archive or Unarchive: the same every time; the app offers Undo (Edit > Undo Archive).
+    pub async fn set_archived(&self, token: String, archived: bool) -> Result<(), BridgeError> {
         let driver = self.driver.clone();
-        let session = self.driver.session();
-        let key = session.as_ref().map(|session| session.account.key());
-        let first = archived
-            && session
-                .as_ref()
-                .zip(key.as_ref())
-                .is_some_and(|(session, key)| self.settings.get().first_archive(key, session.talk().unarchive()));
-        let says = archived
-            && session
-                .as_ref()
-                .zip(key.as_ref())
-                .is_some_and(|(session, key)| self.settings.get().first_archive_says_it_comes_back(key, session.talk().unarchive()));
-        let result = cancellable(None, async move {
-            driver.set_archived(&token, archived).await?;
-            // The setting is a help, not the archive's part.
-            let comes_back = match driver.session().filter(|_| first) {
-                Some(session) => session.client.set_talk_setting(TalkSetting::Unarchive(Unarchive::Always)).await.is_ok(),
-                None => false,
-            };
-            if comes_back {
-                // The capabilities carry the setting: Settings shows it at once.
-                driver.capabilities_now().await;
-            }
-            Ok(comes_back || says)
-        })
-        .await;
-        if let Some(key) = key.filter(|key| archived && result.is_ok() && !self.settings.get().archived_before.contains(key)) {
-            self.settings.change(|settings| {
-                settings.archived_on(&key);
-            });
-        }
+        let result = cancellable(None, async move { Ok(driver.set_archived(&token, archived).await?) }).await;
         self.list_changed();
         result
     }

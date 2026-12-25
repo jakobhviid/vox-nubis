@@ -3314,7 +3314,8 @@ impl ConversationView {
 
     /// The header's subtitle (DESIGN.md, "The main window"): in a one-to-one the other person's status, its message
     /// and when they are back; in a group how many people and how many online, from the participants last fetched;
-    /// "In a call" first while this client is in the conversation's call. The description is the details panel's.
+    /// "In a call" first while this client is in the conversation's call, and "Archived" before all while it is archived.
+    /// The description is the details panel's.
     fn show_subtitle(&self) {
         let in_call = self.window.upgrade().is_some_and(|window| window.in_call(&self.token));
         let conversation = self.conversation.borrow();
@@ -3333,7 +3334,7 @@ impl ConversationView {
         } else {
             String::new()
         };
-        self.title.set_subtitle(&vox_core::conversations::header_subtitle(in_call, one_to_one, &line));
+        self.title.set_subtitle(&vox_core::conversations::header_subtitle(in_call, conversation.is_archived, one_to_one, &line));
     }
 
     /// Fetches the participants for the header's count (one request; the details panel shares what it fetches).

@@ -6,14 +6,17 @@ import VoxCore
 
 /// The conversation's details, the split view's inspector at its trailing edge, 300 points wide (docs/mac-design.md,
 /// "The details inspector"): the picture, name and description at the top with Edit… for moderators, then a segmented
-/// control with three tabs, Info, People and Shared, as Xcode's and Keynote's inspectors have tabs where Linux pushes
-/// pages, so each part is one click from any other. What it offers is the core's (`DetailsModel.offers`); what is not
-/// offered is not shown.
+/// control with the tabs Info, People and Shared, and Settings for moderators, as Xcode's and Keynote's inspectors
+/// have tabs where Linux pushes pages, so each part is one click from any other. Info holds what is the person's own
+/// (notifications, Archive beside Leave), Settings what moderators change for everyone. What it offers is the core's
+/// (`DetailsModel.offers`); what is not offered is not shown.
 struct DetailsInspector: View {
     @Bindable var model: DetailsModel
     let row: ConversationRow
     /// Leave Conversation…: the window's own question (`LeaveQuestion`), as the menus ask it.
     let leave: () -> Void
+    /// Archive Conversation or Unarchive Conversation, as the menus do it (Edit > Undo Archive after).
+    let archive: (Bool) -> Void
     @FocusState private var tabsFocused: Bool
 
     var body: some View {
@@ -25,6 +28,7 @@ struct DetailsInspector: View {
                     Text(tr("Info", comment: "The details inspector's tab: the conversation's description and settings.")).tag(DetailsModel.Tab.info)
                     if details.offers.people { Text(tr("People", comment: "The details inspector's tab: the participants.")).tag(DetailsModel.Tab.people) }
                     Text(tr("Shared", comment: "The details inspector's tab: the pictures, files, links and polls shared in the conversation.")).tag(DetailsModel.Tab.shared)
+                    if details.offers.moderation { Text(tr("Settings", comment: "The details inspector's tab, for moderators: the conversation's settings, guests, Clear History and Delete.")).tag(DetailsModel.Tab.settings) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -32,9 +36,13 @@ struct DetailsInspector: View {
                 .padding(.horizontal, 16).padding(.bottom, 6)
                 switch model.tab {
                 case .info:
-                    InfoTab(model: model, details: details, leave: leave)
+                    InfoTab(model: model, details: details, leave: leave, archive: archive)
                 case .people where details.offers.people:
                     PeopleTab(model: model, offers: details.offers)
+                case .settings where details.offers.moderation:
+                    SettingsTab(model: model, details: details)
+                case .settings:
+                    InfoTab(model: model, details: details, leave: leave, archive: archive)
                 case .people, .shared:
                     SharedTab(model: model)
                 }
@@ -162,29 +170,36 @@ private struct DetailsHeader: View {
 
 // MARK: Info
 
-/// Notifications, the conversation's settings for moderators, guests, and the red rows at the foot.
+/// What is the person's own: notifications, a member's link while guests may join, and at the foot Archive
+/// Conversation beside Leave Conversation….
 private struct InfoTab: View {
     let model: DetailsModel
     let details: ConversationDetails
     let leave: () -> Void
-    @State private var choosingTime = false
-    @State private var lobbyTime = Date()
+    let archive: (Bool) -> Void
 
     private static let levels = levelChoices()
-    private static let expirations = expirationChoices()
-    private static let openTo = openToChoices()
 
     var body: some View {
         let offers = details.offers
         Form {
             if offers.notifications { notifications(offers) }
-            if offers.settings { settings(offers) }
-            if offers.guests || offers.link { guests(offers) }
-            if offers.clearHistory || offers.leave || offers.delete {
+            // Moderators have the link with Allow Guests, in Settings.
+            if offers.link && !offers.guests { GuestsSection(model: model, details: details) }
+            if offers.archive || offers.leave {
                 Section {
-                    if offers.clearHistory { DestructiveRow(title: tr("Clear History…", comment: "The details inspector: deletes every message, after asking.")) { model.question = .clearHistory } }
+                    if offers.archive {
+                        Button(details.archived
+                               ? tr("Unarchive Conversation", comment: "The details inspector, beside Leave Conversation: back to the conversation list.")
+                               : tr("Archive Conversation", comment: "The details inspector, beside Leave Conversation: out of the conversation list, into Archived.")) {
+                            archive(!details.archived)
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Color.accentColor)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
                     if offers.leave { DestructiveRow(title: tr("Leave Conversation…", comment: "A conversation's menu item: leaves it, after asking."), action: leave) }
-                    if offers.delete { DestructiveRow(title: tr("Delete Conversation…", comment: "The details inspector: deletes the conversation for everyone, after asking.")) { model.question = .delete } }
                 }
             }
         }
@@ -219,6 +234,33 @@ private struct InfoTab: View {
                 }
             }
         }
+    }
+}
+
+/// What moderators change for everyone (`DetailsOffers.moderation`): the conversation's settings, guests, and the
+/// red rows at the foot, Clear History… and Delete Conversation….
+private struct SettingsTab: View {
+    let model: DetailsModel
+    let details: ConversationDetails
+    @State private var choosingTime = false
+    @State private var lobbyTime = Date()
+
+    private static let expirations = expirationChoices()
+    private static let openTo = openToChoices()
+
+    var body: some View {
+        let offers = details.offers
+        Form {
+            if offers.settings { settings(offers) }
+            if offers.guests { GuestsSection(model: model, details: details) }
+            if offers.clearHistory || offers.delete {
+                Section {
+                    if offers.clearHistory { DestructiveRow(title: tr("Clear History…", comment: "The details inspector: deletes every message, after asking.")) { model.question = .clearHistory } }
+                    if offers.delete { DestructiveRow(title: tr("Delete Conversation…", comment: "The details inspector: deletes the conversation for everyone, after asking.")) { model.question = .delete } }
+                }
+            }
+        }
+        .formStyle(.grouped)
     }
 
     @ViewBuilder private func settings(_ offers: DetailsOffers) -> some View {
@@ -315,8 +357,16 @@ private struct InfoTab: View {
             }
         }
     }
+}
 
-    @ViewBuilder private func guests(_ offers: DetailsOffers) -> some View {
+/// Guests: for moderators Allow Guests and the password, in Settings; the link for them, and for everyone in Info
+/// while guests may join.
+private struct GuestsSection: View {
+    let model: DetailsModel
+    let details: ConversationDetails
+
+    var body: some View {
+        let offers = details.offers
         Section(tr("Guests", comment: "The details inspector: the heading over the settings for guests.")) {
             if offers.guests {
                 Toggle(isOn: Binding(get: { details.guestsAllowed }, set: { model.setGuests($0) })) {

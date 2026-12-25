@@ -4,8 +4,9 @@ import UniformTypeIdentifiers
 import VoxCore
 
 /// The sidebar (docs/mac-design.md, "The sidebar"): a source list, as Messages' own: the favourites as a grid of large
-/// round pictures three across, the conversations under them with no header, and Archived (folded by default, its
-/// header carrying the badge of what needs the person) as a disclosure; while searching, Go To's
+/// round pictures three across and the conversations under them with no header; or, chosen with the filter at its top
+/// (`SidebarFilter`, View's All Conversations, Unread and Archived, as Messages filters its list), the unread or the
+/// archived conversations alone, under their title with Show All; while searching, Go To's
 /// rows for the text (docs/palette.md, decision 7: the card's engine, its results in the sidebar's own sections:
 /// Conversations, People, Commands) and, once typing rests, a Messages section with the server's matches, ending in
 /// "Search messages for", which opens Go To's message mode. The connection's banner and a notice sit at its top, under
@@ -21,8 +22,6 @@ struct Sidebar: View {
     let activate: (PaletteRow) -> Void
 
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.openSettings) private var openSettings
-    @AppStorage("sidebar.archivedExpanded") private var archivedExpanded = false
 
     var body: some View {
         let sections = list.sections
@@ -44,7 +43,7 @@ struct Sidebar: View {
         List(selection: $list.selection) {
             // The connection's banner and a failure's notice: rows of the source list, not boxes of a colour of
             // their own over it (docs/mac-design.md, "macOS 27's look").
-            if account.banner != nil || list.failure != nil || list.archiveNote != nil {
+            if account.banner != nil || list.failure != nil {
                 Section {
                     if let banner = account.banner {
                         ConnectionBanner(banner: banner, retry: account.retry)
@@ -54,18 +53,18 @@ struct Sidebar: View {
                         NoticeView(text: failure) { list.failure = nil }
                             .selectionDisabled()
                     }
-                    if list.archiveNote != nil {
-                        ArchiveNote(change: {
-                            UserDefaults.standard.set("general", forKey: SettingsWindow.tabKey)
-                            openSettings()
-                        }, undo: list.undoArchiveNote) { list.archiveNote = nil }
-                            .selectionDisabled()
-                    }
                 }
             }
             if searching {
                 foundSections
                 messagesSection
+            } else if list.show != .all {
+                // Unread or Archived: their rows alone, under a title that says which, with the way back.
+                Section {
+                    rows(list.shownRows, searching: false)
+                } header: {
+                    FilterTitle(list: list)
+                }
             } else {
                 if !sections.favorites.isEmpty {
                     Section {
@@ -78,13 +77,6 @@ struct Sidebar: View {
                 if !sections.conversations.isEmpty || sections.favorites.isEmpty {
                     Section {
                         rows(sections.conversations, searching: searching)
-                    }
-                }
-                if !sections.archived.isEmpty {
-                    Section(isExpanded: $archivedExpanded) {
-                        rows(sections.archived, searching: searching)
-                    } header: {
-                        header(tr("Archived", comment: "The sidebar's heading over the archived conversations."), badge: sections.archivedBadge, accent: sections.archivedAttention)
                     }
                 }
             }
@@ -120,10 +112,10 @@ struct Sidebar: View {
             if searching, !KeyboardNavigation.justMoved, let tag, let found = list.foundConversation(tag) {
                 list.pickedFound(found)
             }
-            // A conversation chosen elsewhere (Go to Conversation, a window) shows its row: its folded section opens.
-            if let tag, let row = list.row(tag) {
-                if row.archived && !searching { archivedExpanded = true }
-                // Once the section is open, the row scrolls into view (a visible row stays where it is).
+            // A conversation chosen elsewhere (Go to Conversation, a window) shows its row where the list has it: it
+            // scrolls into view (a visible row stays where it is). One the filter leaves out says so itself (archived,
+            // its bar under the toolbar).
+            if let tag, list.row(tag) != nil {
                 DispatchQueue.main.async { proxy.scrollTo(tag) }
             }
             list.selectionChanged(to: tag, byKeyboard: KeyboardNavigation.justMoved) { openWindow(value: $0) }
@@ -131,6 +123,17 @@ struct Sidebar: View {
         .overlay {
             if searching && nothingFound {
                 ContentUnavailableView.search(text: list.filter)
+            } else if !searching && list.show != .all && list.shownRows.isEmpty {
+                ContentUnavailableView {
+                    Label(list.show == .archived
+                          ? tr("No Archived Conversations", comment: "The sidebar showing the archived conversations, while there are none.")
+                          : tr("No Unread Conversations", comment: "The sidebar showing the unread conversations, while there are none."),
+                          systemImage: list.show.symbol)
+                } description: {
+                    if list.show == .archived {
+                        Text(tr("Archive a conversation from its menu to tidy the list.", comment: "Under No Archived Conversations in the sidebar."))
+                    }
+                }
             }
         }
     }
@@ -202,23 +205,6 @@ struct Sidebar: View {
                 .accessibilityAction(named: tr("Open in New Window", comment: "A conversation's menu item and VoiceOver action: the conversation in a window of its own.")) { openWindow(value: row.token) }
         }
         .onMove(perform: list.reorderable ? { offsets, destination in list.move(in: rows, from: offsets, to: destination) } : nil)
-    }
-
-    private func header(_ title: String, badge: UInt32 = 0, accent: Bool = false) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            if badge > 0 {
-                Badge(text: capsuleText(count: badge, mentioned: false), accent: accent)
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(badge == 0 ? title : accent
-            ? tr(one: "{title}, {count} needs attention", other: "{title}, {count} need attention", count: Int(badge), ["title": title], comment: "What VoiceOver says of the sidebar's Archived heading when archived conversations mention one or ring. {title} is Archived.")
-            : tr(one: "{title}, {count} unread", other: "{title}, {count} unread", count: Int(badge), ["title": title], comment: "What VoiceOver says of the sidebar's Archived heading with unread archived conversations. {title} is Archived."))
-        .contextMenu {
-            SortPicker(list: list)
-        }
     }
 
     /// The server's messages for the text and tokens, page after page as the last one shows, each opening its
@@ -323,32 +309,76 @@ struct FavoritesGrid: View {
     }
 }
 
-/// The first archive's note (Linux's first archive toast): an archived conversation comes back when someone writes,
-/// since that archive turned Unarchive on New Messages to All Messages; Change… opens Settings at General, where the
-/// setting is, and Undo brings the conversation back (Edit > Undo Archive too).
-struct ArchiveNote: View {
-    let change: () -> Void
-    let undo: () -> Void
-    let close: () -> Void
+/// The title over the unread or archived conversations (`ConversationList.show`), with Show All back to every
+/// conversation, as Messages heads a filtered list with its name; its context menu has Sort Conversations By.
+struct FilterTitle: View {
+    @Bindable var list: ConversationList
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(systemName: "archivebox").foregroundStyle(.secondary)
-                Text(tr("Archived. It comes back when someone writes.", comment: "The note after the first archive: an archived conversation comes back to the list when a message comes.")).lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Button(tr("Close", comment: "The button that closes a notice in the window."), systemImage: "xmark", action: close)
-                    .labelStyle(.iconOnly).buttonStyle(.borderless)
-                    .help(tr("Close", comment: "The button that closes a notice in the window."))
-            }
-            HStack(spacing: 8) {
-                Button(tr("Change…", comment: "The note after the first archive: opens Settings where the setting is."), action: change)
-                Button(tr("Undo", comment: "The note after the first archive: brings the conversation back."), action: undo)
-            }
-            .controlSize(.small)
-            .padding(.leading, 24)
+        HStack(alignment: .firstTextBaseline) {
+            Text(list.show.title)
+                .font(.headline)
+                .foregroundStyle(.primary)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button(tr("Show All", comment: "Over the unread or archived conversations in the sidebar: back to every conversation.")) { list.show = .all }
+                .buttonStyle(.link)
+                .controlSize(.small)
+                .help(tr("All Conversations", comment: "View > Show and the sidebar's filter: every conversation not archived."))
         }
+        .padding(.trailing, 14)
+        .textCase(nil)
+        .contextMenu {
+            SortPicker(list: list)
+        }
+    }
+}
+
+/// The filter at the sidebar's top, as Messages' (a toolbar button over the sidebar): All Conversations, Unread or
+/// Archived, each with its symbol, the one shown ticked, the same as View's items. Filled while it shows less than
+/// all; Archived's attention badge (`archivedBadge`, in the accent while something there needs the person) rides on
+/// it, as the archive's sign wherever the list is.
+struct SidebarFilter: View {
+    @Bindable var list: ConversationList
+
+    var body: some View {
+        let sections = list.sections
+        Menu {
+            Picker(tr("Show", comment: "The View menu section over what the sidebar lists (All Conversations, Unread, Archived)."), selection: $list.show) {
+                ForEach(SidebarShow.allCases) { show in
+                    if show != .archived || sections.canArchive || list.show == .archived {
+                        Label(show.title, systemImage: show.symbol).tag(show)
+                    }
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Label(tr("Filter", comment: "The sidebar's filter button: what the list shows; its tooltip and name for VoiceOver."),
+                  systemImage: list.show == .all ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+        }
+        .menuIndicator(.hidden)
+        .overlay(alignment: .topTrailing) {
+            if sections.archivedBadge > 0 && list.show != .archived {
+                Badge(text: capsuleText(count: sections.archivedBadge, mentioned: false), accent: sections.archivedAttention)
+                    .offset(x: 6, y: -1)
+                    .allowsHitTesting(false)
+            }
+        }
+        .help(tr("Filter", comment: "The sidebar's filter button: what the list shows; its tooltip and name for VoiceOver."))
+        .accessibilityLabel(filterLabel(sections))
+        .accessibilityValue(list.show.title)
+    }
+
+    /// What VoiceOver calls the filter, with Archived's badge.
+    private func filterLabel(_ sections: ConversationSections) -> String {
+        let badge = Int(sections.archivedBadge)
+        guard badge > 0 && list.show != .archived else {
+            return tr("Filter", comment: "The sidebar's filter button: what the list shows; its tooltip and name for VoiceOver.")
+        }
+        return sections.archivedAttention
+            ? tr(one: "Filter, Archived: {count} needs attention", other: "Filter, Archived: {count} need attention", count: badge, comment: "What VoiceOver calls the sidebar's filter when archived conversations mention one or ring.")
+            : tr(one: "Filter, Archived: {count} unread", other: "Filter, Archived: {count} unread", count: badge, comment: "What VoiceOver calls the sidebar's filter with unread archived conversations.")
     }
 }
 

@@ -3,8 +3,8 @@ import SwiftUI
 import VoxCore
 
 /// The main window, signed in (docs/mac-design.md, "The main window"): a `NavigationSplitView` with the conversations
-/// in its sidebar and the open conversation in its detail; the toolbar unified with the title, New Conversation over
-/// the sidebar and, over the conversation, Threads, the call group and Details. The buttons whose steps are to come
+/// in its sidebar and the open conversation in its detail; the toolbar unified with the title, the filter and New
+/// Conversation over the sidebar and, over the conversation, Threads, the call group and Details. The buttons whose steps are to come
 /// are there but dimmed, so their places are learned.
 struct MainWindow: View {
     let account: AccountModel
@@ -34,6 +34,10 @@ struct MainWindow: View {
                 .focusSection()
                 .navigationSplitViewColumnWidth(min: 220, ideal: 290, max: 400)
                 .toolbar {
+                    // What the list shows, as Messages' filter over its sidebar.
+                    ToolbarItem(placement: .primaryAction) {
+                        SidebarFilter(list: list)
+                    }
                     ToolbarItem(placement: .primaryAction) {
                         Button(tr("New Conversation", comment: "The sidebar's toolbar button that starts a conversation."), systemImage: "square.and.pencil") { list.starting = .people }
                             .disabled(!account.connected)
@@ -347,8 +351,14 @@ struct OpenConversation: View {
 
     var body: some View {
         ConversationPane(model: timeline, here: row.here)
-            // A call this client is not in: the bar under the toolbar, with Join.
-            .safeAreaInset(edge: .top, spacing: 0) { CallBar(row: row) }
+            // A call this client is not in: the bar under the toolbar, with Join; an archived conversation's bar
+            // under it, with Unarchive.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 0) {
+                    CallBar(row: row)
+                    ArchivedBar(row: row)
+                }
+            }
             // The thread pane takes the inspector's place while a thread is open (docs/mac-design.md, "Threads"),
             // wider than the details, as a conversation of its own.
             .inspector(isPresented: $detailsShown) {
@@ -356,7 +366,9 @@ struct OpenConversation: View {
                     ThreadPane(model: timeline, thread: thread, here: row.here) { closeThread() }
                         .inspectorColumnWidth(min: 300, ideal: 360, max: 520)
                 } else {
-                    DetailsInspector(model: details, row: row) { leave(row) }
+                    DetailsInspector(model: details, row: row, leave: { leave(row) }, archive: { archived in
+                        AppModel.shared.account.list.setArchived(row.token, archived)
+                    })
                         .inspectorColumnWidth(min: 300, ideal: 300, max: 300)
                 }
             }

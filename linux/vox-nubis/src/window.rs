@@ -88,8 +88,10 @@ pub struct Window {
     /// The same under the open conversation's header, shown while the split view is collapsed and the sidebar out of
     /// sight.
     view_banner: RefCell<Option<adw::Banner>>,
-    /// The way to the archived conversations, at the list's foot, with a badge for what in them needs the person.
+    /// The way to the archived conversations, pinned under the list above the account (outside the scrolled list,
+    /// so it always shows), with a badge for what in them needs the person; in a list box of its own, `archived_list`.
     archived_row: FooterRow,
+    archived_list: gtk::ListBox,
     content: adw::NavigationPage,
     account_avatar: adw::Avatar,
     /// One's status as a dot on the avatar's lower end (`vox_core::statuses::Own::dot`).
@@ -212,10 +214,12 @@ impl Window {
             conversations_header: section_header(tr("Conversations"), "vox:header:conversations"),
             archived_row: {
                 let row = footer_row("vox:archived", "folder-symbolic", false);
-                // Translators: the row at the foot of the conversation list that opens the archived conversations.
+                // Translators: the row under the conversation list, above the account, that opens the archived
+                // conversations.
                 row.label.set_label(tr("Archived"));
                 row
             },
+            archived_list: gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["navigation-sidebar", "vox-archived-entry"]).visible(false).build(),
         });
         this.build();
         this.add_actions(app);
@@ -529,6 +533,15 @@ impl Window {
         ));
         scrolled.add_controller(motion);
         sidebar_view.set_content(Some(&sidebar_box));
+        // Archived, pinned under the list on the conversations' page (the HIG's sub-list, with its entry where it is
+        // always seen, not at the end of a list of any length); the archive's page has its back button instead.
+        self.archived_list.append(&self.archived_row.row);
+        self.archived_list.connect_row_activated(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| this.show_archive()
+        ));
+        sidebar_view.add_bottom_bar(&self.archived_list);
         // The archive is a page of its own over the conversations (the HIG's sub-list): "Archived" with the back
         // button (Escape and Alt+Left go back too), no sort, and an empty state.
         self.sidebar_pages.add(&adw::NavigationPage::with_tag(&sidebar_view, tr("Conversations"), "conversations"));
@@ -608,12 +621,7 @@ impl Window {
             #[weak(rename_to = this)]
             self,
             move |_, row| {
-                let token = row.widget_name().to_string();
-                if token == "vox:archived" {
-                    this.show_archive();
-                    return;
-                }
-                this.open_conversation(&token);
+                this.open_conversation(&row.widget_name());
             }
         ));
 
@@ -1716,47 +1724,24 @@ impl Window {
     }
 
     /// Archives a conversation, or brings it back, wherever it is asked (a row's menu, the header's, the details,
-    /// the Leave dialog). Archiving only tidies the list: the notifications stay as set. The first archive here on an
-    /// account whose Talk setting "Unarchive on New Messages" is still the server's default (Off), and neither chosen
-    /// in Preferences nor given Vox Nubis's default as the account connected, turns it to All Messages. Where the
-    /// setting is All Messages (turned on now or before), the first archive's toast says that an archived conversation
-    /// comes back when someone writes, with the way to the setting. Later ones say "Archived", with Undo; bringing one
-    /// back says where it went. `quiet` (an Undo) shows nothing.
+    /// the Leave dialog). Archiving only tidies the list: the notifications stay as set. Every archive says
+    /// "Archived", with Undo; bringing one back says where it went. `quiet` (an Undo) shows nothing.
     pub fn set_archived(self: &Rc<Self>, token: &str, archived: bool, quiet: bool) {
-        use vox_core::talk_api::settings::{TalkSetting, Unarchive};
         let Some(session) = self.session() else { return };
-        let account = session.account.key();
-        let first = archived && !quiet && self.store.settings().first_archive(&account, session.talk().unarchive());
-        let says = archived && !quiet && self.store.settings().first_archive_says_it_comes_back(&account, session.talk().unarchive());
         let client = session.client.clone();
         let asked = token.to_string();
-        let work = async move {
-            let conversation = client.set_archived(&asked, archived).await?;
-            // The setting is a help, not the archive's part: failing, the archive stands and the toast says less.
-            let comes_back = first && client.set_talk_setting(TalkSetting::Unarchive(Unarchive::Always)).await.is_ok();
-            Ok::<_, vox_core::talk_api::Error>((conversation, comes_back))
-        };
         let token = token.to_string();
-        tasks::run(work, glib::clone!(
+        tasks::run(async move { client.set_archived(&asked, archived).await }, glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |result| {
-                let (conversation, turned_on) = match result {
-                    Ok(done) => done,
+                let conversation = match result {
+                    Ok(conversation) => conversation,
                     Err(error) => {
                         this.toast(&failure::say(if archived { Action::Archive } else { Action::Unarchive }, &error));
                         return;
                     }
                 };
-                if archived {
-                    let mut settings = this.store.settings();
-                    if settings.archived_on(&account) {
-                        let _ = this.store.save_settings(&settings);
-                    }
-                }
-                if turned_on {
-                    this.refresh_capabilities();
-                }
                 this.apply_conversation(conversation);
                 if quiet {
                     return;
@@ -1767,43 +1752,10 @@ impl Window {
                     return;
                 }
                 let undo_token = token.clone();
-                let undo = move |this: &Rc<Self>| this.set_archived(&undo_token, false, true);
-                if turned_on || says {
-                    this.first_archive_toast(undo);
-                } else {
-                    // Translators: a toast after a conversation was archived.
-                    this.toast_with_undo(tr("Archived"), undo);
-                }
+                // Translators: a toast after a conversation was archived.
+                this.toast_with_undo(tr("Archived"), move |this: &Rc<Self>| this.set_archived(&undo_token, false, true));
             }
         ));
-    }
-
-    /// The first archive's toast: what archiving does from here on, a button to the setting, and Undo.
-    fn first_archive_toast(self: &Rc<Self>, undo: impl Fn(&Rc<Self>) + 'static) {
-        let title = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        title.append(&gtk::Label::builder().label(tr("Archived. It comes back when someone writes.")).wrap(true).build());
-        // Translators: a button in the toast after archiving, which opens the setting of whether a conversation comes
-        // back.
-        let setting = gtk::Button::builder().label(tr("Change…")).valign(gtk::Align::Center).css_classes(["flat"]).build();
-        title.append(&setting);
-        let toast = adw::Toast::builder().custom_title(&title).button_label(tr("Undo")).timeout(10).build();
-        setting.connect_clicked(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            #[weak]
-            toast,
-            move |_| {
-                toast.dismiss();
-                crate::preferences::show_page(&this, "general");
-            }
-        ));
-        let weak = Rc::downgrade(self);
-        toast.connect_button_clicked(move |_| {
-            if let Some(this) = weak.upgrade() {
-                undo(&this);
-            }
-        });
-        self.toasts.add_toast(toast);
     }
 
     /// Asks before leaving a conversation, offering to archive it instead, which keeps it and its history.
@@ -2352,28 +2304,28 @@ impl Window {
             row.show(self, &all, conversation, &own_user, conversation.is_archived && !show_archived);
             wanted.push(row.row.clone());
         }
-        // The archived conversations sit behind a row at the foot, its badge counting what in them needs the person
-        // (a mention, a one-to-one's message, a call), or every unread one where Preferences say so.
-        if archived_count > 0 && !show_archived {
-            self.archived_row.badge.set_visible(archived_badge > 0);
-            self.archived_row.badge.set_label(&archived_badge.to_string());
-            // In the accent only for what needs the person; a count of every unread one stays grey, so the archive
-            // stays calm.
-            if archived_attention > 0 {
-                self.archived_row.badge.add_css_class("alerting");
-            } else {
-                self.archived_row.badge.remove_css_class("alerting");
-            }
-            let label = match archived_badge {
-                // Translators: what a screen reader says for the Archived row with its badge: how many archived
-                // conversations have unread messages, or need one (a mention, a direct message, a call).
-                0 => tr("Archived").to_string(),
-                count if count_all => fill(tr_n("Archived, {count} unread", "Archived, {count} unread", count as u64), &[("count", &count)]),
-                count => fill(tr_n("Archived, {count} needs attention", "Archived, {count} need attention", count as u64), &[("count", &count)]),
-            };
-            self.archived_row.row.update_property(&[gtk::accessible::Property::Label(&label)]);
-            wanted.push(self.archived_row.row.clone());
+        // The archived conversations sit behind the pinned row, its badge counting what in them needs the person
+        // (a mention, a one-to-one's message, a call), or every unread one where Preferences say so. It shows while
+        // the server archives, whether anything is archived or not, so it stays where it is learned.
+        let can_archive = self.session().is_some_and(|session| session.talk().has("archived-conversations-v2"));
+        self.archived_list.set_visible(can_archive || archived_count > 0);
+        self.archived_row.badge.set_visible(archived_badge > 0);
+        self.archived_row.badge.set_label(&archived_badge.to_string());
+        // In the accent only for what needs the person; a count of every unread one stays grey, so the archive stays
+        // calm.
+        if archived_attention > 0 {
+            self.archived_row.badge.add_css_class("alerting");
+        } else {
+            self.archived_row.badge.remove_css_class("alerting");
         }
+        let label = match archived_badge {
+            // Translators: what a screen reader says for the Archived row with its badge: how many archived
+            // conversations have unread messages, or need one (a mention, a direct message, a call).
+            0 => tr("Archived").to_string(),
+            count if count_all => fill(tr_n("Archived, {count} unread", "Archived, {count} unread", count as u64), &[("count", &count)]),
+            count => fill(tr_n("Archived, {count} needs attention", "Archived, {count} need attention", count as u64), &[("count", &count)]),
+        };
+        self.archived_row.row.update_property(&[gtk::accessible::Property::Label(&label)]);
         // The archive's page says when it is empty, and where to look.
         self.archive_stack.set_visible_child_name(if show_archived && shown.is_empty() { "empty" } else { "list" });
 

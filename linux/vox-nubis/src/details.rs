@@ -2,7 +2,8 @@
 //! as Fractal's room details and Talk's web client's sidebar have it. An `AdwOverlaySplitView` holds the
 //! conversation as its content and the panel as its sidebar, which narrow windows show over the conversation. The
 //! panel is an `AdwNavigationView`: its first page has the conversation's avatar, name and description, its
-//! notifications, and rows that push Participants, Shared Items and Settings.
+//! notifications, rows that push Participants, Shared Items and, for moderators, Conversation Settings, and at its
+//! foot Archive Conversation beside Leave Conversation (a member's link while guests may join above them).
 //!
 //! Nothing editable takes the focus when the panel opens: the name and description change on a page of their own,
 //! which saves only with its Save button. The picture changes from a button on the avatar, as Fractal's room
@@ -95,12 +96,14 @@ struct Rows {
     remove_picture: Option<gio::SimpleAction>,
     important: Option<adw::SwitchRow>,
     sensitive: Option<adw::SwitchRow>,
-    archived: Option<adw::SwitchRow>,
+    archived: Option<adw::ButtonRow>,
     guests: Option<adw::SwitchRow>,
     password: Option<adw::ActionRow>,
     password_set: Option<gtk::Button>,
     password_remove: Option<gtk::Button>,
     link: Option<adw::ActionRow>,
+    /// The first page's group holding a member's link, shown with it.
+    member_link: Option<adw::PreferencesGroup>,
     listable: Option<adw::ComboRow>,
 }
 
@@ -418,16 +421,21 @@ impl Details {
             move |_| this.show_shared_items()
         ));
         sections.add(&shared);
-        let settings = navigation_row(tr("Settings"), "preferences-system-symbolic");
-        settings.connect_activated(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |_| {
-                let page = this.settings_page();
-                this.navigation.push(&page);
-            }
-        ));
-        sections.add(&settings);
+        // The moderators' part has a page of its own; a member has nothing there (a page for one row is a dead end),
+        // so what they may do is on this page.
+        if offers.moderation() {
+            // Translators: the row in a conversation's details that opens the settings moderators change.
+            let settings = navigation_row(tr("Conversation Settings"), "preferences-system-symbolic");
+            settings.connect_activated(glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |_| {
+                    let page = this.settings_page();
+                    this.navigation.push(&page);
+                }
+            ));
+            sections.add(&settings);
+        }
         page.add(&sections);
 
         if offers.people {
@@ -487,28 +495,39 @@ impl Details {
                 page.add(&notifications);
             }
         }
-        // Archived: out of the list, with its notifications as set above (`Window::set_archived`).
-        if offers.archive {
-            let archiving = adw::PreferencesGroup::new();
-            // Translators: an archived conversation leaves the conversation list for its Archived view.
-            let archived = adw::SwitchRow::builder().title(tr("Archived")).subtitle(tr("Out of the list, in Archived and in search; notifications as set")).build();
-            archived.connect_active_notify(glib::clone!(
-                #[weak(rename_to = this)]
-                self,
-                move |row| {
-                    if this.filling.get() {
-                        return;
-                    }
-                    if let Some(window) = this.window.upgrade() {
-                        window.set_archived(&this.token, row.is_active(), false);
-                    }
-                }
-            ));
-            archiving.add(&archived);
-            page.add(&archiving);
-            self.rows.borrow_mut().archived = Some(archived);
+        // A member's link while guests may join (moderators have it with Allow Guests, in Conversation Settings). Made
+        // for any member of a group, shown only while it is open (`fill`): opening it changes rows, not pages.
+        let member_of_group = !conversation.participant_type.is_moderator() && shape.kind == ConversationType::Group;
+        if !offers.guests && (offers.link || member_of_group) {
+            let guests = adw::PreferencesGroup::new();
+            guests.add(&self.link_row());
+            page.add(&guests);
+            self.rows.borrow_mut().member_link = Some(guests);
         }
-
+        // At the foot: Archive beside Leave (`Window::set_archived`, `Window::ask_to_leave`). Archiving tidies the
+        // list and keeps the notifications as set above.
+        if offers.archive || offers.leave {
+            let foot = adw::PreferencesGroup::new();
+            if offers.archive {
+                let archive = adw::ButtonRow::builder().title(tr("Archive Conversation")).build();
+                archive.connect_activated(glib::clone!(
+                    #[weak(rename_to = this)]
+                    self,
+                    move |_| {
+                        let archived = this.conversation.borrow().is_archived;
+                        if let Some(window) = this.window.upgrade() {
+                            window.set_archived(&this.token, !archived, false);
+                        }
+                    }
+                ));
+                foot.add(&archive);
+                self.rows.borrow_mut().archived = Some(archive);
+            }
+            if offers.leave {
+                foot.add(&self.leave_row());
+            }
+            page.add(&foot);
+        }
 
         {
             let mut rows = self.rows.borrow_mut();
@@ -600,7 +619,9 @@ impl Details {
             row.set_active(conversation.is_sensitive);
         }
         if let Some(row) = &rows.archived {
-            row.set_active(conversation.is_archived);
+            // Translators: buttons in a conversation's details, beside Leave Conversation: out of the conversation
+            // list into Archived, and back.
+            row.set_title(if conversation.is_archived { tr("Unarchive Conversation") } else { tr("Archive Conversation") });
         }
         let public = conversation.kind == ConversationType::Public;
         if let Some(row) = &rows.guests {
@@ -619,6 +640,9 @@ impl Details {
         }
         if let Some(row) = &rows.link {
             row.set_visible(public || conversation.participant_type.is_moderator());
+        }
+        if let Some(group) = &rows.member_link {
+            group.set_visible(public);
         }
         if let Some(row) = &rows.listable {
             row.set_selected(LISTABLE.iter().position(|(_, scope)| *scope == conversation.listable).unwrap_or(0) as u32);
@@ -1792,13 +1816,14 @@ impl Details {
         }
 
         // Guests: moderators open a group conversation to them, with a link and a password; Talk keeps breakout rooms
-        // closed. Others get the link while it is open.
-        if offers.guests || offers.link {
-            page.add(&self.guests_group(offers.guests));
+        // closed. Others get the link on the first page while it is open.
+        if offers.guests {
+            page.add(&self.guests_group());
         }
 
+        // Leave is on the first page, beside Archive; these are the moderators' own.
         let can_clear = offers.clear_history;
-        if offers.leave || offers.delete || can_clear {
+        if offers.delete || can_clear {
             let danger = adw::PreferencesGroup::new();
             if can_clear {
                 let clear = util::button_row(adw::ButtonRow::builder().title(tr("Clear History")).build(), "destructive-action");
@@ -1808,19 +1833,6 @@ impl Details {
                     move |_| this.confirm(tr("Clear History?"), tr("Every message is deleted for everyone. This cannot be undone."), tr("Clear"), false, |client: Client, token: String| -> Work { Box::pin(async move { client.clear_history(&token).await.map(|_| ()) }) })
                 ));
                 danger.add(&clear);
-            }
-            if offers.leave {
-                let leave = util::button_row(adw::ButtonRow::builder().title(tr("Leave Conversation")).build(), "destructive-action");
-                leave.connect_activated(glib::clone!(
-                    #[weak(rename_to = this)]
-                    self,
-                    move |_| {
-                        if let Some(window) = this.window.upgrade() {
-                            window.ask_to_leave(&this.token);
-                        }
-                    }
-                ));
-                danger.add(&leave);
             }
             if offers.delete {
                 let delete = util::button_row(adw::ButtonRow::builder().title(tr("Delete Conversation")).build(), "destructive-action");
@@ -1833,14 +1845,7 @@ impl Details {
             }
             page.add(&danger);
         }
-        if !has_general && !(offers.guests || offers.link || offers.leave || offers.delete || can_clear) {
-            let empty = adw::StatusPage::builder().icon_name("preferences-system-symbolic").title(tr("No Settings")).description(tr("Moderators change this conversation's settings.")).build();
-            let toolbar = adw::ToolbarView::new();
-            toolbar.add_top_bar(&adw::HeaderBar::new());
-            toolbar.set_content(Some(&empty));
-            return adw::NavigationPage::builder().title(tr("Settings")).tag("settings").child(&toolbar).build();
-        }
-        let navigation_page = navigation_page(tr("Settings"), "settings", &page);
+        let navigation_page = navigation_page(tr("Conversation Settings"), "settings", &page);
         // Rows built now show the conversation as it is.
         self.fill();
         navigation_page
@@ -1902,67 +1907,72 @@ impl Details {
         row
     }
 
-    /// Guests: for moderators, Allow Guests and the password; for everyone it is shown to, the link.
-    fn guests_group(self: &Rc<Self>, moderator: bool) -> adw::PreferencesGroup {
+    /// Guests, for moderators: Allow Guests, the password and the link.
+    fn guests_group(self: &Rc<Self>) -> adw::PreferencesGroup {
         // Translators: people without an account, who join a conversation by its link.
         let group = adw::PreferencesGroup::builder().title(tr("Guests")).build();
-        if moderator {
-            let allow = adw::SwitchRow::builder().title(tr("Allow Guests")).subtitle(tr("Anyone with the link can join")).build();
-            allow.connect_active_notify(glib::clone!(
-                #[weak(rename_to = this)]
-                self,
-                move |row| {
-                    if this.filling.get() {
-                        return;
-                    }
-                    // Where the server wants a password, it comes first: the switch waits for it.
-                    if row.is_active() && this.offers().passwords_forced {
-                        this.fill();
-                        this.ask_password(true);
-                        return;
-                    }
-                    let (client, token, on) = (this.client(), this.token.clone(), row.is_active());
-                    tasks::run(async move { client.set_public(&token, on, None).await }, glib::clone!(
-                        #[weak]
-                        this,
-                        move |result| match result {
-                            // An admin turned forced passwords on since sign-in, which the capabilities did not say
-                            // (Talk's hash does not change with it): the password is asked for now, as after a restart.
-                            Err(vox_core::talk_api::Error::PasswordNeeded { .. }) => {
-                                this.fill();
-                                this.ask_password(true);
-                            }
-                            result => this.settle(result.map(|conversation| Box::new(conversation) as Box<dyn std::any::Any>)),
+        let allow = adw::SwitchRow::builder().title(tr("Allow Guests")).subtitle(tr("Anyone with the link can join")).build();
+        allow.connect_active_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |row| {
+                if this.filling.get() {
+                    return;
+                }
+                // Where the server wants a password, it comes first: the switch waits for it.
+                if row.is_active() && this.offers().passwords_forced {
+                    this.fill();
+                    this.ask_password(true);
+                    return;
+                }
+                let (client, token, on) = (this.client(), this.token.clone(), row.is_active());
+                tasks::run(async move { client.set_public(&token, on, None).await }, glib::clone!(
+                    #[weak]
+                    this,
+                    move |result| match result {
+                        // An admin turned forced passwords on since sign-in, which the capabilities did not say
+                        // (Talk's hash does not change with it): the password is asked for now, as after a restart.
+                        Err(vox_core::talk_api::Error::PasswordNeeded { .. }) => {
+                            this.fill();
+                            this.ask_password(true);
                         }
-                    ));
-                }
-            ));
-            group.add(&allow);
-            let password = adw::ActionRow::builder().title(tr("Password")).build();
-            let remove = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text(tr("Remove Password")).valign(gtk::Align::Center).css_classes(["flat"]).build();
-            remove.connect_clicked(glib::clone!(
-                #[weak(rename_to = this)]
-                self,
-                move |_| {
-                    let (client, token) = (this.client(), this.token.clone());
-                    this.act(async move { client.set_password(&token, "").await }, |this| this.toast(tr("Password removed")));
-                }
-            ));
-            let set = gtk::Button::builder().label(tr("Set…")).valign(gtk::Align::Center).build();
-            set.connect_clicked(glib::clone!(
-                #[weak(rename_to = this)]
-                self,
-                move |_| this.ask_password(false)
-            ));
-            password.add_suffix(&remove);
-            password.add_suffix(&set);
-            group.add(&password);
-            let mut rows = self.rows.borrow_mut();
-            rows.guests = Some(allow);
-            rows.password = Some(password);
-            rows.password_set = Some(set);
-            rows.password_remove = Some(remove);
-        }
+                        result => this.settle(result.map(|conversation| Box::new(conversation) as Box<dyn std::any::Any>)),
+                    }
+                ));
+            }
+        ));
+        group.add(&allow);
+        let password = adw::ActionRow::builder().title(tr("Password")).build();
+        let remove = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text(tr("Remove Password")).valign(gtk::Align::Center).css_classes(["flat"]).build();
+        remove.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                let (client, token) = (this.client(), this.token.clone());
+                this.act(async move { client.set_password(&token, "").await }, |this| this.toast(tr("Password removed")));
+            }
+        ));
+        let set = gtk::Button::builder().label(tr("Set…")).valign(gtk::Align::Center).build();
+        set.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.ask_password(false)
+        ));
+        password.add_suffix(&remove);
+        password.add_suffix(&set);
+        group.add(&password);
+        let mut rows = self.rows.borrow_mut();
+        rows.guests = Some(allow);
+        rows.password = Some(password);
+        rows.password_set = Some(set);
+        rows.password_remove = Some(remove);
+        drop(rows);
+        group.add(&self.link_row());
+        group
+    }
+
+    /// Copy Link, with the link under it: shown while guests may join, and to moderators always (`fill`).
+    fn link_row(self: &Rc<Self>) -> adw::ActionRow {
         let link_text = self.client().conversation_link(&self.token);
         let link = adw::ActionRow::builder().title(tr("Copy Link")).subtitle(glib::markup_escape_text(&link_text)).subtitle_lines(1).activatable(true).build();
         link.add_suffix(&gtk::Image::from_icon_name("edit-copy-symbolic"));
@@ -1974,9 +1984,23 @@ impl Details {
                 this.toast(tr("Link copied"));
             }
         ));
-        group.add(&link);
-        self.rows.borrow_mut().link = Some(link);
-        group
+        self.rows.borrow_mut().link = Some(link.clone());
+        link
+    }
+
+    /// Leave Conversation, which asks first and offers to archive instead (`Window::ask_to_leave`).
+    fn leave_row(self: &Rc<Self>) -> adw::ButtonRow {
+        let leave = util::button_row(adw::ButtonRow::builder().title(tr("Leave Conversation")).build(), "destructive-action");
+        leave.connect_activated(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                if let Some(window) = this.window.upgrade() {
+                    window.ask_to_leave(&this.token);
+                }
+            }
+        ));
+        leave
     }
 
     /// Asks for a password for guests, never showing the one set: to set or change it, or with `opening`, to allow

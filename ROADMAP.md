@@ -280,8 +280,8 @@ before the first stable release.
   badge after it is read was not seen again: a group call started and ended, and a missed one-to-one call, left
   Talk's `unreadMessages` at 0 for alice (Talk 25.0.10), and a conversation whose unread messages were pictures
   before a call's messages lost its badge on opening.
-- **Archived conversations:** not checked with a server older than Talk 25.0.6 (Unarchive on New Messages hidden,
-  the first archive's toast plain), nor with Orca on the Archived page.
+- **Archived conversations:** not checked with a server older than Talk 25.0.6 (Unarchive on New Messages hidden),
+  nor with Orca on the Archived page and its pinned row.
 - **Header and details:** a conversation's picture changed from the details panel was not checked in the VM (it
   takes the same path as the name, which was). The details panel's dropdowns were seen showing "…" as their value;
   not seen again in the lab VM (Message Expiration, Open Conversation and Messages, each changed, in a maximised
@@ -1035,7 +1035,8 @@ After 1.2.0: step 13, threads' titles and following, recording a voice message, 
 hover bar left on an earlier message, Unarchive on New Messages and the large favourites on by default, the Mac's
 app icon picker as Verso's), and the design review's approved items
 (`Default/shots/design-review-2026-12-25.md` outside the repo): threads' attention, following and look (1.1 to 1.5,
-2.1 to 2.3), then archived conversations and the details sidebar (4.1 to 4.4, 3.1 to 3.3). Then 2.0.0-beta.2 and the
+2.1 to 2.3), then archived conversations and the details sidebar (4.1 to 4.4, 3.1 to 3.3; built in
+`feat/archive-details`, "Archived conversations and the details sidebar" below). Then 2.0.0-beta.2 and the
 stable 2.0.0. Left for later from the review, not started:
 - 1.6: a conversation row's preview names the thread ("Carol in Release date: Friday works"), both apps.
 - 2.4: a Threads view across conversations (followed threads, the API wrapped), both apps; large.
@@ -1986,16 +1987,13 @@ What Linux has and the Mac should have too, small, from reading `docs/parity.md`
 - **Copy Link while the browser signs in,** beside Open the Page Again and Cancel, as Linux's waiting block has it,
   for a browser on another device.
 
-### Mac follow-ups: message hits, the first archive, HEIC, scheduled, Go To, a call's end
+### Mac follow-ups: message hits, HEIC, scheduled, Go To, a call's end
 
 **Built** (`fix/mac-followups`), each checked on the test VM (macOS 27.2.1, signed Dev) against the lab server
 (Talk 25), with lab users driven through the API, a recheck after about 40 s and the reverse action:
 - **The sidebar's message hits** page on past 25 as the list reaches its last hit; a hit (click or arrows coming to
   rest) opens its conversation at the message. Checked with 40 hits; clearing the search selects the open
   conversation's row again.
-- **The first archive** turns on Unarchive on New Messages and says so in a note at the top of the sidebar, with
-  Change… (Settings, General) and Undo (unarchives, through the undo manager, so Edit shows Redo Archive). A second
-  archive shows nothing. Shared rule in `vox_core::settings::Settings::first_archive`, used by Linux too.
 - **A HEIC the server cannot preview** shows as a picture: the bridge downloads and decodes it (up to 40 MB,
   `vox_core::pictures::heif_without_preview`), in the bubble, Quick Look and Shared.
 - **The open list of scheduled messages** reads the server again every 60 s (`scheduled_read_every`), so another
@@ -2008,16 +2006,51 @@ What Linux has and the Mac should have too, small, from reading `docs/parity.md`
   waiting for the room's refresh.
 
 **Not done or not verified:**
-- VoiceOver on the archive note and on Go To's message actions.
-- From a conversation in a window of its own: a message hit, archiving (the note), a HEIC, Go To's Reply Privately.
+- VoiceOver on Go To's message actions.
+- From a conversation in a window of its own: a message hit, a HEIC, Go To's Reply Privately.
 - Paging the hits by keyboard alone (paging was checked by scrolling); a HEIC over 40 MB (should stay a file card);
   the scheduled list's re-read while editing; Reply Privately from Go To on one's own message.
 - The call fix on Linux: the shared code's tests pass, but no call was ended on the GNOME VM. Under 1 s would need the
   internal signaling's poll to answer sooner, which is the server's.
 - Once, during the HEIC check, "Cannot reach the server" showed for 30 s and went by itself: the known, unexplained
   banner.
-- **Decision for the maintainer:** Undo in the archive note unarchives but leaves Unarchive on New Messages at All
-  Messages. Recommended: keep it so (the note's Change… is the way back, and the setting is the server's).
+
+### Archived conversations and the details sidebar (both apps)
+
+The design review's items 4.1 to 4.4 and 3.1 to 3.3 (agreed with the maintainer on 2026-12-25).
+
+**Built** (`feat/archive-details`), checked against the lab server (Talk 25) on the GNOME VM and on the macOS test VM
+(27.2.1, signed Dev), light and dark, English and Danish, with lab users driven through the API, a screenshot after
+each step, a recheck after about 40 s and the reverse action (pictures in `Default/shots/archive-details/`, outside
+the repo):
+- **One feedback for every archive** (4.3): Linux toasts "Archived" with Undo; the Mac shows nothing and offers
+  Edit > Undo Archive (⌘Z), as Mail. No archive turns a setting on or shows a note (`archivedBefore` is read for the
+  connect default alone). Unarchive on New Messages is in Preferences (General) on both.
+- **The Mac's filter** (4.1), as Messages for Mac: a toolbar button over the sidebar beside New Conversation (All
+  Conversations, Unread, Archived, each with its symbol) and the same in View under Show; Unread or Archived list
+  their rows under a title with Show All; Archived's attention badge rides on the button; nothing folds at the list's
+  foot. ⌃⌘A archives. `ConversationSections.unread` comes from the core (`sidebar::Sections`).
+- **Linux's Archived row pinned** (4.2) under the list, above the account, with its attention badge; it opens the
+  Archived page as before.
+- **An open archived conversation says so** (4.4): Linux's header subtitle starts "Archived ·"; the Mac has a glass
+  bar under the toolbar with Unarchive. Sending a message there unarchives through Talk's endpoint, in the core
+  (`conversations::unarchives_on_send`, from `AccountDriver::timeline_newest`), so both apps do it alike.
+- **Archive Conversation beside Leave** (3.3) at the details' foot (Unarchive Conversation when archived), on Linux
+  in the place of a switch.
+- **Moderation apart** (3.1, 3.2): the Mac's inspector has a fourth tab, Settings, for moderators only (the
+  conversation's settings, guests, Clear History and Delete); Info keeps notifications, the link for members while
+  guests may join, Archive and Leave. Linux's first page has Conversation Settings for moderators only, and for members
+  Copy Link while guests may join, then Archive and Leave; Clear History and Delete stay on the moderators' page.
+  Shared rule: `details::Offers::moderation`.
+
+**Not done or not verified:**
+- VoiceOver on the Mac's filter button and its badge, and Orca on Linux's pinned row (their names are set, not heard).
+- A message of one's own sent from another device while the archived conversation is open here also unarchives it
+  (the rule sees a newer message of one's own); not tried.
+- Unarchive on New Messages set to Mentions Only was not tried (Off and All Messages were, on both).
+- The Mac's Archived list emptying while its conversation stays open (after Unarchive or a sent message) keeps the
+  filter on Archived; Show All is the way back. Not changed.
+- Narrow windows: Linux's pinned row with the sidebar collapsed, the Mac's filter with the sidebar at its narrowest.
 
 ### The palette and keyboard areas (both apps)
 

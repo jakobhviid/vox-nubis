@@ -51,8 +51,7 @@ with the Talk app that comes with it. In December 2026 that is every Nextcloud 3
 with Talk 24.0.11. The range moves with Nextcloud's releases: when 36 comes out, every 36.x and the latest 35.x. It is
 a starting point, not a promise of when support for a release ends. Older servers are not refused; what they answer
 differently is not handled. What a supported server lacks, the app does not offer (its capabilities decide, never its
-version): on Talk 24, Unarchive on New Messages is not in Preferences and the first archive's toast says "Archived"
-with Undo alone ("The window (Linux)"). `docs/talk-compat.md`, "Server versions", has what was checked on each.
+version): on Talk 24, Unarchive on New Messages is not in Preferences ("The window (Linux)"). `docs/talk-compat.md`, "Server versions", has what was checked on each.
 
 ## The server's address
 
@@ -100,7 +99,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   leaves or rests; a conversation that comes meanwhile (someone added the account) comes in at the list's foot
   until then, so nothing under the pointer moves down. Deleting a conversation, as leaving it, takes it out of the
   list and closes it as soon as the server says it is done. The sidebar's Search, and a letter typed in the list,
-  open Go To ("Go To", below); the list has no filter of its own. The open conversation's row is the
+  open Go To ("Go To", below); the list has no filter of its own (the Mac's sidebar has one: All Conversations,
+  Unread, Archived, docs/mac-design.md). The open conversation's row is the
   selected one, also while the keyboard moves through the list (Enter opens the row with the focus); collapsed to
   one page at a time, no row is selected. Notifications come from the account's notification list
   ("Notifications"): Talk's own, as the server sends them for the conversation's notification level, archived
@@ -261,21 +261,26 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   last list's. A conversation marked sensitive shows no last message, open or not, as Talk leaves it out of the list.
 - **Archived conversations** (`docs/ux-archived-2026-12.md`): archiving tidies the list and changes nothing else;
   they notify and ring as their notification level and Calls switch say. They sit on a page of their own, "Archived",
-  reached from a row at the list's foot and left by its back button or Escape, with no sort and an empty state that
-  names the setting below, and the account at its foot as the list has it; a search finds them too. The row's badge, in the accent colour, counts those that need the
-  person (an unread mention, an unread one-to-one, a call), or every unread one where Preferences say so; in the
-  archive an unread one-to-one's badge is in the accent colour, as a mention's is. Archive and Unarchive are in the
-  row menu, the conversation's menu, its details (a switch) and the Leave dialog. Archiving says "Archived" with
-  Undo; bringing one back says "Moved to Conversations". Talk's "Unarchive on New Messages" (Off, Mentions Only, All
-  Messages; the account's setting, the same on every device) is in Preferences, General, where the server has it
-  (Talk 25.0.6). Vox Nubis's default is All Messages, so an archived conversation comes back when someone writes:
-  the first time an account connects with the setting still at the server's default (Off), not chosen in Preferences
-  and not decided by an earlier first archive, Vox Nubis turns it to All Messages, once per account
-  (`unarchiveGiven`), so Off or Mentions Only chosen anywhere after stays. Where that could not be done as it
-  connected, the first archive in Vox Nubis does it. The first archive on an account whose setting is then All
-  Messages says so ("Archived. It comes back when someone writes.") with Change… (Preferences, General) and Undo. The Mac,
-  which has no toasts, says it in a note at the sidebar's top with Change… (Settings, General) and Undo, until
-  closed; Edit > Undo Archive takes any archive back there.
+  reached from a row pinned under the list, above the account (outside the scrolled list, so it always shows while
+  the server archives, with or without archived conversations), and left by its back button or Escape, with no sort
+  and an empty state that names the setting below, and the account at its foot as the list has it; a search finds
+  them too. The row's badge, in the accent colour, counts those that need the person (an unread mention, an unread
+  one-to-one, a call), or every unread one where Preferences say so; in the archive an unread one-to-one's badge is
+  in the accent colour, as a mention's is. Archive and Unarchive are in the row menu, the conversation's menu, its
+  details (Archive Conversation or Unarchive Conversation beside Leave Conversation) and the Leave dialog. Every
+  archive says "Archived" with Undo; bringing one back says "Moved to Conversations". An open archived conversation
+  says so in its header's subtitle ("Archived · 4 people · 1 online"). A message of one's own sent there (text, a
+  file, a voice message, a poll; from the main window or the call's chat) unarchives it through Talk's endpoint, as
+  Talk itself does not (`vox_core::conversations::unarchives_on_send`): its subtitle and its row follow the answer.
+  Talk's "Unarchive on New Messages" (Off, Mentions Only, All Messages; the account's setting, the same on every
+  device) is in Preferences, General, where the server has it (Talk 25.0.6), to see and change. Vox Nubis's default
+  is All Messages, so an archived conversation comes back when someone writes: the first time an account connects
+  with the setting still at the server's default (Off), not chosen in Preferences and not decided by an earlier
+  version's first archive (`archivedBefore`), Vox Nubis turns it to All Messages, once per account
+  (`unarchiveGiven`), so Off or Mentions Only chosen anywhere after stays; failing, it is tried at the next
+  connection. On the Mac, which has no toasts, an archive says nothing, as Mail's does, and Edit > Undo Archive
+  (⌘Z) takes it back; the open archived conversation has a bar under the toolbar with Unarchive, and the sidebar
+  shows the archived conversations through its filter (docs/mac-design.md, "The sidebar").
 - **The account menu** sets one's status: Online, Away, Do Not Disturb, Invisible.
 - **New Conversation** (Ctrl+N): search for people, groups, teams (where the server has `circles-support`) and email
   addresses (groups and addresses where it has `invite-groups-and-mails`) by name, id or address; with nothing
@@ -347,12 +352,14 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   colour; or back to the generated one; where the server has `avatar`); the account's notifications for it
   (messages: all, mentions only, or off; calls ringing or not; important, sensitive), as the server has them;
   Participants (below, "Participants"); Shared Items, the pinned messages (each going to its message), then the newest of each kind with every item of a kind a page of 50 at a time (pictures open in the
-  viewer, videos and sound files in the player, files are saved, links and polls open); and Settings, for moderators of a group or public conversation
-  (read-only, message expiration, the lobby with the time it opens by itself, `@all` for moderators only, who may
-  join without an invitation, what participants may do, and guests: allowing them with the conversation's link, and
-  its password, set, changed or removed and never shown), with Clear History (for moderators, where the server has
-  `clear-history`), Leave Conversation (where Talk allows it) and Delete Conversation (where it is the account's to
-  delete), each asked first. A setting changes on the server as it is turned, and the panel, the header and the list
+  viewer, videos and sound files in the player, files are saved, links and polls open); Conversation Settings, for
+  moderators (`vox_core::details::Offers::moderation`; a member has no such row): for a group or public conversation
+  read-only, message expiration, the lobby with the time it opens by itself, `@all` for moderators only, who may
+  join without an invitation, what participants may do, and guests (allowing them with the conversation's link, and
+  its password, set, changed or removed and never shown), with Clear History (where the server has `clear-history`)
+  and Delete Conversation (where it is the account's to delete), each asked first; and at the first page's foot,
+  for everyone, Archive Conversation (or Unarchive Conversation) beside Leave Conversation (where Talk allows it,
+  asked first), with a member's Copy Link above them while guests may join. A setting changes on the server as it is turned, and the panel, the header and the list
   show it at once: from the server's answer, which is the conversation for settings, else from the conversation
   fetched again (the important and sensitive switches); refused, a toast says why and the list puts it back. A list
   asked for before a change made here and answered after it does not undo it: the conversation stays as the change

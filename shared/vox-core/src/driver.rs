@@ -806,9 +806,30 @@ impl AccountDriver {
         self.state().list.forget_read_mark(token);
     }
 
-    /// The open conversation's newest message: its row follows it. True when the row changed.
+    /// The open conversation's newest message: its row follows it. True when the row changed. A message of the
+    /// account's own just sent in an archived conversation unarchives it through Talk's endpoint
+    /// ([`crate::conversations::unarchives_on_send`]); the list then says so ([`AccountEvent::ListUpdated`]).
     pub fn timeline_newest(&self, token: &str, newest: &Message) -> bool {
-        self.state().list.timeline_newest(token, newest)
+        let (changed, client) = {
+            let mut state = self.state();
+            let own_user = state.session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default();
+            let unarchive = state.list.get(token).is_some_and(|conversation| crate::conversations::unarchives_on_send(conversation, newest, &own_user));
+            let client = state.session.as_ref().filter(|_| unarchive).map(|session| session.client.clone());
+            (state.list.timeline_newest(token, newest), client)
+        };
+        if let Some(client) = client {
+            let (driver, token) = (self.clone(), token.to_string());
+            self.spawn(async move {
+                match client.set_archived(&token, false).await {
+                    Ok(conversation) => {
+                        driver.hold_change(conversation);
+                        driver.tell(vec![AccountEvent::ListUpdated { removed: Vec::new(), call_over: None }]);
+                    }
+                    Err(error) => eprintln!("vox-nubis: unarchiving after a message failed: {error}"),
+                }
+            });
+        }
+        changed
     }
 
     // The row's actions (the row menu, swipes, the Conversation menu), as Linux's window does them: each shows its

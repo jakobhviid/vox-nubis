@@ -2,7 +2,7 @@
 //! rules Linux's list follows (`vox-nubis`'s `render_list`): breakout rooms are reached from their main conversation
 //! and not listed; a search filters by name and finds archived conversations too, after the rest; favourites come
 //! first in every order ([`ConversationList::ordered_by`]); the Archived badge counts what needs the person
-//! ([`archived_badge`]). Go to Conversation (⌘K) ranks its matches here ([`quick_switch`]), and rows that hold still
+//! ([`archived_badge`]); the Mac's Show Unread lists the unread ones not archived ([`Sections::unread`]). Go to Conversation (⌘K) ranks its matches here ([`quick_switch`]), and rows that hold still
 //! under the pointer keep their places here ([`held_order`]).
 
 use crate::conversations::{alerts, archived_badge, ConversationList, SortOrder};
@@ -20,8 +20,12 @@ pub struct Sections<'a> {
     pub favorites: Vec<&'a Conversation>,
     /// The rest not archived; while searching, the archived matches after them.
     pub conversations: Vec<&'a Conversation>,
-    /// The archived conversations, folded at the foot; empty while searching (they are among the conversations).
+    /// The archived conversations, the Mac's Show Archived and Linux's Archived page; empty while searching (they are
+    /// among the conversations).
     pub archived: Vec<&'a Conversation>,
+    /// The favourites and the rest with something unread, in that order: the Mac's Show Unread. Archived ones are
+    /// not among them, as Talk's counters leave them out.
+    pub unread: Vec<&'a Conversation>,
     /// The Archived header's badge ([`archived_badge`]): what in them needs the person, or with `count_all` every
     /// unread one.
     pub archived_badge: usize,
@@ -136,7 +140,8 @@ pub fn sections<'a>(list: &'a ConversationList, order: SortOrder, manual: &[Stri
     } else {
         archived
     };
-    Sections { favorites, conversations, archived, archived_badge: badge, archived_attention: attention }
+    let unread = favorites.iter().chain(&conversations).copied().filter(|conversation| !conversation.is_archived && row_unread(list, conversation).messages > 0).collect();
+    Sections { favorites, conversations, archived, unread, archived_badge: badge, archived_attention: attention }
 }
 
 /// Go to Conversation's matches for what is typed, at most `limit`, ranked as Go To ranks them (`quickpick`: the
@@ -268,7 +273,7 @@ mod tests {
     }
 
     #[test]
-    fn the_sections_split_favourites_and_fold_the_archive() {
+    fn the_sections_split_favourites_the_rest_the_archive_and_the_unread() {
         let mut room = conversation("room", "Room 1", 9, false, false, 0);
         room.object_type = "room".into();
         room.object_id = "design".into();
@@ -286,6 +291,7 @@ mod tests {
         assert_eq!(tokens(&shown.favorites), ["design"]);
         assert_eq!(tokens(&shown.conversations), ["release", "lunch"], "the breakout room is not listed");
         assert_eq!(tokens(&shown.archived), ["quiet", "old"]);
+        assert_eq!(tokens(&shown.unread), ["design", "release"], "favourites first, archived ones left out");
         assert_eq!((shown.archived_badge, shown.archived_attention), (1, true));
         assert_eq!(sections(&all, SortOrder::LatestActivity, &[], "", true).archived_badge, 2);
     }

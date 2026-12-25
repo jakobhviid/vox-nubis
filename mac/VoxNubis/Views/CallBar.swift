@@ -123,3 +123,35 @@ struct CallButton: View {
         return String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 }
+
+/// The archived bar in a conversation (docs/mac-design.md, "The archived bar"): while the conversation is archived, a
+/// quiet glass bar under the toolbar, as Mail's bar over a message in Junk, "This conversation is archived." with
+/// Unarchive (Edit > Undo takes it back as for any unarchive's menu item; sending a message unarchives it too).
+struct ArchivedBar: View {
+    let row: ConversationRow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let list = AppModel.shared.account.list
+        Group {
+            if row.archived {
+                HStack(spacing: 10) {
+                    Image(systemName: "archivebox").foregroundStyle(.secondary)
+                    Text(tr("This conversation is archived.", comment: "The bar over an archived conversation's messages.")).lineLimit(1)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(tr("Unarchive", comment: "An archived conversation's action: brings it back to the list.")) { list.setArchived(row.token, false) }
+                        .help(tr("Back to the conversation list", comment: "The tooltip of the archived bar's Unarchive button."))
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .glassEffect(.regular, in: .rect(cornerRadius: 12))
+                .padding(.horizontal, 12)
+                .padding(.top, 6)
+                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                .accessibilityElement(children: .contain)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: row.archived)
+    }
+}

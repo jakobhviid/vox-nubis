@@ -61,8 +61,10 @@ pub struct DetailsOffers {
     pub clear_history: bool,
     pub leave: bool,
     pub delete: bool,
-    /// Any of the conversation's own settings (the Conversation Settings section).
+    /// Any of the conversation's own settings (the Settings tab's Conversation Settings section).
     pub settings: bool,
+    /// The moderators' part, the Settings tab (`vox_core::details::Offers::moderation`).
+    pub moderation: bool,
     /// Any notification row (the Notifications section).
     pub notifications: bool,
 }
@@ -93,6 +95,7 @@ impl From<Offers> for DetailsOffers {
             leave: offers.leave,
             delete: offers.delete,
             settings: offers.settings(),
+            moderation: offers.moderation(),
             notifications: offers.notifications(),
         }
     }

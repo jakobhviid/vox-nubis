@@ -214,11 +214,21 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   right. A click opens, a double click opens in a window of its
   own, the context menu is the row's; with Manual sorting, dragging one onto another moves it, as rows are dragged.
   VoiceOver reads each as the row reads (below), with Remove from Favorites and Open in New Window as its actions. Talk's favourites are the same on every device, as Messages' pins are not; the grid is how they show here.
-- **Sections:** the other conversations follow the grid with no header, as Messages' list does, and **Archived** sits
-  at the foot, a disclosure folded by default, its header carrying the badge of those that need the person (an unread
-  mention, an unread one-to-one, a call), in the accent colour. Linux's Archived is a page of its own, as GNOME's
-  sidebars push sub-lists; a Mac sidebar folds instead, and a folded section costs one line. The section is not shown
-  while there is nothing archived.
+- **Sections:** the other conversations follow the grid with no header, as Messages' list does. Archived conversations
+  are not among them.
+- **The filter,** as Messages for Mac filters its list (macOS 27: a round glass button with
+  `line.3.horizontal.decrease` over the sidebar, a menu of its lists, each with its symbol, the one shown ticked; and
+  the same lists in the View menu): a toolbar button over the sidebar, beside New Conversation, whose menu has All
+  Conversations, Unread and Archived (Archived where the server archives), also in the View menu as radio items
+  under Show. Chosen, Unread or Archived lists those rows alone, without the favourites' grid (an unread favourite is
+  a row there), under a title that says which ("Archived", as a section's header) with Show All, a link button, the
+  way back; the button's symbol is filled while the list shows less than all; empty, the list says "No Unread
+  Conversations" or "No Archived Conversations". The choice is kept in the app's settings. Archived's badge rides on
+  the filter's button, Badge's capsule at its upper trailing corner: in the accent colour for those that need the
+  person (an unread mention, an unread one-to-one, a call), grey for the count of every unread one where Settings
+  say so; VoiceOver says it in the button's name ("Filter, Archived: 2 need attention"). Linux's Archived is a page of
+  its own, as GNOME's sidebars push sub-lists; Messages' filter is the Mac's own way to a list beside the main one,
+  where a folded section at the foot sat where nobody looks (the HIG puts nothing one must find at a sidebar's end).
 - **A row,** as Messages' on macOS 27 (`ref-02`), with Talk's presence (DESIGN.md, "Presence and unread"): the
   unread mark in a leading gutter of 14 points (a dot of 9 points filled in the accent while the messages alert, a
   hollow grey ring otherwise, "@" for a mention, white on a highlighted selection and its own colour on an inactive
@@ -285,17 +295,15 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
 - **Sorting** is View > Sort Conversations By (Latest Activity, Oldest Activity, Name, Unread First, Manual, as radio
   items), also in the context menu of a section's header. Manual is by dragging rows, as Linux does
   (`SortOrder::Manual`); choosing it starts from the order shown, and the order is kept per account on this Mac. View
-  > Show Archived unfolds or folds the Archived section.
+  > Show is the filter (above).
 - **The row menu** (right click, or Control-click, or the Conversation menu for the open one): Open in New Window;
   Mark as Read or Mark as Unread (⇧⌘U); Favorite (a check); Notifications (a submenu: All Messages, Mentions Only, Off
   as radio items); Copy Link and Open in Browser; Archive or Unarchive (⌃⌘A, Mail's key for Archive); Leave
   Conversation…, last, which asks first and offers to archive instead (an archived one is only asked about). Each
   shows its result in the row at once, as on Linux. One that fails says so in a notice at the sidebar's top, in one
   sentence ("Archiving failed. The server cannot be reached."), closed with its button, and the row goes back to what
-  the server has. The first archive that turns Unarchive on New Messages to All Messages (SPEC.md, "Archived
-  conversations") leaves a note in the same place, an archive box beside "Archived. It comes back when someone
-  writes.", with Change… (Settings at General) and Undo under it, until closed: Linux's first archive toast, kept
-  until read, since nothing else on the Mac says the setting changed.
+  the server has. Archiving says nothing, as Mail's Archive says nothing: Edit > Undo Archive (⌘Z) takes it back,
+  with Redo; the HIG has no toasts, and nothing crowds under the search field.
 - **Swipes,** as in Mail: a two-finger swipe right on a row marks it read or unread, a swipe left archives it
   (`swipeActions`), in Mail's tints (blue, indigo). A trackpad's quickest way to tidy the list. VoiceOver has them as
   the row's actions (Read or Unread, Archive), with Add to Favorites and Open in New Window.
@@ -688,16 +696,21 @@ at the trailing side, the three aligned on the field's first line. Not SwiftUI's
 
 The conversation's details are the split view's `inspector` (⌥⌘I, the toolbar's Details button), 300 points wide
 (`main-window-dark.png`): the picture, name and description at the top with Edit… for moderators, and a segmented
-control with three tabs:
+control with three tabs, four for moderators:
 
-- **Info:** Notifications (Messages: All Messages, Mentions Only, Off; Calls; Important; Sensitive), Conversation
-  Settings for moderators (Read-Only, Message Expiration, Lobby with its start time, Only Moderators Mention Everyone,
-  Open Conversation, Permissions…, Guests with Password and Copy Link), then Clear History…, Leave Conversation… and
-  Delete Conversation… in red at the foot.
+- **Info:** what is the person's own: Notifications (Messages: All Messages, Mentions Only, Off; Calls; Important;
+  Sensitive), a member's Guests with Copy Link while guests may join, then at the foot Archive Conversation (Unarchive
+  Conversation while archived, in the accent, as a plain row button; Edit > Undo Archive takes it back as the menus'
+  Archive) above Leave Conversation… in red.
 - **People:** the participants in `vox_core::participants`' order with a search field, Add People… for moderators, and
   each person's menu (Make Moderator, Permissions…, Send Invitation Again, Remove…, Ban…), banned people last.
 - **Shared:** the pinned messages, then Talk's kinds (Photos and Videos as a grid that opens in Quick Look, Files,
   Links, Polls, ...), each with Show All.
+- **Settings,** a fourth tab for moderators only (`Offers::moderation`): Conversation Settings (Read-Only, Message
+  Expiration, Lobby with its start time, Only Moderators Mention Everyone, Open Conversation, Permissions…), Guests
+  with Allow Guests, Password and Copy Link, then Clear History… and Delete Conversation… in red at the foot. What
+  moderators change for everyone has a tab of its own, so Info stays short for everyone, as Talk's web client keeps
+  moderation apart from one's own settings.
 
 The header and the tabs stay at the top on every tab. A tab with nothing to show (Nothing Shared Yet, or what could
 not be read) says so at its top, under the tabs, where the other tabs' content starts, rather than in the middle of a
@@ -723,7 +736,7 @@ emoji popover (open as the sheet opens), then Background, the colours as System 
 Red, Orange, Yellow, Green, Graphite, light appearance's values), where Linux offers GNOME's; Cancel and Set (dimmed
 until an emoji is chosen). The server draws the picture (`set_emoji_picture`, talk-api's `set_emoji_avatar`). PNG, JPEG, WebP and BMP go as they are
 and the core makes them square; another image (HEIC from Photos, TIFF) becomes a PNG of at most 1024 pixels first
-(ImageIO). Not built yet: Archived in the inspector (the menus have it).
+(ImageIO).
 
 ### Other parts, briefly
 
@@ -798,7 +811,7 @@ ringing call, the focused message) are dimmed otherwise, never hidden, so their 
 | **File** | New Conversation… (⌘N) · New Group… (⇧⌘N) · Join Open Conversation… · Open in New Window · Attach Files… (⇧⌘A) · Save to Downloads · Save As… (⇧⌘S, the focused message's first file) · Close (⌘W) |
 | **Edit** | Undo (⌘Z) · Redo (⇧⌘Z) · Cut, Copy, Paste (⌘X, ⌘C, ⌘V) · Delete · Select All (⌘A) · Copy Link to Message (⌥⌘C) · Find (Search All Conversations ⌥⌘F, Find in Conversation… ⌘F, Find Next ⌘G, Find Previous ⇧⌘G, Use Selection for Find ⌘E) · the system's AutoFill, Start Dictation, Emoji & Symbols |
 | **Format** | Bold (⌘B) · Italic (⌘I) · Strikethrough (⇧⌘X) · Code · Code Block · Quote (⌘') · Bulleted List · Numbered List · Link… (all on the composer's selection, as Talk's Markdown) |
-| **View** | Go to Sidebar (⌃1) · Go to Messages (⌃2) · Go to Message Field (⌃3; ⌘L too) · Go to Details (⌃4) · Show Sidebar (⌃⌘S) · Show Details (⌥⌘I) · Sort Conversations By (Latest Activity, Oldest Activity, Name, Unread First, Manual) · Show Archived · Show Accounts (All, or one; with more than one account) · Threads · Jump to New Messages (⇧⌘J) · Jump to Newest (⌘J) · Make Text Bigger (⌘+, ⌘= too) · Make Text Normal Size (⌥⌘0) · Make Text Smaller (⌘−) · Enter Full Screen (Globe-F, the system's) |
+| **View** | Go to Sidebar (⌃1) · Go to Messages (⌃2) · Go to Message Field (⌃3; ⌘L too) · Go to Details (⌃4) · Show Sidebar (⌃⌘S) · Show Details (⌥⌘I) · Sort Conversations By (Latest Activity, Oldest Activity, Name, Unread First, Manual) · Show: All Conversations, Unread, Archived (a section of radio items, as Messages lists its filters in View) · Show Accounts (All, or one; with more than one account) · Threads · Jump to New Messages (⇧⌘J) · Jump to Newest (⌘J) · Make Text Bigger (⌘+, ⌘= too) · Make Text Normal Size (⌥⌘0) · Make Text Smaller (⌘−) · Enter Full Screen (Globe-F, the system's) |
 | **Conversation** | Next Conversation (⌃Tab) · Previous Conversation (⌃⇧Tab) · Next Unread (⌥⌘↓) · Previous Unread (⌥⌘↑) · Go To… (⌘K) · Search Messages (⇧⌘K) · Favorites (the first nine, ⌘1 to ⌘9) · Mark as Read or Unread (⇧⌘U) · Add to Favorites or Remove from Favorites · Notifications (All Messages, Mentions Only, Off) · Scheduled Messages… · Breakout Rooms… · Copy Link · Open in Browser · Archive (⌃⌘A) · Leave Conversation… · Delete Conversation… |
 | **Message** | Reply (⌘R) · Reply Privately · Reply in Thread (⇧⌘R) · Forward… (⇧⌘F) · Add Reaction… (⌘T) · Edit · Pin for Everyone (⌥⌘P) · Mark Unread from Here (⌥⇧⌘U) · Remind Me · Quick Look (⌘Y) · Open With · Share… · Send Later · New Poll… · New Thread… · Retry · Discard · Delete… (⌘⌫) |
 | **Call** | Start Audio Call or Join Call · Start Video Call or Join with Video · Answer (⇧⌘↩) · Answer with Video (⌥⇧⌘↩) · Decline (⇧⌘D) · Mute (⇧⌘M) · Turn Camera On or Off (⇧⌘O) · Share Screen… (⇧⌘E) · Raise Hand (⇧⌘Y) · Push to Talk (hold ⌥Space) · Reactions · Live Transcription · Layout (Grid ⌥⌘1, Speaker View ⌥⌘2) · Show Chat or Hide Chat (⇧⌘C) · Microphone, Speakers, Camera (devices as radio items) · Video Effects… · Leave Call (⇧⌘H) · End Call for Everyone… |
@@ -1298,6 +1311,14 @@ people", with the window's one green Join and a menu with Join with Video (`main
 call buttons stay as they are (they join too), so there is one Join to find. In the call, the toolbar's green capsule
 with the call's length brings the call window forward.
 
+### The archived bar
+
+While the open conversation is archived, a quiet glass bar under the toolbar (under the call bar when both show), as
+Mail's bar over a message in Junk: an archive box, "This conversation is archived." in the secondary colour, and
+Unarchive. The Mac's title shows no subtitle (Messages' picture and name), so the bar is where the state shows;
+Linux says "Archived" in its header's subtitle instead. Sending a message there unarchives the conversation
+(SPEC.md, "Archived conversations"), and the bar goes with the server's answer.
+
 ## Accessibility
 
 - **VoiceOver:** every row of the sidebar and the timeline is one element read as Linux's accessible names are ("Carol
@@ -1363,9 +1384,11 @@ with the call's length brings the call window forward.
 2. **No toasts:** Undo is ⌘Z in the Edit menu; outcomes show in place; failures in a short banner.
 3. **Closing the window never quits;** ⌘Q always does, asking first only during a call. No Run in Background setting,
    no first-close notification; Open at Login is offered once after the first sign-in.
-4. **Archived is a folded section** of the sidebar, not a page.
+4. **Archived is a filter** of the sidebar (All Conversations, Unread, Archived, as Messages filters its list), not a
+   page; an open archived conversation has a bar under the toolbar with Unarchive, where Linux's subtitle says it.
 5. **Search** is the sidebar's field with a Messages section, not a dialog; **⌘K** is Go To, the palette (docs/palette.md).
-6. **The details inspector** has tabs, not pushed pages; a long thread opens in its place.
+6. **The details inspector** has tabs, not pushed pages, and moderation is a Settings tab of its own (Linux: the
+   Conversation Settings page); a long thread opens in its place.
 7. **Quick Look** replaces the picture viewer; **the Character Viewer** replaces the emoji chooser, opened at its
    button.
 8. **The message menu** has Add Reaction… and no emoji row; reacting is on the hover bar and ⌘T. A two-finger swipe

@@ -7,7 +7,9 @@
 //! participants and no notifications to set; a breakout room keeps its guests' settings and its openness to its
 //! parent, as Talk does; and each row whose feature a server may lack (`notification-levels`, `webinary-lobby`,
 //! `ban-v1`, ...) is offered only where the capabilities name it. What may never be done here is not offered at all;
-//! nothing in the details is only "for now".
+//! nothing in the details is only "for now". What a member may do sits on the details' first page (Linux) or Info tab
+//! (the Mac): notifications, Archive beside Leave, the link while guests may join; the moderators' part has a page or
+//! a tab of its own ([`Offers::moderation`]).
 //!
 //! **The choices** ([`EXPIRATIONS`], [`LEVELS`], [`LISTABLE`], [`PERMISSIONS`]) are tables of texts translated where
 //! they show, so both apps offer the same few in the same order.
@@ -91,7 +93,7 @@ pub struct Offers {
     pub calls: bool,
     pub important: bool,
     pub sensitive: bool,
-    /// Archived.
+    /// Archive Conversation or Unarchive Conversation, beside Leave.
     pub archive: bool,
     /// The conversation's settings, for moderators.
     pub read_only: bool,
@@ -153,6 +155,13 @@ impl Offers {
     /// its Conversation Settings section).
     pub fn settings(&self) -> bool {
         self.read_only || self.expiration || self.lobby || self.mentions || self.listable || self.permissions
+    }
+
+    /// Whether the moderators' part is offered: the conversation's own settings, guests, Clear History or Delete
+    /// (Linux's Conversation Settings row and its page, the Mac's Settings tab). A member has none: what they may do
+    /// (notifications, archive, leave, the link while guests may join) is on the first page or the Info tab.
+    pub fn moderation(&self) -> bool {
+        self.settings() || self.guests || self.clear_history || self.delete
     }
 
     /// Whether any notification row is offered.
@@ -254,6 +263,7 @@ mod tests {
         assert!(offers.read_only && offers.expiration && offers.lobby && offers.mentions && offers.listable && offers.permissions);
         assert!(offers.guests && offers.link, "a moderator gets the link before guests are allowed");
         assert!(offers.clear_history && offers.leave && offers.delete && offers.notifications());
+        assert!(offers.moderation(), "the moderators' page or tab");
     }
 
     #[test]
@@ -263,9 +273,10 @@ mod tests {
         assert!(!offers.edit && !offers.picture && !offers.add_people && !offers.bans && !offers.settings());
         assert!(!offers.guests && !offers.link && !offers.clear_history && !offers.delete);
         assert!(offers.people && offers.notifications() && offers.leave && offers.archive);
-        // An open conversation shows its link to everyone in it.
-        let public = conversation(serde_json::json!({"type": 3, "participantType": 3}));
-        assert!(Offers::of(&public, &every_feature()).link);
+        assert!(!offers.moderation(), "no settings page or tab for a member");
+        // An open conversation shows its link to everyone in it, on the first page: still no settings for them.
+        let public = Offers::of(&conversation(serde_json::json!({"type": 3, "participantType": 3, "canDeleteConversation": false})), &every_feature());
+        assert!(public.link && !public.moderation());
     }
 
     #[test]

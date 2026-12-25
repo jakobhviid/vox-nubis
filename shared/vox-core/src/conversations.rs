@@ -157,16 +157,39 @@ pub fn changes_conversation(system_message: &str) -> bool {
 }
 
 /// The open conversation's subtitle: `line` (the other person's presence in a one-to-one, "4 people · 1 online" in a
-/// group), led by "In a call" while this client is in the conversation's call. In a one-to-one the call says it all.
-pub fn header_subtitle(in_call: bool, one_to_one: bool, line: &str) -> String {
-    match (in_call, one_to_one || line.is_empty()) {
+/// group), led by "In a call" while this client is in the conversation's call (in a one-to-one the call says it all),
+/// and by a quiet "Archived" while the conversation is archived (SPEC.md, "Archived conversations").
+pub fn header_subtitle(in_call: bool, archived: bool, one_to_one: bool, line: &str) -> String {
+    let line = match (in_call, one_to_one || line.is_empty()) {
         (false, _) => line.to_string(),
         // Translators: the open conversation's subtitle while one is in its call.
         (true, true) => tr("In a call").to_string(),
         // Translators: the open conversation's subtitle while one is in its call. {line} is the rest of the subtitle
         // ("4 people · 1 online").
         (true, false) => fill(tr("In a call · {line}"), &[("line", &line)]),
+    };
+    match (archived, line.is_empty()) {
+        (false, _) => line,
+        // Translators: the open conversation's subtitle while it is archived (out of the conversation list).
+        (true, true) => tr("Archived").to_string(),
+        // Translators: the open conversation's subtitle while it is archived. {line} is the rest of the subtitle
+        // ("4 people · 1 online", "Away").
+        (true, false) => fill(tr("Archived · {line}"), &[("line", &line)]),
     }
+}
+
+/// Whether the open conversation's newest message, `newest`, unarchives it (SPEC.md, "Archived conversations"):
+/// archived, and the message is the account's own (`own_user`), not a system message, and newer than the list's last
+/// one, so it was just sent rather than found as the conversation opened. Talk itself never unarchives on one's own
+/// messages; writing in an archived conversation says it is in use again, as in Signal and WhatsApp.
+pub fn unarchives_on_send(conversation: &Conversation, newest: &Message, own_user: &str) -> bool {
+    use talk_api::chat::ActorType;
+    conversation.is_archived
+        && newest.actor_type == ActorType::Users
+        && newest.actor_id == own_user
+        && !newest.is_system()
+        && !newest.is_deleted()
+        && conversation.last_message.as_ref().is_none_or(|last| newest.id > last.id)
 }
 
 /// The open conversation's row follows its timeline: given the newest message the timeline shows, the conversation
@@ -620,10 +643,13 @@ mod tests {
         let call = with(message("bob", "Bob", "Call with {user1} ended", "call_ended"), 2);
         assert_eq!(last_message_preview(&call, "alice"), "Call with Alice ended");
         assert!(last_message_is_call(&call));
-        assert_eq!(header_subtitle(false, true, "Away"), "Away");
-        assert_eq!(header_subtitle(true, true, "Away"), "In a call");
-        assert_eq!(header_subtitle(true, false, "4 people · 1 online"), "In a call · 4 people · 1 online");
-        assert_eq!(header_subtitle(true, false, ""), "In a call");
+        assert_eq!(header_subtitle(false, false, true, "Away"), "Away");
+        assert_eq!(header_subtitle(true, false, true, "Away"), "In a call");
+        assert_eq!(header_subtitle(true, false, false, "4 people · 1 online"), "In a call · 4 people · 1 online");
+        assert_eq!(header_subtitle(true, false, false, ""), "In a call");
+        assert_eq!(header_subtitle(false, true, true, "Away"), "Archived · Away");
+        assert_eq!(header_subtitle(true, true, false, "4 people"), "Archived · In a call · 4 people");
+        assert_eq!(header_subtitle(false, true, false, ""), "Archived");
         assert!(!last_message_is_call(&with(message("bob", "Bob", "Hi", ""), 2)));
         assert_eq!(last_message_preview(&with(message("bob", "Bob", "{user1} joined", "user_added"), 2), "alice"), "Alice joined");
         let mut markdown = message("bob", "Bob", "## ⚙️ Manage settings\n\n* **Edit** the [info](https://x.example)", "");
@@ -632,6 +658,26 @@ mod tests {
         let mut sensitive = with(message("bob", "Bob", "Secret", ""), 2);
         sensitive.is_sensitive = true;
         assert_eq!(last_message_preview(&sensitive, "alice"), "");
+    }
+
+    #[test]
+    fn a_message_of_ones_own_just_sent_unarchives() {
+        let message = |id: i64, actor: &str, system: &str| -> Message {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "token": "t", "actorType": "users", "actorId": actor, "actorDisplayName": actor, "timestamp": id * 10,
+                "message": "Hi", "systemMessage": system, "messageType": if system.is_empty() { "comment" } else { "system" }
+            }))
+            .unwrap()
+        };
+        let mut archived = conversation("t", 50, false);
+        archived.is_archived = true;
+        archived.last_message = Some(message(5, "alice", ""));
+        assert!(unarchives_on_send(&archived, &message(6, "alice", ""), "alice"));
+        assert!(!unarchives_on_send(&archived, &message(5, "alice", ""), "alice"), "the last one, found as it opened");
+        assert!(!unarchives_on_send(&archived, &message(6, "bob", ""), "alice"), "someone else's is the server's to decide");
+        assert!(!unarchives_on_send(&archived, &message(6, "alice", "message_pinned"), "alice"), "a pin is no message");
+        archived.is_archived = false;
+        assert!(!unarchives_on_send(&archived, &message(6, "alice", ""), "alice"), "not archived");
     }
 
     #[test]

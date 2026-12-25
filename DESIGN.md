@@ -130,7 +130,7 @@ the apps thin over them.
   default) while it alerts, a hollow grey ring otherwise, so the two differ by shape and not by colour alone; "@" in
   its place for a mention. No count in rows, as Messages shows none: the row's tooltip says it, VoiceOver hears it in
   the row's words, and the Dock's badge counts the conversations that need the person. Go To keeps the capsule, as a
-  search list has the room, and Archived's header its count, as Mail counts its folders. It does not compete with
+  search list has the room, and the sidebar's filter Archived's count, as Mail counts its folders. It does not compete with
   presence: presence is a dot on a picture's lower right; this one is in the gutter or the picture's upper left, and
   its place tells them apart whatever accent colour the person has chosen.
 - **Bold, each platform's meaning:** on Linux bold means unread, as in GNOME's mail and chat apps: a read row's name
@@ -192,12 +192,13 @@ half-screen window), the split view collapses to one page at a time, with the ba
   focus ring and leaves the highlight on the open conversation, and Enter opens the row with the focus. Collapsed to
   one page at a time, no row shows as selected (the HIG's sidebars). A search that matches no name shows a quiet
   "No Conversations Found" over "Search messages for ...", and an archived conversation it finds has a small folder
-  after its name. The archived conversations sit behind "Archived" at the list's foot (a folder, and a badge in the
-  accent colour for those that need the person, grey for the count of the rest); it opens a sidebar page of its own (the HIG's sub-list), "Archived"
+  after its name. The archived conversations sit behind "Archived", a row pinned under the list and above the
+  account, outside the scrolled list, so it always shows while the server archives (a folder, and a badge in the
+  accent colour for those that need the person, grey for the count of the rest; the HIG puts nothing one must find at
+  the end of a list of any length); it opens a sidebar page of its own (the HIG's sub-list), "Archived"
   with the back button and no sort, the list moving into it, and an `AdwStatusPage` when it is empty ("No Archived
   Conversations", naming the setting in Preferences); the account stays at the sidebar's foot under both pages, and
-  the connection's banner shows on both. The first archive's toast has a custom title with Change…
-  beside Undo. A row's menu ("Menus", below): Mark as Read or Unread and Favorite
+  the connection's banner shows on both. Every archive's toast is "Archived" with Undo. A row's menu ("Menus", below): Mark as Read or Unread and Favorite
   (a check item); Notifications, a submenu of All Messages, Mentions Only and Off as radio items (the details panel's
   words), the current level chosen; Archive or Unarchive; Leave Conversation…, which asks first.
 - **The sidebar's foot** is the account, as Verso's: its picture with the presence dot at its lower end, as a row's
@@ -216,8 +217,9 @@ half-screen window), the split view collapses to one page at a time, with the ba
   online" (online is the Online status: away, busy and do not disturb are not counted), from the participants the
   app already has (fetched when the conversation opens and again when someone
   joins or leaves, or after five minutes while the window is active; no polling of its own); while this client is in
-  the conversation's call, "In a call" (in a group, "In a call · 4 people · 1 online"). The description is in the
-  details panel. Then the call buttons (Start Audio Call and Start Video Call; with a call on that this client
+  the conversation's call, "In a call" (in a group, "In a call · 4 people · 1 online"); while it is archived, a quiet
+  "Archived" leads the subtitle ("Archived · 4 people · 1 online"), as GNOME's apps say a state in the subtitle, with
+  Unarchive in the menu and the details. The description is in the details panel. Then the call buttons (Start Audio Call and Start Video Call; with a call on that this client
   is not in, the audio one is the suggested Join Call; while joining or in the call, the audio one shows the call's
   window and a solid red Leave Call takes the video one's place), the
   details button (the sidebar icon, "Conversation Details", F9) and a menu in sections: Conversation Details and
@@ -563,9 +565,13 @@ as pages are pushed.
   Paste from Clipboard (only while the clipboard holds an image, a picture or a copied image file; it sets the picture
   as a dropped one does) and Remove Picture (while it has one); each changes the picture at once. A short description (one line) is centred
   under the name; a longer one is start-aligned, shown in four lines with Show More, which shows all of it (Show
-  Less folds it again). Then rows that push Participants (with "5 people · 2 online"), Shared Items and Settings,
-  and Notifications (Messages: All Messages, Mentions Only or Off; Calls, a switch; Important, notifying even on Do
-  not disturb; Sensitive, hiding message previews). The panel fits a phone's 360 points.
+  Less folds it again). Then rows that push Participants (with "5 people · 2 online"), Shared Items and, for
+  moderators, Conversation Settings (a member gets no such row: a page for one row is a dead end), and Notifications
+  (Messages: All Messages, Mentions Only or Off; Calls, a switch; Important, notifying even on Do not disturb;
+  Sensitive, hiding message previews). A member's Copy Link follows while guests are allowed, and at the foot, in
+  one group, Archive Conversation (Unarchive Conversation while archived; a plain button row, where the switch it
+  replaces read as a setting rather than an act) above Leave Conversation in red, which asks first. The panel fits a
+  phone's 360 points.
 - **Participants:** Add People at the top for moderators (a page with the people picker, below: each pick is added
   at once and said in a toast; those already in are not offered), then everyone in `vox_core::participants`'s order: avatar with a status dot, name, role, status or status message, "In
   the call" with a call icon. A moderator's menu on each row offers what Talk accepts: Make Moderator or Remove as
@@ -580,7 +586,7 @@ as pages are pushed.
   others, a video in the player. Files are rows with Save As, a video or sound file playing in the player on a click
   and any other opening in the browser; links open; a poll
   opens the poll.
-- **Settings:** for moderators of a group or public conversation, Read-Only, Message Expiration, Lobby (with Start
+- **Conversation Settings:** for moderators, of a group or public conversation Read-Only, Message Expiration, Lobby (with Start
   Time under it while it is on: the time it opens by itself, a calendar button whose popover has the date, the hour
   and the minute in the desktop's clock format (on a 12-hour clock, the hour from 1 to 12 and AM or PM) and Set,
   opening on the time set or the next full hour, and a button that clears it; the picker is one widget,
@@ -588,9 +594,9 @@ as pages are pushed.
   fits on a short screen), Only Moderators Mention Everyone, Open Conversation (No One, Users
   of this server, or Everyone, guest accounts too), and Permissions (what participants may do, the same page as a
   person's). Then Guests: Allow Guests, Password while it is allowed ("Set" or "Not set", never the password; Set…
-  or Change… asks for it in a dialog, a bin removes it) and Copy Link (the link under it), which everyone sees while
-  guests are allowed. Clear History (for moderators), Leave Conversation and Delete Conversation in red at the foot,
-  each asking first.
+  or Change… asks for it in a dialog, a bin removes it) and Copy Link (the link under it), which members see on the
+  first page while guests are allowed. Clear History and Delete Conversation in red at the foot, each asking first;
+  Leave Conversation is on the first page, beside Archive.
 
 ### New Conversation
 
