@@ -6,6 +6,7 @@
 //! ([`crate::push`]: `notify_notification`), else by a timer. Push through a push proxy (a device registered for
 //! alerts while the app is closed) is not here.
 
+use crate::IntentTicket;
 use crate::ocs::{self, header_string, Outcome};
 use crate::rich::{self, RichParameter, Segment};
 use crate::serde_lenient::{each_or_skip, map_or_empty, EachOrSkip};
@@ -39,13 +40,15 @@ impl Client {
     }
 
     /// Dismisses a notification, on every device. One already gone is fine.
-    pub async fn delete_notification(&self, id: i64) -> Result<()> {
+    pub async fn delete_notification(&self, ticket: &IntentTicket, id: i64) -> Result<()> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::DELETE, &format!("{BASE}/{id}"))?;
         ocs::send::<serde_json::Value>(request, "dismissing a notification").await.map(|_| ())
     }
 
     /// Dismisses them all.
-    pub async fn delete_all_notifications(&self) -> Result<()> {
+    pub async fn delete_all_notifications(&self, ticket: &IntentTicket) -> Result<()> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::DELETE, BASE)?;
         ocs::send::<serde_json::Value>(request, "dismissing notifications").await.map(|_| ())
     }

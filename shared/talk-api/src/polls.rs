@@ -8,6 +8,7 @@
 //! once the account has voted, or the poll is closed; in a hidden one (1) only once it is closed, and then without
 //! who voted for what. Before that `votes` is `[]` and `numVoters` 0, whatever others did.
 
+use crate::IntentTicket;
 use crate::chat::BASE;
 use crate::ocs;
 use crate::serde_lenient::{map_or_empty, EachOrSkip};
@@ -17,7 +18,8 @@ use std::collections::BTreeMap;
 
 impl Client {
     /// Posts a poll, or keeps it as a draft for the account (not posted).
-    pub async fn create_poll(&self, token: &str, poll: &NewPoll) -> Result<Poll> {
+    pub async fn create_poll(&self, ticket: &IntentTicket, token: &str, poll: &NewPoll) -> Result<Poll> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::POST, &format!("{BASE}/poll/{token}"))?.json(poll);
         let made = ocs::send(request, "making a poll").await?.data;
         if !poll.draft {
@@ -27,7 +29,8 @@ impl Client {
     }
 
     /// Changes a draft (capability `edit-draft-poll`). `poll.draft` is ignored: it stays a draft.
-    pub async fn edit_draft_poll(&self, token: &str, poll_id: i64, poll: &NewPoll) -> Result<Poll> {
+    pub async fn edit_draft_poll(&self, ticket: &IntentTicket, token: &str, poll_id: i64, poll: &NewPoll) -> Result<Poll> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::POST, &format!("{BASE}/poll/{token}/draft/{poll_id}"))?.json(poll);
         Ok(ocs::send(request, "editing a draft poll").await?.data)
     }
@@ -46,7 +49,8 @@ impl Client {
 
     /// Votes, by option index (from 0); replaces an earlier vote. More than `maxVotes` options is refused (400,
     /// `options`). Answers the poll as it is after.
-    pub async fn vote_poll(&self, token: &str, poll_id: i64, option_ids: &[u32]) -> Result<Poll> {
+    pub async fn vote_poll(&self, ticket: &IntentTicket, token: &str, poll_id: i64, option_ids: &[u32]) -> Result<Poll> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::POST, &format!("{BASE}/poll/{token}/{poll_id}"))?
             .json(&serde_json::json!({ "optionIds": option_ids }));
@@ -55,7 +59,8 @@ impl Client {
 
     /// Closes a poll (its author or a moderator). Answers it closed, with its results; a draft is deleted this way,
     /// and answers `None`.
-    pub async fn close_poll(&self, token: &str, poll_id: i64) -> Result<Option<Poll>> {
+    pub async fn close_poll(&self, ticket: &IntentTicket, token: &str, poll_id: i64) -> Result<Option<Poll>> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::DELETE, &format!("{BASE}/poll/{token}/{poll_id}"))?;
         Ok(ocs::send(request, "closing a poll").await?.data)
     }

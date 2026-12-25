@@ -7,6 +7,7 @@
 //! (`vox_core::replying`). The events come with the account's ([`crate::account::AccountEvent`]); Swift posts them
 //! through `UNUserNotificationCenter` as they come.
 
+use talk_api::IntentTicket;
 use std::sync::{Arc, Weak};
 
 use vox_core::store::account_list::ReadMark;
@@ -253,7 +254,7 @@ impl Account {
                     let driver = self.driver.clone();
                     let marked = token.clone();
                     crate::runtime().spawn(async move {
-                        match session.client.mark_read(&marked, message_id).await {
+                        match session.client.mark_read(&IntentTicket::consequence(talk_api::ConsequenceRule::ReadAfterWriting), &marked, message_id).await {
                             Ok(Some(conversation)) => driver.hold_change(conversation),
                             Ok(None) => {}
                             Err(error) => log::info!("the reply's read marker was not taken: {error}"),

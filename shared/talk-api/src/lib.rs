@@ -203,19 +203,28 @@ pub struct Client {
     trust: Trust,
 }
 
-/// What a client and its clones share and never change: its name to the server, and the watcher told what it writes
-/// into conversations ([`Client::on_writing`]).
+/// What a client and its clones share and never change: its name to the server, the watcher told what it writes
+/// into conversations ([`Client::on_writing`]), and the one told each write's ticket ([`Client::on_tickets`]).
 struct Fixed {
     user_agent: String,
     writing: Option<Watcher>,
+    tickets: Option<TicketWatcher>,
 }
 
 /// The watcher of what a client writes ([`Writing`]).
-type Watcher = Box<dyn Fn(Writing<'_>) + Send + Sync>;
+type Watcher = std::sync::Arc<dyn Fn(Writing<'_>) + Send + Sync>;
+
+/// The watcher of the tickets a client's writes carry ([`IntentTicket`]).
+type TicketWatcher = std::sync::Arc<dyn Fn(&IntentTicket) + Send + Sync>;
 
 impl std::fmt::Debug for Fixed {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_struct("Fixed").field("user_agent", &self.user_agent).field("watched", &self.writing.is_some()).finish()
+        formatter
+            .debug_struct("Fixed")
+            .field("user_agent", &self.user_agent)
+            .field("watched", &self.writing.is_some())
+            .field("tickets_watched", &self.tickets.is_some())
+            .finish()
     }
 }
 
@@ -280,15 +289,30 @@ impl Client {
     pub fn new_trusting(server: &str, user_agent: &str, trust: Trust) -> Result<Self> {
         let base = base_url(server)?;
         let http = std::sync::Arc::new(Http::new(user_agent, &trust)?);
-        Ok(Self { base, http, credentials: None, fixed: std::sync::Arc::new(Fixed { user_agent: user_agent.into(), writing: None }), trust })
+        let fixed = std::sync::Arc::new(Fixed { user_agent: user_agent.into(), writing: None, tickets: None });
+        Ok(Self { base, http, credentials: None, fixed, trust })
     }
 
     /// The same client, telling `watcher` what it and its clones write into conversations ([`Writing`]), once the
     /// server took it: how the app follows what the person sends from it, whatever sends it, apart from what other
     /// clients of the account send. A failed request tells nothing.
     pub fn on_writing(&self, watcher: impl Fn(Writing<'_>) + Send + Sync + 'static) -> Self {
-        let fixed = Fixed { user_agent: self.fixed.user_agent.clone(), writing: Some(Box::new(watcher)) };
+        let fixed = Fixed { user_agent: self.fixed.user_agent.clone(), writing: Some(std::sync::Arc::new(watcher)), tickets: self.fixed.tickets.clone() };
         Self { fixed: std::sync::Arc::new(fixed), ..self.clone() }
+    }
+
+    /// The same client, telling `watcher` the ticket of each write it and its clones make, as the write starts
+    /// ([`ticket`]): what a test of what may write watches.
+    pub fn on_tickets(&self, watcher: impl Fn(&IntentTicket) + Send + Sync + 'static) -> Self {
+        let fixed = Fixed { user_agent: self.fixed.user_agent.clone(), writing: self.fixed.writing.clone(), tickets: Some(std::sync::Arc::new(watcher)) };
+        Self { fixed: std::sync::Arc::new(fixed), ..self.clone() }
+    }
+
+    /// Tells the ticket watcher ([`Client::on_tickets`]) of a write about to start.
+    fn ticketed(&self, ticket: &IntentTicket) {
+        if let Some(watcher) = &self.fixed.tickets {
+            watcher(ticket);
+        }
     }
 
     /// Tells the watcher ([`Client::on_writing`]), where there is one. Public for what learns later that a message
@@ -475,13 +499,13 @@ mod tests {
         let credentials = Credentials { login_name: "ann".into(), app_password: "none".into() };
         let client = Client::new(&address, "test").unwrap().signed_in(credentials).on_writing(move |writing| noted.lock().unwrap().push(format!("{writing:?}")));
         let clone = client.fresh_session();
-        clone.send_message("t", &chat::SendMessage { message: "Hi".into(), ..Default::default() }).await.unwrap();
-        assert!(client.send_message("refused", &chat::SendMessage { message: "No".into(), ..Default::default() }).await.is_err());
+        clone.send_message(&crate::IntentTicket::person(), "t", &chat::SendMessage { message: "Hi".into(), ..Default::default() }).await.unwrap();
+        assert!(client.send_message(&crate::IntentTicket::person(), "refused", &chat::SendMessage { message: "No".into(), ..Default::default() }).await.is_err());
         let poll = polls::NewPoll { question: "Q?".into(), options: vec!["A".into(), "B".into()], max_votes: 1, ..Default::default() };
-        client.create_poll("t", &poll).await.unwrap();
-        client.create_poll("t", &polls::NewPoll { draft: true, ..poll }).await.unwrap();
-        client.schedule_message("t", &scheduled::NewScheduledMessage { message: "Later".into(), send_at: 500, ..Default::default() }).await.unwrap();
-        client.delete_scheduled_message("t", "99").await.unwrap();
+        client.create_poll(&crate::IntentTicket::person(), "t", &poll).await.unwrap();
+        client.create_poll(&crate::IntentTicket::person(), "t", &polls::NewPoll { draft: true, ..poll }).await.unwrap();
+        client.schedule_message(&crate::IntentTicket::person(), "t", &scheduled::NewScheduledMessage { message: "Later".into(), send_at: 500, ..Default::default() }).await.unwrap();
+        client.delete_scheduled_message(&crate::IntentTicket::person(), "t", "99").await.unwrap();
         assert_eq!(
             *told.lock().unwrap(),
             [

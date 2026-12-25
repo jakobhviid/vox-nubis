@@ -1,5 +1,6 @@
 //! The server's status, and sign-in through Login Flow v2 (ARCHITECTURE.md, "Signing in").
 
+use crate::IntentTicket;
 use crate::{Client, Error, Result};
 use serde::Deserialize;
 
@@ -36,7 +37,8 @@ impl Client {
 
     /// Revokes the app password this client signs in with, as signing out does: the server forgets it, and it
     /// leaves Devices and sessions.
-    pub async fn revoke_app_password(&self) -> Result<()> {
+    pub async fn revoke_app_password(&self, ticket: &IntentTicket) -> Result<()> {
+        self.ticketed(ticket);
         self.require_credentials("revoking the app password")?;
         let request = self.request(reqwest::Method::DELETE, "ocs/v2.php/core/apppassword")?;
         crate::ocs::send::<serde_json::Value>(request, "revoking the app password").await.map(|_| ())

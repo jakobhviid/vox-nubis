@@ -28,6 +28,7 @@
 //! media server for the video layer its size needs, and none while it is not shown. Reactions float up over the
 //! stage, sent and received, for a few seconds.
 
+use vox_core::talk_api::IntentTicket;
 use crate::tasks;
 use crate::window::{Session, Window};
 use adw::prelude::*;
@@ -757,7 +758,7 @@ impl CallWindow {
                 };
                 (words, certificate)
             };
-            let (call, mut events) = Call::start(client, &token, options).await.map_err(refused)?;
+            let (call, mut events) = Call::start(client, &token, options, &IntentTicket::person()).await.map_err(refused)?;
             if !video {
                 call.set_camera(false);
             }
@@ -1431,7 +1432,7 @@ impl CallWindow {
                     Some(parent) => parent.hang_up(this.generation),
                     None => {
                         if let Some((call, _)) = this.tear_down() {
-                            call.leave(false);
+                            call.leave(&IntentTicket::person(), false);
                         }
                     }
                 }

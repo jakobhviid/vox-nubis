@@ -23,6 +23,7 @@
 //! WebDAV paths are the account's **user id**, which may differ from the login name (an email address, say):
 //! [`Client::user`] has it.
 
+use crate::IntentTicket;
 use crate::chat::BASE as CHAT_BASE;
 use crate::ocs::{self, OcsRequest};
 use crate::{Client, Error, Result};
@@ -89,15 +90,18 @@ impl Client {
     }
 
     /// Attaches a file to a conversation: uploads it and posts it as a message ([module docs](self)).
-    pub async fn attach_file(&self, target: &AttachTarget<'_>, name: &str, bytes: Vec<u8>, meta: &AttachmentMeta) -> Result<Attached> {
+    pub async fn attach_file(&self, ticket: &IntentTicket, target: &AttachTarget<'_>, name: &str, bytes: Vec<u8>, meta: &AttachmentMeta) -> Result<Attached> {
         let size = bytes.len() as u64;
-        self.attach_stream(target, name, std::io::Cursor::new(bytes), size, meta, |_| {}).await
+        self.attach_stream(ticket, target, name, std::io::Cursor::new(bytes), size, meta, |_| {}).await
     }
 
     /// Attaches a file read from a stream of `size` bytes, chunked when it is larger than [`DEFAULT_CHUNK_SIZE`],
     /// reporting progress as chunks go.
+    // The write's ticket is the eighth: a write takes one where it is called (`ticket`).
+    #[allow(clippy::too_many_arguments)]
     pub async fn attach_stream<R, P>(
         &self,
+        ticket: &IntentTicket,
         target: &AttachTarget<'_>,
         name: &str,
         reader: R,
@@ -109,13 +113,16 @@ impl Client {
         R: AsyncRead + Unpin + Send,
         P: FnMut(Transfer) + Send,
     {
-        self.attach_stream_staged(target, name, reader, size, meta, progress).await.map_err(|failure| failure.error)
+        self.attach_stream_staged(ticket, target, name, reader, size, meta, progress).await.map_err(|failure| failure.error)
     }
 
     /// [`Client::attach_stream`], saying on failure whether the file was up and its message being posted
     /// ([`AttachFailure::posting`]): before that, nothing of it is in the conversation, and it can go again.
+    // The write's ticket is the eighth: a write takes one where it is called (`ticket`).
+    #[allow(clippy::too_many_arguments)]
     pub async fn attach_stream_staged<R, P>(
         &self,
+        ticket: &IntentTicket,
         target: &AttachTarget<'_>,
         name: &str,
         reader: R,
@@ -127,6 +134,7 @@ impl Client {
         R: AsyncRead + Unpin + Send,
         P: FnMut(Transfer) + Send,
     {
+        self.ticketed(ticket);
         if target.conversation_subfolders {
             self.attach_via_draft(target, name, reader, size, meta, progress).await
         } else {
@@ -148,7 +156,7 @@ impl Client {
         P: FnMut(Transfer) + Send,
     {
         let folder = target.folder.trim_matches('/');
-        self.make_folder(target.user_id, folder).await.map_err(AttachFailure::uploading)?;
+        self.make_folders(target.user_id, folder).await.map_err(AttachFailure::uploading)?;
         let candidates: Vec<String> = (0..=MAX_NAME_TRIES)
             .map(|number| {
                 let candidate_name = numbered_name(name, number);
@@ -172,7 +180,8 @@ impl Client {
 
     /// Shares a file already in the account's files (`path`, as a message's file names it) into a conversation: how a
     /// file is passed on from one conversation to another, as Talk has no forwarding of its own.
-    pub async fn share_existing_file(&self, token: &str, path: &str, meta: &AttachmentMeta) -> Result<()> {
+    pub async fn share_existing_file(&self, ticket: &IntentTicket, token: &str, path: &str, meta: &AttachmentMeta) -> Result<()> {
+        self.ticketed(ticket);
         self.require_credentials("sharing a file into the conversation")?;
         let share = ShareToConversation {
             share_type: 10,
@@ -233,11 +242,14 @@ impl Client {
 
     /// Uploads a file from a stream of `size` bytes into the account's files, chunked when it is larger than
     /// `options.chunk_size`. Without `options.overwrite`, a taken path is refused (412).
-    pub async fn upload_file<R, P>(&self, user_id: &str, path: &str, reader: R, size: u64, options: UploadOptions, progress: P) -> Result<()>
+    // The write's ticket is the eighth: a write takes one where it is called (`ticket`).
+    #[allow(clippy::too_many_arguments)]
+    pub async fn upload_file<R, P>(&self, ticket: &IntentTicket, user_id: &str, path: &str, reader: R, size: u64, options: UploadOptions, progress: P) -> Result<()>
     where
         R: AsyncRead + Unpin + Send,
         P: FnMut(Transfer) + Send,
     {
+        self.ticketed(ticket);
         self.upload_to_first_free(user_id, &[path.to_string()], reader, size, options, progress).await.map(|_| ())
     }
 
@@ -265,7 +277,7 @@ impl Client {
             check_length(bytes.len() as u64, size)?;
             check_drained(&mut reader, size).await?;
             for candidate in candidates {
-                match self.put_file(user_id, candidate, bytes.clone(), options.overwrite).await {
+                match self.put(user_id, candidate, bytes.clone(), options.overwrite).await {
                     Ok(()) => {
                         progress(Transfer { done: size, total });
                         return Ok(candidate.clone());
@@ -389,7 +401,13 @@ impl Client {
     }
 
     /// Makes a folder (and its parents) in the account's files; one that exists is fine.
-    pub async fn make_folder(&self, user_id: &str, path: &str) -> Result<()> {
+    pub async fn make_folder(&self, ticket: &IntentTicket, user_id: &str, path: &str) -> Result<()> {
+        self.ticketed(ticket);
+        self.make_folders(user_id, path).await
+    }
+
+    /// [`Client::make_folder`], as a step of a write already ticketed.
+    async fn make_folders(&self, user_id: &str, path: &str) -> Result<()> {
         let mut built = String::new();
         for part in path.split('/').filter(|part| !part.is_empty()) {
             if !built.is_empty() {
@@ -408,7 +426,13 @@ impl Client {
     }
 
     /// Uploads a file into the account's files. Without `overwrite`, an existing file answers `412`.
-    pub async fn put_file(&self, user_id: &str, path: &str, bytes: Vec<u8>, overwrite: bool) -> Result<()> {
+    pub async fn put_file(&self, ticket: &IntentTicket, user_id: &str, path: &str, bytes: Vec<u8>, overwrite: bool) -> Result<()> {
+        self.ticketed(ticket);
+        self.put(user_id, path, bytes, overwrite).await
+    }
+
+    /// [`Client::put_file`], as a step of a write already ticketed.
+    async fn put(&self, user_id: &str, path: &str, bytes: Vec<u8>, overwrite: bool) -> Result<()> {
         let url = self.dav_url(user_id, path)?;
         let mut request = self.request_url(reqwest::Method::PUT, url).body(bytes).timeout(UPLOAD_TIMEOUT);
         if !overwrite {

@@ -2,6 +2,7 @@
 //! making one, favourites, avatars, a conversation's own capabilities, and the conversation of a file. Changing a
 //! conversation's settings is [`crate::settings`]; its participants, [`crate::participants`].
 
+use crate::IntentTicket;
 use crate::breakout::{BreakoutRoomMode, BreakoutRoomStatus};
 use crate::capabilities::TalkCapabilities;
 use crate::chat::{Message, BASE as V1};
@@ -51,14 +52,16 @@ impl Client {
     }
 
     /// Makes a conversation: one-to-one with a user (`invite` is their id), or a group or public one with a name.
-    pub async fn create_conversation(&self, new: &NewConversation) -> Result<Conversation> {
+    pub async fn create_conversation(&self, ticket: &IntentTicket, new: &NewConversation) -> Result<Conversation> {
+        self.ticketed(ticket);
         self.require_credentials("making a conversation")?;
         let request = self.request(reqwest::Method::POST, &format!("{BASE}/room"))?.json(new);
         Ok(ocs::send(request, "making a conversation").await?.data)
     }
 
     /// Marks a conversation a favourite, or not.
-    pub async fn set_favorite(&self, token: &str, favorite: bool) -> Result<()> {
+    pub async fn set_favorite(&self, ticket: &IntentTicket, token: &str, favorite: bool) -> Result<()> {
+        self.ticketed(ticket);
         let method = if favorite { reqwest::Method::POST } else { reqwest::Method::DELETE };
         let request = self.request(method, &format!("{BASE}/room/{token}/favorite"))?;
         ocs::send::<serde_json::Value>(request, "favourite").await.map(|_| ())

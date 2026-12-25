@@ -1,5 +1,6 @@
 //! Nextcloud beside Talk: notifications, statuses, chunked and streamed files, and a file's conversation.
 
+use talk_api::IntentTicket;
 use super::management::group_with;
 use super::{client, env, reference};
 use std::sync::{Arc, Mutex};
@@ -20,7 +21,7 @@ async fn a_mention_notifies_and_is_dismissed() {
     let (alice, bob) = (client("alice"), client("bob"));
     let token = group_with(&alice, "Notifications", &["bob"]).await;
     let sent = alice
-        .send_message(&token, &SendMessage { message: format!("Look @{}", env("NC_BOB_USER")), ..Default::default() })
+        .send_message(&IntentTicket::person(), &token, &SendMessage { message: format!("Look @{}", env("NC_BOB_USER")), ..Default::default() })
         .await
         .unwrap();
     let mut found = None;
@@ -57,11 +58,11 @@ async fn a_mention_notifies_and_is_dismissed() {
     }
     assert!(unchanged, "unchanged with its ETag");
     assert_eq!(bob.existing_notifications(&[notification.notification_id]).await.unwrap(), vec![notification.notification_id]);
-    bob.delete_notification(notification.notification_id).await.unwrap();
+    bob.delete_notification(&IntentTicket::person(), notification.notification_id).await.unwrap();
     assert!(bob.existing_notifications(&[notification.notification_id]).await.unwrap().is_empty());
-    bob.delete_notification(notification.notification_id).await.unwrap();
+    bob.delete_notification(&IntentTicket::person(), notification.notification_id).await.unwrap();
     assert!(matches!(bob.notifications(Some(&etag)).await.unwrap(), NotificationsPage::Changed { .. }));
-    alice.delete_conversation(&token).await.unwrap();
+    alice.delete_conversation(&IntentTicket::person(), &token).await.unwrap();
 }
 
 #[tokio::test]
@@ -69,44 +70,44 @@ async fn a_mention_notifies_and_is_dismissed() {
 async fn all_notifications_are_dismissed() {
     let (alice, carol) = (client("alice"), client("carol"));
     let token = group_with(&alice, "Dismiss all", &["carol"]).await;
-    alice.send_message(&token, &SendMessage { message: format!("Hey @{}", env("NC_CAROL_USER")), ..Default::default() }).await.unwrap();
-    carol.delete_all_notifications().await.unwrap();
+    alice.send_message(&IntentTicket::person(), &token, &SendMessage { message: format!("Hey @{}", env("NC_CAROL_USER")), ..Default::default() }).await.unwrap();
+    carol.delete_all_notifications(&IntentTicket::person()).await.unwrap();
     let NotificationsPage::Changed { notifications, .. } = carol.notifications(None).await.unwrap() else { panic!("a list") };
     assert!(notifications.is_empty(), "{notifications:?}");
-    alice.delete_conversation(&token).await.unwrap();
+    alice.delete_conversation(&IntentTicket::person(), &token).await.unwrap();
 }
 
 #[tokio::test]
 #[ignore]
 async fn statuses_are_set_and_seen() {
     let (bob, carol) = (client("bob"), client("carol"));
-    let dnd = carol.set_status(StatusType::Dnd).await.unwrap();
+    let dnd = carol.set_status(&IntentTicket::person(), StatusType::Dnd).await.unwrap();
     assert!(dnd.status == StatusType::Dnd && dnd.status_is_user_defined);
     let clear_at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64 + 3600;
-    let custom = carol.set_custom_status_message(Some("🧪"), "Contract testing", Some(clear_at)).await.unwrap();
+    let custom = carol.set_custom_status_message(&IntentTicket::person(), Some("🧪"), "Contract testing", Some(clear_at)).await.unwrap();
     assert_eq!((custom.message.as_deref(), custom.clear_at), (Some("Contract testing"), Some(clear_at)));
     let seen = bob.user_status(&env("NC_CAROL_USER")).await.unwrap().expect("carol shows a status");
     assert_eq!((seen.status, seen.message.as_deref()), (StatusType::Dnd, Some("Contract testing")));
     assert!(bob.user_statuses(100, 0).await.unwrap().iter().any(|status| status.user_id == env("NC_CAROL_USER")));
 
     // Do not disturb set by hand wins over the heartbeat, which answers nothing.
-    assert!(carol.status_heartbeat(false).await.unwrap().is_none());
+    assert!(carol.status_heartbeat(&IntentTicket::person(), false).await.unwrap().is_none());
     assert_eq!(carol.own_status().await.unwrap().unwrap().status, StatusType::Dnd);
 
     let predefined = carol.predefined_statuses().await.unwrap();
     let meeting = predefined.iter().find(|status| status.id == "meeting").expect("the meeting status");
-    let set = carol.set_predefined_status_message(&meeting.id, None).await.unwrap();
+    let set = carol.set_predefined_status_message(&IntentTicket::person(), &meeting.id, None).await.unwrap();
     assert!(set.message_is_predefined && set.message_id.as_deref() == Some("meeting"));
     assert!(set.message.is_none(), "setting answers without the text: {set:?}");
     let own = carol.own_status().await.unwrap().expect("carol has a status");
     assert_eq!(own.message.as_deref(), Some(meeting.message.as_str()), "reading fills it in");
 
-    carol.clear_status_message().await.unwrap();
+    carol.clear_status_message(&IntentTicket::person()).await.unwrap();
     assert!(carol.own_status().await.unwrap().unwrap().message.is_none());
-    let online = carol.set_status(StatusType::Online).await.unwrap();
+    let online = carol.set_status(&IntentTicket::person(), StatusType::Online).await.unwrap();
     assert_eq!(online.status, StatusType::Online);
-    assert!(carol.status_heartbeat(true).await.unwrap().is_some(), "online answers the status");
-    carol.set_status(StatusType::Online).await.unwrap();
+    assert!(carol.status_heartbeat(&IntentTicket::person(), true).await.unwrap().is_some(), "online answers the status");
+    carol.set_status(&IntentTicket::person(), StatusType::Online).await.unwrap();
 }
 
 #[tokio::test]
@@ -119,7 +120,7 @@ async fn a_large_file_goes_up_in_chunks_and_comes_down_streamed() {
     let sent = Arc::new(Mutex::new(Vec::new()));
     let record = Arc::clone(&sent);
     alice
-        .upload_file(&alice_id, &path, std::io::Cursor::new(contents.clone()), contents.len() as u64, UploadOptions::default(), move |transfer: Transfer| {
+        .upload_file(&IntentTicket::person(), &alice_id, &path, std::io::Cursor::new(contents.clone()), contents.len() as u64, UploadOptions::default(), move |transfer: Transfer| {
             record.lock().unwrap().push(transfer.done)
         })
         .await
@@ -128,10 +129,10 @@ async fn a_large_file_goes_up_in_chunks_and_comes_down_streamed() {
     assert_eq!(steps, vec![0, DEFAULT_CHUNK_SIZE, DEFAULT_CHUNK_SIZE * 2, contents.len() as u64], "one step a chunk");
 
     // Not over an existing file, unless asked.
-    let again = alice.upload_file(&alice_id, &path, std::io::Cursor::new(contents.clone()), contents.len() as u64, UploadOptions::default(), |_| {}).await;
+    let again = alice.upload_file(&IntentTicket::person(), &alice_id, &path, std::io::Cursor::new(contents.clone()), contents.len() as u64, UploadOptions::default(), |_| {}).await;
     assert_eq!(again.unwrap_err().status(), Some(412));
     // A stream shorter than said fails on this side.
-    let short = alice.upload_file(&alice_id, &format!("{path}.short"), std::io::Cursor::new(vec![1u8; 10]), 20, UploadOptions::default(), |_| {}).await;
+    let short = alice.upload_file(&IntentTicket::person(), &alice_id, &format!("{path}.short"), std::io::Cursor::new(vec![1u8; 10]), 20, UploadOptions::default(), |_| {}).await;
     assert!(matches!(short, Err(talk_api::Error::Local { .. })));
 
     let mut downloaded = Vec::new();
@@ -157,7 +158,7 @@ async fn a_large_attachment_takes_both_paths() {
         let target = AttachTarget { token: &token, user_id: &alice_id, folder: &talk.attachments.folder, conversation_subfolders: subfolders };
         let meta = AttachmentMeta { reference_id: reference(), ..Default::default() };
         let attached = alice
-            .attach_stream(&target, &name, std::io::Cursor::new(contents.clone()), contents.len() as u64, &meta, |_| {})
+            .attach_stream(&IntentTicket::person(), &target, &name, std::io::Cursor::new(contents.clone()), contents.len() as u64, &meta, |_| {})
             .await
             .unwrap();
         names.push(attached.name);
@@ -177,7 +178,7 @@ async fn a_large_attachment_takes_both_paths() {
         bob.download_to(&bob_id, &file.path, &mut downloaded, |_| {}).await.unwrap();
         assert!(downloaded == contents, "{} comes back whole", file.name);
     }
-    alice.delete_conversation(&token).await.unwrap();
+    alice.delete_conversation(&IntentTicket::person(), &token).await.unwrap();
 }
 
 #[tokio::test]
@@ -186,7 +187,7 @@ async fn a_shared_file_has_a_conversation() {
     let (alice, bob) = (client("alice"), client("bob"));
     let alice_id = alice.user().await.unwrap().id;
     let path = format!("contract shared {}.txt", reference());
-    alice.put_file(&alice_id, &path, b"talk about me\n".to_vec(), false).await.unwrap();
+    alice.put_file(&IntentTicket::person(), &alice_id, &path, b"talk about me\n".to_vec(), false).await.unwrap();
     // Share it with bob through the sharing API (share type 0, a user).
     let http = reqwest::Client::new();
     let answer: serde_json::Value = http
@@ -228,7 +229,7 @@ async fn a_file_received_is_passed_on_to_another_conversation() {
     // Bob shares a file with the first conversation; it arrives in Alice's files.
     let name = format!("passed-{}.txt", reference());
     let target = AttachTarget { user_id: &env("NC_BOB_USER"), token: &from, folder: "Talk", conversation_subfolders: false };
-    bob.attach_file(&target, &name, b"passed on".to_vec(), &AttachmentMeta { reference_id: reference(), ..Default::default() }).await.unwrap();
+    bob.attach_file(&IntentTicket::person(), &target, &name, b"passed on".to_vec(), &AttachmentMeta { reference_id: reference(), ..Default::default() }).await.unwrap();
     let mut path = None;
     for _ in 0..10 {
         let page = alice.history(&from, None, 20).await.unwrap();
@@ -239,9 +240,9 @@ async fn a_file_received_is_passed_on_to_another_conversation() {
         tokio::time::sleep(Duration::from_millis(300)).await;
     }
     let path = path.expect("the file arrived");
-    alice.share_existing_file(&to, &path, &AttachmentMeta { reference_id: reference(), ..Default::default() }).await.unwrap();
+    alice.share_existing_file(&IntentTicket::person(), &to, &path, &AttachmentMeta { reference_id: reference(), ..Default::default() }).await.unwrap();
     let page = alice.history(&to, None, 20).await.unwrap();
     assert!(page.messages.iter().flat_map(|message| message.files()).any(|file| file.name == name), "shared into the other conversation");
-    alice.delete_conversation(&from).await.unwrap();
-    alice.delete_conversation(&to).await.unwrap();
+    alice.delete_conversation(&IntentTicket::person(), &from).await.unwrap();
+    alice.delete_conversation(&IntentTicket::person(), &to).await.unwrap();
 }

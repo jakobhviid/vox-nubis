@@ -1,6 +1,7 @@
 //! Setting one's status message (DESIGN.md, "The sidebar's foot"): an emoji and a message of one's own, or one of the
 //! server's predefined messages, and when it clears; or clearing it.
 
+use vox_core::talk_api::IntentTicket;
 use crate::tasks;
 use crate::window::Window;
 use adw::prelude::*;
@@ -139,9 +140,9 @@ pub fn show(window: &Rc<Window>, current_icon: Option<String>, current_message: 
             tasks::run(
                 async move {
                     match change {
-                        MessageChange::Predefined { id } => client.set_predefined_status_message(&id, clear_at).await.map(|_| ()),
-                        MessageChange::Clear => client.clear_status_message().await,
-                        MessageChange::Custom { icon, message } => client.set_custom_status_message(icon.as_deref(), &message, clear_at).await.map(|_| ()),
+                        MessageChange::Predefined { id } => client.set_predefined_status_message(&IntentTicket::person(), &id, clear_at).await.map(|_| ()),
+                        MessageChange::Clear => client.clear_status_message(&IntentTicket::person()).await,
+                        MessageChange::Custom { icon, message } => client.set_custom_status_message(&IntentTicket::person(), icon.as_deref(), &message, clear_at).await.map(|_| ()),
                     }
                 },
                 glib::clone!(
@@ -165,7 +166,7 @@ pub fn show(window: &Rc<Window>, current_icon: Option<String>, current_message: 
         client,
         move |_| {
             let client = client.clone();
-            tasks::run(async move { client.clear_status_message().await }, glib::clone!(
+            tasks::run(async move { client.clear_status_message(&IntentTicket::person()).await }, glib::clone!(
                 #[weak]
                 window,
                 move |result| match result {

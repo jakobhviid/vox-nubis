@@ -9,6 +9,7 @@
 //! which saves only with its Save button. The picture changes from a button on the avatar, as Fractal's room
 //! details have it, at once: a file is cropped to a square first, because Talk refuses any other shape.
 
+use vox_core::talk_api::IntentTicket;
 use crate::conversation::ConversationView;
 use crate::people_picker::{Mode, Options, PeoplePicker};
 use crate::tasks;
@@ -289,7 +290,7 @@ impl Details {
     /// The notifications level from Go To (1 all messages, 2 mentions, 3 off), as the panel's row sets it.
     pub fn set_notifications(self: &Rc<Self>, level: u8) {
         let (client, token) = (self.client(), self.token.clone());
-        self.act(async move { client.set_notification_level(&token, NotificationLevel::from(level)).await }, |_| {});
+        self.act(async move { client.set_notification_level(&IntentTicket::person(), &token, NotificationLevel::from(level)).await }, |_| {});
     }
 
     /// Delete Conversation… from Go To: the panel's own confirmation, naming the conversation, as Go To may have
@@ -298,7 +299,7 @@ impl Details {
         let name = self.conversation.borrow().display_name.clone();
         // Translators: the question before deleting a conversation from Go To. {name} is the conversation's name.
         let heading = fill(tr("Delete “{name}”?"), &[("name", &name)]);
-        self.confirm(&heading, tr("It is deleted for everyone, with its messages."), tr("Delete"), true, |client: Client, token: String| -> Work { Box::pin(async move { client.delete_conversation(&token).await }) });
+        self.confirm(&heading, tr("It is deleted for everyone, with its messages."), tr("Delete"), true, |client: Client, token: String| -> Work { Box::pin(async move { client.delete_conversation(&IntentTicket::person(), &token).await }) });
     }
 
     /// The conversation as it is now: the rows show it, and the pages are built again when what they offer changed.
@@ -499,7 +500,7 @@ impl Details {
                     }
                     let Some((_, level)) = LEVELS.get(row.selected() as usize).copied() else { return };
                     let (client, token) = (this.client(), this.token.clone());
-                    this.act(async move { client.set_notification_level(&token, level).await }, |_| {});
+                    this.act(async move { client.set_notification_level(&IntentTicket::person(), &token, level).await }, |_| {});
                 }
             ));
             if offers.level {
@@ -516,7 +517,7 @@ impl Details {
                             return;
                         }
                         let (client, token, on) = (this.client(), this.token.clone(), row.is_active());
-                        this.act(async move { client.set_call_notifications(&token, on).await }, |_| {});
+                        this.act(async move { client.set_call_notifications(&IntentTicket::person(), &token, on).await }, |_| {});
                     }
                 ));
                 notifications.add(&calls);
@@ -525,7 +526,7 @@ impl Details {
             let mut flags = false;
             if offers.important {
                 // Translators: a conversation marked important notifies even when one's status is Do not disturb.
-                let important = self.flag_row(tr("Important"), tr("Notify even on Do Not Disturb"), |client, token, on| Box::pin(async move { client.set_important(&token, on).await.map(|_| ()) }));
+                let important = self.flag_row(tr("Important"), tr("Notify even on Do Not Disturb"), |client, token, on| Box::pin(async move { client.set_important(&IntentTicket::person(), &token, on).await.map(|_| ()) }));
                 notifications.add(&important);
                 self.rows.borrow_mut().important = Some(important);
                 flags = true;
@@ -533,7 +534,7 @@ impl Details {
             if offers.sensitive {
                 // Translators: a conversation marked sensitive does not show its messages' text in notifications and
                 // in the conversation list.
-                let sensitive = self.flag_row(tr("Sensitive"), tr("Hide message previews in notifications and the list"), |client, token, on| Box::pin(async move { client.set_sensitive(&token, on).await.map(|_| ()) }));
+                let sensitive = self.flag_row(tr("Sensitive"), tr("Hide message previews in notifications and the list"), |client, token, on| Box::pin(async move { client.set_sensitive(&IntentTicket::person(), &token, on).await.map(|_| ()) }));
                 notifications.add(&sensitive);
                 self.rows.borrow_mut().sensitive = Some(sensitive);
                 flags = true;
@@ -834,7 +835,7 @@ impl Details {
             self,
             move |_, _| {
                 let (client, token) = (this.client(), this.token.clone());
-                this.act(async move { client.delete_conversation_avatar(&token).await }, |_| {});
+                this.act(async move { client.delete_conversation_avatar(&IntentTicket::person(), &token).await }, |_| {});
             }
         ));
         group.add_action(&remove);
@@ -884,7 +885,7 @@ impl Details {
                 });
                 let png = square.await.map_err(|error| local(std::io::Error::other(error)))?.map_err(local)?;
                 let png = png.ok_or_else(|| local(std::io::Error::other("not a picture that can be read (PNG, JPEG, WebP or BMP)")))?;
-                client.set_conversation_avatar(&token, png, "image/png").await
+                client.set_conversation_avatar(&IntentTicket::person(), &token, png, "image/png").await
             },
             |_| {},
         );
@@ -1000,7 +1001,7 @@ impl Details {
             move |_| {
                 let Some(picked) = emoji.borrow().clone() else { return };
                 let (client, token, hex) = (this.client(), this.token.clone(), color.get());
-                this.act(async move { client.set_emoji_avatar(&token, &picked, hex).await }, |this| {
+                this.act(async move { client.set_emoji_avatar(&IntentTicket::person(), &token, &picked, hex).await }, |this| {
                     this.navigation.pop();
                 });
             }
@@ -1205,7 +1206,7 @@ impl Details {
                     toolbar,
                     move |_| {
                         let (client, token) = (this.client(), this.token.clone());
-                        this.act(async move { client.unban(&token, id).await }, move |this| this.load_participants(&toolbar));
+                        this.act(async move { client.unban(&IntentTicket::person(), &token, id).await }, move |this| this.load_participants(&toolbar));
                     }
                 ));
                 row.add_suffix(&unban);
@@ -1334,9 +1335,9 @@ impl Details {
             ));
             group.add_action(&action);
         };
-        simple("promote", Rc::new(move |client: Client, token: String| -> Work { Box::pin(async move { client.promote_moderator(&token, attendee).await }) }));
-        simple("demote", Rc::new(move |client: Client, token: String| -> Work { Box::pin(async move { client.demote_moderator(&token, attendee).await }) }));
-        simple("resend", Rc::new(move |client: Client, token: String| -> Work { Box::pin(async move { client.resend_invitations(&token, Some(attendee)).await }) }));
+        simple("promote", Rc::new(move |client: Client, token: String| -> Work { Box::pin(async move { client.promote_moderator(&IntentTicket::person(), &token, attendee).await }) }));
+        simple("demote", Rc::new(move |client: Client, token: String| -> Work { Box::pin(async move { client.demote_moderator(&IntentTicket::person(), &token, attendee).await }) }));
+        simple("resend", Rc::new(move |client: Client, token: String| -> Work { Box::pin(async move { client.resend_invitations(&IntentTicket::person(), &token, Some(attendee)).await }) }));
 
         let permissions = gio::SimpleAction::new("permissions", None);
         let (name, current) = (participant.name().to_string(), participant.permissions);
@@ -1354,7 +1355,7 @@ impl Details {
                         let (client, token) = (this.client(), this.token.clone());
                         // `None`: back to the conversation's defaults.
                         let bits = bits.unwrap_or(permissions::DEFAULT);
-                        this.act(async move { client.set_attendee_permissions(&token, attendee, PermissionMethod::Set, bits).await }, reload.clone());
+                        this.act(async move { client.set_attendee_permissions(&IntentTicket::person(), &token, attendee, PermissionMethod::Set, bits).await }, reload.clone());
                     }
                 };
                 // Translators: above one participant's permissions; {name} is the participant's name.
@@ -1384,7 +1385,7 @@ impl Details {
                     reload,
                     move |_, _| {
                         let (client, token) = (this.client(), this.token.clone());
-                        this.act(async move { client.remove_attendee(&token, attendee).await }, reload.clone());
+                        this.act(async move { client.remove_attendee(&IntentTicket::person(), &token, attendee).await }, reload.clone());
                     }
                 ));
                 confirm.present(this.parent().as_ref());
@@ -1421,7 +1422,7 @@ impl Details {
                     reload,
                     move |_, _| {
                         let (client, token, actor_type, actor_id, text) = (this.client(), this.token.clone(), actor_type.clone(), actor_id.clone(), note.text().to_string());
-                        this.act(async move { client.ban(&token, &actor_type, &actor_id, &text).await }, reload.clone());
+                        this.act(async move { client.ban(&IntentTicket::person(), &token, &actor_type, &actor_id, &text).await }, reload.clone());
                     }
                 ));
                 confirm.present(this.parent().as_ref());
@@ -1748,7 +1749,7 @@ impl Details {
                         return;
                     }
                     let (client, token, on) = (this.client(), this.token.clone(), row.is_active());
-                    this.act(async move { client.set_read_only(&token, on).await }, |_| {});
+                    this.act(async move { client.set_read_only(&IntentTicket::person(), &token, on).await }, |_| {});
                 }
             ));
             general.add(&read_only);
@@ -1767,7 +1768,7 @@ impl Details {
                     }
                     let seconds = EXPIRATIONS.get(row.selected() as usize).map(|(_, seconds)| *seconds).unwrap_or(0);
                     let (client, token) = (this.client(), this.token.clone());
-                    this.act(async move { client.set_message_expiration(&token, seconds).await }, |_| {});
+                    this.act(async move { client.set_message_expiration(&IntentTicket::person(), &token, seconds).await }, |_| {});
                 }
             ));
             general.add(&expiration);
@@ -1785,7 +1786,7 @@ impl Details {
                         return;
                     }
                     let (client, token, on) = (this.client(), this.token.clone(), row.is_active());
-                    this.act(async move { client.set_lobby(&token, on, None).await }, |_| {});
+                    this.act(async move { client.set_lobby(&IntentTicket::person(), &token, on, None).await }, |_| {});
                 }
             ));
             general.add(&lobby);
@@ -1805,7 +1806,7 @@ impl Details {
                         return;
                     }
                     let (client, token, on) = (this.client(), this.token.clone(), row.is_active());
-                    this.act(async move { client.set_mention_permissions(&token, on).await }, |_| {});
+                    this.act(async move { client.set_mention_permissions(&IntentTicket::person(), &token, on).await }, |_| {});
                 }
             ));
             general.add(&mentions);
@@ -1826,7 +1827,7 @@ impl Details {
                     }
                     let Some((_, scope)) = LISTABLE.get(row.selected() as usize).copied() else { return };
                     let (client, token) = (this.client(), this.token.clone());
-                    this.act(async move { client.set_listable(&token, scope).await }, |_| {});
+                    this.act(async move { client.set_listable(&IntentTicket::person(), &token, scope).await }, |_| {});
                 }
             ));
             general.add(&listable);
@@ -1848,7 +1849,7 @@ impl Details {
                             let Some(this) = this.upgrade() else { return };
                             let (client, token) = (this.client(), this.token.clone());
                             let bits = bits.unwrap_or(permissions::DEFAULT);
-                            this.act(async move { client.set_default_permissions(&token, bits).await }, |_| {});
+                            this.act(async move { client.set_default_permissions(&IntentTicket::person(), &token, bits).await }, |_| {});
                         }
                     };
                     let page = permissions_page(tr("Permissions"), tr("What participants may do here, unless a moderator sets their own."), current, set);
@@ -1877,7 +1878,7 @@ impl Details {
                 clear.connect_activated(glib::clone!(
                     #[weak(rename_to = this)]
                     self,
-                    move |_| this.confirm(tr("Clear History?"), tr("Every message is deleted for everyone. This cannot be undone."), tr("Clear"), false, |client: Client, token: String| -> Work { Box::pin(async move { client.clear_history(&token).await.map(|_| ()) }) })
+                    move |_| this.confirm(tr("Clear History?"), tr("Every message is deleted for everyone. This cannot be undone."), tr("Clear"), false, |client: Client, token: String| -> Work { Box::pin(async move { client.clear_history(&IntentTicket::person(), &token).await.map(|_| ()) }) })
                 ));
                 danger.add(&clear);
             }
@@ -1886,7 +1887,7 @@ impl Details {
                 delete.connect_activated(glib::clone!(
                     #[weak(rename_to = this)]
                     self,
-                    move |_| this.confirm(tr("Delete Conversation?"), tr("It is deleted for everyone, with its messages."), tr("Delete"), true, |client: Client, token: String| -> Work { Box::pin(async move { client.delete_conversation(&token).await }) })
+                    move |_| this.confirm(tr("Delete Conversation?"), tr("It is deleted for everyone, with its messages."), tr("Delete"), true, |client: Client, token: String| -> Work { Box::pin(async move { client.delete_conversation(&IntentTicket::person(), &token).await }) })
                 ));
                 danger.add(&delete);
             }
@@ -1934,7 +1935,7 @@ impl Details {
                 let Some(at) = picker.chosen().filter(|at| *at > now) else { return this.toast(tr("Choose a time still to come")) };
                 popover.popdown();
                 let (client, token) = (this.client(), this.token.clone());
-                this.act(async move { client.set_lobby(&token, true, Some(at)).await }, |_| {});
+                this.act(async move { client.set_lobby(&IntentTicket::person(), &token, true, Some(at)).await }, |_| {});
             }
         ));
         let clear = gtk::Button::builder().icon_name("edit-clear-symbolic").tooltip_text(tr("Clear Start Time")).valign(gtk::Align::Center).css_classes(["flat"]).build();
@@ -1943,7 +1944,7 @@ impl Details {
             self,
             move |_| {
                 let (client, token) = (this.client(), this.token.clone());
-                this.act(async move { client.set_lobby(&token, true, None).await }, |_| {});
+                this.act(async move { client.set_lobby(&IntentTicket::person(), &token, true, None).await }, |_| {});
             }
         ));
         row.add_suffix(&clear);
@@ -1973,7 +1974,7 @@ impl Details {
                     return;
                 }
                 let (client, token, on) = (this.client(), this.token.clone(), row.is_active());
-                tasks::run(async move { client.set_public(&token, on, None).await }, glib::clone!(
+                tasks::run(async move { client.set_public(&IntentTicket::person(), &token, on, None).await }, glib::clone!(
                     #[weak]
                     this,
                     move |result| match result {
@@ -1996,7 +1997,7 @@ impl Details {
             self,
             move |_| {
                 let (client, token) = (this.client(), this.token.clone());
-                this.act(async move { client.set_password(&token, "").await }, |this| this.toast(tr("Password removed")));
+                this.act(async move { client.set_password(&IntentTicket::person(), &token, "").await }, |this| this.toast(tr("Password removed")));
             }
         ));
         let set = gtk::Button::builder().label(tr("Set…")).valign(gtk::Align::Center).build();
@@ -2081,9 +2082,9 @@ impl Details {
                 tasks::run(
                     async move {
                         if opening {
-                            client.set_public(&token, true, Some(&password)).await
+                            client.set_public(&IntentTicket::person(), &token, true, Some(&password)).await
                         } else {
-                            client.set_password(&token, &password).await
+                            client.set_password(&IntentTicket::person(), &token, &password).await
                         }
                     },
                     glib::clone!(
@@ -2157,7 +2158,7 @@ fn add_people_page(session: &Session, token: &str, participants: &[Participant],
         move |person| {
             let (client, token, added, name, picker) = (client.clone(), token.clone(), added.clone(), person.name.clone(), weak_picker.clone());
             let (source, id) = (person.source, person.id.clone());
-            tasks::run(async move { client.add_participant(&token, &person.id, person.source).await }, glib::clone!(
+            tasks::run(async move { client.add_participant(&IntentTicket::person(), &token, &person.id, person.source).await }, glib::clone!(
                 #[weak]
                 navigation_page,
                 move |result| {

@@ -6,6 +6,7 @@
 //! cargo test -p vox-core --test driver_contract -- --ignored --test-threads=1
 //! ```
 
+use talk_api::IntentTicket;
 use std::sync::Arc;
 use std::time::Duration;
 use talk_api::chat::SendMessage;
@@ -71,11 +72,11 @@ async fn the_driver_connects_follows_the_list_and_posts_a_mention() {
 
     let alice = client("alice");
     let conversation = alice
-        .create_conversation(&NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(format!("Driver {}", vox_core::now_seconds())) })
+        .create_conversation(&IntentTicket::person(), &NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(format!("Driver {}", vox_core::now_seconds())) })
         .await
         .unwrap();
-    alice.add_participant(&conversation.token, &bob, ParticipantSource::Users).await.unwrap();
-    alice.send_message(&conversation.token, &SendMessage { message: format!("Driver check @{bob}"), ..Default::default() }).await.unwrap();
+    alice.add_participant(&IntentTicket::person(), &conversation.token, &bob, ParticipantSource::Users).await.unwrap();
+    alice.send_message(&IntentTicket::person(), &conversation.token, &SendMessage { message: format!("Driver check @{bob}"), ..Default::default() }).await.unwrap();
     // Client Push brings the notification and the list.
     let token = conversation.token.clone();
     let posted = wait_for(&mut events, 40, |event| match event {
@@ -97,7 +98,7 @@ async fn the_driver_connects_follows_the_list_and_posts_a_mention() {
     assert!(read.row_changed && read.withdraw.contains(&posted.id));
     assert_eq!(driver.conversation(&token).unwrap().unread_messages, 0);
 
-    alice.delete_conversation(&conversation.token).await.unwrap();
+    alice.delete_conversation(&IntentTicket::person(), &conversation.token).await.unwrap();
     // Not signed out here: that would revoke the seeded app password the other contract tests use.
 }
 

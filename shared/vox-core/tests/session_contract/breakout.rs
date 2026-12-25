@@ -2,6 +2,7 @@
 //! moves a participant's call makes when the rooms open and close, read off the conversation list as a client on
 //! the internal signaling does: a full list, then incremental ones, as the app refreshes it.
 
+use talk_api::IntentTicket;
 use super::extras::{client, group_with};
 use super::env;
 use talk_api::breakout::{AttendeeMap, BreakoutRoomMode};
@@ -31,7 +32,7 @@ async fn model(moderator: &Client, parent: &str) -> BreakoutRooms {
 async fn the_model_follows_the_server_and_calls_follow_the_rooms() {
     let (alice, bob) = (client("alice"), client("bob"));
     let parent = group_with(&alice, "Session breakout", &["bob", "carol"]).await;
-    alice.configure_breakout_rooms(&parent, BreakoutRoomMode::Manual, 2, &AttendeeMap::new()).await.unwrap();
+    alice.configure_breakout_rooms(&IntentTicket::person(), &parent, BreakoutRoomMode::Manual, 2, &AttendeeMap::new()).await.unwrap();
 
     let rooms = model(&alice, &parent).await;
     assert_eq!(rooms.rooms.len(), 2);
@@ -42,7 +43,7 @@ async fn the_model_follows_the_server_and_calls_follow_the_rooms() {
     draft.assign(bob_id, Some(1));
     draft.assign(carol_id, Some(0));
     let changes = rooms.changes(&draft);
-    alice.apply_breakout_assignments(&parent, &changes.assignments).await.unwrap();
+    alice.apply_breakout_assignments(&IntentTicket::person(), &parent, &changes.assignments).await.unwrap();
     let rooms = model(&alice, &parent).await;
     assert_eq!(rooms.draft(), draft, "the server has what the draft said");
     let bobs_room = rooms.rooms[1].token.clone();
@@ -53,7 +54,7 @@ async fn the_model_follows_the_server_and_calls_follow_the_rooms() {
     let changes = rooms.changes(&fewer);
     assert!(changes.assignments.is_empty());
     for (room, attendee_id) in &changes.removals {
-        alice.remove_attendee(room, *attendee_id).await.unwrap();
+        alice.remove_attendee(&IntentTicket::person(), room, *attendee_id).await.unwrap();
     }
     assert_eq!(model(&alice, &parent).await.draft(), fewer);
 
@@ -64,7 +65,7 @@ async fn the_model_follows_the_server_and_calls_follow_the_rooms() {
     let calls = vec![parent.clone()];
     refresh(&bob, &mut list).await;
     assert!(follower.observe(list.all(), &calls).is_empty());
-    alice.start_breakout_rooms(&parent).await.unwrap();
+    alice.start_breakout_rooms(&IntentTicket::person(), &parent).await.unwrap();
     refresh(&bob, &mut list).await;
     assert_eq!(follower.observe(list.all(), &calls), vec![Move { from: parent.clone(), to: bobs_room.clone() }]);
     let room = list.get(&bobs_room).unwrap().clone();
@@ -73,10 +74,10 @@ async fn the_model_follows_the_server_and_calls_follow_the_rooms() {
     assert_eq!(vox_core::breakout::place(&main, list.all()), Place::ParentOpen { own_room: Some(bobs_room.clone()), free: false });
 
     let in_room = vec![bobs_room.clone()];
-    alice.stop_breakout_rooms(&parent).await.unwrap();
+    alice.stop_breakout_rooms(&IntentTicket::person(), &parent).await.unwrap();
     refresh(&bob, &mut list).await;
     assert_eq!(follower.observe(list.all(), &in_room), vec![Move { from: bobs_room, to: parent.clone() }]);
 
-    alice.remove_breakout_rooms(&parent).await.unwrap();
-    let _ = alice.delete_conversation(&parent).await;
+    alice.remove_breakout_rooms(&IntentTicket::person(), &parent).await.unwrap();
+    let _ = alice.delete_conversation(&IntentTicket::person(), &parent).await;
 }

@@ -10,6 +10,7 @@
 //! **Files are the platform's references** ([`FileKeeper`]): the outbox keeps a security-scoped bookmark (or a file
 //! the app wrote into its container), opened while it is read and released after, through restarts.
 
+use talk_api::IntentTicket;
 use std::sync::Arc;
 
 use vox_core::composer::{self, Context, Escape, Part, Submit};
@@ -393,7 +394,7 @@ impl Conversation {
         let (client, token) = (self.inner.session.client.clone(), self.inner.token.clone());
         let message = talk_api::scheduled::NewScheduledMessage { message: text, send_at, reply_to, ..Default::default() };
         cancellable(None, async move {
-            client.schedule_message(&token, &message).await?;
+            client.schedule_message(&IntentTicket::person(), &token, &message).await?;
             Ok(())
         })
         .await?;

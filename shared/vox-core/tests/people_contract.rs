@@ -6,6 +6,7 @@
 //! cargo test -p vox-core --test people_contract -- --ignored --test-threads=1
 //! ```
 
+use talk_api::IntentTicket;
 use talk_api::conversations::{ConversationType, Listable, ParticipantType};
 use talk_api::participants::ParticipantSource;
 use talk_api::{Client, Credentials};
@@ -66,7 +67,7 @@ async fn several_chosen_make_a_group_with_them_all() {
     let has = |actor_type: &str, id: &str| participants.iter().any(|participant| participant.actor_type == actor_type && (participant.actor_id == id || participant.invited_actor_id.as_deref() == Some(id)));
     assert!(has("users", &env("NC_BOB_USER")) && has("users", &env("NC_CAROL_USER")) && has("emails", "picked.guest@example.org"));
     assert!(client("bob").conversation(&conversation.token).await.is_ok(), "bob sees it");
-    alice.delete_conversation(&conversation.token).await.unwrap();
+    alice.delete_conversation(&IntentTicket::person(), &conversation.token).await.unwrap();
 }
 
 #[tokio::test]
@@ -77,7 +78,7 @@ async fn a_group_without_people_and_an_open_conversation_joined() {
     let started = people::start(&alice, &Plan::Group { members: Vec::new() }, &name).await.unwrap();
     let token = started.conversation.token.clone();
     assert_eq!(started.conversation.display_name, name);
-    alice.set_listable(&token, Listable::Users).await.unwrap();
+    alice.set_listable(&IntentTicket::person(), &token, Listable::Users).await.unwrap();
 
     let open = carol.open_conversations(&name).await.unwrap();
     assert!(open.iter().any(|conversation| conversation.token == token), "carol may join it");
@@ -85,5 +86,5 @@ async fn a_group_without_people_and_an_open_conversation_joined() {
     assert_eq!(joined.participant_type, ParticipantType::User);
     let list = carol.conversations(None).await.unwrap();
     assert!(list.conversations.iter().any(|conversation| conversation.token == token), "joined for good, after the session is left");
-    alice.delete_conversation(&token).await.unwrap();
+    alice.delete_conversation(&IntentTicket::person(), &token).await.unwrap();
 }

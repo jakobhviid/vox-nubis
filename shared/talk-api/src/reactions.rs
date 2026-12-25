@@ -1,5 +1,6 @@
 //! Emoji reactions on a message (Talk's reaction API, v1; capability `reactions`).
 
+use crate::IntentTicket;
 use crate::chat::BASE;
 use crate::ocs;
 use crate::serde_lenient::map_or_empty;
@@ -9,7 +10,8 @@ use std::collections::BTreeMap;
 
 impl Client {
     /// Adds a reaction. Answers every reaction on the message, by emoji, with who reacted.
-    pub async fn react(&self, token: &str, message_id: i64, emoji: &str) -> Result<Reactions> {
+    pub async fn react(&self, ticket: &IntentTicket, token: &str, message_id: i64, emoji: &str) -> Result<Reactions> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::POST, &format!("{BASE}/reaction/{token}/{message_id}"))?
             .json(&serde_json::json!({ "reaction": emoji }));
@@ -17,7 +19,8 @@ impl Client {
     }
 
     /// Takes one's reaction back.
-    pub async fn unreact(&self, token: &str, message_id: i64, emoji: &str) -> Result<Reactions> {
+    pub async fn unreact(&self, ticket: &IntentTicket, token: &str, message_id: i64, emoji: &str) -> Result<Reactions> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::DELETE, &format!("{BASE}/reaction/{token}/{message_id}"))?
             .query(&[("reaction", emoji)]);

@@ -8,6 +8,7 @@
 //! conversations is forwarding to each in turn ([`send_each`], both apps' Forward…); one that fails does not stop the
 //! rest ([`said`] puts the outcome in words, [`said_together`] in one text for a toast).
 
+use talk_api::IntentTicket;
 use talk_api::chat::{Message, SendMessage};
 use talk_api::conversations::{Conversation, ConversationType};
 use talk_api::files::AttachmentMeta;
@@ -99,14 +100,14 @@ pub fn forwarded_text(author: &str, text: &str) -> String {
 pub async fn send(client: &Client, target: &str, author: &str, forwarded: &Forwarded, note: Option<&str>) -> talk_api::Result<()> {
     if let Some(note) = note.map(str::trim).filter(|note| !note.is_empty()) {
         let message = SendMessage { message: note.to_string(), reference_id: Some(crate::new_reference_id()), ..Default::default() };
-        client.send_message(target, &message).await?;
+        client.send_message(&IntentTicket::person(), target, &message).await?;
     }
     for file in &forwarded.files {
-        client.share_existing_file(target, &file.path, &AttachmentMeta { reference_id: crate::new_reference_id(), ..Default::default() }).await?;
+        client.share_existing_file(&IntentTicket::person(), target, &file.path, &AttachmentMeta { reference_id: crate::new_reference_id(), ..Default::default() }).await?;
     }
     if let Some(text) = &forwarded.text {
         let message = SendMessage { message: forwarded_text(author, text), reference_id: Some(crate::new_reference_id()), ..Default::default() };
-        client.send_message(target, &message).await?;
+        client.send_message(&IntentTicket::person(), target, &message).await?;
     }
     Ok(())
 }

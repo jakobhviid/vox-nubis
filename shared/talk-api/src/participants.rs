@@ -15,6 +15,7 @@
 //! itself and, given a conversation's token, those in it already, and answers an email address that is typed as an
 //! `emails` suggestion of its own.
 
+use crate::IntentTicket;
 use crate::conversations::{ParticipantType, BASE};
 use crate::serde_lenient::EachOrSkip;
 use crate::chat::BASE as V1;
@@ -34,7 +35,8 @@ impl Client {
 
     /// Adds a user, a group, an email guest, a team or a federated user (moderators only). Answers the
     /// conversation's new type when adding changed it (a one-to-one becomes a group), else `None`.
-    pub async fn add_participant(&self, token: &str, new: &str, source: ParticipantSource) -> Result<Option<u8>> {
+    pub async fn add_participant(&self, ticket: &IntentTicket, token: &str, new: &str, source: ParticipantSource) -> Result<Option<u8>> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::POST, &format!("{BASE}/room/{token}/participants"))?
             .json(&serde_json::json!({ "newParticipant": new, "source": source.as_str() }));
@@ -53,7 +55,8 @@ impl Client {
     }
 
     /// Removes an attendee (moderators only; an owner cannot be removed, nor the last moderator).
-    pub async fn remove_attendee(&self, token: &str, attendee_id: i64) -> Result<()> {
+    pub async fn remove_attendee(&self, ticket: &IntentTicket, token: &str, attendee_id: i64) -> Result<()> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::DELETE, &format!("{BASE}/room/{token}/attendees"))?
             .json(&serde_json::json!({ "attendeeId": attendee_id }));
@@ -63,18 +66,21 @@ impl Client {
     /// Leaves the conversation for good, as a participant (`canLeaveConversation`; the last moderator cannot). A
     /// one-to-one is left this way too, as it cannot be deleted. Leaving the conversation's session is
     /// [`Client::leave_conversation`], in [`crate::signaling`].
-    pub async fn remove_self(&self, token: &str) -> Result<()> {
+    pub async fn remove_self(&self, ticket: &IntentTicket, token: &str) -> Result<()> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::DELETE, &format!("{BASE}/room/{token}/participants/self"))?;
         ocs::send::<serde_json::Value>(request, "leaving the conversation").await.map(|_| ())
     }
 
     /// Makes an attendee a moderator (a user or a guest; moderators only).
-    pub async fn promote_moderator(&self, token: &str, attendee_id: i64) -> Result<()> {
+    pub async fn promote_moderator(&self, ticket: &IntentTicket, token: &str, attendee_id: i64) -> Result<()> {
+        self.ticketed(ticket);
         self.moderator(reqwest::Method::POST, token, attendee_id, "promoting a moderator").await
     }
 
     /// Makes a moderator an ordinary attendee again (not oneself).
-    pub async fn demote_moderator(&self, token: &str, attendee_id: i64) -> Result<()> {
+    pub async fn demote_moderator(&self, ticket: &IntentTicket, token: &str, attendee_id: i64) -> Result<()> {
+        self.ticketed(ticket);
         self.moderator(reqwest::Method::DELETE, token, attendee_id, "demoting a moderator").await
     }
 
@@ -89,11 +95,13 @@ impl Client {
     /// bits. Anything but `0` (the default) gets the custom bit added by the server.
     pub async fn set_attendee_permissions(
         &self,
+        ticket: &IntentTicket,
         token: &str,
         attendee_id: i64,
         method: PermissionMethod,
         permissions: u32,
     ) -> Result<()> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::PUT, &format!("{BASE}/room/{token}/attendees/permissions"))?
             .json(&serde_json::json!({ "attendeeId": attendee_id, "method": method.as_str(), "permissions": permissions }));
@@ -101,7 +109,8 @@ impl Client {
     }
 
     /// Sends invitation emails again: to one attendee, or to every guest invited by email (moderators only).
-    pub async fn resend_invitations(&self, token: &str, attendee_id: Option<i64>) -> Result<()> {
+    pub async fn resend_invitations(&self, ticket: &IntentTicket, token: &str, attendee_id: Option<i64>) -> Result<()> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::POST, &format!("{BASE}/room/{token}/participants/resend-invitations"))?
             .json(&serde_json::json!({ "attendeeId": attendee_id }));
@@ -116,7 +125,8 @@ impl Client {
 
     /// Bans an actor (`users`, `guests`, `emails`, or `ip` with an address) and removes them; `note` is for the
     /// moderators alone.
-    pub async fn ban(&self, token: &str, actor_type: &str, actor_id: &str, note: &str) -> Result<Ban> {
+    pub async fn ban(&self, ticket: &IntentTicket, token: &str, actor_type: &str, actor_id: &str, note: &str) -> Result<Ban> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::POST, &format!("{V1}/ban/{token}"))?
             .json(&serde_json::json!({ "actorType": actor_type, "actorId": actor_id, "internalNote": note }));
@@ -124,7 +134,8 @@ impl Client {
     }
 
     /// Lifts a ban.
-    pub async fn unban(&self, token: &str, ban_id: i64) -> Result<()> {
+    pub async fn unban(&self, ticket: &IntentTicket, token: &str, ban_id: i64) -> Result<()> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::DELETE, &format!("{V1}/ban/{token}/{ban_id}"))?;
         ocs::send::<serde_json::Value>(request, "lifting a ban").await.map(|_| ())
     }

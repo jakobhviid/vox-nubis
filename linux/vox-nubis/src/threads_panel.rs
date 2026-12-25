@@ -11,6 +11,7 @@
 //! thread reads its replies, so its summary in the timeline drops its mark. The timeline shows a thread in place under
 //! its first message; this is where all of a long one is read, and where threads are found.
 
+use vox_core::talk_api::IntentTicket;
 use crate::conversation::ConversationView;
 use crate::tasks;
 use adw::prelude::*;
@@ -293,7 +294,7 @@ fn new_thread(state: &State) {
             busy.set(true);
             button.set_sensitive(false);
             let (client, token, busy) = (state.0.clone(), state.1.clone(), busy.clone());
-            tasks::run(async move { client.send_message(&token, &first).await }, glib::clone!(
+            tasks::run(async move { client.send_message(&IntentTicket::person(), &token, &first).await }, glib::clone!(
                 #[strong]
                 state,
                 #[weak]
@@ -461,7 +462,7 @@ fn rename(state: &State, thread_id: i64, current: &str) {
         move |_, _| {
             let (Some(state), Some(title)) = (weak.upgrade(), vox_core::threads::new_title(&entry.text(), &unchanged)) else { return };
             let (client, token) = (state.0.clone(), state.1.clone());
-            tasks::run(async move { client.rename_thread(&token, thread_id, &title).await }, glib::clone!(
+            tasks::run(async move { client.rename_thread(&IntentTicket::person(), &token, thread_id, &title).await }, glib::clone!(
                 #[strong]
                 state,
                 move |result| match result {
@@ -649,7 +650,7 @@ fn open_thread(state: &State, thread_id: i64, title: &str) -> gtk::Entry {
             entry.set_text("");
             let (client, token) = (state.0.clone(), state.1.clone());
             let Some(message) = vox_core::threads::reply(thread_id, &text) else { return };
-            tasks::run(async move { client.send_message(&token, &message).await }, glib::clone!(
+            tasks::run(async move { client.send_message(&IntentTicket::person(), &token, &message).await }, glib::clone!(
                 #[strong]
                 state,
                 #[weak]
@@ -713,7 +714,7 @@ fn bell_menu(state: &State, thread_id: i64) -> (gtk::MenuButton, gio::SimpleActi
             let before = action.state();
             action.set_state(&value.to_variant());
             let (client, token) = (state.0.clone(), state.1.clone());
-            tasks::run(async move { client.set_thread_notification_level(&token, thread_id, chosen).await }, glib::clone!(
+            tasks::run(async move { client.set_thread_notification_level(&IntentTicket::person(), &token, thread_id, chosen).await }, glib::clone!(
                 #[strong]
                 state,
                 #[weak]

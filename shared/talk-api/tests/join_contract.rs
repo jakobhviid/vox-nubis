@@ -10,6 +10,7 @@
 //! alice has two devices here: `passing`, which opens the conversation as an app does when a row is selected, and
 //! `phone`, her other device. bob writes.
 
+use talk_api::IntentTicket;
 use std::time::{Duration, Instant};
 use talk_api::chat::SendMessage;
 use talk_api::conversations::{ConversationType, NewConversation};
@@ -34,10 +35,10 @@ fn client(user: &str) -> Client {
 async fn group_with_bob(alice: &Client) -> String {
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
     let conversation = alice
-        .create_conversation(&NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(format!("Join {stamp}")) })
+        .create_conversation(&IntentTicket::person(), &NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(format!("Join {stamp}")) })
         .await
         .unwrap();
-    alice.add_participant(&conversation.token, &env("NC_BOB_USER"), ParticipantSource::Users).await.unwrap();
+    alice.add_participant(&IntentTicket::person(), &conversation.token, &env("NC_BOB_USER"), ParticipantSource::Users).await.unwrap();
     conversation.token
 }
 
@@ -83,10 +84,10 @@ async fn a_join_in_passing_and_the_other_devices() {
     let mut leaves = Vec::new();
     for _ in 0..5 {
         let start = Instant::now();
-        passing.join_conversation(&token, false).await.unwrap();
+        passing.join_conversation(&IntentTicket::person(), &token, false).await.unwrap();
         joins.push(millis(start));
         let start = Instant::now();
-        passing.leave_conversation(&token).await.unwrap();
+        passing.leave_conversation(&IntentTicket::person(), &token).await.unwrap();
         leaves.push(millis(start));
     }
     joins.sort();
@@ -94,15 +95,15 @@ async fn a_join_in_passing_and_the_other_devices() {
     eprintln!("join: {joins:?} ms, leave: {leaves:?} ms");
 
     // A notification waiting on the phone, and the unread count, through a join and a leave that read nothing.
-    let waiting = bob.send_message(&token, &mention("Before")).await.unwrap();
+    let waiting = bob.send_message(&IntentTicket::person(), &token, &mention("Before")).await.unwrap();
     tokio::time::sleep(Duration::from_secs(2)).await;
     assert!(alice_is_notified_of(&phone, waiting.id).await, "the mention notifies alice");
     let before = seen(&phone, &token).await;
     let mut listener = PushListener::new(phone.clone(), &phone.capabilities().await.unwrap()).expect("Client Push");
     let first = tokio::time::timeout(Duration::from_secs(15), listener.next()).await.expect("connected in time");
     assert!(matches!(first, ListenerEvent::Connected));
-    passing.join_conversation(&token, false).await.unwrap();
-    passing.leave_conversation(&token).await.unwrap();
+    passing.join_conversation(&IntentTicket::person(), &token, false).await.unwrap();
+    passing.leave_conversation(&IntentTicket::person(), &token).await.unwrap();
     let mut heard = Vec::new();
     while let Ok(event) = tokio::time::timeout(Duration::from_secs(5), listener.next()).await {
         heard.push(format!("{event:?}"));
@@ -115,37 +116,37 @@ async fn a_join_in_passing_and_the_other_devices() {
     );
 
     // A message while a passing session is still joined (active), and after it left.
-    passing.join_conversation(&token, false).await.unwrap();
-    let during = bob.send_message(&token, &mention("During")).await.unwrap();
+    passing.join_conversation(&IntentTicket::person(), &token, false).await.unwrap();
+    let during = bob.send_message(&IntentTicket::person(), &token, &mention("During")).await.unwrap();
     tokio::time::sleep(Duration::from_secs(2)).await;
     let notified_during = alice_is_notified_of(&phone, during.id).await;
-    passing.leave_conversation(&token).await.unwrap();
-    let later = bob.send_message(&token, &mention("After")).await.unwrap();
+    passing.leave_conversation(&IntentTicket::person(), &token).await.unwrap();
+    let later = bob.send_message(&IntentTicket::person(), &token, &mention("After")).await.unwrap();
     tokio::time::sleep(Duration::from_secs(2)).await;
     let notified_after = alice_is_notified_of(&phone, later.id).await;
     eprintln!("a mention while a session is joined notifies the phone: {notified_during}; after it left: {notified_after}");
 
     // The phone has the conversation open (joined, not in a call).
-    phone.join_conversation(&token, false).await.unwrap();
+    phone.join_conversation(&IntentTicket::person(), &token, false).await.unwrap();
     let (sessions, _) = alice_there(&bob, &token).await;
-    passing.join_conversation(&token, false).await.unwrap();
+    passing.join_conversation(&IntentTicket::person(), &token, false).await.unwrap();
     let (both, _) = alice_there(&bob, &token).await;
-    passing.leave_conversation(&token).await.unwrap();
+    passing.leave_conversation(&IntentTicket::person(), &token).await.unwrap();
     let (left, _) = alice_there(&bob, &token).await;
     let phone_polls = phone.poll_signaling(&token).await.is_ok();
     eprintln!("the phone joined, not in a call: alice's sessions {sessions} -> {both} with the passing join -> {left} after; the phone still signals: {phone_polls}");
 
     // The phone is in a call there.
-    phone.join_call(&token, flags::IN_CALL | flags::WITH_AUDIO, false, false).await.unwrap();
+    phone.join_call(&IntentTicket::person(), &token, flags::IN_CALL | flags::WITH_AUDIO, false, false).await.unwrap();
     let (_, in_call) = alice_there(&bob, &token).await;
-    let without_force = passing.join_conversation(&token, false).await.map(|_| ()).map_err(|error| error.status());
+    let without_force = passing.join_conversation(&IntentTicket::person(), &token, false).await.map(|_| ()).map_err(|error| error.status());
     let (sessions_after, in_call_after) = alice_there(&bob, &token).await;
     eprintln!("the phone in a call (flags {in_call}): a passing join without force answers {without_force:?}; alice's sessions {sessions_after}, in-call flags {in_call_after}");
     if without_force.is_ok() {
-        passing.leave_conversation(&token).await.unwrap();
+        passing.leave_conversation(&IntentTicket::person(), &token).await.unwrap();
     }
     let newest_before = phone.history(&token, None, 1).await.unwrap().messages.first().map(|message| message.id).unwrap_or(0);
-    passing.join_conversation(&token, true).await.unwrap();
+    passing.join_conversation(&IntentTicket::person(), &token, true).await.unwrap();
     let (forced_sessions, forced_in_call) = alice_there(&bob, &token).await;
     tokio::time::sleep(Duration::from_secs(1)).await;
     let system: Vec<String> = phone
@@ -155,12 +156,12 @@ async fn a_join_in_passing_and_the_other_devices() {
         .unwrap_or_default();
     let phone_after_force = phone.poll_signaling(&token).await.map(|_| ()).map_err(|error| error.status());
     eprintln!("a forced join: alice's sessions {forced_sessions}, in-call flags {forced_in_call}; system messages {system:?}; the phone's signaling answers {phone_after_force:?}");
-    passing.leave_conversation(&token).await.unwrap();
+    passing.leave_conversation(&IntentTicket::person(), &token).await.unwrap();
 
     // The same Nextcloud session joining again while its own Talk session is in the call: a stale call of this app.
-    let again = phone.join_conversation(&token, false).await.map(|_| ()).map_err(|error| error.status());
+    let again = phone.join_conversation(&IntentTicket::person(), &token, false).await.map(|_| ()).map_err(|error| error.status());
     let (again_sessions, again_in_call) = alice_there(&bob, &token).await;
-    let forced_again = phone.join_conversation(&token, true).await.map(|_| ()).map_err(|error| error.status());
+    let forced_again = phone.join_conversation(&IntentTicket::person(), &token, true).await.map(|_| ()).map_err(|error| error.status());
     let (taken_sessions, taken_in_call) = alice_there(&bob, &token).await;
     tokio::time::sleep(Duration::from_secs(1)).await;
     let system_again: Vec<String> = phone
@@ -171,10 +172,10 @@ async fn a_join_in_passing_and_the_other_devices() {
     eprintln!(
         "the same session again without force answers {again:?} (sessions {again_sessions}, flags {again_in_call}); forced {forced_again:?}: sessions {taken_sessions}, flags {taken_in_call}; system messages {system_again:?}"
     );
-    let _ = phone.leave_call(&token, false).await;
-    let _ = phone.leave_conversation(&token).await;
+    let _ = phone.leave_call(&IntentTicket::person(), &token, false).await;
+    let _ = phone.leave_conversation(&IntentTicket::person(), &token).await;
 
-    alice.delete_conversation(&token).await.unwrap();
+    alice.delete_conversation(&IntentTicket::person(), &token).await.unwrap();
 
     // What the numbers in ARCHITECTURE.md rest on. The push events are only printed: others' tests on the same server
     // may notify alice meanwhile.

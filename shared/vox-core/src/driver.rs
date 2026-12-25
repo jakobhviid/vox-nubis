@@ -34,7 +34,7 @@ use talk_api::capabilities::{Capabilities, TalkCapabilities};
 use talk_api::chat::Message;
 use talk_api::conversations::Conversation;
 use talk_api::user_status::StatusType;
-use talk_api::{Client, Credentials, PresentedCertificate, TrustedCertificate};
+use talk_api::{Client, ConsequenceRule, Credentials, IntentTicket, PresentedCertificate, ProtocolWrite, TrustedCertificate};
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
@@ -148,6 +148,9 @@ pub trait AccountPlatform: Send + Sync + 'static {
 
 /// How long telling the server that this client left a call may take before it counts as unconfirmed.
 pub const LEAVE_DEADLINE: Duration = Duration::from_secs(8);
+
+/// The ticket of the leave of a call as the app quits (`talk_api::ticket`, a protocol write).
+pub const LEAVE_ON_QUIT: IntentTicket = IntentTicket::protocol(ProtocolWrite::LeaveCallOnQuit);
 
 /// How long [`AccountDriver::ready_session`] waits at most for connecting and the first list: an ordinary request's
 /// deadline, which each of them has.
@@ -569,7 +572,7 @@ impl AccountDriver {
         if let Some(session) = &session {
             let (client, key, credentials) = (session.client.clone(), session.account.key(), self.inner.credentials.clone());
             self.spawn(async move {
-                let _ = client.revoke_app_password().await;
+                let _ = client.revoke_app_password(&IntentTicket::person()).await;
                 let _ = credentials.delete(&key).await;
             });
         }
@@ -732,9 +735,10 @@ impl AccountDriver {
         for (generation, token, client) in retries {
             let driver = self.clone();
             self.spawn(async move {
-                let outcome = AccountDriver::leave_call(&client, &token).await;
+                let again = IntentTicket::protocol(ProtocolWrite::LeaveAgain);
+                let outcome = AccountDriver::leave_call(&again, &client, &token).await;
                 if outcome.is_ok() {
-                    let _ = tokio::time::timeout(LEAVE_DEADLINE, client.leave_conversation(&token)).await;
+                    let _ = tokio::time::timeout(LEAVE_DEADLINE, client.leave_conversation(&again, &token)).await;
                 }
                 let notice = driver.leave_answered(generation, outcome);
                 driver.tell(vec![AccountEvent::LeaveAnswered { generation, notice }]);
@@ -850,7 +854,7 @@ impl AccountDriver {
             let ids = read.withdraw.clone();
             self.spawn(async move {
                 for id in ids {
-                    let _ = client.delete_notification(id).await;
+                    let _ = client.delete_notification(&IntentTicket::consequence(ConsequenceRule::DismissReadNotifications), id).await;
                 }
             });
         }
@@ -917,7 +921,7 @@ impl AccountDriver {
         self.tell(vec![AccountEvent::ListUpdated { removed: Vec::new(), call_over: None }]);
         let (driver, token) = (self.clone(), token.to_string());
         self.spawn(async move {
-            match client.set_archived(&token, false).await {
+            match client.set_archived(&IntentTicket::consequence(ConsequenceRule::UnarchiveAfterWriting), &token, false).await {
                 Ok(conversation) => driver.hold_change(conversation),
                 Err(error) => {
                     eprintln!("vox-nubis: unarchiving after a message failed: {error}");
@@ -974,7 +978,7 @@ impl AccountDriver {
             conversation.is_favorite = favorite;
             self.hold_change(conversation);
         }
-        let result = client.set_favorite(token, favorite).await;
+        let result = client.set_favorite(&IntentTicket::person(), token, favorite).await;
         if result.is_err() {
             // Back where it was until the whole list says otherwise.
             if let Some(before) = before {
@@ -989,7 +993,7 @@ impl AccountDriver {
     /// list; the notifications stay as set.
     pub async fn set_archived(&self, token: &str, archived: bool) -> talk_api::Result<()> {
         let client = self.client("archiving")?;
-        let conversation = client.set_archived(token, archived).await?;
+        let conversation = client.set_archived(&IntentTicket::person(), token, archived).await?;
         self.hold_change(conversation);
         Ok(())
     }
@@ -1007,7 +1011,7 @@ impl AccountDriver {
         if let Some(conversation) = self.conversation(token) {
             self.hold_change(conversation);
         }
-        match client.mark_read(token, last).await {
+        match client.mark_read(&IntentTicket::person(), token, last).await {
             Ok(Some(conversation)) => self.hold_change(conversation),
             Ok(None) => {}
             Err(error) => {
@@ -1023,7 +1027,7 @@ impl AccountDriver {
     pub async fn mark_unread(&self, token: &str) -> talk_api::Result<()> {
         let client = self.client("marking unread")?;
         self.forget_read_mark(token);
-        match client.mark_unread(token).await? {
+        match client.mark_unread(&IntentTicket::person(), token).await? {
             Some(conversation) => self.hold_change(conversation),
             None => self.refresh_fully(),
         }
@@ -1033,7 +1037,7 @@ impl AccountDriver {
     /// The conversation's notifications: All Messages, Mentions Only or Off; the server's answer goes into the list.
     pub async fn set_notification_level(&self, token: &str, level: talk_api::conversations::NotificationLevel) -> talk_api::Result<()> {
         let client = self.client("the notifications")?;
-        let conversation = client.set_notification_level(token, level).await?;
+        let conversation = client.set_notification_level(&IntentTicket::person(), token, level).await?;
         self.hold_change(conversation);
         Ok(())
     }
@@ -1042,7 +1046,7 @@ impl AccountDriver {
     /// list follows either way.
     pub async fn leave(&self, token: &str) -> talk_api::Result<()> {
         let client = self.client("leaving")?;
-        let result = client.remove_self(token).await;
+        let result = client.remove_self(&IntentTicket::person(), token).await;
         if result.is_ok() {
             self.gone(token);
         }
@@ -1059,7 +1063,7 @@ impl AccountDriver {
             invite: Some(user_id.to_string()),
             room_name: None,
         };
-        let conversation = client.create_conversation(&new).await?;
+        let conversation = client.create_conversation(&IntentTicket::person(), &new).await?;
         self.hold_change(conversation.clone());
         Ok(conversation)
     }
@@ -1326,18 +1330,18 @@ impl AccountDriver {
 
     /// Tells the server this client left the call in `token` over the call's own session, within [`LEAVE_DEADLINE`]
     /// ([`AccountDriver::leaving`] first). Give the outcome to [`AccountDriver::leave_answered`].
-    pub async fn leave_call(client: &Client, token: &str) -> Result<(), LeaveFailure> {
-        leave_outcome(tokio::time::timeout(LEAVE_DEADLINE, client.leave_call(token, false)).await)
+    pub async fn leave_call(ticket: &IntentTicket, client: &Client, token: &str) -> Result<(), LeaveFailure> {
+        leave_outcome(tokio::time::timeout(LEAVE_DEADLINE, client.leave_call(ticket, token, false)).await)
     }
 
     /// Talk's answer to the call's own leave (`vox_call::call::Call::leave_answered`), within [`LEAVE_DEADLINE`]: the
     /// one leave sent, as a second beside it would have Talk post "left the call" twice. A call that had ended
     /// already answers nothing; its leave of the conversation took the session out, and the server is told directly,
     /// which it answers as confirmed. Give the outcome to [`AccountDriver::leave_answered`].
-    pub async fn leave_through_call(client: &Client, token: &str, answer: tokio::sync::oneshot::Receiver<talk_api::Result<()>>) -> Result<(), LeaveFailure> {
+    pub async fn leave_through_call(ticket: &IntentTicket, client: &Client, token: &str, answer: tokio::sync::oneshot::Receiver<talk_api::Result<()>>) -> Result<(), LeaveFailure> {
         match tokio::time::timeout(LEAVE_DEADLINE, answer).await {
             Ok(Ok(answer)) => leave_outcome(Ok(answer)),
-            Ok(Err(_)) => Self::leave_call(client, token).await,
+            Ok(Err(_)) => Self::leave_call(ticket, client, token).await,
             Err(elapsed) => leave_outcome(Err(elapsed)),
         }
     }
@@ -1392,7 +1396,7 @@ impl AccountDriver {
         };
         let driver = self.clone();
         self.spawn(async move {
-            let _ = client.status_heartbeat(active).await;
+            let _ = client.status_heartbeat(&IntentTicket::protocol(ProtocolWrite::StatusHeartbeat), active).await;
             driver.refresh_own_status();
         });
     }
@@ -1453,7 +1457,7 @@ impl AccountDriver {
             state.status_asked += 1;
             client
         };
-        let result = client.set_status(status).await.map(|_| ());
+        let result = client.set_status(&IntentTicket::person(), status).await.map(|_| ());
         self.refresh_own_status();
         result
     }
@@ -1499,7 +1503,7 @@ impl AccountDriver {
         let (driver, client) = (self.clone(), session.client.clone());
         self.spawn(async move {
             let always = talk_api::settings::TalkSetting::Unarchive(talk_api::settings::Unarchive::Always);
-            if client.set_talk_setting(always).await.is_ok() {
+            if client.set_talk_setting(&IntentTicket::protocol(ProtocolWrite::UnarchiveDefault), always).await.is_ok() {
                 driver.inner.platform.unarchive_default_given(&key);
                 driver.capabilities_now().await;
                 driver.tell(vec![AccountEvent::UnarchiveDefaultGiven]);
@@ -1569,13 +1573,13 @@ mod tests {
             sender.send(answer).unwrap();
             receiver
         };
-        assert_eq!(AccountDriver::leave_through_call(&client, "room", answered(Ok(()))).await, Ok(()));
+        assert_eq!(AccountDriver::leave_through_call(&IntentTicket::person(), &client, "room", answered(Ok(()))).await, Ok(()));
         let refused = talk_api::Error::Status { what: "a test", status: 500, message: None };
-        assert_eq!(AccountDriver::leave_through_call(&client, "room", answered(Err(refused))).await, Err(LeaveFailure::Refused));
+        assert_eq!(AccountDriver::leave_through_call(&IntentTicket::person(), &client, "room", answered(Err(refused))).await, Err(LeaveFailure::Refused));
         assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 0, "the call's answer stands for the leave");
         let (sender, ended) = tokio::sync::oneshot::channel::<talk_api::Result<()>>();
         drop(sender);
-        assert_eq!(AccountDriver::leave_through_call(&client, "room", ended).await, Ok(()), "404: the session is gone");
+        assert_eq!(AccountDriver::leave_through_call(&IntentTicket::person(), &client, "room", ended).await, Ok(()), "404: the session is gone");
         assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
@@ -1658,7 +1662,7 @@ mod tests {
         assert!(archived(), "stays archived");
         assert!(noted.lock().unwrap().is_empty(), "nothing asked of the server");
         // A message sent from the app, through any clone of the session's client.
-        client.fresh_session().send_message("t", &talk_api::chat::SendMessage { message: "Hi".into(), ..Default::default() }).await.unwrap();
+        client.fresh_session().send_message(&IntentTicket::person(), "t", &talk_api::chat::SendMessage { message: "Hi".into(), ..Default::default() }).await.unwrap();
         assert!(!archived(), "back in the list at once");
         settle().await;
         assert_eq!(*noted.lock().unwrap(), ["POST /ocs/v2.php/apps/spreed/api/v1/chat/t", "DELETE /ocs/v2.php/apps/spreed/api/v4/room/t/archive"]);

@@ -331,6 +331,38 @@ the stages its section 11 lists. Stage 0 is in: groundwork that changes nothing 
   shelf that must survive and one that may go (D3), written in batches, whole or not at all. `MemoryDisk` serves the
   tests and a run whose files could not be opened; SQLite implements it in a crate of its own in stage 2 (D1, D2).
 
+**Writes only from the person's actions.** The app writes to the server because the person did something, never because it saw something (the review's B1:
+a timeline snapshot unarchived on the server). A server answer, a list, a timeline, a notification or a signaling
+event never causes a write.
+
+- **Every write takes a ticket.** Each `talk_api` method that changes something on the server takes an
+  `&IntentTicket` (`talk_api::ticket`) saying why it is sent, so a write cannot be made in passing: the ticket is
+  made where the decision to write is made, in a gesture's handler (`IntentTicket::person`), by a rule below, or by
+  a protocol step, and from stage 1 by the store's intent runner from the intent it sends (`Intent::ticket`). The
+  store's `Origin` maps onto the ticket's `Why`. A ticket can be made anywhere: the type makes each write say why,
+  in code a reviewer greps (`IntentTicket::`), rather than proving who may write. Snapshot handlers get no client.
+  Requests that read with a `POST` (which notifications exist, link previews, starting a login) take none, nor do
+  the HPB's WebSocket messages, which are signaling.
+- **The writes that are not a gesture's,** the whole list (D11); anything not on it is a bug:
+
+| Write | Ticket | Why it is allowed |
+|---|---|---|
+| The read marker following what the person has seen while the window is in use | `seen` | Seeing on screen is the person's act (SPEC.md, "The read marker") |
+| Unarchive after the person wrote in an archived conversation, also once a message scheduled here is posted | `consequence(UnarchiveAfterWriting)` | Writing says it is in use again (SPEC.md, "Archived conversations") |
+| The read marker moved to the newest message after the person sent one, from the conversation or a notification's reply | `consequence(ReadAfterWriting)` | Sending a message reads the whole conversation ("Chat") |
+| A conversation's notifications dismissed once the person read it | `consequence(DismissReadNotifications)` | History and waiting never mark them read |
+| Session state (active, inactive) | `protocol(SessionState)` | Presence: Talk notifies the account as away while its only sessions are inactive |
+| Joining and leaving the open conversation's session for the chat's signaling, and its typing messages | `protocol(ChatSignaling)` | Typing needs a session of its own |
+| A call's own session: joining the conversation for it, its signaling messages, joining again after its connection came back, letting it go | `protocol(CallSession)` | The protocol of a call the person joined (its join and leave carry the person's ticket) |
+| The status heartbeat | `protocol(StatusHeartbeat)` | Presence |
+| Leaving a call as the app quits | `protocol(LeaveCallOnQuit)` | Not left in a call nobody hears |
+| A leave the server has not confirmed, told again | `protocol(LeaveAgain)` | The same leave, until Talk confirms it |
+| Unarchive on New Messages given at connect | `protocol(UnarchiveDefault)` | Decided with the maintainer (the review's B2); told once, with the way to the setting |
+
+- **Reviewed:** the adversarial review before each release checks the list above against the tickets made, and that
+  the apps make `IntentTicket::person` only in a gesture's handler, never in `onChange`, `didSet`, `.task`, an
+  observer or a GTK `notify` signal.
+
 ### The conversation's driver
 
 The open conversation's running logic is the core's `conversation::ConversationDriver`, beside the account's driver

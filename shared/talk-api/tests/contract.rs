@@ -8,6 +8,7 @@
 //!
 //! They change the lab server (messages, reactions, files), which its warm snapshot puts back.
 
+use talk_api::IntentTicket;
 use std::time::Duration;
 use talk_api::chat::{Change, SendMessage};
 use talk_api::conversations::ConversationType;
@@ -122,7 +123,7 @@ async fn a_message_round_trips_with_edit_reaction_and_delete() {
     let newest = bob.history(&token, None, 1).await.unwrap().messages[0].id;
     let reference_id = reference();
     let sent = alice
-        .send_message(&token, &SendMessage { message: format!("Hello @{}", env("NC_BOB_USER")), reference_id: Some(reference_id.clone()), ..Default::default() })
+        .send_message(&IntentTicket::person(), &token, &SendMessage { message: format!("Hello @{}", env("NC_BOB_USER")), reference_id: Some(reference_id.clone()), ..Default::default() })
         .await
         .unwrap();
     assert_eq!(sent.reference_id.as_deref(), Some(reference_id.as_str()));
@@ -131,12 +132,12 @@ async fn a_message_round_trips_with_edit_reaction_and_delete() {
     let echo = arrived.messages.iter().find(|message| message.id == sent.id).expect("bob gets it");
     assert_eq!(echo.reference_id.as_deref(), Some(reference_id.as_str()));
 
-    let edited = alice.edit_message(&token, sent.id, "Hello again").await.unwrap();
+    let edited = alice.edit_message(&IntentTicket::person(), &token, sent.id, "Hello again").await.unwrap();
     let Some(Change::Replace(parent)) = edited.change() else { panic!("an edit answers its change: {edited:?}") };
     assert_eq!(parent.message, "Hello again");
     assert!(parent.last_edit_timestamp.is_some());
 
-    let reactions = bob.react(&token, sent.id, "🎉").await.unwrap();
+    let reactions = bob.react(&IntentTicket::person(), &token, sent.id, "🎉").await.unwrap();
     assert!(reactions.0.get("🎉").is_some_and(|reactors| reactors.iter().any(|reactor| reactor.actor_id == env("NC_BOB_USER"))));
 
     // Bob's wait brings the edit and the reaction as changes to the message.
@@ -144,7 +145,7 @@ async fn a_message_round_trips_with_edit_reaction_and_delete() {
     let changed: Vec<&str> = later.messages.iter().filter(|message| message.change().is_some()).map(|message| message.system_message.as_str()).collect();
     assert!(changed.contains(&"message_edited") && changed.contains(&"reaction"), "got {changed:?}");
 
-    let deleted = alice.delete_message(&token, sent.id).await.unwrap();
+    let deleted = alice.delete_message(&IntentTicket::person(), &token, sent.id).await.unwrap();
     let Some(Change::Replace(parent)) = deleted.change() else { panic!("a deletion answers its change") };
     assert!(parent.is_deleted());
 }
@@ -170,7 +171,7 @@ async fn read_markers_and_mentions() {
     let bob = client("bob");
     let token = env("NC_ROOM_GROUP");
     let newest = bob.history(&token, None, 1).await.unwrap().messages[0].id;
-    bob.mark_read(&token, newest).await.unwrap();
+    bob.mark_read(&IntentTicket::person(), &token, newest).await.unwrap();
     // Talk puts the marker on the newest shown message: hidden system messages (edits, reactions) do not count.
     let conversation = bob.conversation(&token).await.unwrap();
     let last_shown = conversation.last_message.as_ref().map(|message| message.id).expect("a last message");
@@ -189,15 +190,15 @@ async fn the_read_marker_goes_back_where_it_is_put() {
     let mut sent = Vec::new();
     for text in ["Unread from here, one", "two", "three"] {
         let message = SendMessage { message: text.into(), reference_id: Some(reference()), ..Default::default() };
-        sent.push(alice.send_message(&token, &message).await.unwrap().id);
+        sent.push(alice.send_message(&IntentTicket::person(), &token, &message).await.unwrap().id);
     }
-    bob.mark_read(&token, sent[2]).await.unwrap();
+    bob.mark_read(&IntentTicket::person(), &token, sent[2]).await.unwrap();
     // Mark Unread from Here on the second: the marker goes behind it, and Talk counts what comes after it.
-    let after = bob.mark_read(&token, sent[0]).await.unwrap().expect("the conversation, with federation-v1");
+    let after = bob.mark_read(&IntentTicket::person(), &token, sent[0]).await.unwrap().expect("the conversation, with federation-v1");
     assert_eq!((after.last_read_message, after.unread_messages), (sent[0], 2));
     let listed = bob.conversation(&token).await.unwrap();
     assert_eq!((listed.last_read_message, listed.unread_messages), (sent[0], 2));
-    bob.mark_read(&token, sent[2]).await.unwrap();
+    bob.mark_read(&IntentTicket::person(), &token, sent[2]).await.unwrap();
 }
 
 #[tokio::test]
@@ -212,7 +213,7 @@ async fn a_file_is_attached_and_bob_can_open_it() {
     let contents = format!("Vox Nubis contract test {reference_id}\n").into_bytes();
     let target = AttachTarget { token: &token, user_id: &alice_id, folder: &talk.attachments.folder, conversation_subfolders: talk.attachments.conversation_subfolders };
     let meta = AttachmentMeta { reference_id: reference_id.clone(), caption: Some("A caption".into()), ..Default::default() };
-    let attached = alice.attach_file(&target, "contract note.txt", contents.clone(), &meta).await.unwrap();
+    let attached = alice.attach_file(&IntentTicket::person(), &target, "contract note.txt", contents.clone(), &meta).await.unwrap();
     assert!(attached.name.starts_with("contract note"));
 
     let page = bob.wait_for_messages(&token, newest, None, Duration::from_secs(10), 50).await.unwrap();
@@ -251,7 +252,7 @@ async fn the_classic_attachment_path_works_too() {
     let mut names = Vec::new();
     for _ in 0..2 {
         let meta = AttachmentMeta { reference_id: reference(), ..Default::default() };
-        names.push(alice.attach_file(&target, "classic.txt", contents.clone(), &meta).await.unwrap().name);
+        names.push(alice.attach_file(&IntentTicket::person(), &target, "classic.txt", contents.clone(), &meta).await.unwrap().name);
     }
     assert_ne!(names[0], names[1], "a taken name is numbered, never overwritten: {names:?}");
     let page = bob.wait_for_messages(&token, newest, None, Duration::from_secs(10), 50).await.unwrap();

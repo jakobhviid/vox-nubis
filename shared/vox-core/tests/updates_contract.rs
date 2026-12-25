@@ -6,6 +6,7 @@
 //! cargo test -p vox-core --test updates_contract -- --ignored --test-threads=1
 //! ```
 
+use talk_api::IntentTicket;
 use std::time::Duration;
 use talk_api::chat::SendMessage;
 use talk_api::conversations::{ConversationType, NewConversation};
@@ -30,10 +31,10 @@ fn client(user: &str) -> Client {
 async fn push_connects_and_a_mention_asks_for_the_notifications() {
     let (alice, bob) = (client("alice"), client("bob"));
     let conversation = alice
-        .create_conversation(&NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(format!("Updates {}", vox_core::now_seconds())) })
+        .create_conversation(&IntentTicket::person(), &NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(format!("Updates {}", vox_core::now_seconds())) })
         .await
         .unwrap();
-    alice.add_participant(&conversation.token, &env("NC_BOB_USER"), ParticipantSource::Users).await.unwrap();
+    alice.add_participant(&IntentTicket::person(), &conversation.token, &env("NC_BOB_USER"), ParticipantSource::Users).await.unwrap();
 
     let mut updates = Updates::new(bob.clone(), &bob.capabilities().await.unwrap());
     assert!(updates.has_push());
@@ -44,7 +45,7 @@ async fn push_connects_and_a_mention_asks_for_the_notifications() {
     inbox.apply(bob.notifications(None).await.unwrap(), None);
 
     let sent = alice
-        .send_message(&conversation.token, &SendMessage { message: format!("Updates @{}", env("NC_BOB_USER")), ..Default::default() })
+        .send_message(&IntentTicket::person(), &conversation.token, &SendMessage { message: format!("Updates @{}", env("NC_BOB_USER")), ..Default::default() })
         .await
         .unwrap();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
@@ -57,7 +58,7 @@ async fn push_connects_and_a_mention_asks_for_the_notifications() {
             found = changes.added.iter().any(|id| inbox.get(*id).and_then(|notification| notification.talk_target()).is_some_and(|target| target.message_id == Some(sent.id)));
         }
     }
-    alice.delete_conversation(&conversation.token).await.unwrap();
+    alice.delete_conversation(&IntentTicket::person(), &conversation.token).await.unwrap();
     assert!(found, "the mention asked for the notifications, and the list with the ETag brought it");
     assert_eq!(updates.source(), Source::Push, "still on Client Push, not polling");
 }

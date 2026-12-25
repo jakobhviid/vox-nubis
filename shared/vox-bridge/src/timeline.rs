@@ -12,6 +12,7 @@
 //! the driver's order; Swift yields each into one `AsyncStream` read on the main actor, so a change never overtakes the
 //! one before it.
 
+use talk_api::IntentTicket;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -1343,7 +1344,7 @@ impl Conversation {
         }
         let (client, token) = (self.inner.session.client.clone(), self.inner.token.clone());
         runtime().spawn(async move {
-            let _ = client.hide_pinned_message(&token, id).await;
+            let _ = client.hide_pinned_message(&IntentTicket::person(), &token, id).await;
         });
     }
 
@@ -1475,7 +1476,7 @@ impl Conversation {
     /// reminders ([`Conversation::has_feature`] `remind-me-later`).
     pub async fn set_reminder(&self, id: i64, at: i64) -> Result<(), BridgeError> {
         let (client, token) = (self.inner.session.client.clone(), self.inner.token.clone());
-        cancellable(None, async move { Ok(client.set_reminder(&token, id, at).await.map(|_| ())?) }).await
+        cancellable(None, async move { Ok(client.set_reminder(&IntentTicket::person(), &token, id, at).await.map(|_| ())?) }).await
     }
 
     /// What the person may do to a message now (`vox_core::allowed`), for its menu: asked as the menu opens, so it

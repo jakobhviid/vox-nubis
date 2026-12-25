@@ -1,5 +1,6 @@
 //! The main window (DESIGN.md, "The main window"): sign-in, or the conversations beside the open one.
 
+use vox_core::talk_api::IntentTicket;
 use crate::areas::Area;
 use crate::conversation::ConversationView;
 use crate::tasks;
@@ -1037,14 +1038,14 @@ impl Window {
         self.leaving_calls.borrow_mut().push(call.clone());
         let left = call.clone();
         tasks::run(async move {
-            let ended = match tokio::time::timeout(vox_core::driver::LEAVE_DEADLINE, client.leave_call(&token, true)).await {
+            let ended = match tokio::time::timeout(vox_core::driver::LEAVE_DEADLINE, client.leave_call(&IntentTicket::person(), &token, true)).await {
                 Ok(Ok(())) => Ok(()),
                 Ok(Err(error)) => Err(error.to_string()),
                 Err(_) => Err(format!("no answer within {} seconds", vox_core::driver::LEAVE_DEADLINE.as_secs())),
             };
             // Ended or not, this client leaves: the call's own leave closes its connections and its session.
-            let left = if ended.is_ok() { Ok(()) } else { AccountDriver::leave_call(&client, &token).await };
-            call.leave(false);
+            let left = if ended.is_ok() { Ok(()) } else { AccountDriver::leave_call(&IntentTicket::person(), &client, &token).await };
+            call.leave(&IntentTicket::person(), false);
             drop(call);
             (ended, left)
         }, glib::clone!(
@@ -1082,9 +1083,9 @@ impl Window {
         if !phase.tells_server() {
             return None;
         }
-        let answer = call.leave_answered();
+        let answer = call.leave_answered(&vox_core::driver::LEAVE_ON_QUIT);
         Some(async move {
-            let _ = tokio::join!(AccountDriver::leave_through_call(&client, &token, answer), call.ended());
+            let _ = tokio::join!(AccountDriver::leave_through_call(&vox_core::driver::LEAVE_ON_QUIT, &client, &token, answer), call.ended());
             drop(call);
         })
     }
@@ -1132,11 +1133,11 @@ impl Window {
         self.driver.calls(|controls| controls.left_behind(generation, session));
         // The call's own leave tells Talk, then closes its connections and its session; its answer, within a
         // deadline, confirms it. Only the one leave goes, as Talk posts "left the call" for each.
-        let answer = call.leave_answered();
+        let answer = call.leave_answered(&IntentTicket::person());
         self.leaving_calls.borrow_mut().push(call.clone());
         let left = call.clone();
         tasks::run(async move {
-            let outcome = AccountDriver::leave_through_call(&client, &token, answer).await;
+            let outcome = AccountDriver::leave_through_call(&IntentTicket::person(), &client, &token, answer).await;
             drop(call);
             outcome
         }, glib::clone!(
@@ -1698,7 +1699,7 @@ impl Window {
             let _ = self.store.save_settings(&settings);
         }
         let client = session.client.clone();
-        tasks::run(async move { client.set_talk_setting(vox_core::talk_api::settings::TalkSetting::Unarchive(choice)).await }, glib::clone!(
+        tasks::run(async move { client.set_talk_setting(&IntentTicket::person(), vox_core::talk_api::settings::TalkSetting::Unarchive(choice)).await }, glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |result| {
@@ -1733,7 +1734,7 @@ impl Window {
             self.driver.hold_change(read);
         }
         let (client, asked) = (session.client.clone(), token.to_string());
-        tasks::run(async move { client.mark_read(&asked, last).await }, glib::clone!(
+        tasks::run(async move { client.mark_read(&IntentTicket::person(), &asked, last).await }, glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |result| match result {
@@ -1752,7 +1753,7 @@ impl Window {
         let Some(session) = self.session() else { return };
         self.forget_read_mark(token);
         let (client, asked, token) = (session.client.clone(), token.to_string(), token.to_string());
-        tasks::run(async move { client.mark_unread(&asked).await }, glib::clone!(
+        tasks::run(async move { client.mark_unread(&IntentTicket::person(), &asked).await }, glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |result| match result {
@@ -1774,7 +1775,7 @@ impl Window {
             self.apply_conversation(conversation);
         }
         let (client, asked) = (session.client.clone(), token.to_string());
-        tasks::run(async move { client.set_favorite(&asked, favorite).await }, glib::clone!(
+        tasks::run(async move { client.set_favorite(&IntentTicket::person(), &asked, favorite).await }, glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |result| {
@@ -1795,7 +1796,7 @@ impl Window {
         let client = session.client.clone();
         let asked = token.to_string();
         let token = token.to_string();
-        tasks::run(async move { client.set_archived(&asked, archived).await }, glib::clone!(
+        tasks::run(async move { client.set_archived(&IntentTicket::person(), &asked, archived).await }, glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |result| {
@@ -1853,7 +1854,7 @@ impl Window {
                 "leave" => {
                     let Some(session) = this.session() else { return };
                     let (client, asked, token) = (session.client.clone(), token.clone(), token.clone());
-                    tasks::run(async move { client.remove_self(&asked).await }, glib::clone!(
+                    tasks::run(async move { client.remove_self(&IntentTicket::person(), &asked).await }, glib::clone!(
                         #[weak]
                         this,
                         move |result| {
@@ -2847,7 +2848,7 @@ impl Window {
             let Some(this) = weak.upgrade() else { return };
             let Some(session) = this.session() else { return };
             let (client, token) = (session.client.clone(), notify_token.clone());
-            tasks::run(async move { client.set_notification_level(&token, level).await }, glib::clone!(
+            tasks::run(async move { client.set_notification_level(&IntentTicket::person(), &token, level).await }, glib::clone!(
                 #[weak]
                 this,
                 move |result| match result {
@@ -3420,7 +3421,7 @@ impl Window {
     pub fn move_read_marker(self: &Rc<Self>, token: &str, marker: i64) {
         let Some(session) = self.session() else { return };
         let (client, token) = (session.client.clone(), token.to_string());
-        tasks::run(async move { client.mark_read(&token, marker).await }, glib::clone!(
+        tasks::run(async move { client.mark_read(&IntentTicket::person(), &token, marker).await }, glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |result| match result {

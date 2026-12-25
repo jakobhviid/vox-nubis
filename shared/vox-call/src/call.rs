@@ -37,6 +37,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use talk_api::hpb::{self, HpbEvent, HpbReceiver, HpbSender, HpbSession};
+use talk_api::{IntentTicket, ProtocolWrite};
 use talk_api::signaling::{flags, IceServer, InternalSignal, PeerMessage, Signal, SignalingSession, SignalingSettings, StatusMessage, ROOM_VIDEO};
 use talk_api::Client;
 use tokio::sync::{mpsc, oneshot, Mutex, RwLock};
@@ -191,7 +192,7 @@ impl Participant {
 
 enum Command {
     /// `answer` hears Talk's answer to the leave (`DELETE call`), before the call lets its sessions go.
-    Leave { end_for_everyone: bool, answer: Option<oneshot::Sender<talk_api::Result<()>>> },
+    Leave { ticket: IntentTicket, end_for_everyone: bool, answer: Option<oneshot::Sender<talk_api::Result<()>>> },
     Receive(PeerKey, Receive),
     ScreenShare(bool),
     Broadcast(Box<dyn Fn(&str) -> PeerMessage + Send>),
@@ -229,7 +230,7 @@ enum Transport {
 impl Transport {
     async fn send(&self, message: &PeerMessage) -> talk_api::Result<()> {
         match self {
-            Transport::Internal { client, token, session_id } => client.send_signaling(token, session_id, std::slice::from_ref(message)).await,
+            Transport::Internal { client, token, session_id } => client.send_signaling(&CALL_SESSION, token, session_id, std::slice::from_ref(message)).await,
             Transport::Hpb(sender) => sender.send(message).await,
         }
     }
@@ -318,22 +319,28 @@ const RECONNECT_MOST: Duration = Duration::from_secs(16);
 /// Messages kept while the HPB connection is down, to send once the session is resumed.
 const OUTBOX: usize = 200;
 
+/// The ticket of the call's own session's writes (`talk_api::ticket`): joining the conversation for it, its
+/// signaling, joining again after its connection came back, and letting it go. Joining and leaving the call
+/// itself carry the ticket the app gives ([`Call::start`], [`Call::leave`]).
+const CALL_SESSION: IntentTicket = IntentTicket::protocol(ProtocolWrite::CallSession);
+
 fn now_ms(start: Instant) -> u64 {
     start.elapsed().as_millis() as u64
 }
 
 impl Call {
     /// Joins the conversation and its call. Events arrive on the returned channel until [`CallEvent::Ended`].
-    pub async fn start(client: Client, token: &str, options: CallOptions) -> Result<(Call, mpsc::UnboundedReceiver<CallEvent>), CallError> {
-        let joined = match client.join_conversation(token, false).await {
-            Err(error) if error.status() == Some(409) => client.join_conversation(token, true).await?,
+    /// `joined_by`: why the call is joined (the person's Join, Answer or Join Here).
+    pub async fn start(client: Client, token: &str, options: CallOptions, joined_by: &IntentTicket) -> Result<(Call, mpsc::UnboundedReceiver<CallEvent>), CallError> {
+        let joined = match client.join_conversation(&CALL_SESSION, token, false).await {
+            Err(error) if error.status() == Some(409) => client.join_conversation(&CALL_SESSION, token, true).await?,
             other => other?,
         };
         // From here on a failure leaves the conversation again, so a call that could not start leaves no session.
         let leave_client = client.clone();
-        let started = Self::start_joined(client, token, options, joined).await;
+        let started = Self::start_joined(client, token, options, joined, joined_by).await;
         if started.is_err() {
-            let _ = leave_client.leave_conversation(token).await;
+            let _ = leave_client.leave_conversation(&CALL_SESSION, token).await;
         }
         started
     }
@@ -343,6 +350,7 @@ impl Call {
         token: &str,
         options: CallOptions,
         joined: talk_api::signaling::JoinedConversation,
+        joined_by: &IntentTicket,
     ) -> Result<(Call, mpsc::UnboundedReceiver<CallEvent>), CallError> {
         let mut settings = client.signaling_settings(token).await?;
         if let Some(url) = &options.signaling_url {
@@ -383,7 +391,7 @@ impl Call {
 
         let video = options.video && cfg!(feature = "video");
         let call_flags = flags::IN_CALL | if options.audio { flags::WITH_AUDIO } else { 0 } | if video { flags::WITH_VIDEO } else { 0 };
-        if let Err(error) = client.join_call(token, call_flags, options.silent, options.recording_consent).await {
+        if let Err(error) = client.join_call(joined_by, token, call_flags, options.silent, options.recording_consent).await {
             if let Transport::Hpb(sender) = &transport {
                 let _ = sender.bye().await;
             }
@@ -742,17 +750,18 @@ impl Call {
     }
 
     /// Leaves the call (and its conversation session); as a moderator, `end_for_everyone` ends it for all.
-    pub fn leave(&self, end_for_everyone: bool) {
-        let _ = self.commands.send(Command::Leave { end_for_everyone, answer: None });
+    /// `ticket`: why (the person hung up, or the app quits).
+    pub fn leave(&self, ticket: &IntentTicket, end_for_everyone: bool) {
+        let _ = self.commands.send(Command::Leave { ticket: *ticket, end_for_everyone, answer: None });
     }
 
     /// Leaves the call as [`Call::leave`] does, and answers with Talk's answer to the leave, for the app to confirm
     /// it. The call's leave is the only one to send: Talk posts "left the call" for each leave that finds the session
     /// still in the call, so a second sent beside it posts it twice. Closed unanswered when the call had ended
     /// already, or ends before it asked.
-    pub fn leave_answered(&self) -> oneshot::Receiver<talk_api::Result<()>> {
+    pub fn leave_answered(&self, ticket: &IntentTicket) -> oneshot::Receiver<talk_api::Result<()>> {
         let (answer, answered) = oneshot::channel();
-        let _ = self.commands.send(Command::Leave { end_for_everyone: false, answer: Some(answer) });
+        let _ = self.commands.send(Command::Leave { ticket: *ticket, end_for_everyone: false, answer: Some(answer) });
         answered
     }
 
@@ -907,9 +916,9 @@ impl Reconnect {
                 Ok((sender, receiver, fresh)) => {
                     if self.incoming.is_closed() {
                         // The call ended while this joined it again: leave, rather than stay in it unseen.
-                        let _ = self.client.leave_call(&self.token, false).await;
+                        let _ = self.client.leave_call(&CALL_SESSION, &self.token, false).await;
                         let _ = sender.bye().await;
-                        let _ = self.client.leave_conversation(&self.token).await;
+                        let _ = self.client.leave_conversation(&CALL_SESSION, &self.token).await;
                         return;
                     }
                     forward_hpb(receiver, self.incoming.clone(), self.generation);
@@ -929,11 +938,11 @@ impl Reconnect {
         let (session, sender, mut receiver) = hpb::connect_fresh(&self.client, &self.settings).await?;
         if hpb::join_room(&sender, &mut receiver, &self.token, &self.nextcloud_session).await.is_err() {
             // The Talk session is gone too (the HPB told Talk it left): a new one.
-            let joined = self.client.join_conversation(&self.token, true).await?;
+            let joined = self.client.join_conversation(&CALL_SESSION, &self.token, true).await?;
             self.nextcloud_session = joined.session_id;
             hpb::join_room(&sender, &mut receiver, &self.token, &self.nextcloud_session).await?;
         }
-        self.client.join_call(&self.token, self.call_flags, self.silent, self.recording_consent).await?;
+        self.client.join_call(&CALL_SESSION, &self.token, self.call_flags, self.silent, self.recording_consent).await?;
         let recording = self.client.conversation(&self.token).await.ok().map(|conversation| conversation.call_recording);
         Ok((sender, receiver, Fresh { session, nextcloud_session: self.nextcloud_session.clone(), recording }))
     }
@@ -956,8 +965,8 @@ impl Driver {
         let reason = loop {
             tokio::select! {
                 command = commands.recv() => match command {
-                    Some(Command::Leave { end_for_everyone, answer }) => {
-                        let left = self.client.leave_call(&self.token, end_for_everyone).await;
+                    Some(Command::Leave { ticket, end_for_everyone, answer }) => {
+                        let left = self.client.leave_call(&ticket, &self.token, end_for_everyone).await;
                         if let Some(answer) = answer {
                             let _ = answer.send(left);
                         }
@@ -985,7 +994,7 @@ impl Driver {
                     Some(Command::LiveTranscription(on)) => {
                         let (client, token, events) = (self.client.clone(), self.token.clone(), self.events.clone());
                         tokio::spawn(async move {
-                            match client.set_live_transcription(&token, on).await {
+                            match client.set_live_transcription(&IntentTicket::person(), &token, on).await {
                                 Ok(()) => { let _ = events.send(CallEvent::LiveTranscription(on)); }
                                 Err(error) => { let _ = events.send(CallEvent::Warning(format!("live transcription: {error}"))); }
                             }
@@ -1064,7 +1073,7 @@ impl Driver {
         if let Transport::Hpb(sender) = &self.transport {
             let _ = sender.bye().await;
         }
-        let _ = self.client.leave_conversation(&self.token).await;
+        let _ = self.client.leave_conversation(&CALL_SESSION, &self.token).await;
         let _ = self.events.send(CallEvent::Ended { reason });
     }
 

@@ -1,6 +1,7 @@
 //! A message in the timeline (DESIGN.md, "The timeline"): grouped under its author, its rich text, files, link
 //! preview, the message it replies to, reactions, and its state; system messages as one quiet line; days apart.
 
+use vox_core::talk_api::IntentTicket;
 use crate::conversation::{Command, ConversationView, RowInfo};
 use crate::menus;
 use crate::tasks;
@@ -2134,7 +2135,7 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
                     _ => vox_core::send_later::in_an_hour(vox_core::now_seconds()),
                 };
                 let (client, token) = (view.session.client.clone(), view.token.clone());
-                tasks::run(async move { client.set_reminder(&token, id, at).await.map(|_| ()) }, glib::clone!(
+                tasks::run(async move { client.set_reminder(&IntentTicket::person(), &token, id, at).await.map(|_| ()) }, glib::clone!(
                     #[weak]
                     view,
                     move |result| match result {

@@ -12,6 +12,7 @@
 //! scales a photo down to the row's size as it decodes it, and AppKit draws Talk's SVG pictures. Talk's emoji pictures
 //! come as their emoji and colour (`pictures::EmojiAvatar`), as a renderer may draw an SVG's text without colour.
 
+use talk_api::IntentTicket;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -513,7 +514,7 @@ impl Account {
         let driver = self.driver.clone();
         let result = cancellable(None, async move {
             driver.forget_read_mark(&token);
-            if let Some(conversation) = session.client.mark_read(&token, marker).await? {
+            if let Some(conversation) = session.client.mark_read(&IntentTicket::person(), &token, marker).await? {
                 driver.hold_change(conversation);
             }
             Ok(())
@@ -681,9 +682,9 @@ impl Account {
         let driver = self.driver.clone();
         cancellable(None, async move {
             let result = match change {
-                MessageChange::Predefined { id } => session.client.set_predefined_status_message(&id, clear_at).await.map(|_| ()),
-                MessageChange::Clear => session.client.clear_status_message().await,
-                MessageChange::Custom { icon, message } => session.client.set_custom_status_message(icon.as_deref(), &message, clear_at).await.map(|_| ()),
+                MessageChange::Predefined { id } => session.client.set_predefined_status_message(&IntentTicket::person(), &id, clear_at).await.map(|_| ()),
+                MessageChange::Clear => session.client.clear_status_message(&IntentTicket::person()).await,
+                MessageChange::Custom { icon, message } => session.client.set_custom_status_message(&IntentTicket::person(), icon.as_deref(), &message, clear_at).await.map(|_| ()),
             };
             driver.refresh_own_status();
             Ok(result?)
@@ -699,7 +700,7 @@ impl Account {
         }
         let driver = self.driver.clone();
         cancellable(None, async move {
-            let result = session.client.clear_status_message().await;
+            let result = session.client.clear_status_message(&IntentTicket::person()).await;
             driver.refresh_own_status();
             Ok(result?)
         })

@@ -6,6 +6,7 @@
 //! cargo test -p vox-core --test session_contract -- --ignored --test-threads=1
 //! ```
 
+use talk_api::IntentTicket;
 use std::time::Duration;
 use talk_api::chat::SendMessage;
 use talk_api::{Client, Credentials};
@@ -68,7 +69,7 @@ async fn an_unconfirmed_message_that_did_arrive_is_not_sent_twice() {
     let reference_id = alice.queue_text("Did this arrive?", None, false);
     alice.timeline_mut().set_state(&reference_id, OutgoingState::Unconfirmed);
     client
-        .send_message(&token, &SendMessage { message: "Did this arrive?".into(), reference_id: Some(reference_id.clone()), ..Default::default() })
+        .send_message(&IntentTicket::person(), &token, &SendMessage { message: "Did this arrive?".into(), reference_id: Some(reference_id.clone()), ..Default::default() })
         .await
         .unwrap();
 

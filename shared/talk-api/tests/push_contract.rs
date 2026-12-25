@@ -9,6 +9,7 @@
 //! Each test makes a conversation of its own and deletes it. Others' tests on the same server may notify the same
 //! users, so an event alone proves little: a test waits for the event and then finds its own notification in the list.
 
+use talk_api::IntentTicket;
 use std::time::Duration;
 use talk_api::chat::SendMessage;
 use talk_api::conversations::{ConversationType, NewConversation};
@@ -36,10 +37,10 @@ async fn endpoints(client: &Client) -> PushEndpoints {
 async fn group_with_bob(alice: &Client, name: &str) -> String {
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
     let conversation = alice
-        .create_conversation(&NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(format!("{name} {stamp}")) })
+        .create_conversation(&IntentTicket::person(), &NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(format!("{name} {stamp}")) })
         .await
         .unwrap();
-    alice.add_participant(&conversation.token, &env("NC_BOB_USER"), ParticipantSource::Users).await.unwrap();
+    alice.add_participant(&IntentTicket::person(), &conversation.token, &env("NC_BOB_USER"), ParticipantSource::Users).await.unwrap();
     conversation.token
 }
 
@@ -83,7 +84,7 @@ async fn a_mention_arrives_as_a_notification_event() {
     assert!(matches!(first, ListenerEvent::Connected), "connected: {first:?}");
     assert!(listener.is_connected());
 
-    let sent = alice.send_message(&token, &SendMessage { message: format!("Push @{}", env("NC_BOB_USER")), ..Default::default() }).await.unwrap();
+    let sent = alice.send_message(&IntentTicket::person(), &token, &SendMessage { message: format!("Push @{}", env("NC_BOB_USER")), ..Default::default() }).await.unwrap();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
     let mut events = Vec::new();
     let mut notified = false;
@@ -95,6 +96,6 @@ async fn a_mention_arrives_as_a_notification_event() {
             other => events.push(format!("{other:?}")),
         }
     }
-    alice.delete_conversation(&token).await.unwrap();
+    alice.delete_conversation(&IntentTicket::person(), &token).await.unwrap();
     assert!(notified, "a notification event, and bob's notification of the mention in the list; also heard: {events:?}");
 }

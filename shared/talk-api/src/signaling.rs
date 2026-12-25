@@ -12,6 +12,7 @@
 //! breakout rooms). Talk sends no `switchto` over the internal signaling; a client on it learns of breakout rooms
 //! starting and stopping from the conversations themselves ([`crate::breakout`]).
 
+use crate::IntentTicket;
 use crate::conversations::{Conversation, BASE as V4};
 use crate::serde_lenient::EachOrSkip;
 use crate::ocs::{self, OcsRequest};
@@ -43,7 +44,8 @@ pub mod flags {
 impl Client {
     /// Joins the conversation: a Talk session, which signaling and calls need. `force` takes over a session this
     /// account already has there (Talk answers 409 without it, and suggests forcing when that session is stale).
-    pub async fn join_conversation(&self, token: &str, force: bool) -> Result<JoinedConversation> {
+    pub async fn join_conversation(&self, ticket: &IntentTicket, token: &str, force: bool) -> Result<JoinedConversation> {
+        self.ticketed(ticket);
         self.require_credentials("joining the conversation")?;
         let request = self
             .request(reqwest::Method::POST, &format!("{V4}/room/{token}/participants/active"))?
@@ -61,7 +63,8 @@ impl Client {
     }
 
     /// Leaves the conversation's session (not the conversation): the end of a call or of signaling.
-    pub async fn leave_conversation(&self, token: &str) -> Result<()> {
+    pub async fn leave_conversation(&self, ticket: &IntentTicket, token: &str) -> Result<()> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::DELETE, &format!("{V4}/room/{token}/participants/active"))?;
         ocs::send::<serde_json::Value>(request, "leaving the conversation").await.map(|_| ())
     }
@@ -69,7 +72,8 @@ impl Client {
     /// Says whether the person is looking at the conversation this client's session joined (`session-state`): while
     /// its only sessions there are inactive, Talk notifies the account of new messages as if it were away, on its
     /// other devices too. Joining starts a session active.
-    pub async fn set_session_state(&self, token: &str, active: bool) -> Result<()> {
+    pub async fn set_session_state(&self, ticket: &IntentTicket, token: &str, active: bool) -> Result<()> {
+        self.ticketed(ticket);
         self.require_credentials("the session's state")?;
         let request = self
             .request(reqwest::Method::PUT, &format!("{V4}/room/{token}/participants/state"))?
@@ -86,7 +90,8 @@ impl Client {
     /// Joins the call with media flags ([`flags`]). `silent` starts it without notifying the others.
     /// `recording_consent` says the person agreed to being recorded, where the conversation asks for it
     /// ([`Conversation::needs_recording_consent`]); Talk answers 400 to a join without it there.
-    pub async fn join_call(&self, token: &str, call_flags: u8, silent: bool, recording_consent: bool) -> Result<()> {
+    pub async fn join_call(&self, ticket: &IntentTicket, token: &str, call_flags: u8, silent: bool, recording_consent: bool) -> Result<()> {
+        self.ticketed(ticket);
         let mut body = serde_json::json!({ "flags": call_flags, "silent": silent });
         if recording_consent {
             body["recordingConsent"] = serde_json::Value::Bool(true);
@@ -98,14 +103,16 @@ impl Client {
     /// Turns live transcription on or off for this participant (capability `config => call => live-transcription`).
     /// Talk's transcription service then sends this session `transcript` messages over the HPB; it is per
     /// participant, so others turning it on does not send them here.
-    pub async fn set_live_transcription(&self, token: &str, on: bool) -> Result<()> {
+    pub async fn set_live_transcription(&self, ticket: &IntentTicket, token: &str, on: bool) -> Result<()> {
+        self.ticketed(ticket);
         let method = if on { reqwest::Method::POST } else { reqwest::Method::DELETE };
         let request = self.request(method, &format!("ocs/v2.php/apps/spreed/api/v1/live-transcription/{token}"))?;
         ocs::send::<serde_json::Value>(request, "live transcription").await.map(|_| ())
     }
 
     /// Changes what this participant sends in the call (audio, video).
-    pub async fn update_call_flags(&self, token: &str, call_flags: u8) -> Result<()> {
+    pub async fn update_call_flags(&self, ticket: &IntentTicket, token: &str, call_flags: u8) -> Result<()> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::PUT, &format!("{V4}/call/{token}"))?
             .json(&serde_json::json!({ "flags": call_flags }));
@@ -113,7 +120,8 @@ impl Client {
     }
 
     /// Leaves the call; with `end_for_everyone`, as a moderator, ends it for all.
-    pub async fn leave_call(&self, token: &str, end_for_everyone: bool) -> Result<()> {
+    pub async fn leave_call(&self, ticket: &IntentTicket, token: &str, end_for_everyone: bool) -> Result<()> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::DELETE, &format!("{V4}/call/{token}"))?
             .json(&serde_json::json!({ "all": end_for_everyone }));
@@ -127,13 +135,15 @@ impl Client {
     }
 
     /// Rings a participant who is not in the call (by attendee id), as a moderator.
-    pub async fn ring(&self, token: &str, attendee_id: i64) -> Result<()> {
+    pub async fn ring(&self, ticket: &IntentTicket, token: &str, attendee_id: i64) -> Result<()> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::POST, &format!("{V4}/call/{token}/ring/{attendee_id}"))?;
         ocs::send::<serde_json::Value>(request, "ringing").await.map(|_| ())
     }
 
     /// Sends messages over the internal signaling, from this client's session.
-    pub async fn send_signaling(&self, token: &str, session_id: &str, messages: &[PeerMessage]) -> Result<()> {
+    pub async fn send_signaling(&self, ticket: &IntentTicket, token: &str, session_id: &str, messages: &[PeerMessage]) -> Result<()> {
+        self.ticketed(ticket);
         let wrapped: Vec<serde_json::Value> = messages
             .iter()
             .map(|message| {

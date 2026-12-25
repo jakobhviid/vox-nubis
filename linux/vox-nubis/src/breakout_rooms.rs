@@ -3,6 +3,7 @@
 //! parent show, and moving a call between a parent and its rooms. What is where, and when a call moves, is
 //! `vox_core::breakout`'s.
 
+use vox_core::talk_api::IntentTicket;
 use crate::tasks;
 use crate::window::{Session, Window};
 use crate::util;
@@ -108,7 +109,7 @@ fn choose_room(window: &Rc<Window>, client: Client, parent: String, anchor: &gtk
                 move |_, target| {
                     let Some(target) = target.and_then(|target| target.get::<String>()) else { return };
                     let (client, from) = (client.clone(), parent.clone());
-                    tasks::run(async move { client.switch_breakout_room(&from, &target).await }, glib::clone!(
+                    tasks::run(async move { client.switch_breakout_room(&IntentTicket::person(), &from, &target).await }, glib::clone!(
                         #[weak]
                         window,
                         #[strong]
@@ -234,7 +235,7 @@ impl Banner {
         let Place::InRoom { asking_for_help, .. } = *self.place.borrow() else { return };
         let (client, token) = (self.client.clone(), self.token.clone());
         tasks::run(
-            async move { if asking_for_help { client.reset_assistance(&token).await } else { client.request_assistance(&token).await } },
+            async move { if asking_for_help { client.reset_assistance(&IntentTicket::person(), &token).await } else { client.request_assistance(&IntentTicket::person(), &token).await } },
             glib::clone!(
                 #[weak(rename_to = this)]
                 self,
@@ -458,7 +459,7 @@ impl Dialog {
             move |_| {
                 let draft = this.draft.borrow().clone();
                 let (client, parent) = (this.client.clone(), this.parent.clone());
-                this.act(async move { client.configure_breakout_rooms(&parent, draft.mode(), draft.amount(), &draft.attendee_map()).await.map(|_| ()) }, None);
+                this.act(async move { client.configure_breakout_rooms(&IntentTicket::person(), &parent, draft.mode(), draft.amount(), &draft.attendee_map()).await.map(|_| ()) }, None);
             }
         ));
         group.add(&create);
@@ -486,9 +487,9 @@ impl Dialog {
             move |_| {
                 let (client, parent) = (this.client.clone(), this.parent.clone());
                 if started {
-                    this.act(async move { client.stop_breakout_rooms(&parent).await.map(|_| ()) }, Some(tr("Everyone is back in the main room")));
+                    this.act(async move { client.stop_breakout_rooms(&IntentTicket::person(), &parent).await.map(|_| ()) }, Some(tr("Everyone is back in the main room")));
                 } else {
-                    this.act(async move { client.start_breakout_rooms(&parent).await.map(|_| ()) }, Some(tr("The breakout rooms are open")));
+                    this.act(async move { client.start_breakout_rooms(&IntentTicket::person(), &parent).await.map(|_| ()) }, Some(tr("The breakout rooms are open")));
                 }
             }
         ));
@@ -509,7 +510,7 @@ impl Dialog {
                     self,
                     move |_| {
                         let (client, token) = (this.client.clone(), token.clone());
-                        this.act(async move { client.reset_assistance(&token).await.map(|_| ()) }, None);
+                        this.act(async move { client.reset_assistance(&IntentTicket::person(), &token).await.map(|_| ()) }, None);
                     }
                 ));
                 row.add_suffix(&dismiss);
@@ -554,7 +555,7 @@ impl Dialog {
                 }
                 row.set_text("");
                 let (client, parent) = (this.client.clone(), this.parent.clone());
-                this.act(async move { client.broadcast_to_breakout_rooms(&parent, &text).await.map(|_| ()) }, Some(tr("Sent to every room")));
+                this.act(async move { client.broadcast_to_breakout_rooms(&IntentTicket::person(), &parent, &text).await.map(|_| ()) }, Some(tr("Sent to every room")));
             }
         ));
         broadcast.add(&message);
@@ -577,7 +578,7 @@ impl Dialog {
                         this,
                         move |_, _| {
                             let (client, parent) = (this.client.clone(), this.parent.clone());
-                            this.act(async move { client.remove_breakout_rooms(&parent).await.map(|_| ()) }, None);
+                            this.act(async move { client.remove_breakout_rooms(&IntentTicket::person(), &parent).await.map(|_| ()) }, None);
                         }
                     ));
                     confirm.present(Some(&this.dialog));
@@ -616,7 +617,7 @@ impl Dialog {
             entry,
             move |_, _| {
                 let (client, token, name) = (this.client.clone(), token.clone(), entry.text().trim().to_string());
-                this.act(async move { client.rename_conversation(&token, &name).await.map(|_| ()) }, None);
+                this.act(async move { client.rename_conversation(&IntentTicket::person(), &token, &name).await.map(|_| ()) }, None);
             }
         ));
         dialog.present(Some(&self.dialog));

@@ -13,6 +13,7 @@
 //! (`crate::failure::worded`, Talk's own where it gives a reason, such as a password its policy refuses), so Swift
 //! shows the error's `localizedDescription`.
 
+use talk_api::IntentTicket;
 use std::sync::{Arc, Mutex};
 
 use talk_api::chat::SharedKind;
@@ -644,21 +645,21 @@ impl Account {
             let client = &session.client;
             let token = asked.as_str();
             let answer = match change {
-                DetailsChange::Notifications { level } => client.set_notification_level(token, level.into()).await,
-                DetailsChange::CallNotifications { on } => client.set_call_notifications(token, on).await,
-                DetailsChange::Important { on } => client.set_important(token, on).await,
-                DetailsChange::Sensitive { on } => client.set_sensitive(token, on).await,
-                DetailsChange::ReadOnly { on } => client.set_read_only(token, on).await,
-                DetailsChange::Expiration { seconds } => client.set_message_expiration(token, seconds).await,
-                DetailsChange::Lobby { on, opens_at } => client.set_lobby(token, on, opens_at.filter(|_| on)).await,
-                DetailsChange::MentionsModeratorsOnly { on } => client.set_mention_permissions(token, on).await,
-                DetailsChange::OpenTo { open_to } => client.set_listable(token, open_to.into()).await,
-                DetailsChange::DefaultPermissions { bits } => client.set_default_permissions(token, bits.unwrap_or(talk_api::conversations::permissions::DEFAULT)).await,
-                DetailsChange::Guests { allowed, password } => match client.set_public(token, allowed, password.as_deref().filter(|password| !password.is_empty())).await {
+                DetailsChange::Notifications { level } => client.set_notification_level(&IntentTicket::person(), token, level.into()).await,
+                DetailsChange::CallNotifications { on } => client.set_call_notifications(&IntentTicket::person(), token, on).await,
+                DetailsChange::Important { on } => client.set_important(&IntentTicket::person(), token, on).await,
+                DetailsChange::Sensitive { on } => client.set_sensitive(&IntentTicket::person(), token, on).await,
+                DetailsChange::ReadOnly { on } => client.set_read_only(&IntentTicket::person(), token, on).await,
+                DetailsChange::Expiration { seconds } => client.set_message_expiration(&IntentTicket::person(), token, seconds).await,
+                DetailsChange::Lobby { on, opens_at } => client.set_lobby(&IntentTicket::person(), token, on, opens_at.filter(|_| on)).await,
+                DetailsChange::MentionsModeratorsOnly { on } => client.set_mention_permissions(&IntentTicket::person(), token, on).await,
+                DetailsChange::OpenTo { open_to } => client.set_listable(&IntentTicket::person(), token, open_to.into()).await,
+                DetailsChange::DefaultPermissions { bits } => client.set_default_permissions(&IntentTicket::person(), token, bits.unwrap_or(talk_api::conversations::permissions::DEFAULT)).await,
+                DetailsChange::Guests { allowed, password } => match client.set_public(&IntentTicket::person(), token, allowed, password.as_deref().filter(|password| !password.is_empty())).await {
                     Err(talk_api::Error::PasswordNeeded { .. }) => return Ok(None),
                     answer => answer,
                 },
-                DetailsChange::Password { password } => client.set_password(token, &password).await,
+                DetailsChange::Password { password } => client.set_password(&IntentTicket::person(), token, &password).await,
                 DetailsChange::Edit { name, description } => {
                     return core::edit(client, &old, &name, &description).await.map(|()| Some(None)).map_err(|error| worded(Action::ChangeSetting, error));
                 }
@@ -689,7 +690,7 @@ impl Account {
             let local = |what: &str| talk_api::Error::Local { what: "reading the picture", source: std::io::Error::other(what.to_string()) };
             let square = tokio::task::spawn_blocking(move || vox_core::pictures::square_avatar(&image)).await.map_err(|error| worded(Action::ChangeSetting, local(&error.to_string())))?;
             let png = square.ok_or_else(|| worded(Action::ChangeSetting, local("not a picture that can be read (PNG, JPEG, WebP or BMP)")))?;
-            session.client.set_conversation_avatar(&asked, png, "image/png").await.map_err(|error| worded(Action::ChangeSetting, error))
+            session.client.set_conversation_avatar(&IntentTicket::person(), &asked, png, "image/png").await.map_err(|error| worded(Action::ChangeSetting, error))
         })
         .await;
         self.settle_or_say(&token, answer).await
@@ -701,7 +702,7 @@ impl Account {
         let (session, _) = self.session_and_conversation(&token).await?;
         let asked = token.clone();
         let colour = colour.map(|colour| colour.trim_start_matches('#').to_ascii_lowercase()).filter(|colour| colour.len() == 6 && colour.bytes().all(|byte| byte.is_ascii_hexdigit()));
-        let answer = cancellable(None, async move { session.client.set_emoji_avatar(&asked, emoji.trim(), colour.as_deref()).await.map_err(|error| worded(Action::ChangeSetting, error)) }).await;
+        let answer = cancellable(None, async move { session.client.set_emoji_avatar(&IntentTicket::person(), &asked, emoji.trim(), colour.as_deref()).await.map_err(|error| worded(Action::ChangeSetting, error)) }).await;
         self.settle_or_say(&token, answer).await
     }
 
@@ -709,7 +710,7 @@ impl Account {
     pub async fn remove_picture(&self, token: String) -> Result<(), BridgeError> {
         let (session, _) = self.session_and_conversation(&token).await?;
         let asked = token.clone();
-        let answer = cancellable(None, async move { session.client.delete_conversation_avatar(&asked).await.map_err(|error| worded(Action::ChangeSetting, error)) }).await;
+        let answer = cancellable(None, async move { session.client.delete_conversation_avatar(&IntentTicket::person(), &asked).await.map_err(|error| worded(Action::ChangeSetting, error)) }).await;
         self.settle_or_say(&token, answer).await
     }
 
@@ -717,7 +718,7 @@ impl Account {
     pub async fn clear_history(&self, token: String) -> Result<(), BridgeError> {
         let (session, _) = self.session_and_conversation(&token).await?;
         let asked = token.clone();
-        cancellable(None, async move { session.client.clear_history(&asked).await.map(|_| ()).map_err(|error| worded(Action::ChangeSetting, error)) }).await?;
+        cancellable(None, async move { session.client.clear_history(&IntentTicket::person(), &asked).await.map(|_| ()).map_err(|error| worded(Action::ChangeSetting, error)) }).await?;
         self.driver.refresh_fully();
         Ok(())
     }
@@ -726,7 +727,7 @@ impl Account {
     pub async fn delete_conversation(&self, token: String) -> Result<(), BridgeError> {
         let (session, _) = self.session_and_conversation(&token).await?;
         let asked = token.clone();
-        cancellable(None, async move { session.client.delete_conversation(&asked).await.map_err(|error| worded(Action::DeleteConversation, error)) }).await?;
+        cancellable(None, async move { session.client.delete_conversation(&IntentTicket::person(), &asked).await.map_err(|error| worded(Action::DeleteConversation, error)) }).await?;
         self.driver.gone(&token);
         self.listener.event(AccountEvent::ListUpdated { removed: vec![token] });
         self.driver.refresh_fully();
@@ -756,14 +757,14 @@ impl Account {
             let client = &session.client;
             let attendee = person.attendee_id;
             let result = match change {
-                PersonChange::Promote => client.promote_moderator(&asked, attendee).await,
-                PersonChange::Demote => client.demote_moderator(&asked, attendee).await,
-                PersonChange::ResendInvitation => client.resend_invitations(&asked, Some(attendee)).await,
-                PersonChange::Remove => client.remove_attendee(&asked, attendee).await,
+                PersonChange::Promote => client.promote_moderator(&IntentTicket::person(), &asked, attendee).await,
+                PersonChange::Demote => client.demote_moderator(&IntentTicket::person(), &asked, attendee).await,
+                PersonChange::ResendInvitation => client.resend_invitations(&IntentTicket::person(), &asked, Some(attendee)).await,
+                PersonChange::Remove => client.remove_attendee(&IntentTicket::person(), &asked, attendee).await,
                 PersonChange::Permissions { bits } => {
-                    client.set_attendee_permissions(&asked, attendee, PermissionMethod::Set, bits.unwrap_or(talk_api::conversations::permissions::DEFAULT)).await
+                    client.set_attendee_permissions(&IntentTicket::person(), &asked, attendee, PermissionMethod::Set, bits.unwrap_or(talk_api::conversations::permissions::DEFAULT)).await
                 }
-                PersonChange::Ban { note } => client.ban(&asked, &person.actor_type, &person.actor_id, note.trim()).await.map(|_| ()),
+                PersonChange::Ban { note } => client.ban(&IntentTicket::person(), &asked, &person.actor_type, &person.actor_id, note.trim()).await.map(|_| ()),
             };
             result.map_err(|error| worded_on(Action::ChangeParticipant, &person.name, error))
         })
@@ -775,7 +776,7 @@ impl Account {
     /// Lifts a ban.
     pub async fn unban(&self, token: String, ban_id: i64) -> Result<(), BridgeError> {
         let (session, _) = self.session_and_conversation(&token).await?;
-        cancellable(None, async move { session.client.unban(&token, ban_id).await.map_err(|error| worded(Action::ChangeParticipant, error)) }).await
+        cancellable(None, async move { session.client.unban(&IntentTicket::person(), &token, ban_id).await.map_err(|error| worded(Action::ChangeParticipant, error)) }).await
     }
 
     /// Add People's search, for a conversation: the account and those already in are not offered.
@@ -937,7 +938,7 @@ impl PeoplePicker {
         let source = candidate.source();
         self.picker().hide(source, &candidate.id);
         let (token, id, name) = (self.token.clone(), candidate.id.clone(), candidate.name.clone());
-        let added = cancellable(None, async move { session.client.add_participant(&token, &id, source).await.map_err(|error| worded_on(Action::AddPeople, &name, error)) }).await;
+        let added = cancellable(None, async move { session.client.add_participant(&IntentTicket::person(), &token, &id, source).await.map_err(|error| worded_on(Action::AddPeople, &name, error)) }).await;
         if added.is_err() {
             self.picker().unhide(source, &candidate.id);
         }

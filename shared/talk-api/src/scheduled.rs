@@ -2,6 +2,7 @@
 //! the account's own until then, listed per conversation, and can be changed or deleted; the conversation's
 //! `hasScheduledMessages` says whether there are any.
 
+use crate::IntentTicket;
 use crate::chat::{Message, BASE};
 use crate::ocs;
 use crate::serde_lenient::{string_or_number, EachOrSkip};
@@ -16,7 +17,8 @@ impl Client {
     }
 
     /// Schedules a message. A time in the past is refused (400, `send-at`).
-    pub async fn schedule_message(&self, token: &str, message: &NewScheduledMessage) -> Result<ScheduledMessage> {
+    pub async fn schedule_message(&self, ticket: &IntentTicket, token: &str, message: &NewScheduledMessage) -> Result<ScheduledMessage> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::POST, &format!("{BASE}/chat/{token}/schedule"))?.json(message);
         let scheduled: ScheduledMessage = ocs::send(request, "scheduling a message").await?.data;
         self.wrote(crate::Writing::Scheduled { token, id: &scheduled.id, send_at: scheduled.send_at });
@@ -24,14 +26,16 @@ impl Client {
     }
 
     /// Changes a scheduled message's text, time, silence or thread title.
-    pub async fn edit_scheduled_message(&self, token: &str, id: &str, change: &ScheduledChange) -> Result<ScheduledMessage> {
+    pub async fn edit_scheduled_message(&self, ticket: &IntentTicket, token: &str, id: &str, change: &ScheduledChange) -> Result<ScheduledMessage> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::POST, &format!("{BASE}/chat/{token}/schedule/{id}"))?.json(change);
         let scheduled: ScheduledMessage = ocs::send(request, "changing a scheduled message").await?.data;
         self.wrote(crate::Writing::Scheduled { token, id: &scheduled.id, send_at: scheduled.send_at });
         Ok(scheduled)
     }
 
-    pub async fn delete_scheduled_message(&self, token: &str, id: &str) -> Result<()> {
+    pub async fn delete_scheduled_message(&self, ticket: &IntentTicket, token: &str, id: &str) -> Result<()> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::DELETE, &format!("{BASE}/chat/{token}/schedule/{id}"))?;
         ocs::send::<serde_json::Value>(request, "deleting a scheduled message").await?;
         self.wrote(crate::Writing::Unscheduled { token, id });

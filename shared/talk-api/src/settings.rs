@@ -7,6 +7,7 @@
 //! that is not square), else the name of what was wrong (`type` for a conversation type that does not take the
 //! setting, `value`, `breakout-room`).
 
+use crate::IntentTicket;
 use crate::chat::BASE as V1;
 use crate::conversations::{Conversation, Listable, NotificationLevel, BASE};
 use crate::ocs;
@@ -15,20 +16,23 @@ use serde::{Deserialize, Serialize};
 
 impl Client {
     /// Renames a group or public conversation (up to 255 characters; moderators only).
-    pub async fn rename_conversation(&self, token: &str, name: &str) -> Result<Conversation> {
+    pub async fn rename_conversation(&self, ticket: &IntentTicket, token: &str, name: &str) -> Result<Conversation> {
+        self.ticketed(ticket);
         self.room_setting(reqwest::Method::PUT, token, "", Some(serde_json::json!({ "roomName": name })), "renaming").await
     }
 
     /// Sets the description (capability `room-description`; up to `config => conversations => description-length`
     /// characters). Empty removes it.
-    pub async fn set_description(&self, token: &str, description: &str) -> Result<Conversation> {
+    pub async fn set_description(&self, ticket: &IntentTicket, token: &str, description: &str) -> Result<Conversation> {
+        self.ticketed(ticket);
         let body = serde_json::json!({ "description": description });
         self.room_setting(reqwest::Method::PUT, token, "/description", Some(body), "the description").await
     }
 
     /// Deletes a conversation for everyone (`canDeleteConversation`). A one-to-one is left instead
     /// ([`Client::remove_self`]).
-    pub async fn delete_conversation(&self, token: &str) -> Result<()> {
+    pub async fn delete_conversation(&self, ticket: &IntentTicket, token: &str) -> Result<()> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::DELETE, &format!("{BASE}/room/{token}"))?;
         ocs::send::<serde_json::Value>(request, "deleting the conversation").await.map(|_| ())
     }
@@ -36,7 +40,8 @@ impl Client {
     /// Opens a group conversation to guests with a link (it becomes public), with a password when given; or closes
     /// a public one to guests again. Where the server forces passwords (`config => conversations =>
     /// force-passwords`), opening it needs one. Breakout rooms are refused (`breakout-room`).
-    pub async fn set_public(&self, token: &str, public: bool, password: Option<&str>) -> Result<Conversation> {
+    pub async fn set_public(&self, ticket: &IntentTicket, token: &str, public: bool, password: Option<&str>) -> Result<Conversation> {
+        self.ticketed(ticket);
         if public {
             const WHAT: &str = "allowing guests";
             let mut request = self.request(reqwest::Method::POST, &format!("{BASE}/room/{token}/public"))?;
@@ -57,84 +62,97 @@ impl Client {
     }
 
     /// Locks the conversation (read-only: nobody posts) or unlocks it.
-    pub async fn set_read_only(&self, token: &str, read_only: bool) -> Result<Conversation> {
+    pub async fn set_read_only(&self, ticket: &IntentTicket, token: &str, read_only: bool) -> Result<Conversation> {
+        self.ticketed(ticket);
         let body = serde_json::json!({ "state": u8::from(read_only) });
         self.room_setting(reqwest::Method::PUT, token, "/read-only", Some(body), "read-only").await
     }
 
     /// Sets a public conversation's password; empty removes it. A password the policy refuses is a 400 whose message
     /// says why.
-    pub async fn set_password(&self, token: &str, password: &str) -> Result<Conversation> {
+    pub async fn set_password(&self, ticket: &IntentTicket, token: &str, password: &str) -> Result<Conversation> {
+        self.ticketed(ticket);
         let body = serde_json::json!({ "password": password });
         self.room_setting(reqwest::Method::PUT, token, "/password", Some(body), "the password").await
     }
 
     /// Who can find and join the conversation without an invitation (capability `listable-rooms`).
-    pub async fn set_listable(&self, token: &str, scope: Listable) -> Result<Conversation> {
+    pub async fn set_listable(&self, ticket: &IntentTicket, token: &str, scope: Listable) -> Result<Conversation> {
+        self.ticketed(ticket);
         let body = serde_json::json!({ "scope": u8::from(scope) });
         self.room_setting(reqwest::Method::PUT, token, "/listable", Some(body), "who can join").await
     }
 
     /// Turns the lobby on (only moderators chat and call) or off; `opens_at` (seconds since the epoch) turns it off
     /// by itself (capability `webinary-lobby`), and `None` with the lobby on keeps it on with no time.
-    pub async fn set_lobby(&self, token: &str, on: bool, opens_at: Option<i64>) -> Result<Conversation> {
+    pub async fn set_lobby(&self, ticket: &IntentTicket, token: &str, on: bool, opens_at: Option<i64>) -> Result<Conversation> {
+        self.ticketed(ticket);
         let body = serde_json::json!({ "state": u8::from(on), "timer": opens_at });
         self.room_setting(reqwest::Method::PUT, token, "/webinar/lobby", Some(body), "the lobby").await
     }
 
     /// What new participants may do ([`crate::conversations::permissions`]; `0` for the server's default). Call
     /// permissions have no endpoint of their own here: Talk ignores them since Talk 20.
-    pub async fn set_default_permissions(&self, token: &str, permissions: u32) -> Result<Conversation> {
+    pub async fn set_default_permissions(&self, ticket: &IntentTicket, token: &str, permissions: u32) -> Result<Conversation> {
+        self.ticketed(ticket);
         let body = serde_json::json!({ "permissions": permissions });
         self.room_setting(reqwest::Method::PUT, token, "/permissions/default", Some(body), "default permissions").await
     }
 
     /// When the account is notified of messages here (capability `notification-levels`).
-    pub async fn set_notification_level(&self, token: &str, level: NotificationLevel) -> Result<Conversation> {
+    pub async fn set_notification_level(&self, ticket: &IntentTicket, token: &str, level: NotificationLevel) -> Result<Conversation> {
+        self.ticketed(ticket);
         let body = serde_json::json!({ "level": u8::from(level) });
         self.room_setting(reqwest::Method::POST, token, "/notify", Some(body), "the notification level").await
     }
 
     /// Whether calls here ring for the account (capability `notification-calls`).
-    pub async fn set_call_notifications(&self, token: &str, on: bool) -> Result<Conversation> {
+    pub async fn set_call_notifications(&self, ticket: &IntentTicket, token: &str, on: bool) -> Result<Conversation> {
+        self.ticketed(ticket);
         let body = serde_json::json!({ "level": u8::from(on) });
         self.room_setting(reqwest::Method::POST, token, "/notify-calls", Some(body), "call notifications").await
     }
 
     /// Messages disappear this many seconds after they are sent; `0` keeps them (capability `message-expiration`;
     /// moderators only).
-    pub async fn set_message_expiration(&self, token: &str, seconds: u64) -> Result<Conversation> {
+    pub async fn set_message_expiration(&self, ticket: &IntentTicket, token: &str, seconds: u64) -> Result<Conversation> {
+        self.ticketed(ticket);
         let body = serde_json::json!({ "seconds": seconds });
         self.room_setting(reqwest::Method::POST, token, "/message-expiration", Some(body), "message expiration").await
     }
 
     /// Archives the conversation for the account, or brings it back (capability `archived-conversations-v2`).
-    pub async fn set_archived(&self, token: &str, archived: bool) -> Result<Conversation> {
+    pub async fn set_archived(&self, ticket: &IntentTicket, token: &str, archived: bool) -> Result<Conversation> {
+        self.ticketed(ticket);
         let method = if archived { reqwest::Method::POST } else { reqwest::Method::DELETE };
         self.room_setting(method, token, "/archive", None, "archiving").await
     }
 
     /// Whether only moderators may mention `@all` (capability `mention-permissions`).
-    pub async fn set_mention_permissions(&self, token: &str, moderators_only: bool) -> Result<Conversation> {
+    pub async fn set_mention_permissions(&self, ticket: &IntentTicket, token: &str, moderators_only: bool) -> Result<Conversation> {
+        self.ticketed(ticket);
         let body = serde_json::json!({ "mentionPermissions": u8::from(moderators_only) });
         self.room_setting(reqwest::Method::PUT, token, "/mention-permissions", Some(body), "mention permissions").await
     }
 
     /// Important: the account is notified here even on Do not disturb (capability `important-conversations`).
-    pub async fn set_important(&self, token: &str, important: bool) -> Result<Conversation> {
+    pub async fn set_important(&self, ticket: &IntentTicket, token: &str, important: bool) -> Result<Conversation> {
+        self.ticketed(ticket);
         let method = if important { reqwest::Method::POST } else { reqwest::Method::DELETE };
         self.room_setting(method, token, "/important", None, "important").await
     }
 
     /// Sensitive: no message previews in the list or notifications (capability `sensitive-conversations`).
-    pub async fn set_sensitive(&self, token: &str, sensitive: bool) -> Result<Conversation> {
+    pub async fn set_sensitive(&self, ticket: &IntentTicket, token: &str, sensitive: bool) -> Result<Conversation> {
+        self.ticketed(ticket);
         let method = if sensitive { reqwest::Method::POST } else { reqwest::Method::DELETE };
         self.room_setting(method, token, "/sensitive", None, "sensitive").await
     }
 
     /// Sets the conversation's picture: a square PNG or JPEG (capability `avatar`; moderators only; not a
     /// one-to-one). A picture that is not square is refused ("Avatar image is not square").
-    pub async fn set_conversation_avatar(&self, token: &str, image: Vec<u8>, mime_type: &str) -> Result<Conversation> {
+    pub async fn set_conversation_avatar(&self, ticket: &IntentTicket, token: &str, image: Vec<u8>, mime_type: &str) -> Result<Conversation> {
+        self.ticketed(ticket);
         let extension = if mime_type == "image/png" { "png" } else { "jpg" };
         let part = reqwest::multipart::Part::bytes(image)
             .file_name(format!("avatar.{extension}"))
@@ -147,7 +165,8 @@ impl Client {
 
     /// Makes one emoji the conversation's picture, on a background colour (six hex digits, no `#`) or the default.
     /// Anything but one emoji is refused ("Invalid emoji character").
-    pub async fn set_emoji_avatar(&self, token: &str, emoji: &str, color: Option<&str>) -> Result<Conversation> {
+    pub async fn set_emoji_avatar(&self, ticket: &IntentTicket, token: &str, emoji: &str, color: Option<&str>) -> Result<Conversation> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::POST, &format!("{V1}/room/{token}/avatar/emoji"))?
             .json(&serde_json::json!({ "emoji": emoji, "color": color }));
@@ -155,7 +174,8 @@ impl Client {
     }
 
     /// Removes the conversation's picture, back to the generated one.
-    pub async fn delete_conversation_avatar(&self, token: &str) -> Result<Conversation> {
+    pub async fn delete_conversation_avatar(&self, ticket: &IntentTicket, token: &str) -> Result<Conversation> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::DELETE, &format!("{V1}/room/{token}/avatar"))?;
         Ok(ocs::send(request, "removing the conversation's picture").await?.data)
     }
@@ -167,29 +187,34 @@ impl Client {
         Ok(ocs::send(request, "tags").await?.data)
     }
 
-    pub async fn create_tag(&self, name: &str) -> Result<ConversationTag> {
+    pub async fn create_tag(&self, ticket: &IntentTicket, name: &str) -> Result<ConversationTag> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::POST, &format!("{BASE}/tags"))?.json(&serde_json::json!({ "name": name }));
         Ok(ocs::send(request, "making a tag").await?.data)
     }
 
-    pub async fn rename_tag(&self, tag_id: &str, name: &str) -> Result<ConversationTag> {
+    pub async fn rename_tag(&self, ticket: &IntentTicket, tag_id: &str, name: &str) -> Result<ConversationTag> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::PUT, &format!("{BASE}/tags/{tag_id}"))?.json(&serde_json::json!({ "name": name }));
         Ok(ocs::send(request, "renaming a tag").await?.data)
     }
 
-    pub async fn delete_tag(&self, tag_id: &str) -> Result<()> {
+    pub async fn delete_tag(&self, ticket: &IntentTicket, tag_id: &str) -> Result<()> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::DELETE, &format!("{BASE}/tags/{tag_id}"))?;
         ocs::send::<serde_json::Value>(request, "deleting a tag").await.map(|_| ())
     }
 
     /// Puts the tags in this order; answers them all.
-    pub async fn reorder_tags(&self, ordered_ids: &[String]) -> Result<Vec<ConversationTag>> {
+    pub async fn reorder_tags(&self, ticket: &IntentTicket, ordered_ids: &[String]) -> Result<Vec<ConversationTag>> {
+        self.ticketed(ticket);
         let request =
             self.request(reqwest::Method::PUT, &format!("{BASE}/tags/reorder"))?.json(&serde_json::json!({ "orderedIds": ordered_ids }));
         Ok(ocs::send(request, "ordering tags").await?.data)
     }
 
-    pub async fn set_tag_collapsed(&self, tag_id: &str, collapsed: bool) -> Result<ConversationTag> {
+    pub async fn set_tag_collapsed(&self, ticket: &IntentTicket, tag_id: &str, collapsed: bool) -> Result<ConversationTag> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::PUT, &format!("{BASE}/tags/{tag_id}/collapsed"))?
             .json(&serde_json::json!({ "collapsed": collapsed }));
@@ -197,13 +222,15 @@ impl Client {
     }
 
     /// Puts the conversation under exactly these custom tags; none takes it out of all.
-    pub async fn assign_tags(&self, token: &str, tag_ids: &[String]) -> Result<Conversation> {
+    pub async fn assign_tags(&self, ticket: &IntentTicket, token: &str, tag_ids: &[String]) -> Result<Conversation> {
+        self.ticketed(ticket);
         let body = serde_json::json!({ "tagIds": tag_ids });
         self.room_setting(reqwest::Method::POST, token, "/tags", Some(body), "tagging").await
     }
 
     /// One of the account's Talk settings ([`TalkSetting`]), as Talk's settings API takes them.
-    pub async fn set_talk_setting(&self, setting: TalkSetting) -> Result<()> {
+    pub async fn set_talk_setting(&self, ticket: &IntentTicket, setting: TalkSetting) -> Result<()> {
+        self.ticketed(ticket);
         let (key, value) = setting.key_value();
         let request = self
             .request(reqwest::Method::POST, &format!("{V1}/settings/user"))?

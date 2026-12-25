@@ -5,6 +5,7 @@
 //! [`ChatSession::wait_for_new`] in a loop and the other methods as the person acts. Each method returns what it
 //! changed ([`Applied`]), so the app redraws only that.
 
+use talk_api::IntentTicket;
 use crate::links::{preview_links, PreviewCache, PreviewState};
 use crate::timeline::{Applied, Gap, GapEdge, OutgoingContent, OutgoingState, Timeline};
 use std::time::Duration;
@@ -111,7 +112,7 @@ impl Upload {
         P: FnMut(talk_api::files::Transfer) + Send,
     {
         let target = AttachTarget { token: &self.token, user_id: &self.user_id, folder: &self.folder, conversation_subfolders: self.conversation_subfolders };
-        self.client.attach_stream_staged(&target, &self.name, reader, size, &self.meta, progress).await.map(|_| ())
+        self.client.attach_stream_staged(&IntentTicket::person(), &target, &self.name, reader, size, &self.meta, progress).await.map(|_| ())
     }
 }
 
@@ -309,7 +310,7 @@ impl ChatSession {
             silent: next.silent && self.talk.has("silent-send"),
             ..Default::default()
         };
-        match self.client.send_message(&self.token, &message).await {
+        match self.client.send_message(&IntentTicket::person(), &self.token, &message).await {
             Ok(sent) => {
                 let message_id = sent.id;
                 self.timeline.apply_message(sent);
@@ -485,13 +486,13 @@ impl ChatSession {
 
     /// Edits a message; the timeline shows the edit at once.
     pub async fn edit(&mut self, message_id: i64, text: &str) -> talk_api::Result<Applied> {
-        let change = self.client.edit_message(&self.token, message_id, text).await?;
+        let change = self.client.edit_message(&IntentTicket::person(), &self.token, message_id, text).await?;
         Ok(self.timeline.apply_message(change))
     }
 
     /// Deletes a message; the timeline shows it deleted at once.
     pub async fn delete(&mut self, message_id: i64) -> talk_api::Result<Applied> {
-        let change = self.client.delete_message(&self.token, message_id).await?;
+        let change = self.client.delete_message(&IntentTicket::person(), &self.token, message_id).await?;
         Ok(self.timeline.apply_message(change))
     }
 
@@ -500,9 +501,9 @@ impl ChatSession {
     pub async fn toggle_reaction(&mut self, message_id: i64, emoji: &str) -> talk_api::Result<Applied> {
         let mine = self.timeline.message(message_id).is_some_and(|message| message.reactions_self.iter().any(|own| own == emoji));
         let answer = if mine {
-            self.client.unreact(&self.token, message_id, emoji).await?
+            self.client.unreact(&IntentTicket::person(), &self.token, message_id, emoji).await?
         } else {
-            self.client.react(&self.token, message_id, emoji).await?
+            self.client.react(&IntentTicket::person(), &self.token, message_id, emoji).await?
         };
         let (reactions, own) = reaction_counts(&answer, &self.user_id);
         Ok(self.timeline.set_reactions(message_id, reactions, own))
@@ -511,19 +512,19 @@ impl ChatSession {
     /// Pins a message for everyone, until `until` or for good (moderators; capability `pinned-messages`). The
     /// timeline shows it pinned at once.
     pub async fn pin(&mut self, message_id: i64, until: Option<i64>) -> talk_api::Result<Applied> {
-        let answer = self.client.pin_message(&self.token, message_id, until).await?;
+        let answer = self.client.pin_message(&IntentTicket::person(), &self.token, message_id, until).await?;
         Ok(answer.map(|change| self.timeline.apply_message(change)).unwrap_or_default())
     }
 
     /// Unpins a message for everyone.
     pub async fn unpin(&mut self, message_id: i64) -> talk_api::Result<Applied> {
-        let answer = self.client.unpin_message(&self.token, message_id).await?;
+        let answer = self.client.unpin_message(&IntentTicket::person(), &self.token, message_id).await?;
         Ok(answer.map(|change| self.timeline.apply_message(change)).unwrap_or_default())
     }
 
     /// Clears the history for everyone (moderators; capability `clear-history`). The timeline drops what came before.
     pub async fn clear_history(&mut self) -> talk_api::Result<Applied> {
-        let change = self.client.clear_history(&self.token).await?;
+        let change = self.client.clear_history(&IntentTicket::person(), &self.token).await?;
         Ok(self.timeline.apply_message(change))
     }
 
@@ -531,7 +532,8 @@ impl ChatSession {
     /// writing in a conversation reads it.
     pub async fn mark_read(&mut self) -> talk_api::Result<Option<i64>> {
         let Some(newest) = self.timeline.read_marker() else { return Ok(None) };
-        self.client.mark_read(&self.token, newest).await?;
+        let read_after_writing = talk_api::IntentTicket::consequence(talk_api::ConsequenceRule::ReadAfterWriting);
+        self.client.mark_read(&read_after_writing, &self.token, newest).await?;
         Ok(Some(newest))
     }
 
@@ -539,7 +541,7 @@ impl ChatSession {
     /// ([`Timeline::read_marker_for`]); the marker sent, `None` before the server has given anything.
     pub async fn mark_read_up_to(&mut self, seen: i64) -> talk_api::Result<Option<i64>> {
         let Some(marker) = self.timeline.read_marker_for(seen) else { return Ok(None) };
-        self.client.mark_read(&self.token, marker).await?;
+        self.client.mark_read(&IntentTicket::seen(), &self.token, marker).await?;
         Ok(Some(marker))
     }
 
@@ -548,13 +550,13 @@ impl ChatSession {
     /// conversation as the server has it after (servers with `federation-v1`); `None` for a message not held.
     pub async fn mark_unread_from(&mut self, id: i64) -> talk_api::Result<Option<(i64, Option<Conversation>)>> {
         let Some(marker) = self.timeline.marker_before(id) else { return Ok(None) };
-        let conversation = self.client.mark_read(&self.token, marker).await?;
+        let conversation = self.client.mark_read(&IntentTicket::person(), &self.token, marker).await?;
         Ok(Some((marker, conversation)))
     }
 
     /// Puts the read marker at `marker` exactly, behind or ahead of where it is (Undo after Mark Unread from Here).
     pub async fn move_read_marker(&mut self, marker: i64) -> talk_api::Result<Option<Conversation>> {
-        self.client.mark_read(&self.token, marker).await
+        self.client.mark_read(&IntentTicket::person(), &self.token, marker).await
     }
 
     /// The preview card for a message's link, resolving it on first ask. `None` for a message without one, or

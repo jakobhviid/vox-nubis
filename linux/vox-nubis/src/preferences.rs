@@ -9,6 +9,7 @@
 //! cannot drift apart (`every_row_is_in_the_catalog_and_back`). `show_row` opens the window at one: its page, scrolled
 //! to it, focused and lit for two seconds.
 
+use vox_core::talk_api::IntentTicket;
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::glib;
@@ -471,7 +472,7 @@ fn archived_group(window: &Rc<Window>) -> adw::PreferencesGroup {
                 }
                 let client = session.client.clone();
                 let shown = shown.clone();
-                crate::tasks::run(async move { client.set_talk_setting(TalkSetting::Unarchive(choice)).await }, glib::clone!(
+                crate::tasks::run(async move { client.set_talk_setting(&IntentTicket::person(), TalkSetting::Unarchive(choice)).await }, glib::clone!(
                     #[weak]
                     window,
                     #[weak]
@@ -1045,7 +1046,7 @@ fn talk_privacy(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
             move |row| {
                 let Some(session) = window.session() else { return };
                 let (client, shared) = (session.client.clone(), row.is_active());
-                crate::tasks::run(async move { client.set_talk_setting(setting(!shared)).await }, glib::clone!(
+                crate::tasks::run(async move { client.set_talk_setting(&IntentTicket::person(), setting(!shared)).await }, glib::clone!(
                     #[weak]
                     window,
                     #[weak]

@@ -19,6 +19,7 @@
 //! come from the probe (`crate::video`). Where the tiles go is the core's `call_layout`, kept here per call
 //! ([`CallSession::arrange`]), and so is the order of the raised hands (`call_basics::RaisedHands`).
 
+use talk_api::IntentTicket;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -814,10 +815,10 @@ fn leave_on_server(driver: &AccountDriver, listener: &Arc<dyn AccountListener>, 
     let session = call.nextcloud_session();
     driver.calls(|controls| controls.left_behind(generation, session));
     // The call's own leave is the one sent (Talk posts "left the call" for each); its answer confirms it.
-    let answer = call.leave_answered();
+    let answer = call.leave_answered(&IntentTicket::person());
     let (driver, listener) = (driver.clone(), listener.clone());
     runtime().spawn(async move {
-        let outcome = AccountDriver::leave_through_call(&client, &token, answer).await;
+        let outcome = AccountDriver::leave_through_call(&IntentTicket::person(), &client, &token, answer).await;
         drop(call);
         log::info!("call: the leave was answered, confirmed {}", outcome.is_ok());
         if let Some(notice) = driver.leave_answered(generation, outcome) {
@@ -1163,7 +1164,7 @@ impl Account {
                 options.video_encoders = Some(encoders);
                 options.video_decoder = Some(decoders);
             }
-            Call::start(starting, &joining, options).await.map_err(|error| match error {
+            Call::start(starting, &joining, options, &IntentTicket::person()).await.map_err(|error| match error {
                 vox_call::call::CallError::Api(api) => match api.untrusted_certificate() {
                     Some(certificate) => BridgeError::UntrustedCertificate { certificate: crate::account::Certificate::from(certificate) },
                     None => BridgeError::Failed {
@@ -1295,14 +1296,14 @@ impl Account {
         let (driver, listener) = (self.driver.clone(), self.listener.clone());
         runtime().spawn(async move {
             let deadline = vox_core::driver::LEAVE_DEADLINE;
-            let ended = match tokio::time::timeout(deadline, client.leave_call(&token, true)).await {
+            let ended = match tokio::time::timeout(deadline, client.leave_call(&IntentTicket::person(), &token, true)).await {
                 Ok(Ok(())) => Ok(()),
                 Ok(Err(error)) => Err(error.to_string()),
                 Err(_) => Err(format!("no answer within {} seconds", deadline.as_secs())),
             };
             // Ended or not, this client leaves: the call's own leave closes its connections and its session.
-            let left = if ended.is_ok() { Ok(()) } else { AccountDriver::leave_call(&client, &token).await };
-            call.leave(false);
+            let left = if ended.is_ok() { Ok(()) } else { AccountDriver::leave_call(&IntentTicket::person(), &client, &token).await };
+            call.leave(&IntentTicket::person(), false);
             drop(call);
             if let Err(error) = ended {
                 log::warn!("call: ending it for everyone failed: {}", vox_core::failure::redact(&error));
@@ -1325,10 +1326,10 @@ impl Account {
         if !phase.tells_server() {
             return;
         }
-        let answer = running.call.leave_answered();
+        let answer = running.call.leave_answered(&vox_core::driver::LEAVE_ON_QUIT);
         let (call, client, token) = (running.call.clone(), running.client.clone(), running.token.clone());
         let _ = cancellable(None, async move {
-            let _ = tokio::time::timeout(Duration::from_secs(3), async { tokio::join!(AccountDriver::leave_through_call(&client, &token, answer), call.ended()) }).await;
+            let _ = tokio::time::timeout(Duration::from_secs(3), async { tokio::join!(AccountDriver::leave_through_call(&vox_core::driver::LEAVE_ON_QUIT, &client, &token, answer), call.ended()) }).await;
             log::info!("call: left on quitting");
             Ok(())
         })

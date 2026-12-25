@@ -9,6 +9,7 @@
 //! **A change settles** as the details' do: the list is fetched after it, so the conversation's "has scheduled
 //! messages" follows. A failure comes back in the core's words (`crate::failure::worded`).
 
+use talk_api::IntentTicket;
 use std::sync::Arc;
 
 use talk_api::scheduled::{ScheduledChange, ScheduledMessage};
@@ -166,7 +167,7 @@ impl Account {
         let session = ready_session(&self.driver).await?;
         let change = ScheduledChange { message: text, send_at, silent: item.silent, thread_title: item.thread_title };
         let changed = cancellable(None, async move {
-            session.client.edit_scheduled_message(&token, &item.id, &change).await.map_err(|error| worded(Action::ChangeScheduled, error))
+            session.client.edit_scheduled_message(&IntentTicket::person(), &token, &item.id, &change).await.map_err(|error| worded(Action::ChangeScheduled, error))
         })
         .await?;
         self.scheduled_changed();
@@ -177,7 +178,7 @@ impl Account {
     pub async fn cancel_scheduled(&self, token: String, id: String) -> Result<(), BridgeError> {
         let session = ready_session(&self.driver).await?;
         cancellable(None, async move {
-            session.client.delete_scheduled_message(&token, &id).await.map_err(|error| worded(Action::ChangeScheduled, error))
+            session.client.delete_scheduled_message(&IntentTicket::person(), &token, &id).await.map_err(|error| worded(Action::ChangeScheduled, error))
         })
         .await?;
         self.scheduled_changed();

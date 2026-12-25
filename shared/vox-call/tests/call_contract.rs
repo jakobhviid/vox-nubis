@@ -8,6 +8,7 @@
 //!
 //! Both clients run on the workstation, so their peer connection is local; the server carries the signaling.
 
+use talk_api::IntentTicket;
 use std::time::Duration;
 use talk_api::{Client, Credentials};
 use vox_call::audio::{level_dbfs, Tone};
@@ -45,8 +46,8 @@ fn options(nick: &str) -> CallOptions {
 #[ignore]
 async fn two_clients_hear_each_other() {
     let token = env("NC_ROOM_ONE_TO_ONE");
-    let (alice, mut alice_events) = Call::start(client("alice"), &token, options("Alice")).await.unwrap();
-    let (bob, mut bob_events) = Call::start(client("bob"), &token, options("Bob")).await.unwrap();
+    let (alice, mut alice_events) = Call::start(client("alice"), &token, options("Alice"), &IntentTicket::person()).await.unwrap();
+    let (bob, mut bob_events) = Call::start(client("bob"), &token, options("Bob"), &IntentTicket::person()).await.unwrap();
     // Mesh over the internal signaling, the media server with the HPB (run with `.env.hpb.local`).
     let expected = if std::env::var("NC_SIGNALING_MODE").as_deref() == Ok("external") { Mode::MediaServer } else { Mode::Mesh };
     assert!(matches!(alice_events.recv().await, Some(CallEvent::Joined { mode, .. }) if mode == expected));
@@ -85,8 +86,8 @@ async fn two_clients_hear_each_other() {
         }
     }
     let stats = bob.stats().await;
-    alice.leave(false);
-    bob.leave(false);
+    alice.leave(&IntentTicket::person(), false);
+    bob.leave(&IntentTicket::person(), false);
     assert!(alice_connected && bob_connected, "connected: alice {alice_connected}, bob {bob_connected}");
     assert!(loudest_at_bob > -20.0, "bob hears alice's tone: {loudest_at_bob} dBFS, {stats:?}");
     assert!(bob_saw_alice_unmuted, "bob knows alice's microphone is on");
@@ -112,8 +113,8 @@ async fn two_clients_hear_each_other() {
 #[ignore]
 async fn typing_and_reactions_travel_over_signaling() {
     let token = env("NC_ROOM_ONE_TO_ONE");
-    let (alice, mut alice_events) = Call::start(client("alice"), &token, options("Alice")).await.unwrap();
-    let (bob, mut bob_events) = Call::start(client("bob"), &token, options("Bob")).await.unwrap();
+    let (alice, mut alice_events) = Call::start(client("alice"), &token, options("Alice"), &IntentTicket::person()).await.unwrap();
+    let (bob, mut bob_events) = Call::start(client("bob"), &token, options("Bob"), &IntentTicket::person()).await.unwrap();
     let mut typing = false;
     let mut reaction = None;
     let mut sent_at = None;
@@ -143,8 +144,8 @@ async fn typing_and_reactions_travel_over_signaling() {
             }
         }
     }
-    alice.leave(false);
-    bob.leave(false);
+    alice.leave(&IntentTicket::person(), false);
+    bob.leave(&IntentTicket::person(), false);
     ended(&mut alice_events).await;
     ended(&mut bob_events).await;
     assert!(typing, "bob sees alice typing");
@@ -157,8 +158,8 @@ async fn typing_and_reactions_travel_over_signaling() {
 async fn video_goes_from_one_camera_to_the_other() {
     use vox_call::video::I420Frame;
     let token = env("NC_ROOM_ONE_TO_ONE");
-    let (alice, mut alice_events) = Call::start(client("alice"), &token, CallOptions { video: true, ..options("Alice") }).await.unwrap();
-    let (bob, mut bob_events) = Call::start(client("bob"), &token, options("Bob")).await.unwrap();
+    let (alice, mut alice_events) = Call::start(client("alice"), &token, CallOptions { video: true, ..options("Alice") }, &IntentTicket::person()).await.unwrap();
+    let (bob, mut bob_events) = Call::start(client("bob"), &token, options("Bob"), &IntentTicket::person()).await.unwrap();
     let mut pictures = 0;
     let mut size = (0, 0);
     let mut index = 0;
@@ -179,8 +180,8 @@ async fn video_goes_from_one_camera_to_the_other() {
             }
         }
     }
-    alice.leave(false);
-    bob.leave(false);
+    alice.leave(&IntentTicket::person(), false);
+    bob.leave(&IntentTicket::person(), false);
     ended(&mut alice_events).await;
     ended(&mut bob_events).await;
     assert!(pictures >= 30, "bob saw alice's camera: {pictures} pictures");
@@ -193,8 +194,8 @@ async fn video_goes_from_one_camera_to_the_other() {
 async fn a_shared_screen_reaches_the_other_side() {
     use vox_call::video::I420Frame;
     let token = env("NC_ROOM_ONE_TO_ONE");
-    let (alice, mut alice_events) = Call::start(client("alice"), &token, options("Alice")).await.unwrap();
-    let (bob, mut bob_events) = Call::start(client("bob"), &token, options("Bob")).await.unwrap();
+    let (alice, mut alice_events) = Call::start(client("alice"), &token, options("Alice"), &IntentTicket::person()).await.unwrap();
+    let (bob, mut bob_events) = Call::start(client("bob"), &token, options("Bob"), &IntentTicket::person()).await.unwrap();
     let mut shared = false;
     let mut screen_pictures = 0;
     let mut index = 0;
@@ -224,8 +225,8 @@ async fn a_shared_screen_reaches_the_other_side() {
         }
     }
     alice.set_screen_share(false);
-    alice.leave(false);
-    bob.leave(false);
+    alice.leave(&IntentTicket::person(), false);
+    bob.leave(&IntentTicket::person(), false);
     ended(&mut alice_events).await;
     ended(&mut bob_events).await;
     assert!(screen_pictures >= 20, "bob saw alice's screen: {screen_pictures} pictures");

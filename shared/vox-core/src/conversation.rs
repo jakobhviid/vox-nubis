@@ -19,6 +19,7 @@
 //! "New Messages" line's place; files as the platform's own references ([`FileReferences`]) and what it makes of a
 //! picture before it is sent ([`ConversationPlatform::prepare_file`]).
 
+use talk_api::IntentTicket;
 use crate::drafts::Draft;
 use crate::driver::Session;
 use crate::failure::{Action, Failure, Kind};
@@ -582,7 +583,7 @@ fn tell_typing(runtime: &Handle, shared: &Shared, client: &Client, token: &str, 
                 }
             }
             None => {
-                let _ = client.send_signaling(&token, &own, &messages).await;
+                let _ = client.send_signaling(&CHAT_SIGNALING, &token, &own, &messages).await;
             }
         }
     });
@@ -1279,6 +1280,10 @@ async fn unless_closed<T>(closing: &tokio::sync::Notify, work: impl std::future:
     }
 }
 
+/// The ticket of the chat's signaling session's writes (`talk_api::ticket`): joining and leaving the conversation for
+/// it, and typing messages over the internal signaling.
+const CHAT_SIGNALING: talk_api::IntentTicket = talk_api::IntentTicket::protocol(talk_api::ProtocolWrite::ChatSignaling);
+
 /// The chat's signaling session while the conversation is open, for typing: joins the conversation with a Nextcloud
 /// session of its own, follows who is there, and hands typing messages to the command task. Taken over or gone, it
 /// joins again after a while; closed, it leaves.
@@ -1289,7 +1294,7 @@ async fn typing_signaling(client: Client, token: String, stop: Stop, shared: Arc
         return typing_over_hpb(client, token, settings, stop, shared, commands).await;
     }
     while stop.open() {
-        let Ok(joined) = client.join_conversation(&token, false).await else {
+        let Ok(joined) = client.join_conversation(&CHAT_SIGNALING, &token, false).await else {
             stop.unless_closed(tokio::time::sleep(Duration::from_secs(30))).await;
             continue;
         };
@@ -1328,7 +1333,7 @@ async fn typing_signaling(client: Client, token: String, stop: Stop, shared: Arc
             stop.unless_closed(tokio::time::sleep(Duration::from_secs(10))).await;
         }
     }
-    let _ = client.leave_conversation(&token).await;
+    let _ = client.leave_conversation(&CHAT_SIGNALING, &token).await;
 }
 
 /// The same over the HPB: its room's joins and leaves say who is there, and typing travels over its connection.
@@ -1343,7 +1348,7 @@ async fn typing_over_hpb(
     use talk_api::hpb::{self, HpbEvent};
     use talk_api::signaling::Signal;
     while stop.open() {
-        let connected = match client.join_conversation(&token, false).await {
+        let connected = match client.join_conversation(&CHAT_SIGNALING, &token, false).await {
             Ok(joined) => hpb::connect(&client, &settings, &token, &joined.session_id).await.ok(),
             Err(_) => None,
         };
@@ -1392,7 +1397,7 @@ async fn typing_over_hpb(
             stop.unless_closed(tokio::time::sleep(Duration::from_secs(10))).await;
         }
     }
-    let _ = client.leave_conversation(&token).await;
+    let _ = client.leave_conversation(&CHAT_SIGNALING, &token).await;
 }
 
 /// Keeps the signaling session's state (`set_session_state`) to whether the person is looking ([`crate::attention`]).
@@ -1410,7 +1415,7 @@ async fn session_state(client: Client, token: String, alive: Arc<AtomicBool>, cl
             Some(wanted) if told.as_ref() != Some(&wanted) => {
                 // A new session starts active: nothing to say until the person looks away.
                 let fresh = told.as_ref().is_none_or(|(session, _)| *session != wanted.0);
-                if (fresh && wanted.1) || client.set_session_state(&token, wanted.1).await.is_ok() {
+                if (fresh && wanted.1) || client.set_session_state(&IntentTicket::protocol(talk_api::ProtocolWrite::SessionState), &token, wanted.1).await.is_ok() {
                     told = Some(wanted);
                 } else {
                     unless_closed(&closing, tokio::time::sleep(Duration::from_secs(10))).await;

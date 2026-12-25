@@ -1,5 +1,6 @@
 //! The core's models fed by real answers, each test in a conversation made for it.
 
+use talk_api::IntentTicket;
 use super::{credentials, env, session};
 use std::time::Duration;
 use talk_api::chat::{MessageType, SendMessage};
@@ -20,11 +21,11 @@ pub(super) fn client(user: &str) -> Client {
 pub(super) async fn group_with(owner: &Client, name: &str, members: &[&str]) -> String {
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
     let conversation = owner
-        .create_conversation(&NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(format!("{name} {stamp}")) })
+        .create_conversation(&IntentTicket::person(), &NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(format!("{name} {stamp}")) })
         .await
         .unwrap();
     for member in members {
-        owner.add_participant(&conversation.token, &env(&format!("NC_{}_USER", member.to_uppercase())), ParticipantSource::Users).await.unwrap();
+        owner.add_participant(&IntentTicket::person(), &conversation.token, &env(&format!("NC_{}_USER", member.to_uppercase())), ParticipantSource::Users).await.unwrap();
     }
     conversation.token
 }
@@ -62,7 +63,7 @@ async fn pins_reach_the_timeline_and_the_banner_and_clearing_empties_it() {
     let cleared = owner.clear_history().await.unwrap();
     assert!(cleared.removed.contains(&message_id));
     assert!(owner.timeline().message(message_id).is_none());
-    alice.delete_conversation(&token).await.unwrap();
+    alice.delete_conversation(&IntentTicket::person(), &token).await.unwrap();
 }
 
 #[tokio::test]
@@ -87,7 +88,7 @@ async fn a_voice_message_goes_through_the_outbox() {
         _ => None,
     });
     assert_eq!(echoed.expect("the voice message").message_type, MessageType::VoiceMessage);
-    alice.delete_conversation(&token).await.unwrap();
+    alice.delete_conversation(&IntentTicket::person(), &token).await.unwrap();
 }
 
 #[tokio::test]
@@ -107,26 +108,26 @@ async fn threads_polls_participants_and_notifications_from_real_answers() {
     assert!(!vox_core::participants::actions(bob_view.participant_type, bob_view.attendee_id, &list[0], true).any());
 
     // Threads: the list follows a reply.
-    let root = alice.send_message(&token, &SendMessage { message: "Root".into(), thread_title: Some("Topic".into()), ..Default::default() }).await.unwrap();
+    let root = alice.send_message(&IntentTicket::person(), &token, &SendMessage { message: "Root".into(), thread_title: Some("Topic".into()), ..Default::default() }).await.unwrap();
     let mut threads = ThreadList::default();
     threads.apply_infos(bob.recent_threads(&token, 10).await.unwrap());
-    let reply = bob.send_message(&token, &SendMessage { message: "Reply".into(), thread_id: Some(root.id), ..Default::default() }).await.unwrap();
+    let reply = bob.send_message(&IntentTicket::person(), &token, &SendMessage { message: "Reply".into(), thread_id: Some(root.id), ..Default::default() }).await.unwrap();
     assert_eq!(threads.apply_message(&reply), Some(root.id));
     assert_eq!(threads.get(root.id).unwrap().thread.num_replies, 1);
 
     // Polls: bob sees no results until he votes.
-    let poll = alice.create_poll(&token, &NewPoll { question: "Q?".into(), options: vec!["A".into(), "B".into()], max_votes: 1, ..Default::default() }).await.unwrap();
+    let poll = alice.create_poll(&IntentTicket::person(), &token, &NewPoll { question: "Q?".into(), options: vec!["A".into(), "B".into()], max_votes: 1, ..Default::default() }).await.unwrap();
     let before = vox_core::polls::view(&bob.poll(&token, poll.id).await.unwrap(), false);
     assert!(!before.results_visible && before.can_vote);
     vox_core::polls::check_choice(&poll, &[1]).unwrap();
-    let after = vox_core::polls::view(&bob.vote_poll(&token, poll.id, &[1]).await.unwrap(), false);
+    let after = vox_core::polls::view(&bob.vote_poll(&IntentTicket::person(), &token, poll.id, &[1]).await.unwrap(), false);
     assert!(after.results_visible && after.options[1].voted_self && after.options[1].share == 1.0);
 
     // Notifications: the first list is quiet, a new mention alerts, and reading dismisses it.
     let mut inbox = Inbox::default();
     let first = inbox.apply(bob.notifications(None).await.unwrap(), None);
     assert!(first.alert.is_empty());
-    let mention = alice.send_message(&token, &SendMessage { message: format!("Hi @{}", env("NC_BOB_USER")), ..Default::default() }).await.unwrap();
+    let mention = alice.send_message(&IntentTicket::person(), &token, &SendMessage { message: format!("Hi @{}", env("NC_BOB_USER")), ..Default::default() }).await.unwrap();
     let mut alerted = Vec::new();
     for _ in 0..10 {
         let page = bob.notifications(inbox.etag()).await.unwrap();
@@ -143,13 +144,13 @@ async fn threads_polls_participants_and_notifications_from_real_answers() {
         .find(|id| inbox.get(*id).and_then(|notification| notification.talk_target()).is_some_and(|target| target.message_id == Some(mention.id)))
         .expect("the mention alerts");
     for id in inbox.for_conversation(&token) {
-        bob.delete_notification(id).await.unwrap();
+        bob.delete_notification(&IntentTicket::person(), id).await.unwrap();
         inbox.dismissed(id);
     }
     assert!(inbox.get(for_mention).is_none());
     let NotificationsPage::Changed { notifications, .. } = bob.notifications(None).await.unwrap() else { panic!("a list") };
     assert!(!notifications.iter().any(|notification| notification.notification_id == for_mention));
-    alice.delete_conversation(&token).await.unwrap();
+    alice.delete_conversation(&IntentTicket::person(), &token).await.unwrap();
 }
 
 #[tokio::test]
@@ -159,10 +160,10 @@ async fn a_jump_opens_a_run_whose_gap_fills_and_a_thread_opens_in_place() {
     let alice = client("alice");
     let token = group_with(&alice, "Gaps", &["bob"]).await;
     let mut sent = Vec::new();
-    let root = alice.send_message(&token, &SendMessage { message: "Old topic".into(), thread_title: Some("Old topic".into()), ..Default::default() }).await.unwrap();
+    let root = alice.send_message(&IntentTicket::person(), &token, &SendMessage { message: "Old topic".into(), thread_title: Some("Old topic".into()), ..Default::default() }).await.unwrap();
     for number in 1..=40 {
         let thread_id = (number <= 3).then_some(root.id);
-        sent.push(alice.send_message(&token, &SendMessage { message: format!("Gap {number}"), thread_id, ..Default::default() }).await.unwrap().id);
+        sent.push(alice.send_message(&IntentTicket::person(), &token, &SendMessage { message: format!("Gap {number}"), thread_id, ..Default::default() }).await.unwrap().id);
     }
     let (mut bob, _) = session("bob", &token).await;
     bob.load_latest(10).await.unwrap();
@@ -186,5 +187,5 @@ async fn a_jump_opens_a_run_whose_gap_fills_and_a_thread_opens_in_place() {
     }
     assert!(bob.timeline().gaps().is_empty());
     assert!(sent.iter().all(|id| bob.timeline().message(*id).is_some()));
-    alice.delete_conversation(&token).await.unwrap();
+    alice.delete_conversation(&IntentTicket::person(), &token).await.unwrap();
 }

@@ -31,6 +31,9 @@ pub enum ConsequenceRule {
     /// The conversation's notifications dismissed on the server once the person read it (history and waiting
     /// never mark them read).
     DismissReadNotifications,
+    /// The read marker moved to the newest message after the person sent one, from the conversation or a
+    /// notification's reply: sending a message reads the whole conversation.
+    ReadAfterWriting,
 }
 
 /// The protocol's writes: presence and sessions, not state the person changes.

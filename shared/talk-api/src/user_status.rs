@@ -7,6 +7,7 @@
 //! set by its id, and the answer to setting it has `message` and `icon` empty: they come from the predefined list
 //! ([`Client::predefined_statuses`]).
 
+use crate::IntentTicket;
 use crate::ocs;
 use crate::{Client, Error, Result};
 use serde::{Deserialize, Serialize};
@@ -25,7 +26,8 @@ impl Client {
     }
 
     /// Sets the account's status by hand: online, away, busy, do not disturb or invisible.
-    pub async fn set_status(&self, status: StatusType) -> Result<OwnStatus> {
+    pub async fn set_status(&self, ticket: &IntentTicket, status: StatusType) -> Result<OwnStatus> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::PUT, &format!("{BASE}/user_status/status"))?
             .json(&serde_json::json!({ "statusType": status }));
@@ -33,7 +35,8 @@ impl Client {
     }
 
     /// Sets a message of the account's own, with an emoji, until `clear_at` (seconds since the epoch) or for good.
-    pub async fn set_custom_status_message(&self, icon: Option<&str>, message: &str, clear_at: Option<i64>) -> Result<OwnStatus> {
+    pub async fn set_custom_status_message(&self, ticket: &IntentTicket, icon: Option<&str>, message: &str, clear_at: Option<i64>) -> Result<OwnStatus> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::PUT, &format!("{BASE}/user_status/message/custom"))?
             .json(&serde_json::json!({ "statusIcon": icon, "message": message, "clearAt": clear_at }));
@@ -41,7 +44,8 @@ impl Client {
     }
 
     /// Sets a predefined message by its id ([`PredefinedStatus::id`]).
-    pub async fn set_predefined_status_message(&self, message_id: &str, clear_at: Option<i64>) -> Result<OwnStatus> {
+    pub async fn set_predefined_status_message(&self, ticket: &IntentTicket, message_id: &str, clear_at: Option<i64>) -> Result<OwnStatus> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::PUT, &format!("{BASE}/user_status/message/predefined"))?
             .json(&serde_json::json!({ "messageId": message_id, "clearAt": clear_at }));
@@ -49,7 +53,8 @@ impl Client {
     }
 
     /// Clears the status message (the status stays).
-    pub async fn clear_status_message(&self) -> Result<()> {
+    pub async fn clear_status_message(&self, ticket: &IntentTicket) -> Result<()> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::DELETE, &format!("{BASE}/user_status/message"))?;
         ocs::send::<serde_json::Value>(request, "clearing one's status message").await.map(|_| ())
     }
@@ -57,7 +62,8 @@ impl Client {
     /// Says the account is active (`online`) or idle (`away`) at this device, as the web interface does while open.
     /// Do not disturb, busy and invisible set by hand win over it: the answer is then `204 No Content`, read as
     /// `None`.
-    pub async fn status_heartbeat(&self, active: bool) -> Result<Option<OwnStatus>> {
+    pub async fn status_heartbeat(&self, ticket: &IntentTicket, active: bool) -> Result<Option<OwnStatus>> {
+        self.ticketed(ticket);
         let status = if active { StatusType::Online } else { StatusType::Away };
         let request = self
             .request(reqwest::Method::PUT, &format!("{BASE}/heartbeat"))?

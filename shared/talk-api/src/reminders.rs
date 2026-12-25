@@ -2,6 +2,7 @@
 //! `upcoming-reminders`). When one is due the server sends the account a notification ([`crate::notifications`],
 //! `object_type` `reminder`); a reminder is the account's alone.
 
+use crate::IntentTicket;
 use crate::chat::BASE;
 use crate::ocs;
 use crate::rich::RichParameter;
@@ -12,7 +13,8 @@ use std::collections::BTreeMap;
 
 impl Client {
     /// Sets (or moves) the reminder for a message, at `at` (seconds since the epoch).
-    pub async fn set_reminder(&self, token: &str, message_id: i64, at: i64) -> Result<Reminder> {
+    pub async fn set_reminder(&self, ticket: &IntentTicket, token: &str, message_id: i64, at: i64) -> Result<Reminder> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::POST, &format!("{BASE}/chat/{token}/{message_id}/reminder"))?
             .json(&serde_json::json!({ "timestamp": at }));
@@ -29,7 +31,8 @@ impl Client {
         }
     }
 
-    pub async fn delete_reminder(&self, token: &str, message_id: i64) -> Result<()> {
+    pub async fn delete_reminder(&self, ticket: &IntentTicket, token: &str, message_id: i64) -> Result<()> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::DELETE, &format!("{BASE}/chat/{token}/{message_id}/reminder"))?;
         ocs::send::<serde_json::Value>(request, "deleting a reminder").await.map(|_| ())
     }

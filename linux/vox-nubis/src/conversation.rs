@@ -5,6 +5,7 @@
 //! a message's widget while it is unchanged and changing only the rows that changed, so the keyboard's focus, a screen
 //! reader's place and an open menu stay.
 
+use vox_core::talk_api::IntentTicket;
 use crate::areas::Area;
 use crate::message::{self, Item, RowObject};
 use crate::tasks;
@@ -2705,7 +2706,7 @@ impl ConversationView {
         let message = vox_core::talk_api::scheduled::NewScheduledMessage { message: text, send_at: at, reply_to, ..Default::default() };
         let client = self.session.client.clone();
         let token = self.token.clone();
-        tasks::run(async move { client.schedule_message(&token, &message).await }, glib::clone!(
+        tasks::run(async move { client.schedule_message(&IntentTicket::person(), &token, &message).await }, glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |result| match result {
@@ -3644,7 +3645,7 @@ impl ConversationView {
         self.show_pin();
         let client = self.session.client.clone();
         let token = self.token.clone();
-        tasks::run(async move { client.hide_pinned_message(&token, id).await }, glib::clone!(
+        tasks::run(async move { client.hide_pinned_message(&IntentTicket::person(), &token, id).await }, glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |result| {

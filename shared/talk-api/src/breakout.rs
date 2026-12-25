@@ -21,6 +21,7 @@
 //! conversation with the parent as its object, but Talk 25 refuses that object type from clients (400
 //! `object-type`); the number of rooms changes by removing them and configuring again.
 
+use crate::IntentTicket;
 use crate::capabilities::TalkCapabilities;
 use crate::serde_lenient::EachOrSkip;
 use crate::chat::BASE as V1;
@@ -52,7 +53,8 @@ impl Client {
     /// (moderators only). `Automatic` spreads the users evenly at random, `Manual` places them by `attendee_map`
     /// (ignored otherwise), `Free` lets each pick a room once they are started. Answers the rooms and the parent.
     /// Refused (400) when breakout rooms are already configured or the conversation is a breakout room itself.
-    pub async fn configure_breakout_rooms(&self, token: &str, mode: BreakoutRoomMode, amount: u32, attendee_map: &AttendeeMap) -> Result<Vec<Conversation>> {
+    pub async fn configure_breakout_rooms(&self, ticket: &IntentTicket, token: &str, mode: BreakoutRoomMode, amount: u32, attendee_map: &AttendeeMap) -> Result<Vec<Conversation>> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::POST, &format!("{V1}/breakout-rooms/{token}"))?
             .json(&serde_json::json!({ "mode": u8::from(mode), "amount": amount, "attendeeMap": attendee_map_json(attendee_map) }));
@@ -60,25 +62,29 @@ impl Client {
     }
 
     /// Deletes the breakout rooms and their configuration (moderators only). Answers the parent.
-    pub async fn remove_breakout_rooms(&self, token: &str) -> Result<Conversation> {
+    pub async fn remove_breakout_rooms(&self, ticket: &IntentTicket, token: &str) -> Result<Conversation> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::DELETE, &format!("{V1}/breakout-rooms/{token}"))?;
         Ok(ocs::send(request, "removing breakout rooms").await?.data)
     }
 
     /// Opens the breakout rooms (moderators only): their lobbies go, and with the HPB their participants are moved.
-    pub async fn start_breakout_rooms(&self, token: &str) -> Result<Vec<Conversation>> {
+    pub async fn start_breakout_rooms(&self, ticket: &IntentTicket, token: &str) -> Result<Vec<Conversation>> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::POST, &format!("{V1}/breakout-rooms/{token}/rooms"))?;
         Ok(ocs::send::<EachOrSkip<_>>(request, "starting breakout rooms").await?.data.0)
     }
 
     /// Closes the breakout rooms (moderators only): their lobbies come back, and with the HPB everyone is moved back.
-    pub async fn stop_breakout_rooms(&self, token: &str) -> Result<Vec<Conversation>> {
+    pub async fn stop_breakout_rooms(&self, ticket: &IntentTicket, token: &str) -> Result<Vec<Conversation>> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::DELETE, &format!("{V1}/breakout-rooms/{token}/rooms"))?;
         Ok(ocs::send::<EachOrSkip<_>>(request, "stopping breakout rooms").await?.data.0)
     }
 
     /// Posts a message in every breakout room, as the moderator (moderators only; `config => chat => max-length`).
-    pub async fn broadcast_to_breakout_rooms(&self, token: &str, message: &str) -> Result<Vec<Conversation>> {
+    pub async fn broadcast_to_breakout_rooms(&self, ticket: &IntentTicket, token: &str, message: &str) -> Result<Vec<Conversation>> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::POST, &format!("{V1}/breakout-rooms/{token}/broadcast"))?
             .json(&serde_json::json!({ "message": message }));
@@ -87,7 +93,8 @@ impl Client {
 
     /// Moves the attendees the map names to those rooms, in any mode, started or not (moderators only). Naming a
     /// moderator is refused (400 `moderator`), and so is a room number past the last (400 `attendeeMap`).
-    pub async fn apply_breakout_assignments(&self, token: &str, attendee_map: &AttendeeMap) -> Result<Vec<Conversation>> {
+    pub async fn apply_breakout_assignments(&self, ticket: &IntentTicket, token: &str, attendee_map: &AttendeeMap) -> Result<Vec<Conversation>> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::POST, &format!("{V1}/breakout-rooms/{token}/attendees"))?
             .json(&serde_json::json!({ "attendeeMap": attendee_map_json(attendee_map) }));
@@ -96,13 +103,15 @@ impl Client {
 
     /// Asks the moderators for help in a started breakout room (its token, not the parent's). Answers the room,
     /// whose status is then [`BreakoutRoomStatus::AssistanceRequested`].
-    pub async fn request_assistance(&self, breakout_token: &str) -> Result<Conversation> {
+    pub async fn request_assistance(&self, ticket: &IntentTicket, breakout_token: &str) -> Result<Conversation> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::POST, &format!("{V1}/breakout-rooms/{breakout_token}/request-assistance"))?;
         Ok(ocs::send(request, "asking for help").await?.data)
     }
 
     /// Withdraws a request for help, or dismisses it as a moderator. Answers the room.
-    pub async fn reset_assistance(&self, breakout_token: &str) -> Result<Conversation> {
+    pub async fn reset_assistance(&self, ticket: &IntentTicket, breakout_token: &str) -> Result<Conversation> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::DELETE, &format!("{V1}/breakout-rooms/{breakout_token}/request-assistance"))?;
         Ok(ocs::send(request, "withdrawing the request for help").await?.data)
     }
@@ -110,7 +119,8 @@ impl Client {
     /// Moves the account into another breakout room of `parent`, as a participant picking freely (mode `Free`,
     /// started; a moderator is refused with 400 `moderator`, as moderators are in every room already). Answers the
     /// target room.
-    pub async fn switch_breakout_room(&self, parent: &str, target: &str) -> Result<Conversation> {
+    pub async fn switch_breakout_room(&self, ticket: &IntentTicket, parent: &str, target: &str) -> Result<Conversation> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::POST, &format!("{V1}/breakout-rooms/{parent}/switch"))?
             .json(&serde_json::json!({ "target": target }));

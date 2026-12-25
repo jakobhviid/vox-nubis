@@ -8,6 +8,7 @@
 //! change is followed by the list's fetch, so the rows and the bar follow; a failure comes back in the core's words.
 //! Calls moving with the rooms come with the Mac's calls (step 12).
 
+use talk_api::IntentTicket;
 use std::collections::HashMap;
 
 use talk_api::breakout::{BreakoutRoomMode, MAX_ROOMS, MIN_ROOMS};
@@ -236,7 +237,7 @@ impl Account {
     pub async fn set_asking_for_help(&self, token: String, asking: bool) -> Result<(), BridgeError> {
         let session = ready_session(&self.driver).await?;
         let room = cancellable(None, async move {
-            let answer = if asking { session.client.request_assistance(&token).await } else { session.client.reset_assistance(&token).await };
+            let answer = if asking { session.client.request_assistance(&IntentTicket::person(), &token).await } else { session.client.reset_assistance(&IntentTicket::person(), &token).await };
             answer.map_err(|error| worded(Action::AskForHelp, error))
         })
         .await?;
@@ -262,7 +263,7 @@ impl Account {
     pub async fn switch_breakout_room(&self, parent: String, target: String) -> Result<String, BridgeError> {
         let session = ready_session(&self.driver).await?;
         let joined = cancellable(None, async move {
-            session.client.switch_breakout_room(&parent, &target).await.map_err(|error| worded(Action::JoinRoom, error))
+            session.client.switch_breakout_room(&IntentTicket::person(), &parent, &target).await.map_err(|error| worded(Action::JoinRoom, error))
         })
         .await?;
         let token = joined.token.clone();
@@ -306,7 +307,7 @@ impl Account {
             draft.assign(attendee_id, Some(room));
         }
         log::info!("breakout rooms: making {} rooms", draft.amount());
-        self.change_rooms(async move { session.client.configure_breakout_rooms(&parent, draft.mode(), draft.amount(), &draft.attendee_map()).await.map(|_| ()) }).await
+        self.change_rooms(async move { session.client.configure_breakout_rooms(&IntentTicket::person(), &parent, draft.mode(), draft.amount(), &draft.attendee_map()).await.map(|_| ()) }).await
     }
 
     /// Moves people between the rooms so they are where `placed` says (attendee id to a room's place, from 0; those
@@ -329,13 +330,13 @@ impl Account {
     /// Opens the rooms: participants go to theirs.
     pub async fn start_breakout_rooms(&self, parent: String) -> Result<(), BridgeError> {
         let session = ready_session(&self.driver).await?;
-        self.change_rooms(async move { session.client.start_breakout_rooms(&parent).await.map(|_| ()) }).await
+        self.change_rooms(async move { session.client.start_breakout_rooms(&IntentTicket::person(), &parent).await.map(|_| ()) }).await
     }
 
     /// Closes the rooms: everyone is back in the main room.
     pub async fn stop_breakout_rooms(&self, parent: String) -> Result<(), BridgeError> {
         let session = ready_session(&self.driver).await?;
-        self.change_rooms(async move { session.client.stop_breakout_rooms(&parent).await.map(|_| ()) }).await
+        self.change_rooms(async move { session.client.stop_breakout_rooms(&IntentTicket::person(), &parent).await.map(|_| ()) }).await
     }
 
     /// Sends a message to every room.
@@ -345,26 +346,26 @@ impl Account {
             return Ok(());
         }
         let session = ready_session(&self.driver).await?;
-        self.change_rooms(async move { session.client.broadcast_to_breakout_rooms(&parent, &text).await.map(|_| ()) }).await
+        self.change_rooms(async move { session.client.broadcast_to_breakout_rooms(&IntentTicket::person(), &parent, &text).await.map(|_| ()) }).await
     }
 
     /// Removes the rooms, with their messages (closed first: Talk ends the calls in open ones).
     pub async fn remove_breakout_rooms(&self, parent: String) -> Result<(), BridgeError> {
         let session = ready_session(&self.driver).await?;
-        self.change_rooms(async move { session.client.remove_breakout_rooms(&parent).await.map(|_| ()) }).await
+        self.change_rooms(async move { session.client.remove_breakout_rooms(&IntentTicket::person(), &parent).await.map(|_| ()) }).await
     }
 
     /// Renames a room (a breakout room is a conversation, renamed as any other).
     pub async fn rename_breakout_room(&self, room: String, name: String) -> Result<(), BridgeError> {
         let name = name.trim().to_string();
         let session = ready_session(&self.driver).await?;
-        self.change_rooms(async move { session.client.rename_conversation(&room, &name).await.map(|_| ()) }).await
+        self.change_rooms(async move { session.client.rename_conversation(&IntentTicket::person(), &room, &name).await.map(|_| ()) }).await
     }
 
     /// Takes a room's request for help as seen.
     pub async fn dismiss_help(&self, room: String) -> Result<(), BridgeError> {
         let session = ready_session(&self.driver).await?;
-        self.change_rooms(async move { session.client.reset_assistance(&room).await.map(|_| ()) }).await
+        self.change_rooms(async move { session.client.reset_assistance(&IntentTicket::person(), &room).await.map(|_| ()) }).await
     }
 }
 

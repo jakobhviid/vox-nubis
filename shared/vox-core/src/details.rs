@@ -14,6 +14,7 @@
 //! **The choices** ([`EXPIRATIONS`], [`LEVELS`], [`LISTABLE`], [`PERMISSIONS`]) are tables of texts translated where
 //! they show, so both apps offer the same few in the same order.
 
+use talk_api::IntentTicket;
 use crate::i18n::{to_translate, tr};
 use talk_api::capabilities::TalkCapabilities;
 use talk_api::conversations::{permissions, Conversation, ConversationType, Listable, NotificationLevel};
@@ -215,10 +216,10 @@ pub fn already_in<'a>(own_user: &'a str, participants: &'a [Participant]) -> Vec
 pub async fn edit(client: &talk_api::Client, old: &Conversation, name: &str, description: &str) -> talk_api::Result<()> {
     let (name, description) = (name.trim(), description.trim());
     if !name.is_empty() && name != old.name {
-        client.rename_conversation(&old.token, name).await?;
+        client.rename_conversation(&IntentTicket::person(), &old.token, name).await?;
     }
     if description != old.description {
-        client.set_description(&old.token, description).await?;
+        client.set_description(&IntentTicket::person(), &old.token, description).await?;
     }
     Ok(())
 }

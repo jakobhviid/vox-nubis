@@ -20,6 +20,7 @@
 //! **Joining an open conversation** ([`join_open`]) is joining its session once, which makes the account a
 //! participant for good, then leaving the session: the conversation's view joins its own.
 
+use talk_api::IntentTicket;
 use std::collections::HashSet;
 use talk_api::capabilities::TalkCapabilities;
 use talk_api::conversations::{Conversation, ConversationType, NewConversation};
@@ -315,13 +316,13 @@ pub async fn start(client: &Client, plan: &Plan, name: &str) -> talk_api::Result
     match plan {
         Plan::OneToOne { user_id } => {
             let new = NewConversation { room_type: ConversationType::OneToOne, invite: Some(user_id.clone()), room_name: None };
-            Ok(Started { conversation: client.create_conversation(&new).await?, not_added: Vec::new() })
+            Ok(Started { conversation: client.create_conversation(&IntentTicket::person(), &new).await?, not_added: Vec::new() })
         }
         Plan::Group { members } => {
             let conversation = new_group(client, name, members).await?;
             let mut not_added = Vec::new();
             for member in members {
-                if let Err(error) = client.add_participant(&conversation.token, &member.id, member.source).await {
+                if let Err(error) = client.add_participant(&IntentTicket::person(), &conversation.token, &member.id, member.source).await {
                     not_added.push((member.clone(), error));
                 }
             }
@@ -336,13 +337,13 @@ async fn new_group(client: &Client, name: &str, members: &[Person]) -> talk_api:
     let name = name.trim();
     let name = if name.is_empty() { group_name(members) } else { name.chars().take(NAME_LIMIT).collect() };
     let new = NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(name) };
-    client.create_conversation(&new).await
+    client.create_conversation(&IntentTicket::person(), &new).await
 }
 
 /// Joins an open conversation for good ([module docs](self)) and answers it as the account now sees it.
 pub async fn join_open(client: &Client, token: &str) -> talk_api::Result<Conversation> {
-    client.join_conversation(token, true).await?;
-    let _ = client.leave_conversation(token).await;
+    client.join_conversation(&IntentTicket::person(), token, true).await?;
+    let _ = client.leave_conversation(&IntentTicket::person(), token).await;
     client.conversation(token).await
 }
 

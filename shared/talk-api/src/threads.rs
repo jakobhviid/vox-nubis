@@ -6,6 +6,7 @@
 //! messages. They stay in the conversation's own history as well, marked `isThread`, with the first message as their
 //! `parent`; [`Client::thread_history`] reads the thread alone.
 
+use crate::IntentTicket;
 use crate::chat::{ChatPage, Message, BASE, MAX_LIMIT};
 use crate::serde_lenient::EachOrSkip;
 use crate::conversations::NotificationLevel;
@@ -36,7 +37,8 @@ impl Client {
     }
 
     /// Renames a thread (its author or a moderator). Posts `thread_renamed`.
-    pub async fn rename_thread(&self, token: &str, thread_id: i64, title: &str) -> Result<ThreadInfo> {
+    pub async fn rename_thread(&self, ticket: &IntentTicket, token: &str, thread_id: i64, title: &str) -> Result<ThreadInfo> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::PUT, &format!("{BASE}/chat/{token}/threads/{thread_id}"))?
             .json(&serde_json::json!({ "threadTitle": title }));
@@ -46,7 +48,8 @@ impl Client {
     /// How a thread notifies the account: subscribing is [`NotificationLevel::Always`] or `Mention`, unsubscribing
     /// `Never`, and `Default` follows the conversation. Takes the thread's id (its first message): another message of
     /// the thread is refused (404, `message`), whatever Talk's API description says.
-    pub async fn set_thread_notification_level(&self, token: &str, thread_id: i64, level: NotificationLevel) -> Result<ThreadInfo> {
+    pub async fn set_thread_notification_level(&self, ticket: &IntentTicket, token: &str, thread_id: i64, level: NotificationLevel) -> Result<ThreadInfo> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::POST, &format!("{BASE}/chat/{token}/threads/{thread_id}/notify"))?
             .json(&serde_json::json!({ "level": u8::from(level) }));

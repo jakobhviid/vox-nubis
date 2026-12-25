@@ -17,6 +17,7 @@
 //! thread's), and `isThread` says whether it is in a thread at all. A message in a thread has the thread's first
 //! message as its `parent` in history, whether it was sent as a reply or not ([`crate::threads`]).
 
+use crate::IntentTicket;
 use crate::conversations::Conversation;
 use crate::ocs::{self, header_i64, Outcome};
 use crate::rich::{self, RichParameter, Segment};
@@ -121,7 +122,8 @@ impl Client {
     }
 
     /// Sends a message. Give it a `reference_id` ([`SendMessage::reference_id`]) to recognise its echo.
-    pub async fn send_message(&self, token: &str, message: &SendMessage) -> Result<Message> {
+    pub async fn send_message(&self, ticket: &IntentTicket, token: &str, message: &SendMessage) -> Result<Message> {
+        self.ticketed(ticket);
         self.require_credentials("sending a message")?;
         let request = self.request(reqwest::Method::POST, &format!("{BASE}/chat/{token}"))?.json(message);
         let sent = ocs::send(request, "sending a message").await?.data;
@@ -131,7 +133,8 @@ impl Client {
 
     /// Edits one's own message (or any, as a moderator) within 24 hours (capability `edit-messages`). Answers the
     /// `message_edited` system message, whose parent is the message as edited.
-    pub async fn edit_message(&self, token: &str, message_id: i64, text: &str) -> Result<Message> {
+    pub async fn edit_message(&self, ticket: &IntentTicket, token: &str, message_id: i64, text: &str) -> Result<Message> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::PUT, &format!("{BASE}/chat/{token}/{message_id}"))?
             .json(&serde_json::json!({ "message": text }));
@@ -140,7 +143,8 @@ impl Client {
 
     /// Deletes a message within 6 hours (capability `delete-messages`). Answers the `message_deleted` system
     /// message, whose parent is the message as deleted.
-    pub async fn delete_message(&self, token: &str, message_id: i64) -> Result<Message> {
+    pub async fn delete_message(&self, ticket: &IntentTicket, token: &str, message_id: i64) -> Result<Message> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::DELETE, &format!("{BASE}/chat/{token}/{message_id}"))?;
         Ok(ocs::send(request, "deleting a message").await?.data)
     }
@@ -150,7 +154,8 @@ impl Client {
     /// reactions, deletions) do not count. Any id up to that is taken as given, behind where the marker was too (Mark
     /// Unread from Here), and the unread count is the messages after it, one's own included. Answers the conversation
     /// as it is after, on servers with `federation-v1`.
-    pub async fn mark_read(&self, token: &str, last_read: i64) -> Result<Option<Conversation>> {
+    pub async fn mark_read(&self, ticket: &IntentTicket, token: &str, last_read: i64) -> Result<Option<Conversation>> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::POST, &format!("{BASE}/chat/{token}/read"))?
             .json(&serde_json::json!({ "lastReadMessage": last_read }));
@@ -159,7 +164,8 @@ impl Client {
     }
 
     /// Marks the conversation unread from its last message (capability `chat-unread`).
-    pub async fn mark_unread(&self, token: &str) -> Result<Option<Conversation>> {
+    pub async fn mark_unread(&self, ticket: &IntentTicket, token: &str) -> Result<Option<Conversation>> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::DELETE, &format!("{BASE}/chat/{token}/read"))?;
         let answer = ocs::send::<serde_json::Value>(request, "marking unread").await?;
         Ok(serde_json::from_value(answer.data).ok())
@@ -222,7 +228,8 @@ impl Client {
 
     /// Clears the whole history, for everyone (capability `clear-history`; moderators only). Answers the
     /// `history_cleared` system message, which a timeline applies ([`Change::HistoryCleared`]).
-    pub async fn clear_history(&self, token: &str) -> Result<Message> {
+    pub async fn clear_history(&self, ticket: &IntentTicket, token: &str) -> Result<Message> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::DELETE, &format!("{BASE}/chat/{token}"))?;
         Ok(ocs::send(request, "clearing the history").await?.data)
     }
@@ -230,7 +237,8 @@ impl Client {
     /// Pins a message for everyone (capability `pinned-messages`; moderators only), until `until` (seconds since
     /// the epoch) or for good. Answers the `message_pinned` system message, whose parent is the message as pinned
     /// ([`Message::pin`]). Pinning a pinned message again with a time in the past is refused (400, `until`).
-    pub async fn pin_message(&self, token: &str, message_id: i64, until: Option<i64>) -> Result<Option<Message>> {
+    pub async fn pin_message(&self, ticket: &IntentTicket, token: &str, message_id: i64, until: Option<i64>) -> Result<Option<Message>> {
+        self.ticketed(ticket);
         let request = self
             .request(reqwest::Method::POST, &format!("{BASE}/chat/{token}/{message_id}/pin"))?
             .json(&serde_json::json!({ "pinUntil": until.unwrap_or(0) }));
@@ -238,14 +246,16 @@ impl Client {
     }
 
     /// Unpins a message for everyone (moderators only). Answers the `message_unpinned` system message.
-    pub async fn unpin_message(&self, token: &str, message_id: i64) -> Result<Option<Message>> {
+    pub async fn unpin_message(&self, ticket: &IntentTicket, token: &str, message_id: i64) -> Result<Option<Message>> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::DELETE, &format!("{BASE}/chat/{token}/{message_id}/pin"))?;
         Ok(ocs::send(request, "unpinning a message").await?.data)
     }
 
     /// Hides a pinned message for this account alone: the conversation's `hiddenPinnedId` becomes it, and the
     /// banner goes until another message is pinned.
-    pub async fn hide_pinned_message(&self, token: &str, message_id: i64) -> Result<()> {
+    pub async fn hide_pinned_message(&self, ticket: &IntentTicket, token: &str, message_id: i64) -> Result<()> {
+        self.ticketed(ticket);
         let request = self.request(reqwest::Method::DELETE, &format!("{BASE}/chat/{token}/{message_id}/pin/self"))?;
         ocs::send::<serde_json::Value>(request, "hiding a pinned message").await.map(|_| ())
     }
@@ -259,7 +269,8 @@ impl Client {
 
     /// Shares a rich object into the chat (capability `rich-object-sharing`): a location, say
     /// ([`RichObject::location`]). Answers the message, an `{object}` comment.
-    pub async fn share_object(&self, token: &str, object: &RichObject, reference_id: Option<&str>) -> Result<Message> {
+    pub async fn share_object(&self, ticket: &IntentTicket, token: &str, object: &RichObject, reference_id: Option<&str>) -> Result<Message> {
+        self.ticketed(ticket);
         let meta_data = serde_json::to_string(object).expect("serialisable");
         let mut body = serde_json::json!({ "objectType": object.kind, "objectId": object.id, "metaData": meta_data });
         if let Some(reference_id) = reference_id {

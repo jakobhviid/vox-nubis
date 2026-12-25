@@ -15,6 +15,7 @@
 //! itself, which Orca reads out as well. With no control left (an ended poll), the focus is on the question, which
 //! Orca says once, after the byline and the results.
 
+use vox_core::talk_api::IntentTicket;
 use crate::tasks;
 use adw::prelude::*;
 use gtk::glib;
@@ -365,7 +366,7 @@ impl PollDialog {
         }
         self.busy.set(true);
         let (client, token, poll_id) = (self.client.clone(), self.token.clone(), self.poll_id);
-        tasks::run(async move { client.vote_poll(&token, poll_id, &choice).await }, glib::clone!(
+        tasks::run(async move { client.vote_poll(&IntentTicket::person(), &token, poll_id, &choice).await }, glib::clone!(
             #[strong(rename_to = state)]
             self,
             move |result| match result {
@@ -399,7 +400,7 @@ impl PollDialog {
         self.busy.set(true);
         let (client, token, poll_id) = (self.client.clone(), self.token.clone(), self.poll_id);
         // The ended poll from the server's answer at once; refused, why, the poll as it is.
-        tasks::run(async move { client.close_poll(&token, poll_id).await }, glib::clone!(
+        tasks::run(async move { client.close_poll(&IntentTicket::person(), &token, poll_id).await }, glib::clone!(
             #[strong(rename_to = state)]
             self,
             move |result| match result {
@@ -666,7 +667,7 @@ pub fn create(client: Client, token: String, parent: Option<gtk::Widget>, done: 
             busy.set(true);
             button.set_sensitive(false);
             let (client, token, done, busy) = (client.clone(), token.clone(), done.clone(), busy.clone());
-            tasks::run(async move { client.create_poll(&token, &poll).await }, glib::clone!(
+            tasks::run(async move { client.create_poll(&IntentTicket::person(), &token, &poll).await }, glib::clone!(
                 #[weak]
                 dialog,
                 #[weak]

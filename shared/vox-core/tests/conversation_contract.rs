@@ -6,6 +6,7 @@
 //! cargo test -p vox-core --test conversation_contract -- --ignored --test-threads=1
 //! ```
 
+use talk_api::IntentTicket;
 use std::sync::Arc;
 use std::time::Duration;
 use talk_api::chat::{Message, SendMessage};
@@ -72,12 +73,12 @@ async fn the_driver_receives_sends_edits_reacts_reads_and_hears_typing() {
     };
     let alice = client("alice");
     let conversation = alice
-        .create_conversation(&NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(format!("Conversation driver {}", vox_core::now_seconds())) })
+        .create_conversation(&IntentTicket::person(), &NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(format!("Conversation driver {}", vox_core::now_seconds())) })
         .await
         .unwrap();
     let token = conversation.token.clone();
-    alice.add_participant(&token, &bob, ParticipantSource::Users).await.unwrap();
-    alice.send_message(&token, &SendMessage { message: "Before opening".into(), ..Default::default() }).await.unwrap();
+    alice.add_participant(&IntentTicket::person(), &token, &bob, ParticipantSource::Users).await.unwrap();
+    alice.send_message(&IntentTicket::person(), &token, &SendMessage { message: "Before opening".into(), ..Default::default() }).await.unwrap();
 
     let folder = std::env::temp_dir().join(format!("vox-conversation-contract-{}", vox_core::now_seconds()));
     let files = AccountFiles::new(Paths::under(&folder));
@@ -97,7 +98,7 @@ async fn the_driver_receives_sends_edits_reacts_reads_and_hears_typing() {
     let first = wait_for("opened", &mut events, 20, |event| message_in(event, |message| message.message == "Before opening")).await;
 
     // A message from someone else arrives by waiting.
-    alice.send_message(&token, &SendMessage { message: "While open".into(), ..Default::default() }).await.unwrap();
+    alice.send_message(&IntentTicket::person(), &token, &SendMessage { message: "While open".into(), ..Default::default() }).await.unwrap();
     let arrived = wait_for("arrived", &mut events, 40, |event| message_in(event, |message| message.message == "While open")).await;
 
     // Sent: shown pending at once, then the server's message in its place.
@@ -130,7 +131,7 @@ async fn the_driver_receives_sends_edits_reacts_reads_and_hears_typing() {
 
     // Typing: alice's signaling session tells bob's, and the line names her.
     let typing_alice = alice.fresh_session();
-    let joined = typing_alice.join_conversation(&token, false).await.unwrap();
+    let joined = typing_alice.join_conversation(&IntentTicket::person(), &token, false).await.unwrap();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(40);
     let bob_session = loop {
         assert!(tokio::time::Instant::now() < deadline, "bob's session joined");
@@ -143,23 +144,23 @@ async fn the_driver_receives_sends_edits_reacts_reads_and_hears_typing() {
             break found;
         }
     };
-    typing_alice.send_signaling(&token, &joined.session_id, &[PeerMessage::typing(&bob_session, true)]).await.unwrap();
+    typing_alice.send_signaling(&IntentTicket::person(), &token, &joined.session_id, &[PeerMessage::typing(&bob_session, true)]).await.unwrap();
     let line = wait_for("typing", &mut events, 20, |event| match event {
         ConversationEvent::Typing(line) if !line.is_empty() => Some(line.clone()),
         _ => None,
     })
     .await;
     assert!(line.contains("typing"), "{line}");
-    typing_alice.send_signaling(&token, &joined.session_id, &[PeerMessage::typing(&bob_session, false)]).await.unwrap();
+    typing_alice.send_signaling(&IntentTicket::person(), &token, &joined.session_id, &[PeerMessage::typing(&bob_session, false)]).await.unwrap();
     wait_for("stopped typing", &mut events, 20, |event| matches!(event, ConversationEvent::Typing(line) if line.is_empty()).then_some(())).await;
-    let _ = typing_alice.leave_conversation(&token).await;
+    let _ = typing_alice.leave_conversation(&IntentTicket::person(), &token).await;
 
     // Closed: the signaling session leaves, and the newest messages are cached for the next opening.
     driver.close();
     tokio::time::timeout(Duration::from_secs(20), driver.left()).await.expect("the signaling session left");
     assert!(files.cached_timeline(&session.account.key(), &token).iter().flat_map(|run| run.messages.iter()).any(|message| message.id == sent.id));
 
-    alice.delete_conversation(&token).await.unwrap();
+    alice.delete_conversation(&IntentTicket::person(), &token).await.unwrap();
     let _ = std::fs::remove_dir_all(folder);
 }
 
@@ -179,12 +180,12 @@ async fn two_views_of_one_conversation_share_its_driver() {
     };
     let alice = client("alice");
     let conversation = alice
-        .create_conversation(&NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(format!("Two views {}", vox_core::now_seconds())) })
+        .create_conversation(&IntentTicket::person(), &NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(format!("Two views {}", vox_core::now_seconds())) })
         .await
         .unwrap();
     let token = conversation.token.clone();
-    alice.add_participant(&token, &bob, ParticipantSource::Users).await.unwrap();
-    alice.send_message(&token, &SendMessage { message: "Before opening".into(), ..Default::default() }).await.unwrap();
+    alice.add_participant(&IntentTicket::person(), &token, &bob, ParticipantSource::Users).await.unwrap();
+    alice.send_message(&IntentTicket::person(), &token, &SendMessage { message: "Before opening".into(), ..Default::default() }).await.unwrap();
 
     let folder = std::env::temp_dir().join(format!("vox-two-views-contract-{}", vox_core::now_seconds()));
     let files = AccountFiles::new(Paths::under(&folder));
@@ -224,7 +225,7 @@ async fn two_views_of_one_conversation_share_its_driver() {
     // The main window moves to another conversation: the panel's view goes on, and hears a new message.
     main_view.close();
     assert!(!main_view.is_open() && panel_view.is_open());
-    alice.send_message(&token, &SendMessage { message: "After the main window left".into(), ..Default::default() }).await.unwrap();
+    alice.send_message(&IntentTicket::person(), &token, &SendMessage { message: "After the main window left".into(), ..Default::default() }).await.unwrap();
     wait_for("arrived in the panel", &mut panel, 40, |event| message_in(event, |message| message.message == "After the main window left")).await;
     assert!(open.is_open(&token));
 
@@ -233,6 +234,6 @@ async fn two_views_of_one_conversation_share_its_driver() {
     tokio::time::timeout(Duration::from_secs(20), panel_view.left()).await.expect("the signaling session left");
     assert!(!open.is_open(&token));
 
-    alice.delete_conversation(&token).await.unwrap();
+    alice.delete_conversation(&IntentTicket::person(), &token).await.unwrap();
     let _ = std::fs::remove_dir_all(folder);
 }

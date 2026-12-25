@@ -6,6 +6,7 @@
 //! poll needs. A refusal the core finds is said before asking the server; a failure comes back in the core's words
 //! (`crate::failure::worded`).
 
+use talk_api::IntentTicket;
 use talk_api::polls::Poll;
 use vox_core::failure::Action;
 use vox_core::polls;
@@ -120,7 +121,7 @@ impl Account {
         let poll = cancellable(None, async move {
             let poll = session.client.poll(&asked, poll_id).await.map_err(|error| worded(Action::Vote, error))?;
             polls::check_choice(&poll, &choice).map_err(|error| refused(&error.words()))?;
-            session.client.vote_poll(&asked, poll_id, &choice).await.map_err(|error| worded(Action::Vote, error))
+            session.client.vote_poll(&IntentTicket::person(), &asked, poll_id, &choice).await.map_err(|error| worded(Action::Vote, error))
         })
         .await?;
         log::info!("polls: voted for {} options", poll.voted_self.len());
@@ -132,7 +133,7 @@ impl Account {
         let session = ready_session(&self.driver).await?;
         let asked = token.clone();
         let poll = cancellable(None, async move {
-            match session.client.close_poll(&asked, poll_id).await.map_err(|error| worded(Action::EndPoll, error))? {
+            match session.client.close_poll(&IntentTicket::person(), &asked, poll_id).await.map_err(|error| worded(Action::EndPoll, error))? {
                 Some(poll) => Ok(poll),
                 None => session.client.poll(&asked, poll_id).await.map_err(|error| worded(Action::ShowPoll, error)),
             }
@@ -148,7 +149,7 @@ impl Account {
     pub async fn create_poll(&self, token: String, question: String, options: Vec<String>, anonymous: bool, max_votes: u32) -> Result<(), BridgeError> {
         let poll = polls::new_poll(&question, &options, anonymous, max_votes).map_err(|error| refused(error.words()))?;
         let session = ready_session(&self.driver).await?;
-        cancellable(None, async move { session.client.create_poll(&token, &poll).await.map_err(|error| worded(Action::CreatePoll, error)) }).await?;
+        cancellable(None, async move { session.client.create_poll(&IntentTicket::person(), &token, &poll).await.map_err(|error| worded(Action::CreatePoll, error)) }).await?;
         log::info!("polls: made a poll with {} options", options.len());
         Ok(())
     }

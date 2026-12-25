@@ -22,6 +22,7 @@
 //!
 //!   VOX_SERVER=... VOX_USER=bob VOX_APP_PASSWORD=... cargo run -p vox-call --example peer -- <token> [seconds] [--video] [--relay] [--typing] [--follow] [--toggle-mute N] [--react N] [--consent]
 
+use talk_api::IntentTicket;
 use std::collections::HashMap;
 use std::time::Duration;
 use vox_call::audio::{level_dbfs, Tone};
@@ -57,7 +58,7 @@ pub async fn run(prepare: impl FnOnce(&mut CallOptions)) {
         ..Default::default()
     };
     prepare(&mut options);
-    let (mut call, mut events) = match Call::start(client.fresh_session(), &token, options.clone()).await {
+    let (mut call, mut events) = match Call::start(client.fresh_session(), &token, options.clone(), &IntentTicket::person()).await {
         Ok(started) => started,
         Err(error) => {
             println!("{{\"joined\":false,\"error\":{}}}", serde_json::Value::String(error.to_string()));
@@ -162,8 +163,8 @@ pub async fn run(prepare: impl FnOnce(&mut CallOptions)) {
                 }
                 CallEvent::SwitchTo { token: target } if follow => {
                     eprintln!("switching to {target}");
-                    call.leave(false);
-                    let (next, next_events) = Call::start(client.fresh_session(), &target, options.clone()).await.expect("joined the next call");
+                    call.leave(&IntentTicket::person(), false);
+                    let (next, next_events) = Call::start(client.fresh_session(), &target, options.clone(), &IntentTicket::person()).await.expect("joined the next call");
                     (call, events) = (next, next_events);
                     switched.push(target);
                 }
@@ -211,7 +212,7 @@ pub async fn run(prepare: impl FnOnce(&mut CallOptions)) {
         }
     }
     let stats = call.stats().await;
-    call.leave(false);
+    call.leave(&IntentTicket::person(), false);
     tokio::time::sleep(Duration::from_millis(500)).await;
     let received: u64 = stats.audio_packets_received.values().sum();
     let after_reconnect = heard_since_reconnect.map(|heard| serde_json::json!({ "loudest_dbfs": (heard * 10.0).round() / 10.0, "audio_packets_received": received - received_at_reconnect }));

@@ -6,6 +6,7 @@
 //! words, what a new thread needs, and the messages sent. Messages are sent straight to the server, as Linux's thread
 //! view sends them; they come into the timeline with the chat's next answer, and the pane fetches the thread again.
 
+use talk_api::IntentTicket;
 use std::collections::HashSet;
 
 use talk_api::chat::ActorType;
@@ -135,7 +136,7 @@ impl Account {
         let session = ready_session(&self.driver).await?;
         let (here, own_user) = self.here_and_user(&token, &session);
         let info = cancellable(None, async move {
-            session.client.rename_thread(&token, thread_id, &title).await.map_err(|error| worded(Action::RenameThread, error))
+            session.client.rename_thread(&IntentTicket::person(), &token, thread_id, &title).await.map_err(|error| worded(Action::RenameThread, error))
         })
         .await?;
         log::info!("threads: renamed a thread");
@@ -172,7 +173,7 @@ impl Account {
         let first = threads::first_message(&title, &text).map_err(refused)?;
         let session = ready_session(&self.driver).await?;
         let sent = cancellable(None, async move {
-            session.client.send_message(&token, &first).await.map_err(|error| worded(Action::Send, error))
+            session.client.send_message(&IntentTicket::person(), &token, &first).await.map_err(|error| worded(Action::Send, error))
         })
         .await?;
         log::info!("threads: started a thread");
@@ -186,7 +187,7 @@ impl Account {
         let session = ready_session(&self.driver).await?;
         let (here, own_user) = self.here_and_user(&token, &session);
         let info = cancellable(None, async move {
-            session.client.set_thread_notification_level(&token, thread_id, level).await.map_err(|error| worded(Action::ThreadNotifications, error))
+            session.client.set_thread_notification_level(&IntentTicket::person(), &token, thread_id, level).await.map_err(|error| worded(Action::ThreadNotifications, error))
         })
         .await?;
         log::info!("threads: changed how a thread notifies");
@@ -197,7 +198,7 @@ impl Account {
     pub async fn reply_in_thread(&self, token: String, thread_id: i64, text: String) -> Result<(), BridgeError> {
         let Some(reply) = threads::reply(thread_id, &text) else { return Ok(()) };
         let session = ready_session(&self.driver).await?;
-        cancellable(None, async move { session.client.send_message(&token, &reply).await.map_err(|error| worded(Action::Send, error)) }).await?;
+        cancellable(None, async move { session.client.send_message(&IntentTicket::person(), &token, &reply).await.map_err(|error| worded(Action::Send, error)) }).await?;
         log::info!("threads: replied in a thread");
         Ok(())
     }

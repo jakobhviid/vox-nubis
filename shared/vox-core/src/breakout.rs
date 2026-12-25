@@ -17,6 +17,7 @@
 //! rooms just closed goes back. Only the change counts, as with `switchto`: a call joined while the rooms are open
 //! stays where it was joined, and a moderator is never moved into a room.
 
+use talk_api::IntentTicket;
 use std::collections::{BTreeMap, HashMap};
 use talk_api::breakout::{AttendeeMap, BreakoutRoomMode, BreakoutRoomStatus, MAX_ROOMS, MIN_ROOMS};
 use talk_api::conversations::Conversation;
@@ -64,10 +65,10 @@ pub async fn fetch(client: &Client, parent: &str) -> talk_api::Result<BreakoutRo
 /// each removal from a room.
 pub async fn apply(client: &Client, parent: &str, changes: &Changes) -> talk_api::Result<()> {
     if !changes.assignments.is_empty() {
-        client.apply_breakout_assignments(parent, &changes.assignments).await?;
+        client.apply_breakout_assignments(&IntentTicket::person(), parent, &changes.assignments).await?;
     }
     for (room, attendee_id) in &changes.removals {
-        client.remove_attendee(room, *attendee_id).await?;
+        client.remove_attendee(&IntentTicket::person(), room, *attendee_id).await?;
     }
     Ok(())
 }

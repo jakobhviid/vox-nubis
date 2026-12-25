@@ -7,6 +7,7 @@
 //! is unmapped, reading nothing while a message's page is open. It is drawn again only when it changed, the focus
 //! kept on the same message.
 
+use vox_core::talk_api::IntentTicket;
 use crate::conversation::ConversationView;
 use crate::{tasks, util};
 use adw::prelude::*;
@@ -214,7 +215,7 @@ fn row(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::Navig
         move |_| {
             row.set_visible(false);
             let (client, token, id) = (view.session.client.clone(), view.token.clone(), id.clone());
-            tasks::run(async move { client.delete_scheduled_message(&token, &id).await }, glib::clone!(
+            tasks::run(async move { client.delete_scheduled_message(&IntentTicket::person(), &token, &id).await }, glib::clone!(
                 #[weak]
                 view,
                 #[weak]
@@ -309,7 +310,7 @@ fn edit(view: &Rc<ConversationView>, list: &gtk::ListBox, navigation: &adw::Navi
             save.set_sensitive(false);
             let change = ScheduledChange { message, send_at, silent, thread_title: thread_title.clone() };
             let (client, token, id) = (view.session.client.clone(), view.token.clone(), id.clone());
-            tasks::run(async move { client.edit_scheduled_message(&token, &id, &change).await }, glib::clone!(
+            tasks::run(async move { client.edit_scheduled_message(&IntentTicket::person(), &token, &id, &change).await }, glib::clone!(
                 #[weak]
                 view,
                 #[weak]
