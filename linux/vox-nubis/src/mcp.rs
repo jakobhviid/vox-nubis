@@ -5,14 +5,16 @@
 //! stdio server an agent starts: it passes each line between the agent and that socket ([`pump`]). The tools act on
 //! the window as the person would.
 //!
-//! While it is on, what Vox Nubis writes to its standard error is kept for `get_log` too ([`follow_stderr`]): the
-//! window's own lines, GLib's and GTK's, GStreamer's.
+//! Vox Nubis's own lines go through the `log` facade, which keeps them for `get_log` and writes them to the standard
+//! error ([`install_log`]). While AI agents are on, what else reaches the standard error is kept too
+//! ([`follow_stderr`]): GLib's and GTK's lines, GStreamer's.
 
 use std::cell::RefCell;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
@@ -30,8 +32,22 @@ thread_local! {
     /// The AI Agents page while it shows: told each time the agents' list changes, until it answers false (gone).
     static WATCHERS: RefCell<Vec<Box<dyn Fn() -> bool>>> = const { RefCell::new(Vec::new()) };
     static MONITOR: RefCell<Option<gio::FileMonitor>> = const { RefCell::new(None) };
-    /// The standard error as it was, while it is followed ([`follow_stderr`]).
-    static STDERR: RefCell<Option<std::os::fd::OwnedFd>> = const { RefCell::new(None) };
+}
+
+/// The standard error as it was, while it is followed ([`follow_stderr`]): the log facade writes its lines there, as
+/// it keeps them itself.
+static ORIGINAL_STDERR: Mutex<Option<std::fs::File>> = Mutex::new(None);
+
+/// Installs the log facade (`vox_core::mcp::log::install`) as the process starts: every line of ours at info and
+/// above kept for `get_log` and written to the standard error, past the pipe while it is followed.
+pub fn install_log() {
+    vox_core::mcp::log::install(|line| {
+        let mut original = ORIGINAL_STDERR.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _ = match original.as_mut() {
+            Some(file) => file.write_all(line.as_bytes()),
+            None => std::io::stderr().write_all(line.as_bytes()),
+        };
+    });
 }
 
 /// The server while it runs: its socket, and the agents connected.
@@ -111,10 +127,10 @@ pub fn sync() {
         follow_stderr(true);
         match start() {
             Ok(server) => {
-                eprintln!("vox-nubis: AI agents served at {}", server.path.display());
+                log::info!("AI agents served at {}", server.path.display());
                 SERVER.with(|slot| slot.replace(Some(server)));
             }
-            Err(message) => eprintln!("vox-nubis: AI agents cannot be served: {message}"),
+            Err(message) => log::warn!("AI agents cannot be served: {message}"),
         }
     } else if !on && running {
         stop();
@@ -165,7 +181,7 @@ fn stop() {
         let _ = connection.socket().shutdown(true, true);
     }
     let _ = std::fs::remove_file(&server.path);
-    eprintln!("vox-nubis: AI agents no longer served");
+    log::info!("AI agents no longer served");
 }
 
 /// At the application's end: the socket goes with it.
@@ -199,6 +215,7 @@ async fn serve(connection: gio::SocketConnection) {
     let output = connection.output_stream();
     let mut pending = Vec::new();
     let mut agent = Connection::new();
+    log::info!("an AI agent connected");
     tell_watchers();
     while let Some(line) = next_line(&input, &mut pending).await {
         let line = line.trim();
@@ -221,6 +238,7 @@ async fn serve(connection: gio::SocketConnection) {
     }
     let _ = connection.close_future(glib::Priority::DEFAULT).await;
     drop(agent);
+    log::info!("an AI agent left");
     tell_watchers();
 }
 
@@ -372,19 +390,21 @@ async fn picture(shown: &gtk::Widget, covered: &[gtk::Widget]) -> Option<Vec<u8>
     }
 }
 
-/// Keeps what Vox Nubis writes to its standard error for `get_log` (`on`), passing it on as before, or stops. The
-/// standard error becomes a pipe a thread reads; turned off, it is the one it was, and the thread ends with the pipe.
-/// Only while AI Agents is on: a crash's last words could be left in the pipe as the process ends.
+/// Keeps what reaches Vox Nubis's standard error for `get_log` (`on`), passing it on as before, or stops: the lines of
+/// GLib, GTK and GStreamer, which do not go through the log facade (whose own lines go to the standard error as it
+/// was, past the pipe). The standard error becomes a pipe a thread reads; turned off, it is the one it was, and the
+/// thread ends with the pipe. Only while AI Agents is on: a crash's last words could be left in the pipe as the
+/// process ends.
 fn follow_stderr(on: bool) {
-    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-    let following = STDERR.with(|kept| kept.borrow().is_some());
-    if on == following {
+    use std::os::fd::{AsRawFd, FromRawFd};
+    let mut original = ORIGINAL_STDERR.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if on == original.is_some() {
         return;
     }
     if !on {
-        if let Some(original) = STDERR.with(|kept| kept.borrow_mut().take()) {
+        if let Some(kept) = original.take() {
             // SAFETY: both descriptors are open; the pipe's writing end closes with it, which ends the thread.
-            unsafe { libc::dup2(original.as_raw_fd(), libc::STDERR_FILENO) };
+            unsafe { libc::dup2(kept.as_raw_fd(), libc::STDERR_FILENO) };
         }
         return;
     }
@@ -394,10 +414,10 @@ fn follow_stderr(on: bool) {
         if libc::pipe2(ends.as_mut_ptr(), libc::O_CLOEXEC) != 0 {
             return;
         }
-        let original = libc::fcntl(libc::STDERR_FILENO, libc::F_DUPFD_CLOEXEC, 3);
+        let kept = libc::fcntl(libc::STDERR_FILENO, libc::F_DUPFD_CLOEXEC, 3);
         let passed = libc::fcntl(libc::STDERR_FILENO, libc::F_DUPFD_CLOEXEC, 3);
-        if original < 0 || passed < 0 || libc::dup2(ends[1], libc::STDERR_FILENO) < 0 {
-            for descriptor in [ends[0], ends[1], original, passed] {
+        if kept < 0 || passed < 0 || libc::dup2(ends[1], libc::STDERR_FILENO) < 0 {
+            for descriptor in [ends[0], ends[1], kept, passed] {
                 if descriptor >= 0 {
                     libc::close(descriptor);
                 }
@@ -407,7 +427,7 @@ fn follow_stderr(on: bool) {
         libc::close(ends[1]);
         let reading = std::fs::File::from_raw_fd(ends[0]);
         let mut passing = std::fs::File::from_raw_fd(passed);
-        STDERR.with(|kept| kept.replace(Some(OwnedFd::from_raw_fd(original))));
+        *original = Some(std::fs::File::from_raw_fd(kept));
         std::thread::spawn(move || {
             let mut reading = BufReader::new(reading);
             let mut line = Vec::new();

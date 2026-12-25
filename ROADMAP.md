@@ -498,10 +498,6 @@ same). Left:
   a local transcript's model (Whisper-class, on the device) and its cost; how an agent waits for questions (a tool
   that waits for the next message, or MCP resources with subscriptions, which few clients support yet).
 - **Learned from the first part:**
-  - **Linux's log is thin:** the app writes only errors and warnings to its standard error, so `get_log` there has
-    little (two lines in a check where the Mac had eighty). A log facade in the core (the `log` crate, as the bridge
-    uses), kept in `mcp::log`'s ring at info level, would give Linux what the Mac's unified log gives; the redaction
-    is there already.
   - **The bridge starting the app answers early:** on the Mac a `get_state` through a bridge that had just started
     Vox Nubis said `signedIn: false` and `connecting`, as the account was still loading. An answer could wait for the
     account's first state (a few seconds) before it says signed out.

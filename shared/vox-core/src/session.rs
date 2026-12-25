@@ -173,7 +173,7 @@ impl ChatSession {
                     applied.removed.extend(refreshed.removed);
                 }
                 Err(error) => {
-                    eprintln!("vox-nubis: a cached run was not asked for again: {error}");
+                    log::warn!("a cached run was not asked for again: {error}");
                     break;
                 }
             }

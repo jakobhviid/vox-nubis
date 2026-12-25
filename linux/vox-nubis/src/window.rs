@@ -1597,7 +1597,7 @@ impl Window {
                     let _ = this.store.save_settings(&settings);
                     this.set_background(false);
                     this.window.present();
-                    eprintln!("vox-nubis: running in the background was refused: {error}");
+                    log::warn!("running in the background was refused: {error}");
                     // Translators: a toast when the system did not let the app run with its window closed.
                     this.toast(tr("Closing the window quits Vox Nubis: the system does not let it run in the background."));
                 }
@@ -1686,7 +1686,7 @@ impl Window {
         let mut settings = self.store.settings();
         settings.start_at_login = false;
         let _ = self.store.save_settings(&settings);
-        eprintln!("vox-nubis: starting at login was refused: {error}");
+        log::warn!("starting at login was refused: {error}");
         // Translators: a toast when the system did not let the app start at login.
         self.toast(tr("Cannot start at login: the system did not allow it."));
     }
@@ -2128,7 +2128,7 @@ impl Window {
                 crate::search_provider::signed_out();
             }
             AccountEvent::CredentialNotKept { reason } => {
-                eprintln!("vox-nubis: the credential could not be kept: {reason}");
+                log::warn!("the credential could not be kept: {reason}");
                 // Translators: a toast when the sign-in could not be stored in the keyring.
                 self.toast(tr("The sign-in could not be kept in the keyring. You are asked again at the next start."));
             }

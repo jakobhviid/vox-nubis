@@ -49,7 +49,7 @@ pub fn ringtone_file(tone: &Ringtone, store: &Store) -> Option<PathBuf> {
 fn ring_file(key: &str, store: &Store) -> Option<PathBuf> {
     let resolved = vox_core::ringtones::resolve(&Ringtone::parse(key), Platform::Linux, |tone| ringtone_file(tone, store).is_some());
     if resolved.fell_back {
-        eprintln!("the ring: the ringtone {key:?} is not there, ringing with the sound theme's");
+        log::warn!("the ring: the ringtone {key:?} is not there, ringing with the sound theme's");
     }
     ringtone_file(&resolved.tone, store)
 }
@@ -58,7 +58,7 @@ fn ring_file(key: &str, store: &Store) -> Option<PathBuf> {
 pub fn play_message() {
     let Some(path) = sound_file(vox_linux::sounds::MESSAGE) else { return };
     if let Err(error) = Sound::once(&path, None) {
-        eprintln!("the message sound: {error}");
+        log::warn!("the message sound: {error}");
     }
 }
 
@@ -80,9 +80,9 @@ pub fn ring(token: &str, audible: bool, store: &Store) {
     let path = audible.then(|| ring_file(&store.settings().ringtone, store)).flatten();
     let theme = sound_file(vox_linux::sounds::INCOMING_CALL);
     if let Some(path) = &path {
-        eprintln!("the ring: {}", path.display());
+        log::info!("the ring: {}", path.display());
     }
-    let sound = path.and_then(|path| Sound::looping_or(&path, theme.as_deref(), None).map_err(|error| eprintln!("the ring: {error}")).ok());
+    let sound = path.and_then(|path| Sound::looping_or(&path, theme.as_deref(), None).map_err(|error| log::warn!("the ring: {error}")).ok());
     RINGS.with(|rings| rings.borrow_mut().insert(token.to_string(), Ring { sound, stopped: Vec::new() }));
 }
 
@@ -126,9 +126,9 @@ impl Preview {
     /// Plays the ringtone's file once; `None` where it is not there or cannot be opened.
     pub fn start(tone: &Ringtone, store: &Store) -> Option<Self> {
         let path = ringtone_file(tone, store)?;
-        let playback = Playback::open(&path, std::env::var("VOX_NUBIS_SPEAKER").ok().as_deref()).map_err(|error| eprintln!("the ringtone's preview: {error}")).ok()?;
+        let playback = Playback::open(&path, std::env::var("VOX_NUBIS_SPEAKER").ok().as_deref()).map_err(|error| log::warn!("the ringtone's preview: {error}")).ok()?;
         playback.play().ok()?;
-        eprintln!("the ringtone's preview: {}", path.display());
+        log::info!("the ringtone's preview: {}", path.display());
         Some(Self(playback))
     }
 
@@ -136,7 +136,7 @@ impl Preview {
     pub fn ended(&self) -> bool {
         let progress = self.0.progress();
         if let Some(error) = &progress.error {
-            eprintln!("the ringtone's preview: {error}");
+            log::warn!("the ringtone's preview: {error}");
         }
         progress.ended
     }

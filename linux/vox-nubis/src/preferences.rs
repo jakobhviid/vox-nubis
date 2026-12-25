@@ -696,14 +696,14 @@ fn ringtone_rows(window: &Rc<Window>, group: &adw::PreferencesGroup) {
         fill,
         move |_| {
             if let Err(error) = vox_core::ringtones::remove_imported(&window.store.data_folder()) {
-                eprintln!("the imported ringtone: {error}");
+                log::warn!("the imported ringtone: {error}");
             }
             let mut settings = window.store.settings();
             if Ringtone::parse(&settings.ringtone) == Ringtone::Imported {
                 settings.ringtone = String::new();
                 let _ = window.store.save_settings(&settings);
             }
-            eprintln!("the imported ringtone: removed");
+            log::info!("the imported ringtone: removed");
             fill();
         }
     ));
@@ -738,7 +738,7 @@ fn choose_ringtone(window: &Rc<Window>, parent: Option<gtk::Window>, done: Rc<dy
                         // Translators: shown when a sound file chosen as the ringtone could not be copied; {name} is
                         // the file's name, {error} the system's words.
                         vox_core::ringtones::keep_imported(&data, &path).map_err(|error| fill(tr("“{name}” could not be copied: {error}"), &[("name", &name), ("error", &error)]))?;
-                        eprintln!("the imported ringtone: {name}, {:.1} s", duration.unwrap_or_default().as_secs_f64());
+                        log::info!("the imported ringtone: {name}, {:.1} s", duration.unwrap_or_default().as_secs_f64());
                         Ok::<(), String>(())
                     })
                     .await
@@ -752,7 +752,7 @@ fn choose_ringtone(window: &Rc<Window>, parent: Option<gtk::Window>, done: Rc<dy
                         done();
                     }
                     Err(message) => {
-                        eprintln!("the imported ringtone: refused: {message}");
+                        log::warn!("the imported ringtone: refused: {message}");
                         // Translators: the heading of the dialog saying why a sound file cannot be the ringtone.
                         let alert = adw::AlertDialog::new(Some(tr("Cannot Use This Sound")), Some(&message));
                         alert.add_response("close", tr("Close"));
@@ -946,7 +946,7 @@ fn app_icon_group(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
                             return;
                         }
                         if let Err(error) = crate::app_icon::choose(&window.store, dark, icon) {
-                            eprintln!("vox-nubis: the app icon could not be kept: {error}");
+                            log::warn!("the app icon could not be kept: {error}");
                             // Translators: a toast when the chosen app icon could not be written on this computer.
                             toast(&window, tr("Cannot keep the app icon on this computer."));
                         }

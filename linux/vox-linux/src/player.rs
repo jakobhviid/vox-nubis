@@ -276,7 +276,7 @@ fn feed(appsrc: gst_app::AppSrc, mut source: Box<dyn RangeSource>, shared: Share
                 chunk
             }
             Err(error) if !retried => {
-                eprintln!("player: reading at {at}: {error}; trying again");
+                log::warn!("player: reading at {at}: {error}; trying again");
                 retried = true;
                 if let Err(error) = source.open_at(at).map(|start| at = start) {
                     fail(&appsrc, &error);
@@ -317,7 +317,7 @@ fn feed(appsrc: gst_app::AppSrc, mut source: Box<dyn RangeSource>, shared: Share
 }
 
 fn fail(appsrc: &gst_app::AppSrc, error: &str) {
-    eprintln!("player: {error}");
+    log::warn!("player: {error}");
     appsrc.post_error_message(gst::error_msg!(gst::ResourceError::Read, ("{}", error)));
 }
 
@@ -353,7 +353,7 @@ fn set_up_stream(appsrc: &gst_app::AppSrc, source: Box<dyn RangeSource>, size: u
     let appsrc = appsrc.clone();
     let started = std::thread::Builder::new().name("vox-player-feed".into()).spawn(move || feed(appsrc, source, shared));
     if let Err(error) = started {
-        eprintln!("player: no feeding thread: {error}");
+        log::warn!("player: no feeding thread: {error}");
     }
 }
 
@@ -461,7 +461,7 @@ impl Player {
                     }
                     gst::MessageView::Error(error) => {
                         let reason = error.error();
-                        eprintln!("player: {reason} ({:?})", error.debug());
+                        log::warn!("player: {reason} ({:?})", error.debug());
                         self.playing.set(false);
                         failure = Some(if reason.is::<gst::ResourceError>() && reason.kind::<gst::ResourceError>() == Some(gst::ResourceError::Read) {
                             Failure::Read(reason.message().to_string())
@@ -554,7 +554,7 @@ fn spawn(playbin: gst::Element) -> Result<mpsc::Sender<Command>, MediaError> {
                 match command {
                     Command::State(state) => {
                         if let Err(error) = playbin.set_state(state) {
-                            eprintln!("player: to {state:?}: {error}");
+                            log::warn!("player: to {state:?}: {error}");
                         }
                     }
                     Command::Seek(to, flags) => {
@@ -594,7 +594,7 @@ pub fn install_codecs(details: &[String], done: impl FnOnce(bool) + Send + 'stat
         }
     });
     if started != gstreamer_pbutils::InstallPluginsReturn::StartedOk {
-        eprintln!("player: the codec installer did not start: {started:?}");
+        log::warn!("player: the codec installer did not start: {started:?}");
         if let Some(done) = done.lock().unwrap().take() {
             done(false);
         }

@@ -56,7 +56,7 @@ pub fn spawn(stop: impl FnOnce() + Send + 'static) {
         drop(stopping);
     });
     if let Err(error) = started {
-        eprintln!("vox-nubis: no thread to stop a pipeline on: {error}");
+        log::warn!("no thread to stop a pipeline on: {error}");
     }
 }
 

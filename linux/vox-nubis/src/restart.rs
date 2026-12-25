@@ -75,7 +75,7 @@ fn asked(program: String) -> Option<Answer> {
         state.program = Some(program.clone());
         state.rule.asked(in_call, shown)
     });
-    eprintln!("vox-nubis: asked to restart for an update as {program}: {answer:?}");
+    log::info!("asked to restart for an update as {program}: {answer:?}");
     if let Answer::Now(mode) = answer {
         restart(&program, mode);
     }
@@ -94,7 +94,7 @@ pub fn call_changed(window: &Window) {
         (state.rule.call_changed(in_call, shown), state.program.clone())
     });
     if let (Some(mode), Some(program)) = (mode, program) {
-        eprintln!("vox-nubis: the call ended: restarting for the update, {mode:?}");
+        log::info!("the call ended: restarting for the update, {mode:?}");
         // After the call's own leave has been handed off, on the next turn of the loop.
         glib::idle_add_local_once(move || restart(&program, mode));
     }
@@ -115,12 +115,12 @@ fn restart(program: &str, mode: Mode) {
     let started = started.or_else(|| match spawn(std::process::Command::new(program).args(&arguments)) {
         Ok(child) => Some(child.id()),
         Err(error) => {
-            eprintln!("vox-nubis: could not start the new version, {program}: {error}; running on");
+            log::warn!("could not start the new version, {program}: {error}; running on");
             None
         }
     });
     if let Some(pid) = started {
-        eprintln!("vox-nubis: restarting as the new version, {program} ({pid}), {mode:?}");
+        log::info!("restarting as the new version, {program} ({pid}), {mode:?}");
         if let Some(app) = gio::Application::default() {
             app.quit();
         }
@@ -138,7 +138,7 @@ fn in_own_scope(program: &str, arguments: &[String]) -> Option<u32> {
     let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline {
         if !matches!(child.try_wait(), Ok(None)) {
-            eprintln!("vox-nubis: systemd-run did not start the new version");
+            log::warn!("systemd-run did not start the new version");
             return None;
         }
         if std::fs::read_to_string(format!("/proc/{}/cgroup", child.id())).is_ok_and(|group| !group.is_empty() && group != own) {
@@ -147,7 +147,7 @@ fn in_own_scope(program: &str, arguments: &[String]) -> Option<u32> {
         std::thread::sleep(Duration::from_millis(20));
     }
     // Still starting: a plain start would make two.
-    eprintln!("vox-nubis: systemd-run is slow to start the new version; quitting anyway");
+    log::warn!("systemd-run is slow to start the new version; quitting anyway");
     Some(child.id())
 }
 

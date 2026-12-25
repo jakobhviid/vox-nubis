@@ -360,7 +360,7 @@ pub fn plainly(action: Action, kind: Kind) -> String {
 /// could not be downloaded. The server cannot be reached. Try again when the connection is back."); the technical
 /// reason goes to the log.
 pub fn briefly(error: &talk_api::Error) -> String {
-    eprintln!("vox-nubis: failed: {}", redact(&error.to_string()));
+    log::warn!("failed: {}", redact(&error.to_string()));
     let kind = Kind::of(error);
     let why = prose(error).map(|prose| prose.trim_end_matches('.')).unwrap_or_else(|| general(kind));
     let first = format!("{}.", capitalized(why));
@@ -372,7 +372,7 @@ pub fn briefly(error: &talk_api::Error) -> String {
 
 /// The technical reason, for the log: never shown to the person, and any address in it cut to its host.
 pub fn log(action: Action, error: &talk_api::Error) {
-    eprintln!("vox-nubis: {action:?} failed: {}", redact(&error.to_string()));
+    log::warn!("{action:?} failed: {}", redact(&error.to_string()));
 }
 
 /// Talk's own words for a refusal, where they are words a person reads (a password the policy refuses), not a

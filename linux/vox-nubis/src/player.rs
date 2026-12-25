@@ -467,7 +467,7 @@ fn open(shown: &Rc<Shown>, source: Source) {
     }) {
         Ok(player) => player,
         Err(error) => {
-            eprintln!("vox-nubis: player: {}", vox_core::failure::redact(&error.to_string()));
+            log::warn!("player: {}", vox_core::failure::redact(&error.to_string()));
             return show_reason(shown, &CannotPlay::Other);
         }
     };
@@ -576,11 +576,11 @@ fn cannot_play(failure: &Failure) -> CannotPlay {
     match failure {
         Failure::Missing(missing) => CannotPlay::MissingCodecs(missing.iter().map(|missing| missing.description.clone()).collect()),
         Failure::Read(reason) => {
-            eprintln!("vox-nubis: player: reading the file: {}", vox_core::failure::redact(reason));
+            log::warn!("player: reading the file: {}", vox_core::failure::redact(reason));
             CannotPlay::Unreadable(None)
         }
         Failure::Other(reason) => {
-            eprintln!("vox-nubis: player: {}", vox_core::failure::redact(reason));
+            log::warn!("player: {}", vox_core::failure::redact(reason));
             CannotPlay::Other
         }
     }

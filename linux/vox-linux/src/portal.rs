@@ -17,7 +17,7 @@ pub async fn introduce() {
         .get_or_init(|| async {
             let Ok(app_id) = ashpd::AppID::try_from(APP_ID) else { return };
             if let Err(error) = ashpd::register_host_app(app_id).await {
-                eprintln!("vox-nubis: the portal does not know the app's name: {error}");
+                log::warn!("the portal does not know the app's name: {error}");
             }
         })
         .await;

@@ -106,7 +106,7 @@ pub fn apply(store: &Store) {
     let (look, icon) = if dark_style() { (chosen[1], dark) } else { (chosen[0], light) };
     let Some(icon) = icon else { return };
     if let Err(error) = name_icon(&application_folders(store), APP_ID, &icon) {
-        eprintln!("vox-nubis: could not give the launcher entry the app icon {}: {error}", look.key());
+        log::warn!("could not give the launcher entry the app icon {}: {error}", look.key());
     }
 }
 
@@ -125,7 +125,7 @@ fn icons_for(copies: &Path, drawings: &[PathBuf], chosen: [AppIcon; 2]) -> [Opti
         }
         let file_name = format!("{}.svg", icon.icon_name());
         let Some(drawing) = drawings.iter().find_map(|folder| std::fs::read(folder.join(&file_name)).ok()) else {
-            eprintln!("vox-nubis: this install has no drawing of the app icon {} ({file_name})", icon.key());
+            log::warn!("this install has no drawing of the app icon {} ({file_name})", icon.key());
             return None;
         };
         let copy = copies.join(&file_name);
@@ -133,7 +133,7 @@ fn icons_for(copies: &Path, drawings: &[PathBuf], chosen: [AppIcon; 2]) -> [Opti
         use std::os::unix::fs::DirBuilderExt;
         let made = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(copies);
         if let Err(error) = made.and_then(|()| replace_if_changed(&copy, &drawing)) {
-            eprintln!("vox-nubis: could not keep the app icon in {}: {error}", copies.display());
+            log::warn!("could not keep the app icon in {}: {error}", copies.display());
             return None;
         }
         copy.to_str().map(str::to_owned)

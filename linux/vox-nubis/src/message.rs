@@ -1422,7 +1422,7 @@ fn open_in_app(view: &Rc<ConversationView>, file: &FileRef) {
                         move |launched| {
                             if let Err(error) = launched {
                                 if !error.matches(gtk::DialogError::Dismissed) && !error.matches(gtk::DialogError::Cancelled) {
-                                    eprintln!("vox-nubis: opening a file in its app: {error}");
+                                    log::warn!("opening a file in its app: {error}");
                                     view.toast(&failure::said_on(Action::OpenFile, &name, failure::Kind::NoApp));
                                 }
                             }
@@ -1617,7 +1617,7 @@ fn toggle_voice(view: &Rc<ConversationView>, file: &FileRef, button: &gtk::Butto
 
 /// A voice message that does not play: said plainly, its technical reason in the log.
 fn voice_failed(view: &ConversationView, error: &str) {
-    eprintln!("vox-nubis: a voice message does not play: {}", vox_core::failure::redact(error));
+    log::warn!("a voice message does not play: {}", vox_core::failure::redact(error));
     // Translators: a toast when a voice message could not be fetched or played.
     view.toast(tr("Cannot play the voice message."));
 }
@@ -2282,7 +2282,7 @@ fn choose_app(view: &Rc<ConversationView>, path: &std::path::Path, name: String)
             // Dismissing the app chooser is no error worth a toast.
             if let Err(error) = launched {
                 if !error.matches(gtk::DialogError::Dismissed) && !error.matches(gtk::DialogError::Cancelled) {
-                    eprintln!("vox-nubis: opening a file with another app: {error}");
+                    log::warn!("opening a file with another app: {error}");
                     view.toast(&failure::said_on(Action::OpenFile, &name, failure::Kind::NoApp));
                 }
             }
@@ -2302,7 +2302,7 @@ fn open_in_default_app(view: &Rc<ConversationView>, path: &std::path::Path, name
     match app.launch(&[file], None::<&gio::AppLaunchContext>) {
         Ok(()) => view.toast(&fill(tr("Opened in {app}: choosing another app needs the desktop portal, which is not running"), &[("app", &app.display_name())])),
         Err(error) => {
-            eprintln!("vox-nubis: opening a file in {}: {error}", app.display_name());
+            log::warn!("opening a file in {}: {error}", app.display_name());
             view.toast(&failure::said_on(Action::OpenFile, name, failure::Kind::NoApp));
         }
     }

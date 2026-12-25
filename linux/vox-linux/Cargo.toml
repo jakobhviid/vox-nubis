@@ -7,6 +7,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+# The log facade: each line kept for get_log and written to the standard error (vox_core::mcp::log).
+log = "0.4"
 vox-core = { path = "../../shared/vox-core" }
 # Calls: the encoders and decoders here are its (`vox_call::video`).
 vox-call = { path = "../../shared/vox-call" }

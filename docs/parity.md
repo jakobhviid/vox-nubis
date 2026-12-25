@@ -883,5 +883,7 @@ holds the protocol, the tools' table and their answers, so both offer the same t
    opened first. Not checked: the Flatpak, and the bridge starting the app on Linux (checked on the Mac).
 2. Linux's is GTK's drawing of the window, the Mac's ScreenCaptureKit's content of the app's own process; neither
    shows anything else on the screen.
-3. The Mac's is Vox Nubis's unified log of this run, with its info lines; Linux's is what it wrote to its standard
-   error since AI agents were switched on (errors and warnings), as it has no log of its own to read back.
+3. The Mac's is Vox Nubis's unified log of this run; Linux's is the core's ring of this run's lines at info and above
+   (the core's and the app's, through the `log` facade), with GLib's, GTK's and GStreamer's from its standard error
+   since AI agents were switched on, as it has no log of its own to read back. The app's own lines differ: each app
+   logs what its own code does.

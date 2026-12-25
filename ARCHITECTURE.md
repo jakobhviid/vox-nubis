@@ -2947,11 +2947,18 @@ Remove per client and meetings are the ROADMAP's.
   Mac ScreenCaptureKit's content of the current process (`SCShareableContent.currentProcess`), which needs no screen
   recording permission. Nothing else on the screen is in it.
 - **The log is this run's, with secrets taken out:** on the Mac the unified log of the current process
-  (`OSLogStore`), Vox Nubis's own subsystem; on Linux what the app writes to its standard error, kept in a ring of
-  2000 lines (`mcp::log`) from when AI agents are switched on: the standard error becomes a pipe a thread reads and
-  passes on, which is not done while they are off, as a crash's last words could be left in the pipe. Linux logs
-  little (errors and warnings); the Mac's has the app's info lines too. The core redacts both before an agent reads
-  them (`log::redact`): an `Authorization` header, `password=`, `token=`, `secret=`, a bearer token, JSON password and
+  (`OSLogStore`), Vox Nubis's own subsystem, where the bridge's `log` facade sends the core's lines too (`oslog`); on
+  Linux a ring of 2000 lines (`mcp::log`), each with its time of day (UTC). Every crate of ours writes through the
+  `log` facade (`log::info!`, `log::warn!`), and on Linux the core's facade (`mcp::log::install`, installed first
+  thing in `main`) keeps each line at info and above in the ring, with its level and module, and writes it to the
+  standard error as `vox-nubis: ...`, as the app's lines were written before; other crates' lines (WebRTC's, the
+  HTTP client's) only from warnings up, as they speak at info of every step. The account's events are logged as the
+  Mac's app logs them (`mcp::log::account_event`: connected, the banner, notifications to post, a ring), never a
+  title or a message's words. While AI agents are on, what else reaches the standard error (GLib's, GTK's,
+  GStreamer's) is kept too: the standard error becomes a pipe a thread reads and passes on, which is not done while
+  they are off, as a crash's last words could be left in the pipe; the facade writes past the pipe, to the standard
+  error as it was, so its lines are kept once. The core redacts both apps' lines before an agent reads them
+  (`log::redact`): an `Authorization` header, `password=`, `token=`, `secret=`, a bearer token, JSON password and
   token fields, a URL's password, an app password's 5x5 form and any run of 32 letters and digits become `[secret]`,
   and sensitive conversations' tokens `[hidden]`.
 - **The activity is the core's, in memory:** each connection is an agent (`mcp::activity`), named by the client it

@@ -129,7 +129,7 @@ impl ReadingPlaces {
     fn save(&self, token: &str, place: Option<ReadingPlace>) {
         if let Some((files, account)) = &self.disk {
             if let Err(error) = files.save_reading_place(account, token, place) {
-                eprintln!("vox-nubis: a conversation's place was not kept: {error}");
+                log::warn!("a conversation's place was not kept: {error}");
             }
         }
     }

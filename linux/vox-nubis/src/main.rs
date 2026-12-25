@@ -59,6 +59,8 @@ fn main() -> glib::ExitCode {
     if std::env::args().skip(1).any(|argument| argument == "--mcp") {
         return mcp::pump();
     }
+    // Every line of ours through the log facade, kept for an AI agent's get_log and written to the standard error.
+    mcp::install_log();
     // The person's language for every text, before the first is looked up (ARCHITECTURE.md, "Translations").
     vox_linux::i18n::install();
     // The name desktops show for the app where they do not look it up by its ID: GLib's freedesktop.org notification

@@ -152,7 +152,7 @@ impl Palette {
     pub fn save_now(&self) {
         self.save_pending.set(false);
         if let Err(error) = self.learned.borrow_mut().save() {
-            eprintln!("vox-nubis: what Go To learned could not be written: {error}");
+            log::warn!("what Go To learned could not be written: {error}");
         }
     }
 
@@ -1366,7 +1366,7 @@ impl Ui {
                         Ok(page) => page,
                         Err(error) => {
                             this.paging.borrow_mut().asking = false;
-                            eprintln!("vox-nubis: searching messages failed: {error}");
+                            log::warn!("searching messages failed: {error}");
                             if !this.has_results() {
                                 // Translators: Go To's message mode when the server did not answer the search.
                                 this.insert_before_tail(vec![Row::Note(tr("The server could not search messages").to_string())]);

@@ -490,7 +490,7 @@ fn epoch_ms() -> i64 {
 /// What the call window says when a call ended without this client leaving (`CallEvent::Ended`).
 fn ended_label(reason: &str) -> String {
     if reason != "ended for everyone" && !reason.starts_with("signaling") {
-        eprintln!("vox-nubis: the call ended: {}", vox_core::failure::redact(reason));
+        log::info!("the call ended: {}", vox_core::failure::redact(reason));
     }
     vox_core::calls::ended_words(reason).to_string()
 }
@@ -752,7 +752,7 @@ impl CallWindow {
                 let words = match &error {
                     vox_call::call::CallError::Api(api) => vox_core::failure::say(vox_core::failure::Action::JoinCall, api),
                     other => {
-                        eprintln!("vox-nubis: joining the call failed: {}", vox_core::failure::redact(&other.to_string()));
+                        log::warn!("joining the call failed: {}", vox_core::failure::redact(&other.to_string()));
                         format!("{}.", vox_core::failure::Action::JoinCall.failed())
                     }
                 };
@@ -1664,7 +1664,7 @@ impl CallWindow {
             let open_microphone = |device: Option<&str>| match vox_linux::media::microphone_from(microphone_source.as_deref(), device) {
                 Ok(microphone) => Some(microphone),
                 Err(error) => {
-                    eprintln!("vox-nubis: no microphone: {error}");
+                    log::warn!("no microphone: {error}");
                     // Translators: in a call's window when the microphone or the speakers could not start.
                     let _ = audio_problem.send_blocking(Problem::Audio(tr("The microphone could not be opened.").to_string()));
                     None
@@ -1673,7 +1673,7 @@ impl CallWindow {
             let open_speaker = |device: Option<&str>| match vox_linux::media::Speaker::start_on(speaker_sink.as_deref(), device) {
                 Ok(speaker) => Some(speaker),
                 Err(error) => {
-                    eprintln!("vox-nubis: no speakers: {error}");
+                    log::warn!("no speakers: {error}");
                     let _ = audio_problem.send_blocking(Problem::Audio(tr("The speakers could not be opened.").to_string()));
                     None
                 }
@@ -1767,7 +1767,7 @@ impl CallWindow {
                 // A camera that did not start or stopped: off until the person turns it on again, or chooses another,
                 // with plain words in the window and the reason in the log.
                 let give_up = |error: vox_linux::media::MediaError, device: Option<&str>| {
-                    eprintln!("vox-nubis: camera: {}: {error}", device.unwrap_or("the system's default"));
+                    log::warn!("camera: {}: {error}", device.unwrap_or("the system's default"));
                     camera_on.store(false, Ordering::Relaxed);
                     let _ = problem_tx.send_blocking(Problem::Camera(camera_problem(&error)));
                 };
@@ -1883,7 +1883,7 @@ impl CallWindow {
                     }
                     Ok(share) => share,
                     Err(error) => {
-                        eprintln!("vox-nubis: screen sharing: {error}");
+                        log::warn!("screen sharing: {error}");
                         // Translators: in a call's window when sharing the screen failed (or the person cancelled it).
                         this.status.set_label(tr("Screen sharing did not start."));
                         button.set_active(false);
@@ -1894,7 +1894,7 @@ impl CallWindow {
                 let frames = match vox_linux::media::screen_frames(&share, 1280, 720) {
                     Ok(frames) => frames,
                     Err(error) => {
-                        eprintln!("vox-nubis: screen sharing: {error}");
+                        log::warn!("screen sharing: {error}");
                         this.status.set_label(tr("Screen sharing did not start."));
                         button.set_active(false);
                         return;
@@ -2402,7 +2402,7 @@ impl CallWindow {
                         ));
                     }
                     Ok(_) => {}
-                    Err(error) => eprintln!("vox-nubis: no global mute key: {error}"),
+                    Err(error) => log::warn!("no global mute key: {error}"),
                 }
             ),
         );
@@ -2706,7 +2706,7 @@ impl CallWindow {
                 }
                 self.ended(&ended_label(&reason), Ending::from_reason(&reason, ender));
             }
-            CallEvent::Warning(warning) => eprintln!("call: {warning}"),
+            CallEvent::Warning(warning) => log::warn!("call: {warning}"),
             _ => {}
         }
     }

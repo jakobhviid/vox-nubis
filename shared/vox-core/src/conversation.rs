@@ -641,7 +641,7 @@ impl CommandTask {
         }
         match self.store.cache_timeline(&self.account, token, &bytes) {
             Ok(()) => self.cache_written = bytes,
-            Err(error) => eprintln!("vox-nubis: the conversation's cache was not written: {error}"),
+            Err(error) => log::warn!("the conversation's cache was not written: {error}"),
         }
     }
 
@@ -994,7 +994,7 @@ impl CommandTask {
                 let prepared = tokio::task::spawn_blocking(move || platform.prepare_file(&source, &name, files.as_ref()))
                     .await
                     .map_err(|error| {
-                        eprintln!("vox-nubis: preparing a file failed: {error}");
+                        log::warn!("preparing a file failed: {error}");
                         Failure::from(format!("{}.", Action::SendFile.failed()))
                     })?;
                 let reference_id = self.chat.queue_file(&prepared.name, &prepared.source, prepared.size, None, reply_to);
@@ -1148,7 +1148,7 @@ impl CommandTask {
                             self.chat.timeline_mut().set_state(&reference_id, OutgoingState::Failed { reason: why.to_string() });
                             self.save_outbox();
                             self.files.release(&source);
-                            eprintln!("vox-nubis: a queued file cannot be read: {error}");
+                            log::warn!("a queued file cannot be read: {error}");
                             return Err(fill(tr("{failed}: {why}."), &[("failed", &Action::SendFile.failed()), ("why", &why)]).into());
                         }
                     };

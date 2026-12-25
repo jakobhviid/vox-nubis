@@ -16,6 +16,9 @@ struct Platform {
 
 impl AccountPlatform for Platform {
     fn event(&self, event: AccountEvent) {
+        if let Some(line) = vox_core::mcp::log::account_event(&event) {
+            log::info!("{line}");
+        }
         let _ = self.events.try_send(event);
     }
 

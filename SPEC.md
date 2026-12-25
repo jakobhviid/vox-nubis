@@ -1182,7 +1182,8 @@ Vox Nubis's window as the person does (ARCHITECTURE.md, "Vox Nubis for AI agents
   `offset`, at most `limit`), `open_conversation` (by token, as a click on its row: it is then read; answers once it
   shows), `open_settings` (account, general, notifications, calls, appearance, privacy, agents), `get_settings` (the
   app's own settings, never a password or an account's secret), `get_log` (this run's lines, the newest last: on the
-  Mac Vox Nubis's own unified log, on Linux what it wrote to its standard error since AI agents were switched on) and
+  Mac Vox Nubis's own unified log, on Linux its own lines at info and above, and what else reached its standard error
+  since AI agents were switched on) and
   `screenshot` (the main window or the settings, the window alone). Off, a tool is left out of the list an agent is
   offered, and refused, with the switch that allows it. No tool sends, reacts, marks read, or changes anything on the
   server or in the settings.

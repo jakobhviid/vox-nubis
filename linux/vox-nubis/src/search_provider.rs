@@ -132,7 +132,7 @@ pub fn export(connection: &gio::DBusConnection) -> Vec<gio::RegistrationId> {
         let Some(interface) = gio::DBusNodeInfo::for_xml(xml).ok().and_then(|node| node.lookup_interface(name)) else { continue };
         match connection.register_object(path, &interface).method_call(move |_, _, _, _, method, parameters, invocation| call(method, &parameters, invocation)).build() {
             Ok(id) => registered.push(id),
-            Err(error) => eprintln!("vox-nubis: {name} could not be put on the bus: {error}"),
+            Err(error) => log::warn!("{name} could not be put on the bus: {error}"),
         }
     }
     registered

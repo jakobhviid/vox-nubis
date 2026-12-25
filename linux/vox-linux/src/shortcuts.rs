@@ -44,7 +44,7 @@ pub async fn bind_mute(description: String, pressed: impl Fn() + Send + 'static)
     let request = proxy.bind_shortcuts(&session, &[shortcut], None, Default::default()).await.map_err(|error| ShortcutError::Refused(error.to_string()))?;
     let bound = request.response().map_err(|error| ShortcutError::Refused(error.to_string()))?;
     let keys: Vec<String> = bound.shortcuts().iter().map(|shortcut| format!("{} ({})", shortcut.id(), shortcut.trigger_description())).collect();
-    eprintln!("vox-nubis: the global mute key is bound: {}", if keys.is_empty() { "none chosen".to_string() } else { keys.join(", ") });
+    log::info!("the global mute key is bound: {}", if keys.is_empty() { "none chosen".to_string() } else { keys.join(", ") });
     let activated = proxy.receive_activated().await.map_err(|error| ShortcutError::Refused(error.to_string()))?;
     let (stop, stopped) = oneshot::channel::<()>();
     tokio::spawn(async move {

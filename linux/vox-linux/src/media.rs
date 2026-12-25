@@ -989,7 +989,7 @@ fn capture_camera(source: &CameraSource, offered: Option<gst::Caps>, width: u32,
             let wait = if gpu { POSTPROC_TRIAL } else { first_picture };
             match start(source.pipeline(&rest), if postproc { "vapostproc" } else { "videoconvert" }, source.remote(), Some(wait)) {
                 Attempt::Started(running, frames) => {
-                    eprintln!("vox-nubis: camera: {}: {} through {decode}{convert}", source.label(), plan.caps);
+                    log::info!("camera: {}: {} through {decode}{convert}", source.label(), plan.caps);
                     return Ok((running, frames));
                 }
                 Attempt::Refused(why) => {

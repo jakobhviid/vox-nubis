@@ -11,6 +11,8 @@ name = "vox-nubis"
 path = "src/main.rs"
 
 [dependencies]
+# The log facade: each line kept for get_log and written to the standard error (vox_core::mcp::log).
+log = "0.4"
 vox-core = { path = "../../shared/vox-core" }
 # Echo cancellation is in every build of the window (ARCHITECTURE.md, "Audio"): Google's audio processing module,
 # the system's (Fedora's, Debian's and Arch's webrtc-audio-processing 2, and the Flatpak's runtime's), or built in with

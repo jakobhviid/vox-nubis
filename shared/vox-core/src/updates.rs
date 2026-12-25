@@ -207,7 +207,7 @@ impl Updates {
     pub fn new(client: Client, capabilities: &Capabilities) -> Self {
         // Said once, as it explains why messages wait for the timers: the server's setting, not this client's.
         if let Some((endpoints, why)) = capabilities.push.as_ref().and_then(|endpoints| endpoints.refusal(&client).map(|why| (endpoints, why))) {
-            eprintln!("vox-nubis: the server offers Client Push at {}, but {why}: fetching every {} seconds instead", endpoints.websocket, POLL_INTERVAL.as_secs());
+            log::warn!("the server offers Client Push at {}, but {why}: fetching every {} seconds instead", endpoints.websocket, POLL_INTERVAL.as_secs());
         }
         let (sender, network) = watch::channel(true);
         Self {

@@ -59,7 +59,7 @@ fn spawn(playbin: gst::Element) -> Result<(mpsc::Sender<Command>, std::thread::J
                 match command {
                     Command::State(state) => {
                         if let Err(error) = playbin.set_state(state) {
-                            eprintln!("playback: to {state:?}: {error}");
+                            log::warn!("playback: to {state:?}: {error}");
                         }
                     }
                     Command::Seek(to) => {
@@ -69,7 +69,7 @@ fn spawn(playbin: gst::Element) -> Result<(mpsc::Sender<Command>, std::thread::J
                         let _ = playbin.set_state(gst::State::Null);
                         playbin.set_property("uri", uri.as_str());
                         if let Err(error) = playbin.set_state(gst::State::Playing) {
-                            eprintln!("playback: the fallback: {error}");
+                            log::warn!("playback: the fallback: {error}");
                         }
                     }
                     Command::Finish(stopping) => {
@@ -255,10 +255,10 @@ fn start(path: &Path, sink: Option<&str>, looping: bool, fallback: Option<String
             }
             gst::MessageView::Error(_) if switching.load(Ordering::Relaxed) => None,
             gst::MessageView::Error(error) => {
-                eprintln!("sound: {}", error.error());
+                log::warn!("sound: {}", error.error());
                 match fallback.lock().ok().and_then(|mut fallback| fallback.take()) {
                     Some(uri) => {
-                        eprintln!("sound: playing {uri} in its place");
+                        log::info!("sound: playing {uri} in its place");
                         switching.store(true, Ordering::Relaxed);
                         Some(Command::Replace(uri))
                     }

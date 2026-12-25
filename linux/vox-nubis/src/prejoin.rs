@@ -363,7 +363,7 @@ impl Prejoin {
                 // another is chosen; the sheet says why meanwhile, and the log has the reason.
                 let mut failed = false;
                 let give_up = |error: vox_linux::media::MediaError, chosen: Option<&str>| {
-                    eprintln!("vox-nubis: preview: camera: {}: {error}", chosen.unwrap_or("the system's default"));
+                    log::warn!("preview: camera: {}: {error}", chosen.unwrap_or("the system's default"));
                     let _ = problem_tx.send_blocking(crate::call_window::camera_problem(&error));
                 };
                 while running.load(Ordering::Relaxed) {

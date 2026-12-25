@@ -53,7 +53,7 @@ pub fn own_tone(tone: OwnTone, folder: &Path) -> Option<PathBuf> {
     if std::fs::metadata(&path).is_ok_and(|kept| kept.len() == bytes.len() as u64) {
         return Some(path);
     }
-    std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&path, bytes)).inspect_err(|error| eprintln!("the ringtone {}: {error}", tone.id())).ok()?;
+    std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&path, bytes)).inspect_err(|error| log::warn!("the ringtone {}: {error}", tone.id())).ok()?;
     Some(path)
 }
 

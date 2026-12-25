@@ -13,6 +13,9 @@ quickpick = { path = "../quickpick" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
+# The log facade every crate of ours writes to (`log::info!`): the Mac's bridge sends it to the unified log, Linux to
+# its standard error and the ring an agent reads (`mcp::log`).
+log = { version = "0.4", features = ["std"] }
 getrandom = "0.3"
 tokio = { version = "1", features = ["time", "sync", "macros", "rt", "fs"] }
 # The platforms' traits with async methods, as trait objects (`account::CredentialStore`).
