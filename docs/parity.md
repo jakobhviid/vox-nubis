@@ -352,8 +352,10 @@ The rows behind each are marked **gap** in the tables below.
    as an app's badge, no section headers above them or the other conversations; Archived is
    the filter's (note 15). Linux keeps titled sections, as GNOME's sidebars do, and with Show Favorites as a Grid
    (Preferences, Appearance, on by default) its favourites are such tiles at the top too, under the Favorites
-   heading, with the core's dot and capsule as on a row; off, they are rows. The row menu, VoiceOver's actions and Manual
-   sorting by dragging are the same on both.
+   heading, with the core's dot and capsule as on a row; off, they are rows. On both the open tile sits on an accent
+   rounded rectangle behind picture and name, its name white, as Messages marks a chosen pin (on the Mac grey while
+   the list has not the focus, as its rows go). The row menu, VoiceOver's actions and Manual sorting by dragging are
+   the same on both.
 12. The Mac's toolbar centres the conversation's picture and name, a click opening the details, as Messages heads a
    conversation; the subtitle (people, online, a status, "In a call") is its tooltip and VoiceOver's value. Linux's
    header bar centres the conversation's picture beside the name and the subtitle. On both the picture carries a

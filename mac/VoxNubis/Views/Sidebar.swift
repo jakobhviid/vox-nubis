@@ -82,7 +82,7 @@ struct Sidebar: View {
                 if !sections.favorites.isEmpty {
                     Section {
                         FavoritesGrid(favorites: sections.favorites, list: list, canArchive: sections.canArchive,
-                                      openInWindow: { openWindow(value: $0) }, leave: leave)
+                                      openInWindow: { openWindow(value: $0) }, leave: leave, focused: focused)
                             .selectionDisabled()
                             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
                     }
@@ -248,20 +248,30 @@ struct Sidebar: View {
 
 /// The favourites as Messages shows its pinned conversations: a grid three across of round pictures at 56 points, each
 /// name truncated under its picture, a one-to-one's presence dot with its mark at the picture's lower trailing edge,
-/// the unread capsule at its upper trailing edge as an app's badge (the accent while it alerts, grey otherwise, never
-/// red), and a green handset at its upper leading edge while a call is on. A click opens it, a double click opens it in its own window, a right click has the row's menu, and in the
-/// manual order a picture dragged onto another takes its place. ⌘1 to ⌘9 open the first nine (the Conversation menu's
-/// Favorites); VoiceOver reads each as the row it was, a button.
+/// the unread mark at its upper leading edge (`UnreadOnPicture`), and a green handset at its upper trailing edge while
+/// a call is on. The open one sits on a rounded
+/// rectangle behind picture and name, as Messages marks a chosen pin and as the list's rows show theirs: the accent with
+/// the name white and semibold while the list has the focus in the active window, the system's unemphasized selection
+/// otherwise. A click opens it (and gives the list the focus, as a click on a row does), a double click opens it in its
+/// own window, a right click has the row's menu, and in the manual order a picture dragged onto another takes its
+/// place. ⌘1 to ⌘9 open the first nine (the Conversation menu's Favorites); VoiceOver reads each as the row it was, a
+/// button.
 struct FavoritesGrid: View {
     let favorites: [ConversationRow]
     let list: ConversationList
     let canArchive: Bool
     let openInWindow: (String) -> Void
     let leave: (ConversationRow) -> Void
+    /// The sidebar's list has the keyboard focus.
+    var focused: FocusState<Bool>.Binding
+
+    @Environment(\.appearsActive) private var appearsActive
 
     static let pictureSize: CGFloat = 56
     /// The presence dot's share of the picture: 18 points, large enough for its mark (`vox_core::statuses::MARKS_FROM`).
     static let dotShare: CGFloat = 0.32
+    /// The chosen tile's rounded rectangle's corners, as Messages' pinned selection has them.
+    static let selectionRadius: CGFloat = 10
 
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 10) {
@@ -274,10 +284,12 @@ struct FavoritesGrid: View {
 
     private func tile(_ row: ConversationRow) -> some View {
         let chosen = list.selection == row.token
+        // As the list draws its own selection: the accent only where the keyboard is, in the window in front.
+        let emphasized = chosen && appearsActive && focused.wrappedValue
         let time = ConversationRowView.time(row.lastActivity)
         return VStack(spacing: 5) {
             ConversationPicture(row: row, size: Self.pictureSize, dotShare: Self.dotShare)
-                .modifier(UnreadOnPicture(row: row))
+                .modifier(UnreadOnPicture(row: row, selected: emphasized))
                 .overlay(alignment: .topTrailing) {
                     if row.hasCall {
                         Image(systemName: "phone.circle.fill").font(.system(size: 16)).symbolRenderingMode(.palette)
@@ -286,17 +298,21 @@ struct FavoritesGrid: View {
                 }
             Text(row.name)
                 .font(.system(size: 11, weight: chosen ? .semibold : .regular))
-                .foregroundStyle(chosen ? Color.white : Color.secondary)
+                .foregroundStyle(emphasized ? Color.white : chosen ? Color.primary : Color.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .padding(.horizontal, 6).padding(.vertical, 1.5)
-                .background(Capsule().fill(chosen ? Color.accentColor : .clear))
+                .padding(.horizontal, 4)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 2)
+        .padding(.top, 6).padding(.bottom, 5)
+        .background(RoundedRectangle(cornerRadius: Self.selectionRadius, style: .continuous)
+            .fill(emphasized ? Color.accentColor : chosen ? Color(nsColor: .unemphasizedSelectedContentBackgroundColor) : .clear))
         .contentShape(.rect)
         .onTapGesture(count: 2) { openInWindow(row.token) }
-        .onTapGesture { list.selection = row.token }
+        .onTapGesture {
+            list.selection = row.token
+            focused.wrappedValue = true
+        }
         .contextMenu {
             RowMenu(row: row, list: list, canArchive: canArchive, openInWindow: openInWindow, leave: leave)
         }

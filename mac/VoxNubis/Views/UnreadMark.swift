@@ -57,15 +57,18 @@ struct UnreadMark: View {
                     Circle().strokeBorder(quietColour, lineWidth: 1.5).frame(width: 9, height: 9)
                 }
             case .picture:
+                // On the chosen tile's accent fill the mark turns white, the "@" taking the fill's colour, as an
+                // accent mark there would vanish into it.
                 let size = Self.pictureMark
+                let alert = selected ? Color.white : .accentColor, quiet = selected ? Color.white : Color(nsColor: .systemGray)
                 if row.mentioned {
-                    Text("@").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                    Text("@").font(.system(size: 10, weight: .bold)).foregroundStyle(selected ? Color.accentColor : .white)
                         .frame(width: size, height: size)
-                        .background(Circle().fill(row.badgeAccent ? Color.accentColor : Color(nsColor: .systemGray)))
+                        .background(Circle().fill(row.badgeAccent ? alert : quiet))
                 } else if row.badgeAccent {
-                    Circle().fill(Color.accentColor).frame(width: size, height: size)
+                    Circle().fill(alert).frame(width: size, height: size)
                 } else {
-                    Circle().strokeBorder(Color(nsColor: .systemGray), lineWidth: 2).frame(width: size, height: size)
+                    Circle().strokeBorder(quiet, lineWidth: 2).frame(width: size, height: size)
                 }
             }
         }
@@ -76,6 +79,8 @@ struct UnreadMark: View {
 /// so it reads on the sidebar's material in both appearances.
 struct UnreadOnPicture: ViewModifier {
     let row: ConversationRow
+    /// The tile is the open one, on the accent fill.
+    var selected = false
 
     @ViewBuilder func body(content: Content) -> some View {
         if UnreadMark.isUnread(row) {
@@ -90,7 +95,7 @@ struct UnreadOnPicture: ViewModifier {
                     }
                     .compositingGroup()
                 }
-                .overlay(alignment: .topLeading) { UnreadMark(row: row, place: .picture) }
+                .overlay(alignment: .topLeading) { UnreadMark(row: row, place: .picture, selected: selected) }
         } else {
             content
         }

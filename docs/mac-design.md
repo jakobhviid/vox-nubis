@@ -206,8 +206,11 @@ its own window) opens a conversation in a window of its own: its timeline, compo
 A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars are (`main-window-light.png`).
 
 - **Favorites as a grid** at the top, with no header, as Messages on macOS 27 shows its pinned conversations (`ref-02`):
-  three across, each a round picture of 56 points with the name under it in 11 points, the open one's name in an
-  accent capsule. A one-to-one's presence dot sits at the picture's lower right, 18 points with its mark (a check, a
+  three across, each a round picture of 56 points with the name under it in 11 points. The open one sits on a
+  rounded rectangle (10 points, continuous corners) behind picture and name, as Messages marks a chosen pin and as
+  Linux's tile is drawn: the accent, its name white and semibold and its unread mark white, while the list has the
+  keyboard focus in the window in front; the system's unemphasized selection, the name in the primary colour,
+  otherwise, as the list's rows go grey then. A one-to-one's presence dot sits at the picture's lower right, 18 points with its mark (a check, a
   clock, a handset, the bar; DESIGN.md, "Presence and unread"); an unread one has Messages' unread dot at its upper
   left, 14 points cut into the picture as the presence dot is (filled in the accent while it alerts, a hollow grey
   ring otherwise, "@" for a mention; `UnreadMark`, `UnreadOnPicture`); a call on, a small green handset at its upper
