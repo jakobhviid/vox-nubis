@@ -964,13 +964,17 @@ holds a status code, a URL, a library's words or an "Error:".
 - An important conversation's alerts are urgent, which GNOME shows on Do not disturb too. A sensitive one's carry
   no message text: the server leaves its last message out of the account's conversation list.
 - A new notification alerts once, when the server says it should, and not when it is about the conversation the
-  person is looking at, nor the one shown beside a call. Two notifications about the same message alert once.
+  person is looking at, nor the one shown beside a call. Two notifications about the same message alert once; each
+  reaction alerts, two people reacting to one message too.
 - Only Talk's notifications alert, and a call's does not: a call rings from the conversation list, checked first
   ("The window (Linux)", "Sounds").
   Nextcloud's other apps' notifications are left to the desktop's Nextcloud client.
 - A message's alert reads as the list does: the conversation's name, then the text, "Bob: ..." in a group; in a
-  sensitive conversation, the server's subject in place of the text. Anything else (an invitation, a reminder) is
-  the server's subject over its message.
+  sensitive conversation, the server's subject in place of the text. A reaction to one of the account's messages
+  reads as a reaction, under the conversation's name: "Ben reacted with 👍 to “See you at 5”" ("to your message" in
+  a sensitive conversation); where the platform names the sender itself (the Mac), "Reacted with 👍 to “See you at
+  5”" under Ben's name. Talk's notification of a reaction carries the account's own text as its message, never shown
+  as if the reactor wrote it. Anything else (an invitation, a reminder) is the server's subject over its message.
 - A notification read or dismissed elsewhere is withdrawn from the desktop, at the next fetch of the list.
 - Opening a conversation takes its alerts off the desktop. Reading it dismisses its notifications about what was
   read on the server, on every device.

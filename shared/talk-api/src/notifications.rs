@@ -118,6 +118,26 @@ pub struct NotificationAction {
     pub primary: bool,
 }
 
+/// What a Talk notification is about ([`Notification::kind`]), from what the server gives that its translation does
+/// not change: the object's type and the rich parameters, never the subject's words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotificationKind {
+    /// A message, or a reply to one of the account's: Talk words a reply differently, but gives nothing else to tell
+    /// it by.
+    Message,
+    /// A message that mentions the account (or everyone, or a group or team of its).
+    Mention,
+    /// A reaction to one of the account's messages: its message is the account's own text, its subject names who
+    /// reacted with what (`reaction`).
+    Reaction,
+    /// A reminder the account set on a message.
+    Reminder,
+    /// A call that rings.
+    Call,
+    /// Anything else: an invitation, another app's.
+    Other,
+}
+
 /// Where a Talk notification points.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TalkTarget {
@@ -136,6 +156,33 @@ impl Notification {
             None => (self.object_id.as_str(), None),
         };
         Some(TalkTarget { token: token.to_string(), message_id: message })
+    }
+
+    /// What it is about ([`NotificationKind`]).
+    pub fn kind(&self) -> NotificationKind {
+        if self.app != "spreed" {
+            return NotificationKind::Other;
+        }
+        match self.object_type.as_str() {
+            "call" => NotificationKind::Call,
+            "reminder" => NotificationKind::Reminder,
+            "chat" if self.subject_rich_parameters.contains_key("reaction") => NotificationKind::Reaction,
+            "chat" if self.mentions_the_account() => NotificationKind::Mention,
+            "chat" => NotificationKind::Message,
+            _ => NotificationKind::Other,
+        }
+    }
+
+    /// Whether its message mentions the account (`user`), everyone (the conversation), or a group or team.
+    fn mentions_the_account(&self) -> bool {
+        self.message_rich_parameters.iter().any(|(key, parameter)| {
+            key.starts_with("mention-")
+                && match parameter.kind.as_str() {
+                    "user" => parameter.id == self.user,
+                    "call" | "user-group" | "circle" | "team" => true,
+                    _ => false,
+                }
+        })
     }
 
     /// The subject as segments, mentions and conversations among them ([`rich`]); the plain subject when there is
@@ -221,6 +268,36 @@ mod tests {
         assert_eq!(notification.talk_target(), Some(TalkTarget { token: "75hfsied".into(), message_id: Some(154) }));
         assert!(notification.message_segments().iter().any(|segment| matches!(segment, Segment::Mention(mention) if mention.id == "bob")));
         assert_eq!(notification.timestamp(), Some(1_797_549_648));
+    }
+
+    #[test]
+    fn a_notification_says_what_it_is_about() {
+        let chat = |subject_parameters: serde_json::Value, message_parameters: serde_json::Value| -> Notification {
+            serde_json::from_value(serde_json::json!({
+                "notification_id": 1, "app": "spreed", "user": "ann", "datetime": "2026-12-25T15:04:19+00:00", "object_type": "chat",
+                "object_id": "t/700", "subjectRichParameters": subject_parameters, "messageRichParameters": message_parameters
+            }))
+            .unwrap()
+        };
+        let user = serde_json::json!({"type": "user", "id": "ben", "name": "Ben"});
+        // As Talk 35 sent them in the lab.
+        let reaction = chat(serde_json::json!({"user": user, "reaction": {"type": "highlight", "id": "👍", "name": "👍"}}), serde_json::json!([]));
+        assert_eq!(reaction.kind(), NotificationKind::Reaction);
+        assert_eq!(chat(serde_json::json!({"user": user}), serde_json::json!([])).kind(), NotificationKind::Message);
+        let mention = chat(serde_json::json!({"user": user}), serde_json::json!({"mention-user1": {"type": "user", "id": "ann", "name": "Ann"}}));
+        assert_eq!(mention.kind(), NotificationKind::Mention);
+        let someone_else = chat(serde_json::json!({"user": user}), serde_json::json!({"mention-user1": {"type": "user", "id": "cy", "name": "Cy"}}));
+        assert_eq!(someone_else.kind(), NotificationKind::Message);
+        let everyone = chat(serde_json::json!({"user": user}), serde_json::json!({"mention-call1": {"type": "call", "id": "t", "name": "Design"}}));
+        assert_eq!(everyone.kind(), NotificationKind::Mention);
+        for (object_type, kind) in [("call", NotificationKind::Call), ("reminder", NotificationKind::Reminder), ("room", NotificationKind::Other)] {
+            let mut other = chat(serde_json::json!({}), serde_json::json!([]));
+            other.object_type = object_type.into();
+            assert_eq!(other.kind(), kind, "{object_type}");
+        }
+        let mut files = chat(serde_json::json!({"reaction": {"type": "highlight", "id": "x", "name": "x"}}), serde_json::json!([]));
+        files.app = "files".into();
+        assert_eq!(files.kind(), NotificationKind::Other);
     }
 
     #[test]

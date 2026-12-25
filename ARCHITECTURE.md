@@ -760,7 +760,11 @@ The window's alerts come from this list rather than from the conversation list's
 applies each conversation's notification level and does not notify a conversation the person has open on another
 device, and a notification read or dismissed there goes from the list, so its alert goes too, which a count that grew
 cannot tell. As history and waiting never mark notifications read, the app dismisses a conversation's notifications
-about what it marked read when it marks the conversation read.
+about what it marked read when it marks the conversation read. What a notification is about
+(`talk_api::notifications::Notification::kind`: a message, a mention, a reaction, a reminder, a call) is read from
+its object type and rich parameters, never from the subject's words, which the server translates into the account's
+language; a reply reads as a message, as Talk gives nothing else to tell it by. A reaction's notification carries the
+account's own text as its message, so it is worded as a reaction and alerts by its own id.
 
 **Settings answer the conversation.** Every conversation setting answers the conversation as it is after the change,
 so an app replaces what it holds rather than fetching again. Talk's reasons for a refusal are the error's message

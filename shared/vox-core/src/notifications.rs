@@ -10,7 +10,9 @@
 //! - Only Talk's own notifications alert, and not a call's: a call rings from the conversation list, its notification
 //!   coming and going with the ring (ARCHITECTURE.md, "Calls"). Other apps' notifications are theirs to show.
 //! - The same thing never alerts twice: two notifications about one Talk message (a mention and a reply, say) alert
-//!   as one, by what they point at.
+//!   as one, by what they point at. Reactions are each their own: two people reacting to one message are two alerts.
+//! - A reaction is worded as one ("Ben reacted with 👍 to “See you at 5”"): Talk's notification about it carries the
+//!   account's own text as its message, which read as a message would put the account's words in the reactor's mouth.
 //! - A notification gone from the server (dismissed on another device, or read there) is withdrawn from the desktop.
 //!   The server lists only its newest [`PAGE_LIMIT`]: when a list is full, those older than its oldest have fallen off
 //!   it, not gone, and stay (so a burst of messages does not withdraw an unread mention). One that comes back from
@@ -23,7 +25,7 @@ use crate::i18n::tr;
 use crate::sounds::SoundChoice;
 use std::collections::{BTreeMap, HashSet};
 use talk_api::conversations::ConversationType;
-use talk_api::notifications::{Notification, NotificationsPage};
+use talk_api::notifications::{Notification, NotificationKind, NotificationsPage};
 use talk_api::user_status::StatusType;
 
 /// How many notifications the server lists at most, newest first (the notifications app's own limit).
@@ -132,7 +134,7 @@ impl Inbox {
 
 /// Whether a notification alerts here: Talk's, other than a call's.
 fn alerts_here(notification: &Notification) -> bool {
-    notification.app == "spreed" && notification.object_type != "call"
+    notification.app == "spreed" && notification.kind() != NotificationKind::Call
 }
 
 /// What a notification says on the desktop.
@@ -153,8 +155,8 @@ pub struct About<'a> {
 
 /// The words of an alert. A message in a conversation the list has reads as a message would in the list: the
 /// conversation's name over the text, "Bob: ..." in a group; in a sensitive conversation, the server's subject
-/// ("Bob sent a message in conversation ...") in place of the text. Anything else (an invitation, a reminder) is
-/// the server's subject over its message.
+/// ("Bob sent a message in conversation ...") in place of the text. A reaction reads as one, under the conversation's
+/// name ([`reacted`]). Anything else (an invitation, a reminder) is the server's subject over its message.
 pub fn alert(notification: &Notification, about: Option<About>) -> Alert {
     let one_line = |text: String| Some(text.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|text| !text.is_empty());
     // The subject names people (no `@`), as a system message does; the message mentions them.
@@ -170,6 +172,10 @@ pub fn alert(notification: &Notification, about: Option<About>) -> Alert {
         talk_api::rich::plain_text(&notification.message_rich, &notification.message_rich_parameters)
     });
     match about {
+        Some(about) if notification.kind() == NotificationKind::Reaction => {
+            let text = message.filter(|_| !about.sensitive);
+            Alert { title: about.name.to_string(), body: reacted(notification, text.as_deref(), true).or(Some(subject).filter(|subject| !subject.is_empty())) }
+        }
         Some(about) if notification.object_type == "chat" => {
             let body = if about.sensitive {
                 Some(subject).filter(|subject| !subject.is_empty())
@@ -187,6 +193,30 @@ pub fn alert(notification: &Notification, about: Option<About>) -> Alert {
             None => Alert { title: subject, body: message },
         },
     }
+}
+
+/// A reaction's words: "Ben reacted with 👍 to “See you at 5”", or "... to your message" without `text` (the message's,
+/// left out in a sensitive conversation); without the name ("Reacted with 👍 ...") for a platform that names the
+/// sender itself (`named`: false). None where the notification does not say who reacted with what.
+fn reacted(notification: &Notification, text: Option<&str>, named: bool) -> Option<String> {
+    use crate::i18n::fill;
+    let parameters = &notification.subject_rich_parameters;
+    let reaction = parameters.get("reaction").map(|reaction| reaction.name.as_str()).filter(|reaction| !reaction.is_empty())?;
+    let name = parameters.get("user").or_else(|| parameters.get("guest")).map(|user| user.name.as_str()).filter(|name| !name.is_empty())?;
+    let words = match (named, text) {
+        // Translators: a notification: {name} reacted to one of your messages; {reaction} is the emoji, {message} the
+        // message's text.
+        (true, Some(message)) => fill(tr("{name} reacted with {reaction} to “{message}”"), &[("name", &name), ("reaction", &reaction), ("message", &message)]),
+        // Translators: a notification: {name} reacted to one of your messages; {reaction} is the emoji.
+        (true, None) => fill(tr("{name} reacted with {reaction} to your message"), &[("name", &name), ("reaction", &reaction)]),
+        // Translators: a notification under the name of whoever reacted to one of your messages; {reaction} is the
+        // emoji, {message} the message's text.
+        (false, Some(message)) => fill(tr("Reacted with {reaction} to “{message}”"), &[("reaction", &reaction), ("message", &message)]),
+        // Translators: a notification under the name of whoever reacted to one of your messages; {reaction} is the
+        // emoji.
+        (false, None) => fill(tr("Reacted with {reaction} to your message"), &[("reaction", &reaction)]),
+    };
+    Some(words)
 }
 
 /// What the person chose about alerts (SPEC.md, "Notifications" and "Sounds"): whether notifications show, and when
@@ -279,7 +309,13 @@ pub fn posting(inbox: &Inbox, ids: &[i64], list: &ConversationList, alerting: &A
         important |= urgent;
         let group = conversation.filter(|conversation| conversation.kind != ConversationType::OneToOne).map(|conversation| conversation.display_name.clone());
         let sender = sender(notification);
-        let said = sender.as_ref().and(about).and_then(|about| alert(notification, Some(About { one_to_one: true, ..about })).body);
+        let said = match notification.kind() {
+            NotificationKind::Reaction => sender.as_ref().and(about).and_then(|about| {
+                let text = alert(notification, None).body.filter(|_| !about.sensitive);
+                reacted(notification, text.as_deref(), false)
+            }),
+            _ => sender.as_ref().and(about).and_then(|about| alert(notification, Some(About { one_to_one: true, ..about })).body),
+        };
         posting.posted.push(Posted {
             id: *id,
             alert: alert(notification, about),
@@ -353,8 +389,12 @@ pub fn reply_not_sent(name: &str, reason: Option<&str>) -> Alert {
     Alert { title, body: Some(body) }
 }
 
-/// What a notification points at: for Talk the conversation and message, otherwise the app's object.
+/// What a notification points at: for Talk the conversation and message, otherwise the app's object. A reaction is
+/// its own, by its id: it points at the account's message, which each reaction to it points at too.
 fn target_key(notification: &Notification) -> String {
+    if notification.kind() == NotificationKind::Reaction {
+        return format!("spreed/reaction/{}", notification.notification_id);
+    }
     match notification.talk_target() {
         Some(talk_api::notifications::TalkTarget { token, message_id: Some(message_id) }) => format!("spreed/{token}/{message_id}"),
         _ => format!("{}/{}/{}/{}", notification.app, notification.object_type, notification.object_id, notification.notification_id),
@@ -505,6 +545,55 @@ mod tests {
         let unknown = alert(&chat("Bob"), None);
         assert_eq!(unknown.title, "Bob mentioned you in conversation Design review");
         assert_eq!(unknown.body.as_deref(), Some("Hi @Alice, can you check"));
+    }
+
+    /// Ben's reaction to the account's message 700, as Talk 35 sent it in the lab.
+    fn reaction(id: i64, by: &str, emoji: &str) -> Notification {
+        serde_json::from_value(serde_json::json!({
+            "notification_id": id, "app": "spreed", "user": "ann", "datetime": "2026-12-25T15:04:19+00:00", "object_type": "chat",
+            "object_id": "abc/700", "subject": format!("{by} reacted with {emoji} to your private message"),
+            "subjectRich": "{user} reacted with {reaction} to your private message",
+            "subjectRichParameters": {"user": {"type": "user", "id": by.to_lowercase(), "name": by}, "call": {"type": "call", "id": "70", "name": by},
+                "reaction": {"type": "highlight", "id": emoji, "name": emoji}},
+            "message": "See you at 5", "messageRich": "See you at 5", "messageRichParameters": [], "shouldNotify": true
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_reaction_is_worded_as_a_reaction_not_as_their_message() {
+        let one_to_one = About { name: "Ben", one_to_one: true, sensitive: false };
+        let words = alert(&reaction(1, "Ben", "👍"), Some(one_to_one));
+        assert_eq!(words, Alert { title: "Ben".into(), body: Some("Ben reacted with 👍 to “See you at 5”".into()) });
+        let group = About { name: "Design review", one_to_one: false, sensitive: false };
+        assert_eq!(alert(&reaction(1, "Ben", "👍"), Some(group)).body.as_deref(), Some("Ben reacted with 👍 to “See you at 5”"), "never \"Ben: See you at 5\"");
+        let sensitive = About { sensitive: true, ..group };
+        assert_eq!(alert(&reaction(1, "Ben", "👍"), Some(sensitive)).body.as_deref(), Some("Ben reacted with 👍 to your message"));
+    }
+
+    #[test]
+    fn a_reactions_said_is_the_reaction() {
+        let mut inbox = Inbox::default();
+        inbox.apply(page(vec![]), None);
+        let changes = inbox.apply(page(vec![reaction(5, "Ben", "👍")]), None);
+        let mut list = ConversationList::default();
+        list.upsert(serde_json::from_value(serde_json::json!({
+            "id": 1, "token": "abc", "type": 1, "displayName": "Ben", "participantType": 1, "lastActivity": 1
+        }))
+        .unwrap());
+        let posting = posting(&inbox, &changes.alert, &list, &Alerting::default(), None);
+        let posted = &posting.posted[0];
+        assert_eq!(posted.sender.as_ref().map(|sender| sender.name.as_str()), Some("Ben"), "the reactor, for their picture");
+        assert_eq!(posted.said.as_deref(), Some("Reacted with 👍 to “See you at 5”"), "under Ben's name, never the account's text alone");
+        assert_eq!(posted.alert.body.as_deref(), Some("Ben reacted with 👍 to “See you at 5”"));
+    }
+
+    #[test]
+    fn a_second_reaction_to_one_message_alerts() {
+        let mut inbox = Inbox::default();
+        inbox.apply(page(vec![]), None);
+        assert_eq!(inbox.apply(page(vec![reaction(5, "Ben", "👍")]), None).alert, vec![5]);
+        assert_eq!(inbox.apply(page(vec![reaction(5, "Ben", "👍"), reaction(6, "Cy", "🎉")]), None).alert, vec![6], "each reaction is its own");
     }
 
     #[test]

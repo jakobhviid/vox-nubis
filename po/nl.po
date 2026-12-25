@@ -1096,7 +1096,7 @@ msgstr ""
 #: linux/vox-nubis/src/person_composer.rs:30
 #: linux/vox-nubis/src/shortcuts.rs:77
 #: linux/vox-nubis/src/threads_panel.rs:570
-#: shared/vox-core/src/notifications.rs:325
+#: shared/vox-core/src/notifications.rs:367
 #: mac/VoxNubis/App/ComposerModel.swift:307
 #: mac/VoxNubis/Views/BreakoutRooms.swift:160
 #: mac/VoxNubis/Views/Composer.swift:140
@@ -2483,8 +2483,8 @@ msgstr ""
 #: linux/vox-nubis/src/message.rs:429
 #: linux/vox-nubis/src/message.rs:1986
 #: linux/vox-nubis/src/message.rs:2359
-#: shared/vox-core/src/notifications.rs:324
-#: shared/vox-core/src/notifications.rs:327
+#: shared/vox-core/src/notifications.rs:366
+#: shared/vox-core/src/notifications.rs:369
 #: mac/VoxNubis/App/Commands.swift:392
 #: mac/VoxNubis/Views/TimelineRows.swift:1018
 #: mac/VoxNubis/Views/TimelineRows.swift:1077
@@ -4544,7 +4544,7 @@ msgstr ""
 #. A conversation's menu item.
 #: linux/vox-nubis/src/window.rs:2301
 #: linux/vox-nubis/src/window.rs:2802
-#: shared/vox-core/src/notifications.rs:328
+#: shared/vox-core/src/notifications.rs:370
 #: shared/vox-core/src/palette/commands.rs:207
 #: mac/VoxNubis/Views/Sidebar.swift:480
 msgid "Mark as Read"
@@ -5783,7 +5783,7 @@ msgstr ""
 #. beside one's own message that could not be sent: {reason} is why.
 #. why a reply typed in a notification was not sent; {reason} is the server's refusal in words.
 #: shared/vox-core/src/labels.rs:37
-#: shared/vox-core/src/notifications.rs:343
+#: shared/vox-core/src/notifications.rs:385
 msgid "Not sent: {reason}"
 msgstr ""
 
@@ -6045,18 +6045,38 @@ msgstr ""
 msgid "Microphone on"
 msgstr ""
 
+#. a notification: {name} reacted to one of your messages; {reaction} is the emoji, {message} the message's text.
+#: shared/vox-core/src/notifications.rs:209
+msgid "{name} reacted with {reaction} to “{message}”"
+msgstr ""
+
+#. a notification: {name} reacted to one of your messages; {reaction} is the emoji.
+#: shared/vox-core/src/notifications.rs:211
+msgid "{name} reacted with {reaction} to your message"
+msgstr ""
+
+#. a notification under the name of whoever reacted to one of your messages; {reaction} is the emoji, {message} the message's text.
+#: shared/vox-core/src/notifications.rs:214
+msgid "Reacted with {reaction} to “{message}”"
+msgstr ""
+
+#. a notification under the name of whoever reacted to one of your messages; {reaction} is the emoji.
+#: shared/vox-core/src/notifications.rs:217
+msgid "Reacted with {reaction} to your message"
+msgstr ""
+
 #. a missed call's notification action, which calls the person (or the group) back.
-#: shared/vox-core/src/notifications.rs:330
+#: shared/vox-core/src/notifications.rs:372
 msgid "Call Back"
 msgstr ""
 
 #. the title of a notification after a reply typed in a notification could not be sent. {name} is the conversation's name.
-#: shared/vox-core/src/notifications.rs:340
+#: shared/vox-core/src/notifications.rs:382
 msgid "Your reply to {name} was not sent"
 msgstr ""
 
 #. a reply typed in a notification that could not go now: it waits in the conversation.
-#: shared/vox-core/src/notifications.rs:345
+#: shared/vox-core/src/notifications.rs:387
 msgid "It waits in the conversation, and goes when you open it."
 msgstr ""
 
