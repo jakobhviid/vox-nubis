@@ -176,6 +176,8 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
     var onPicture: (@Sendable (VideoPicture) -> Void)?
     /// The camera stopped by itself (unplugged, taken, interrupted), with the system's words for the log.
     var onStopped: (@Sendable (String) -> Void)?
+    /// What `onStopped` says when the Mac has no camera at all.
+    static let noCamera = "no camera"
 
     private let queue = DispatchQueue(label: "dev.hviid.VoxNubis.camera", qos: .userInitiated)
     private var session: AVCaptureSession?
@@ -193,10 +195,16 @@ final class CameraCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
                 startTest()
                 return
             }
-            guard let device = Devices.camera(named: name), let input = try? AVCaptureDeviceInput(device: device) else {
+            guard let device = Devices.camera(named: name) else {
                 Log.call.error("camera: none to start (\(name.isEmpty ? "the system's default" : name, privacy: .public))")
                 running = false
-                onStopped?("no camera")
+                onStopped?(Self.noCamera)
+                return
+            }
+            guard let input = try? AVCaptureDeviceInput(device: device) else {
+                Log.call.error("camera: \(device.localizedName, privacy: .public) cannot be opened")
+                running = false
+                onStopped?("the camera cannot be opened")
                 return
             }
             let session = AVCaptureSession()

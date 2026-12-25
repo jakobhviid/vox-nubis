@@ -644,7 +644,7 @@ msgstr "Del skærm"
 #: linux/vox-nubis/src/message.rs:1089
 #: shared/vox-core/src/labels.rs:63
 #: shared/vox-core/src/reactions.rs:59
-#: mac/VoxNubis/App/CallModel.swift:577
+#: mac/VoxNubis/App/CallModel.swift:579
 #: mac/VoxNubis/Views/CallWindow.swift:389
 #: mac/VoxNubis/Views/CallWindow.swift:393
 #: mac/VoxNubis/Views/ThreadPane.swift:385
@@ -4576,7 +4576,7 @@ msgstr "Vælg en fra listen, eller start en ny."
 #. Under the conversation's name in its toolbar, while its call runs.
 #: linux/vox-nubis/src/window.rs:3510
 #: linux/vox-nubis/src/window.rs:3647
-#: shared/vox-core/src/conversations.rs:252
+#: shared/vox-core/src/conversations.rs:257
 #: mac/VoxNubis/Views/MainWindow.swift:281
 msgid "A call is on"
 msgstr "Der er et opkald i gang"
@@ -5016,28 +5016,28 @@ msgid "the file cannot be read on this computer"
 msgstr "filen kan ikke læses på denne computer"
 
 #. the conversation list's preview of one's own last message. {text} is the message.
-#: shared/vox-core/src/conversations.rs:75
+#: shared/vox-core/src/conversations.rs:80
 msgid "You: {text}"
 msgstr "Dig: {text}"
 
 #. what a screen reader says for a conversation whose typed and unsent message shows in the list. {text} is that message.
-#: shared/vox-core/src/conversations.rs:109
+#: shared/vox-core/src/conversations.rs:114
 msgid "Draft: {text}"
 msgstr "Kladde: {text}"
 
 #. the open conversation's subtitle while one is in its call.
-#: shared/vox-core/src/conversations.rs:160
+#: shared/vox-core/src/conversations.rs:165
 msgid "In a call"
 msgstr "I et opkald"
 
 #. the open conversation's subtitle while one is in its call. {line} is the rest of the subtitle ("4 people · 1 online").
-#: shared/vox-core/src/conversations.rs:163
+#: shared/vox-core/src/conversations.rs:168
 msgid "In a call · {line}"
 msgstr "I et opkald · {line}"
 
 #. the tooltip of the crossed-out bell on a conversation's row, and what a screen reader says at the end of the row, when the conversation's notifications are off.
 #. What VoiceOver says at the end of a conversation's row when its notifications are off.
-#: shared/vox-core/src/conversations.rs:205
+#: shared/vox-core/src/conversations.rs:210
 #: mac/VoxNubis/Views/ConversationRowView.swift:62
 #: mac/VoxNubis/Views/Sidebar.swift:318
 msgid "Notifications off"
@@ -5046,7 +5046,7 @@ msgstr "Notifikationer slået fra"
 #. what a screen reader says for a conversation's unread badge.
 #. the chat badge on the small call window. {count} is how many messages of the call's conversation are unread; a click opens the chat.
 #. A conversation's tooltip in the sidebar while it has unread messages.
-#: shared/vox-core/src/conversations.rs:227
+#: shared/vox-core/src/conversations.rs:232
 #: shared/vox-core/src/mini_call.rs:359
 #: mac/VoxNubis/Views/UnreadMark.swift:37
 msgid "{count} unread message"
@@ -5056,7 +5056,7 @@ msgstr[1] "{count} ulæste beskeder"
 
 #. what a screen reader says for a conversation's unread badge when one was mentioned. {words} is "4 unread messages".
 #. A conversation's tooltip in the sidebar when one was mentioned. {words} is 4 unread messages.
-#: shared/vox-core/src/conversations.rs:230
+#: shared/vox-core/src/conversations.rs:235
 #: mac/VoxNubis/Views/UnreadMark.swift:39
 msgid "{words}, mentioned"
 msgstr "{words}, du er omtalt"
@@ -6957,8 +6957,15 @@ msgstr "{line} · Optager"
 msgid "The camera is not allowed: System Settings, Privacy & Security, Camera"
 msgstr "Kameraet er ikke tilladt: Systemindstillinger, Anonymitet & sikkerhed, Kamera"
 
+#. In the call window, when the camera was asked for and the Mac has none.
+#. Settings, Audio and Video, where the camera's preview would be.
+#: mac/VoxNubis/App/CallModel.swift:478
+#: mac/VoxNubis/Views/SettingsAudioVideo.swift:66
+msgid "No camera connected"
+msgstr "Intet kamera tilsluttet"
+
 #. In the call window, when the camera stopped by itself.
-#: mac/VoxNubis/App/CallModel.swift:477
+#: mac/VoxNubis/App/CallModel.swift:479
 msgid "The camera stopped: it may have been unplugged or taken by another app"
 msgstr "Kameraet stoppede: det kan være taget ud eller i brug i en anden app"
 
@@ -8089,11 +8096,6 @@ msgstr "Afspil testlyd"
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:58
 msgid "A short chime on the chosen speakers"
 msgstr "En kort klokkelyd i de valgte højttalere"
-
-#. Settings, Audio and Video, where the camera's preview would be.
-#: mac/VoxNubis/Views/SettingsAudioVideo.swift:66
-msgid "No camera connected"
-msgstr "Intet kamera tilsluttet"
 
 #. Settings, Audio and Video, under Video Effects: macOS's own effects, as macOS names them.
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:83

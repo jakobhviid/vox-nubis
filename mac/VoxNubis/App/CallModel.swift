@@ -470,11 +470,13 @@ final class CallModel {
         if cameraOn { camera.start(camera: name, testSource: LaunchArguments.current.testCamera) }
     }
 
-    /// The camera stopped by itself: off, with words the person can act on.
+    /// The camera stopped by itself, or there is none: off, with words the person can act on.
     private func cameraStopped(_ why: String) {
         guard cameraOn else { return }
         Log.call.error("camera: stopped: \(why, privacy: .public)")
-        cameraProblem = tr("The camera stopped: it may have been unplugged or taken by another app", comment: "In the call window, when the camera stopped by itself.")
+        cameraProblem = why == CameraCapture.noCamera
+            ? tr("No camera connected", comment: "In the call window, when the camera was asked for and the Mac has none.")
+            : tr("The camera stopped: it may have been unplugged or taken by another app", comment: "In the call window, when the camera stopped by itself.")
         cameraOn = false
         camera.stop()
         forgetPicture(VideoTiles.own)

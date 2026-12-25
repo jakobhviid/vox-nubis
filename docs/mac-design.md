@@ -1132,7 +1132,9 @@ call bar, the toolbar's capsule, "You are muted" and push to talk are as below; 
   edges, the setting off, the place across launches, VoiceOver's announcements.
 - **The incoming call panel** says "Vox Nubis · Call", and rings with the chosen ringtone (`Ringer`). While the app is in the background, the ring's notification is posted too, silently, so the
   call waits in Notification Center should the panel be missed; with the app active, the panel alone.
-- **The camera** sends 360 lines in its own shape and a share 720 lines at 15 a second.
+- **The camera** sends 360 lines in its own shape and a share 720 lines at 15 a second. Asked for on a Mac with
+  none, it stays off and the sheet and the window say "No camera connected"; one that stops by itself says "The camera
+  stopped: it may have been unplugged or taken by another app".
 - **The call bar's Join** is a green button with a small chevron menu beside it holding Join with Video (a menu
   button takes no tint on macOS). The toolbar's video button starts or joins with the camera on; in a call it turns
   the camera on and off.
