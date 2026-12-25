@@ -693,6 +693,10 @@ control with three tabs:
 - **Shared:** the pinned messages, then Talk's kinds (Photos and Videos as a grid that opens in Quick Look, Files,
   Links, Polls, ...), each with Show All.
 
+The header and the tabs stay at the top on every tab. A tab with nothing to show (Nothing Shared Yet, or what could
+not be read) says so at its top, under the tabs, where the other tabs' content starts, rather than in the middle of a
+tall inspector, far from the tabs that were clicked.
+
 Linux pushes pages in its panel (GNOME's navigation view). A Mac inspector uses tabs and sections rather than a back
 stack (Xcode's, Keynote's and Finder's Get Info do), so each part is one click from any other.
 

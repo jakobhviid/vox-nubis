@@ -1881,21 +1881,21 @@ msgstr ""
 
 #. The details inspector, People: the mark of someone in the call.
 #: linux/vox-nubis/src/details.rs:1210
-#: mac/VoxNubis/Views/DetailsInspector.swift:447
-#: mac/VoxNubis/Views/DetailsInspector.swift:447
+#: mac/VoxNubis/Views/DetailsInspector.swift:448
+#: mac/VoxNubis/Views/DetailsInspector.swift:448
 msgid "In the Call"
 msgstr ""
 
 #. a participant's menu, for a moderator.
 #. A participant's menu item.
 #: linux/vox-nubis/src/details.rs:1219
-#: mac/VoxNubis/Views/DetailsInspector.swift:471
+#: mac/VoxNubis/Views/DetailsInspector.swift:472
 msgid "Make Moderator"
 msgstr ""
 
 #. A participant's menu item.
 #: linux/vox-nubis/src/details.rs:1222
-#: mac/VoxNubis/Views/DetailsInspector.swift:472
+#: mac/VoxNubis/Views/DetailsInspector.swift:473
 msgid "Remove as Moderator"
 msgstr ""
 
@@ -1903,14 +1903,14 @@ msgstr ""
 #. A participant's menu item: what that person may do.
 #: linux/vox-nubis/src/details.rs:1225
 #: mac/VoxNubis/Views/DetailsInspector.swift:271
-#: mac/VoxNubis/Views/DetailsInspector.swift:473
+#: mac/VoxNubis/Views/DetailsInspector.swift:474
 msgid "Permissions…"
 msgstr ""
 
 #. for someone invited by email who has not joined yet.
 #. A participant's menu item, for someone invited by email.
 #: linux/vox-nubis/src/details.rs:1229
-#: mac/VoxNubis/Views/DetailsInspector.swift:474
+#: mac/VoxNubis/Views/DetailsInspector.swift:475
 msgid "Send Invitation Again"
 msgstr ""
 
@@ -1920,14 +1920,14 @@ msgstr ""
 
 #. A participant's menu item: bans them, after asking.
 #: linux/vox-nubis/src/details.rs:1237
-#: mac/VoxNubis/Views/DetailsInspector.swift:478
+#: mac/VoxNubis/Views/DetailsInspector.swift:479
 msgid "Ban…"
 msgstr ""
 
 #. The details inspector, People: a participant's menu; its tooltip and name for VoiceOver.
 #: linux/vox-nubis/src/details.rs:1240
-#: mac/VoxNubis/Views/DetailsInspector.swift:455
 #: mac/VoxNubis/Views/DetailsInspector.swift:456
+#: mac/VoxNubis/Views/DetailsInspector.swift:457
 msgid "Participant Actions"
 msgstr ""
 
@@ -1991,19 +1991,19 @@ msgstr ""
 
 #. The details inspector, Shared, when they could not be read.
 #: linux/vox-nubis/src/details.rs:1397
-#: mac/VoxNubis/Views/DetailsInspector.swift:552
+#: mac/VoxNubis/Views/DetailsInspector.swift:563
 msgid "Cannot Show the Shared Items"
 msgstr ""
 
 #. The details inspector, Shared, while nothing was shared.
 #: linux/vox-nubis/src/details.rs:1402
-#: mac/VoxNubis/Views/DetailsInspector.swift:530
+#: mac/VoxNubis/Views/DetailsInspector.swift:540
 msgid "Nothing Shared Yet"
 msgstr ""
 
 #. The details inspector, Shared, under Nothing Shared Yet.
 #: linux/vox-nubis/src/details.rs:1402
-#: mac/VoxNubis/Views/DetailsInspector.swift:531
+#: mac/VoxNubis/Views/DetailsInspector.swift:541
 msgid "Pictures, files, links and polls shared here show up here."
 msgstr ""
 
@@ -2013,13 +2013,13 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:1408
 #: linux/vox-nubis/src/message.rs:895
 #: shared/vox-core/src/labels.rs:71
-#: mac/VoxNubis/Views/DetailsInspector.swift:537
+#: mac/VoxNubis/Views/DetailsInspector.swift:548
 msgid "Pinned"
 msgstr ""
 
 #. The details inspector, Shared: shows all of a kind of item.
 #: linux/vox-nubis/src/details.rs:1417
-#: mac/VoxNubis/Views/DetailsInspector.swift:569
+#: mac/VoxNubis/Views/DetailsInspector.swift:581
 msgid "Show All"
 msgstr ""
 
@@ -2031,8 +2031,8 @@ msgstr ""
 
 #. The details inspector, Shared: goes to the message an item was shared in.
 #: linux/vox-nubis/src/details.rs:1562
-#: mac/VoxNubis/Views/DetailsInspector.swift:592
-#: mac/VoxNubis/Views/DetailsInspector.swift:713
+#: mac/VoxNubis/Views/DetailsInspector.swift:604
+#: mac/VoxNubis/Views/DetailsInspector.swift:725
 msgid "Go to the Message"
 msgstr ""
 
@@ -2046,8 +2046,8 @@ msgstr ""
 #: linux/vox-nubis/src/player.rs:133
 #: linux/vox-nubis/src/viewer.rs:87
 #: mac/VoxNubis/App/Commands.swift:89
-#: mac/VoxNubis/Views/DetailsInspector.swift:667
-#: mac/VoxNubis/Views/DetailsInspector.swift:696
+#: mac/VoxNubis/Views/DetailsInspector.swift:679
+#: mac/VoxNubis/Views/DetailsInspector.swift:708
 #: mac/VoxNubis/Views/PlayerWindow.swift:243
 #: mac/VoxNubis/Views/PlayerWindow.swift:323
 #: mac/VoxNubis/Views/TimelineTable.swift:733
@@ -2069,8 +2069,8 @@ msgstr ""
 #: linux/vox-nubis/src/player.rs:345
 #: linux/vox-nubis/src/preferences.rs:561
 #: linux/vox-nubis/src/preferences.rs:583
-#: mac/VoxNubis/Views/DetailsInspector.swift:691
-#: mac/VoxNubis/Views/DetailsInspector.swift:695
+#: mac/VoxNubis/Views/DetailsInspector.swift:703
+#: mac/VoxNubis/Views/DetailsInspector.swift:707
 #: mac/VoxNubis/Views/SettingsWindow.swift:207
 #: mac/VoxNubis/Views/SettingsWindow.swift:208
 #: mac/VoxNubis/Views/TimelineTable.swift:730
@@ -2087,8 +2087,8 @@ msgstr ""
 #: linux/vox-nubis/src/message.rs:1991
 #: linux/vox-nubis/src/viewer.rs:88
 #: shared/vox-core/src/palette/commands.rs:217
-#: mac/VoxNubis/Views/DetailsInspector.swift:702
-#: mac/VoxNubis/Views/DetailsInspector.swift:717
+#: mac/VoxNubis/Views/DetailsInspector.swift:714
+#: mac/VoxNubis/Views/DetailsInspector.swift:729
 #: mac/VoxNubis/Views/Sidebar.swift:397
 #: mac/VoxNubis/Views/TimelineTable.swift:742
 msgid "Open in Browser"
@@ -6964,8 +6964,8 @@ msgstr ""
 #. A File menu item: saves the focused message's file in the Downloads folder.
 #. The player's toolbar button, and a File menu item: saves the file in the Downloads folder.
 #: mac/VoxNubis/App/Commands.swift:87
-#: mac/VoxNubis/Views/DetailsInspector.swift:668
-#: mac/VoxNubis/Views/DetailsInspector.swift:697
+#: mac/VoxNubis/Views/DetailsInspector.swift:680
+#: mac/VoxNubis/Views/DetailsInspector.swift:709
 #: mac/VoxNubis/Views/PlayerWindow.swift:241
 #: mac/VoxNubis/Views/TimelineTable.swift:732
 msgid "Save to Downloads"
@@ -7114,9 +7114,9 @@ msgstr ""
 
 #. A Message menu item, as Finder names it: a preview of the message's file.
 #: mac/VoxNubis/App/Commands.swift:434
-#: mac/VoxNubis/Views/DetailsInspector.swift:666
-#: mac/VoxNubis/Views/DetailsInspector.swift:691
-#: mac/VoxNubis/Views/DetailsInspector.swift:695
+#: mac/VoxNubis/Views/DetailsInspector.swift:678
+#: mac/VoxNubis/Views/DetailsInspector.swift:703
+#: mac/VoxNubis/Views/DetailsInspector.swift:707
 #: mac/VoxNubis/Views/TimelineTable.swift:734
 msgid "Quick Look"
 msgstr ""
@@ -7771,18 +7771,18 @@ msgid "Search People"
 msgstr ""
 
 #. A participant's menu item: removes them from the conversation, after asking.
-#: mac/VoxNubis/Views/DetailsInspector.swift:476
+#: mac/VoxNubis/Views/DetailsInspector.swift:477
 msgid "Remove…"
 msgstr ""
 
 #. The tooltip of a poll in the timeline.
-#: mac/VoxNubis/Views/DetailsInspector.swift:708
+#: mac/VoxNubis/Views/DetailsInspector.swift:720
 #: mac/VoxNubis/Views/TimelineRows.swift:815
 msgid "Open the Poll"
 msgstr ""
 
 #. A poll message's menu item: opens the poll's sheet.
-#: mac/VoxNubis/Views/DetailsInspector.swift:712
+#: mac/VoxNubis/Views/DetailsInspector.swift:724
 #: mac/VoxNubis/Views/TimelineRows.swift:1040
 #: mac/VoxNubis/Views/TimelineTable.swift:718
 msgid "Open Poll"

@@ -419,6 +419,7 @@ private struct PeopleTab: View {
                 .scrollContentBackground(.hidden)
             } else if let failure = model.peopleFailure {
                 ContentUnavailableView(tr("Cannot Show the Participants", comment: "The details inspector, People, when they could not be read."), systemImage: "exclamationmark.triangle", description: Text(failure))
+                    .tabNote()
             } else {
                 ProgressView().frame(maxHeight: .infinity)
             }
@@ -518,6 +519,15 @@ struct ParticipantPicture: View {
 
 // MARK: Shared
 
+private extension View {
+    /// A tab's note in place of its content (nothing shared, or what could not be read): at the top of the tab, under
+    /// the tabs, where the other tabs' content starts, so the header above stays where it is on every tab. Without the
+    /// height, the inspector centred the header and the note together.
+    func tabNote() -> some View {
+        padding(.top, 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
 /// The pins, then Talk's kinds, each with Show All: pictures and videos as a grid that opens in Quick Look (a video
 /// in the app's player), files, links, polls and the rest as rows.
 private struct SharedTab: View {
@@ -529,6 +539,7 @@ private struct SharedTab: View {
                 if shared.pinned.isEmpty && shared.sections.isEmpty {
                     ContentUnavailableView(tr("Nothing Shared Yet", comment: "The details inspector, Shared, while nothing was shared."), systemImage: "folder",
                                            description: Text(tr("Pictures, files, links and polls shared here show up here.", comment: "The details inspector, Shared, under Nothing Shared Yet.")))
+                        .tabNote()
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 16) {
@@ -550,6 +561,7 @@ private struct SharedTab: View {
                 }
             } else if let failure = model.sharedFailure {
                 ContentUnavailableView(tr("Cannot Show the Shared Items", comment: "The details inspector, Shared, when they could not be read."), systemImage: "exclamationmark.triangle", description: Text(failure))
+                    .tabNote()
             } else {
                 ProgressView().frame(maxHeight: .infinity)
             }
