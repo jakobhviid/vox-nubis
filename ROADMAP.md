@@ -41,7 +41,8 @@ Agreed with the maintainer on 2026-12-25, after 2.0.0, in this order:
   gap 1.
 - (both) **A preview of one's own screen share** (Linux's Compact View, the Mac's mini window). `docs/parity.md`'s gap
   3.
-- (Linux) **A cached conversation list:** started without the server, Linux shows no list (it is not cached), so
+- (Linux) **A cached conversation list** (the store's design proposes building it in its stage 2 for both apps
+  instead, `docs/store.md` D10; the maintainer decides): started without the server, Linux shows no list (it is not cached), so
   cached runs are reached only after the app has connected and lost the server again.
 - (both) **The website** (a priority before the public release, the maintainer, 2026-12-23): `site/` has a first page
   and the feed; Verso's full page is the pattern (`style.css`, the screenshots, `llms.txt`, the social preview; Verso's
@@ -55,6 +56,21 @@ Agreed with the maintainer on 2026-12-25, after 2.0.0, in this order:
 account on it.
 
 ### One state for each account, in the core
+
+**The design is `docs/store.md`** (2026-12-25): today's state and its routes with file and line, the model, intents
+and the pending layer, refresh, the rule that only the person writes, SQLite as the one persistence layer, the bridge
+as a feed, calls and notifications, what more than one account and MCP need, the stages (0 groundwork; 1 the list
+and archive; 2 persistence; 3 read state and threads; 4a the apps' derived state; 4b rings, notifications and the
+call manager; 5 targeted refresh) each with its files, tests, lab checks and how to back out, and the decisions D1 to
+D14 with recommendations, **waiting for the maintainer** before stage 0. Where this section and the design differ,
+the design is the later word: Client Push names no conversation (only the notifications list's diff does), and the 30
+s list poll stays with Client Push too.
+- **Bugs the design found in the code, fixed by its stage 1** (read, not reproduced): F1, a favourite applied before
+  its request can flicker back (`AccountDriver::set_favorite` and Linux's, against `hold_change`, which holds from
+  the call, not from the change's end); F2, a held conversation drops the open row's read mark and thread count after
+  a setting change, Mark Unread's answer or a fetch after a refusal; F5, a refused change is undone with a full
+  list. Details in `docs/store.md`, 1.3.
+- **The rest of the plan, below, is the agreed scope the design follows.**
 
 Why: many of the bugs fixed in the
 2.0.0 rounds were state that went stale or was fought over, because state is derived in several places (the core,
