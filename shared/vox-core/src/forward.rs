@@ -16,14 +16,28 @@ use talk_api::Client;
 use crate::i18n::{fill, tr, tr_n};
 
 /// What forwarding a message posts: its files, each shared on its own, and its text (without the files' names, which
-/// stand in for them in the text), if it has any.
-#[derive(Clone, Debug, PartialEq)]
+/// stand in for them in the text), if it has any. A file its owner did not let be shared on ([`FileRef::can_share`])
+/// is `withheld`: not sent, and said so ([`Forwarded::withheld_words`]), rather than refused by the server in words
+/// that blame the conversation.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Forwarded {
     pub files: Vec<FileRef>,
     pub text: Option<String>,
+    pub withheld: Vec<FileRef>,
 }
 
 impl Forwarded {
+    /// Files alone (one dragged from its card), those that may not be shared on withheld.
+    pub fn files(files: impl IntoIterator<Item = FileRef>) -> Self {
+        let (files, withheld) = files.into_iter().partition(FileRef::can_share);
+        Self { files, text: None, withheld }
+    }
+
+    /// Text alone (a message dragged by its bubble).
+    pub fn text(text: String) -> Self {
+        Self { text: Some(text), ..Self::default() }
+    }
+
     pub fn of(message: &Message) -> Self {
         let text: String = message
             .segments()
@@ -36,11 +50,37 @@ impl Forwarded {
             })
             .collect();
         let text = text.trim().to_string();
-        Self { files: message.files(), text: (!text.is_empty()).then_some(text) }
+        Self { text: (!text.is_empty()).then_some(text), ..Self::files(message.files()) }
     }
 
+    /// Whether nothing would be sent: no file that may be shared and no text.
     pub fn is_empty(&self) -> bool {
         self.files.is_empty() && self.text.is_none()
+    }
+
+    /// Whether the message menu offers Forward: when something would be sent, or a withheld file would be said so.
+    pub fn offered(&self) -> bool {
+        !self.is_empty() || !self.withheld.is_empty()
+    }
+
+    /// The words for the files left out: "notes.pdf was not shared: its owner does not let it be shared." None when
+    /// none was.
+    pub fn withheld_words(&self) -> Option<String> {
+        match self.withheld.as_slice() {
+            [] => None,
+            // Translators: said after forwarding, for a file whose owner shared it without letting others share it on.
+            [file] => Some(fill(tr("{file} was not shared: its owner does not let it be shared."), &[("file", &file.name)])),
+            many => Some(fill(
+                // Translators: said after forwarding, for files whose owners shared them without letting others share
+                // them on.
+                tr_n(
+                    "{count} file was not shared: its owner does not let it be shared.",
+                    "{count} files were not shared: their owners do not let them be shared.",
+                    many.len() as u64,
+                ),
+                &[("count", &many.len())],
+            )),
+        }
     }
 }
 
@@ -106,7 +146,8 @@ pub fn failed(forwarded: &Forwarded, name: &str, error: &talk_api::Error) -> Str
 }
 
 /// What forwarding to several conversations says: those it reached, in one sentence ([`done`] for one, "Forwarded
-/// to 2 conversations" for more; none when it reached none), and each failure ([`failed`]).
+/// to 2 conversations" for more; none when it reached none), and each failure ([`failed`]), then the files withheld
+/// ([`Forwarded::withheld_words`]).
 pub fn said(forwarded: &Forwarded, reached: &[String], failures: &[(String, talk_api::Error)]) -> (Option<String>, Vec<String>) {
     let reached_words = match reached {
         [] => None,
@@ -116,7 +157,9 @@ pub fn said(forwarded: &Forwarded, reached: &[String], failures: &[(String, talk
             Some(fill(tr_n("Forwarded to {count} conversation", "Forwarded to {count} conversations", many.len() as u64), &[("count", &many.len())]))
         }
     };
-    (reached_words, failures.iter().map(|(name, error)| failed(forwarded, name, error)).collect())
+    let mut problems: Vec<String> = failures.iter().map(|(name, error)| failed(forwarded, name, error)).collect();
+    problems.extend(forwarded.withheld_words());
+    (reached_words, problems)
 }
 
 /// [`said`] as one text, for a toast: what was reached, then each failure ("Forwarded to 2 conversations. Cannot
@@ -198,9 +241,9 @@ mod tests {
 
     #[test]
     fn the_outcome_names_what_was_reached_and_each_failure() {
-        let text = Forwarded { files: Vec::new(), text: Some("hi".into()) };
+        let text = Forwarded::text("hi".into());
         let file = FileRef { id: "42".into(), name: "notes.pdf".into(), path: "Talk/notes.pdf".into(), ..FileRef::default() };
-        let lone_file = Forwarded { files: vec![file], text: None };
+        let lone_file = Forwarded::files([file]);
         assert_eq!(said(&text, &["Design".into()], &[]), (Some("Forwarded to Design".into()), Vec::new()));
         assert_eq!(said(&lone_file, &["Design".into()], &[]).0.as_deref(), Some("Shared notes.pdf in Design"));
         assert_eq!(said(&text, &["A".into(), "B".into()], &[]).0.as_deref(), Some("Forwarded to 2 conversations"));
@@ -215,6 +258,30 @@ mod tests {
         assert!(mixed.starts_with("Forwarded to 2 conversations. Cannot forward to Design: ") && mixed.ends_with('.'), "{mixed}");
         let none = said_together(&text, &[], &[("A".into(), gone()), ("B".into(), gone())]);
         assert!(none.starts_with("Cannot forward to A: ") && none.contains(". Cannot forward to B: "), "{none}");
+    }
+
+    #[test]
+    fn a_file_its_owner_did_not_let_be_shared_is_withheld_and_said_so() {
+        let message: Message = serde_json::from_value(serde_json::json!({
+            "id": 8, "token": "t", "actorType": "users", "actorId": "bob", "actorDisplayName": "Bob", "timestamp": 1,
+            "messageType": "comment", "message": "{file}",
+            "messageParameters": {
+                "file": {"type": "file", "id": "43", "name": "Talk recording.mp3", "path": "Talk/Talk recording.mp3", "mimetype": "audio/mpeg", "permissions": "1"}
+            }
+        }))
+        .unwrap();
+        let forwarded = Forwarded::of(&message);
+        assert!(forwarded.is_empty(), "nothing is sent");
+        assert!(forwarded.offered(), "Forward is offered, to say why");
+        assert_eq!(forwarded.withheld_words().as_deref(), Some("Talk recording.mp3 was not shared: its owner does not let it be shared."));
+        let (reached, problems) = said(&forwarded, &[], &[]);
+        assert_eq!((reached, problems.len()), (None, 1));
+        let own = FileRef { id: "44".into(), name: "notes.pdf".into(), path: "Talk/notes.pdf".into(), permissions: Some(27), ..FileRef::default() };
+        let mixed = Forwarded::files([own, forwarded.withheld[0].clone()]);
+        assert_eq!((mixed.files.len(), mixed.withheld.len()), (1, 1));
+        let together = said_together(&mixed, &["Design".into()], &[]);
+        assert_eq!(together, "Shared notes.pdf in Design. Talk recording.mp3 was not shared: its owner does not let it be shared.");
+        assert!(Forwarded::text("hi".into()).offered());
     }
 
     #[test]

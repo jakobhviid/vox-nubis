@@ -690,7 +690,11 @@ then by latest activity, archived ones last; as one types, those whose name matc
 the note goes first as its own message, then the files and the quote, to each conversation in turn
 (`forward::send_each`). Where it went is said once: one conversation by name ("Forwarded to Design"), more as a
 count ("Forwarded to 2 conversations"), and each that failed with why; on Linux in one toast, on the Mac in the
-conversation. A drag onto a row forwards to that conversation alone, with no note.
+conversation. A drag onto a row forwards to that conversation alone, with no note. A file its owner shared without
+letting it be shared on (Talk gives each file's permissions; a voice message sent through Talk's attachments comes to
+the others read only) is not sent: the rest goes, and it is said so ("Talk recording.mp3 was not shared: its owner
+does not let it be shared."), on its own when nothing else was to go, rather than the server's refusal read as "you
+cannot write in this conversation".
 
 ### Threads
 

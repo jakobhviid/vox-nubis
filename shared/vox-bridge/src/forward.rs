@@ -61,10 +61,11 @@ impl Conversation {
         let Some(message) = message else { return Err(BridgeError::Failed { reason: String::new(), kind: FailureKind::NotFound }) };
         let forwarded = match file {
             None => Forwarded::of(&message),
-            Some(file) => Forwarded { files: message.files().into_iter().filter(|candidate| candidate.id == file).collect(), text: None },
+            Some(file) => Forwarded::files(message.files().into_iter().filter(|candidate| candidate.id == file)),
         };
         if forwarded.is_empty() {
-            return Ok(ForwardOutcome { said: None, problems: Vec::new() });
+            // A file its owner did not let be shared on is said so, not sent.
+            return Ok(ForwardOutcome { said: None, problems: forwarded.withheld_words().into_iter().collect() });
         }
         let inner = Arc::clone(&self.inner);
         let named: Vec<(String, String)> = targets

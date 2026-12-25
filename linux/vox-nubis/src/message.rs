@@ -33,14 +33,15 @@ const DRAG_FETCH_LIMIT: u64 = 20 * 1024 * 1024;
 /// A file or a message dragged from a timeline onto another conversation, written as lines so the drag needs no
 /// more than text: the kind, the conversation it came from, then the file's path and name, or the author and text.
 pub enum Passed {
-    File { from: String, path: String, name: String },
+    /// `shareable` is false for a file its owner did not let be shared on ([`FileRef::can_share`]).
+    File { from: String, path: String, name: String, shareable: bool },
     Message { from: String, author: String, text: String },
 }
 
 impl Passed {
     fn encode(&self) -> String {
         match self {
-            Passed::File { from, path, name } => format!("file\n{from}\n{path}\n{name}"),
+            Passed::File { from, path, name, shareable } => format!("{}\n{from}\n{path}\n{name}", if *shareable { "file" } else { "file-withheld" }),
             Passed::Message { from, author, text } => format!("message\n{from}\n{author}\n{text}"),
         }
     }
@@ -49,7 +50,8 @@ impl Passed {
         let mut lines = text.splitn(4, '\n');
         let (kind, from, first, rest) = (lines.next()?, lines.next()?.to_string(), lines.next()?.to_string(), lines.next()?.to_string());
         match kind {
-            "file" => Some(Passed::File { from, path: first, name: rest }),
+            "file" => Some(Passed::File { from, path: first, name: rest, shareable: true }),
+            "file-withheld" => Some(Passed::File { from, path: first, name: rest, shareable: false }),
             "message" => Some(Passed::Message { from, author: first, text: rest }),
             _ => None,
         }
@@ -99,7 +101,7 @@ fn drag_file(view: &Rc<ConversationView>, widget: &impl IsA<gtk::Widget>, file: 
     let (view, file) = (Rc::downgrade(view), file.clone());
     source.connect_prepare(move |_, _, _| {
         let view = view.upgrade()?;
-        let passed = Passed::File { from: view.token.clone(), path: file.path.clone(), name: file.name.clone() };
+        let passed = Passed::File { from: view.token.clone(), path: file.path.clone(), name: file.name.clone(), shareable: file.can_share() };
         let mut providers = vec![gdk::ContentProvider::for_bytes(PASSED_MIME, &glib::Bytes::from_owned(passed.encode().into_bytes()))];
         if file.size.unwrap_or(0) <= DRAG_FETCH_LIMIT {
             let folder = view.store.dragged_folder().join(&file.id);
@@ -1961,7 +1963,7 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
         }
         // To another conversation: its files shared there, its text quoted as forwarded.
         let forwarded = vox_core::forward::Forwarded::of(message);
-        if may.forward && !forwarded.is_empty() {
+        if may.forward && forwarded.offered() {
             respond.append(Some(tr("Forward…")), Some("message.forward"));
             let (weak, author) = (weak.clone(), message.actor_display_name.clone());
             add("forward", Box::new(move |_| {
@@ -2356,7 +2358,16 @@ fn bubble_line(bubble: &gtk::Box, actions: &gtk::Box, own: bool) -> gtk::Box {
 
 #[cfg(test)]
 mod tests {
-    use super::{inline_markdown, text_accent_of, CODE_CLOSE, CODE_OPEN};
+    use super::{inline_markdown, text_accent_of, Passed, CODE_CLOSE, CODE_OPEN};
+
+    #[test]
+    fn a_dragged_file_carries_whether_it_may_be_shared_on() {
+        for shareable in [true, false] {
+            let passed = Passed::File { from: "abc".into(), path: "Talk/a b.mp3".into(), name: "a b.mp3".into(), shareable };
+            let Some(Passed::File { from, path, name, shareable: back }) = Passed::parse(&passed.encode()) else { panic!("not a file") };
+            assert_eq!((from.as_str(), path.as_str(), name.as_str(), back), ("abc", "Talk/a b.mp3", "a b.mp3", shareable));
+        }
+    }
 
     #[test]
     fn the_text_accent_is_darker_in_light_and_lighter_in_dark() {

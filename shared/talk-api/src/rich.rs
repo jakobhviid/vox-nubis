@@ -46,6 +46,7 @@ impl RichParameter {
             height: self.field_u64("height").map(|value| value as u32),
             blurhash: self.field_str("blurhash").map(str::to_string),
             etag: self.field_str("etag").map(str::to_string),
+            permissions: self.field_u64("permissions").map(|value| value as u32),
         })
     }
 
@@ -82,9 +83,22 @@ pub struct FileRef {
     /// A BlurHash to show while the preview loads.
     pub blurhash: Option<String>,
     pub etag: Option<String>,
+    /// What the account may do with the file, as Nextcloud's permission bits (read 1, update 2, create 4, delete 8,
+    /// share 16), as Talk gives them; none when it gave none.
+    pub permissions: Option<u32>,
 }
 
+/// Nextcloud's permission bit for sharing a file on.
+pub const PERMISSION_SHARE: u32 = 16;
+
 impl FileRef {
+    /// Whether the account may share the file on, into another conversation: not when its owner shared it without
+    /// letting it be shared again (a voice message sent through Talk's attachments comes to the others read only).
+    /// A file whose permissions Talk did not give may be: the server decides.
+    pub fn can_share(&self) -> bool {
+        self.permissions.is_none_or(|permissions| permissions & PERMISSION_SHARE != 0)
+    }
+
     pub fn is_image(&self) -> bool {
         self.mimetype.starts_with("image/")
     }
@@ -216,6 +230,24 @@ mod tests {
         assert!(file.is_image() && file.preview_available);
         assert_eq!((file.width, file.height, file.size), (Some(800), Some(600), Some(1234)));
         assert_eq!(segments[4], Segment::Text(" {not-a-key} {".into()));
+    }
+
+    #[test]
+    fn a_file_says_whether_it_may_be_shared_on() {
+        // As Talk 25 gives them: one's own file (all but create on a file), and a voice message another sent through
+        // the attachments, which comes read only.
+        let parameters = parameters(
+            r#"{"own":{"type":"file","id":"1","name":"notes.pdf","path":"Talk/notes.pdf","permissions":"27"},
+                "voice":{"type":"file","id":"2","name":"Talk recording.mp3","path":"Talk/Talk recording.mp3","permissions":"1"},
+                "older":{"type":"file","id":"3","name":"old.txt","path":"Talk/old.txt"}}"#,
+        );
+        let own = parameters["own"].as_file().unwrap();
+        let voice = parameters["voice"].as_file().unwrap();
+        let older = parameters["older"].as_file().unwrap();
+        assert_eq!((own.permissions, voice.permissions, older.permissions), (Some(27), Some(1), None));
+        assert!(own.can_share());
+        assert!(!voice.can_share());
+        assert!(older.can_share(), "with no permissions given, the server decides");
     }
 
     #[test]

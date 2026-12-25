@@ -2610,11 +2610,13 @@ impl Window {
             return false;
         }
         let (author, forwarded) = match passed {
-            crate::message::Passed::File { path, name, .. } => {
-                let file = vox_core::talk_api::rich::FileRef { path, name, ..Default::default() };
-                (String::new(), vox_core::forward::Forwarded { files: vec![file], text: None })
+            crate::message::Passed::File { path, name, shareable, .. } => {
+                // A file its owner did not let be shared on is withheld and said so, not refused by the server.
+                let permissions = (!shareable).then_some(1);
+                let file = vox_core::talk_api::rich::FileRef { path, name, permissions, ..Default::default() };
+                (String::new(), vox_core::forward::Forwarded::files([file]))
             }
-            crate::message::Passed::Message { author, text, .. } => (author, vox_core::forward::Forwarded { files: Vec::new(), text: Some(text) }),
+            crate::message::Passed::Message { author, text, .. } => (author, vox_core::forward::Forwarded::text(text)),
         };
         self.forward(token, &author, forwarded)
     }
@@ -2631,8 +2633,14 @@ impl Window {
     /// where it went and, in words, each failure. Whether it was sent off.
     pub fn forward_to(self: &Rc<Self>, targets: &[(String, String)], author: &str, forwarded: vox_core::forward::Forwarded, note: &str) -> bool {
         let Some(session) = self.session() else { return false };
-        if forwarded.is_empty() || targets.is_empty() {
+        if targets.is_empty() {
             return false;
+        }
+        if forwarded.is_empty() {
+            // Only files their owners did not let be shared on: said so, nothing sent.
+            let Some(words) = forwarded.withheld_words() else { return false };
+            self.toast(&words);
+            return true;
         }
         let (client, targets, author, note) = (session.client.clone(), targets.to_vec(), author.to_string(), note.to_string());
         let sent = forwarded.clone();

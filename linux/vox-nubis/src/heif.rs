@@ -186,6 +186,7 @@ mod tests {
             height: None,
             blurhash: None,
             etag: None,
+            permissions: None,
         };
         assert!(is_heif_file(&file("IMG_0001.HEIC", "application/octet-stream")));
         assert!(is_heif_file(&file("photo", "image/heif")));

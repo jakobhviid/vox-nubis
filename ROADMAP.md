@@ -1038,11 +1038,14 @@ server before the next:
      over the row, in light and dark, still so after 40 s; the forwarded message deleted again; a row moved in Manual
      order.
      Still open from it:
-     - **A file its owner did not let be shared on** (a voice message sent through Talk's attachment endpoint comes to
-       others with read permission only) fails to forward with "you cannot write in this conversation", in both apps
-       and from Forward… too: the server refuses the reshare and the core words a 403 on sending so. Recommend:
-       `talk-api`'s `FileRef` to read the file's permissions, the core to leave such a file out of Forward (or say
-       "its owner does not let it be shared"), for both apps.
+     - **Fixed: a file its owner did not let be shared on** (a voice message sent through Talk's attachment endpoint
+       comes to others with read permission only) failed to forward with "you cannot write in this conversation", in
+       both apps and from Forward… too. Now `talk-api`'s `FileRef` reads the file's `permissions` (Talk 25 gives
+       them, as `SystemMessage::getFileFromShare` does), and the core's `forward::Forwarded` withholds a file without
+       the share bit: the rest goes, and "{file} was not shared: its owner does not let it be shared." is said (a
+       toast on Linux, the Mac's forward problems), alone when nothing else was to go; Linux's dragged file card
+       carries whether it may be shared. Checked by the tests (talk-api, the core, Linux's drag payload); not yet in
+       the apps against the lab (planned with the 1.2.0-beta.4 checks).
      - **Not checked:** VoiceOver (a drop has no accessible path but Forward…, as on Linux), several files at once, a
        picture or link dragged from Safari, a row in a conversation window's sidebar (none has one), a drop while the
        account is signed out.
