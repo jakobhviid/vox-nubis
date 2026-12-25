@@ -26,6 +26,8 @@ use vox_core::talk_api::chat::SharedKind;
 use vox_core::talk_api::conversations::{permissions, Conversation, ConversationType, NotificationLevel};
 use vox_core::talk_api::participants::{Ban, Participant, PermissionMethod};
 use vox_core::talk_api::Client;
+use vox_core::failure::Action as FailureAction;
+use vox_core::store::{Action as StoreAction, Gesture};
 use vox_core::i18n::{fill, to_translate, tr, tr_n};
 
 /// The colours an emoji picture may have behind it, after GNOME's accent colours; Talk takes six hex digits.
@@ -289,8 +291,8 @@ impl Details {
 
     /// The notifications level from Go To (1 all messages, 2 mentions, 3 off), as the panel's row sets it.
     pub fn set_notifications(self: &Rc<Self>, level: u8) {
-        let (client, token) = (self.client(), self.token.clone());
-        self.act(async move { client.set_notification_level(&IntentTicket::person(), &token, NotificationLevel::from(level)).await }, |_| {});
+        let level = NotificationLevel::from(level);
+        self.intend(move |conversation| StoreAction::SetNotificationLevel { conversation, level }, FailureAction::Notifications);
     }
 
     /// Delete Conversation… from Go To: the panel's own confirmation, naming the conversation, as Go To may have
@@ -299,7 +301,24 @@ impl Details {
         let name = self.conversation.borrow().display_name.clone();
         // Translators: the question before deleting a conversation from Go To. {name} is the conversation's name.
         let heading = fill(tr("Delete “{name}”?"), &[("name", &name)]);
-        self.confirm(&heading, tr("It is deleted for everyone, with its messages."), tr("Delete"), true, |client: Client, token: String| -> Work { Box::pin(async move { client.delete_conversation(&IntentTicket::person(), &token).await }) });
+        self.confirm(&heading, tr("It is deleted for everyone, with its messages."), tr("Delete"), Self::delete_now);
+    }
+
+    /// Clear History, once the person said so: every message deleted for everyone, then the whole list fetched.
+    fn clear_history_now(self: &Rc<Self>) {
+        let (client, token) = (self.client(), self.token.clone());
+        tasks::run(async move { client.clear_history(&IntentTicket::person(), &token).await.map(|_| ()) }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| {
+                if let Err(error) = result {
+                    this.toast(&vox_core::failure::say(FailureAction::ChangeSetting, &error));
+                }
+                if let Some(window) = this.window.upgrade() {
+                    window.refresh_fully();
+                }
+            }
+        ));
     }
 
     /// The conversation as it is now: the rows show it, and the pages are built again when what they offer changed.
@@ -322,6 +341,21 @@ impl Details {
         self.bin.root().map(|root| root.upcast())
     }
 
+    /// One's own setting in the conversation, as an intent (`Window::act`): the row and the panel show it at once, and
+    /// a refusal says why with `words` and puts it back.
+    fn intend(&self, make: impl FnOnce(vox_core::store::ConversationKey) -> StoreAction + 'static, words: FailureAction) {
+        if let Some(window) = self.window.upgrade() {
+            window.act(&self.token, Gesture::Click, make, words, |_, _| {});
+        }
+    }
+
+    /// Delete, once the person said so: an intent, out of the list and closed once the server says it is done.
+    fn delete_now(self: &Rc<Self>) {
+        if let Some(window) = self.window.upgrade() {
+            window.act(&self.token, Gesture::Confirm, |conversation| StoreAction::DeleteConversation { conversation }, FailureAction::DeleteConversation, |_, _| {});
+        }
+    }
+
     /// Runs a change on the server: says why when it fails, then fetches the conversation list (whose answer comes
     /// back through [`Details::update`]) and calls `done`.
     fn act<T: Send + 'static>(self: &Rc<Self>, work: impl Future<Output = vox_core::talk_api::Result<T>> + Send + 'static, done: impl FnOnce(&Rc<Self>) + 'static) {
@@ -337,24 +371,13 @@ impl Details {
 
     /// After a change: says why when it failed; the window takes the conversation as the change left it at once
     /// (`Window::apply_conversation`): the server's answer where it is the conversation (settings), else the
-    /// conversation fetched again; then the list is fetched.
+    /// conversation fetched again alone (`Window::stale`); then the list is fetched.
     fn settle(self: &Rc<Self>, result: vox_core::talk_api::Result<Box<dyn std::any::Any>>) {
         let window = self.window.upgrade();
         match result {
             Ok(value) => match (value.downcast::<Conversation>(), &window) {
                 (Ok(conversation), Some(window)) => window.apply_conversation(*conversation),
-                (Err(_), Some(window)) => {
-                    let (client, token) = (self.client(), self.token.clone());
-                    tasks::run(async move { client.conversation(&token).await }, glib::clone!(
-                        #[weak]
-                        window,
-                        move |result| {
-                            if let Ok(conversation) = result {
-                                window.apply_conversation(conversation);
-                            }
-                        }
-                    ));
-                }
+                (Err(_), Some(window)) => window.stale(&self.token),
                 _ => {}
             },
             // Talk's own words where it words the reason (a password the policy refuses), `vox_core::failure`.
@@ -499,8 +522,7 @@ impl Details {
                         return;
                     }
                     let Some((_, level)) = LEVELS.get(row.selected() as usize).copied() else { return };
-                    let (client, token) = (this.client(), this.token.clone());
-                    this.act(async move { client.set_notification_level(&IntentTicket::person(), &token, level).await }, |_| {});
+                    this.intend(move |conversation| StoreAction::SetNotificationLevel { conversation, level }, FailureAction::Notifications);
                 }
             ));
             if offers.level {
@@ -516,8 +538,8 @@ impl Details {
                         if this.filling.get() {
                             return;
                         }
-                        let (client, token, on) = (this.client(), this.token.clone(), row.is_active());
-                        this.act(async move { client.set_call_notifications(&IntentTicket::person(), &token, on).await }, |_| {});
+                        let on = row.is_active();
+                        this.intend(move |conversation| StoreAction::SetCallNotifications { conversation, on }, FailureAction::ChangeSetting);
                     }
                 ));
                 notifications.add(&calls);
@@ -526,7 +548,7 @@ impl Details {
             let mut flags = false;
             if offers.important {
                 // Translators: a conversation marked important notifies even when one's status is Do not disturb.
-                let important = self.flag_row(tr("Important"), tr("Notify even on Do Not Disturb"), |client, token, on| Box::pin(async move { client.set_important(&IntentTicket::person(), &token, on).await.map(|_| ()) }));
+                let important = self.flag_row(tr("Important"), tr("Notify even on Do Not Disturb"), |conversation, important| StoreAction::SetImportant { conversation, important });
                 notifications.add(&important);
                 self.rows.borrow_mut().important = Some(important);
                 flags = true;
@@ -534,7 +556,7 @@ impl Details {
             if offers.sensitive {
                 // Translators: a conversation marked sensitive does not show its messages' text in notifications and
                 // in the conversation list.
-                let sensitive = self.flag_row(tr("Sensitive"), tr("Hide message previews in notifications and the list"), |client, token, on| Box::pin(async move { client.set_sensitive(&IntentTicket::person(), &token, on).await.map(|_| ()) }));
+                let sensitive = self.flag_row(tr("Sensitive"), tr("Hide message previews in notifications and the list"), |conversation, sensitive| StoreAction::SetSensitive { conversation, sensitive });
                 notifications.add(&sensitive);
                 self.rows.borrow_mut().sensitive = Some(sensitive);
                 flags = true;
@@ -737,7 +759,7 @@ impl Details {
     }
 
     /// A switch for one of the account's own flags on the conversation (important, sensitive), sent as it is turned.
-    fn flag_row(self: &Rc<Self>, title: &str, subtitle: &str, work: impl Fn(Client, String, bool) -> Work + 'static) -> adw::SwitchRow {
+    fn flag_row(self: &Rc<Self>, title: &str, subtitle: &str, make: impl Fn(vox_core::store::ConversationKey, bool) -> StoreAction + Copy + 'static) -> adw::SwitchRow {
         let row = adw::SwitchRow::builder().title(title).subtitle(subtitle).build();
         row.connect_active_notify(glib::clone!(
             #[weak(rename_to = this)]
@@ -746,8 +768,8 @@ impl Details {
                 if this.filling.get() {
                     return;
                 }
-                let future = work(this.client(), this.token.clone(), row.is_active());
-                this.act(future, |_| {});
+                let on = row.is_active();
+                this.intend(move |conversation| make(conversation, on), FailureAction::ChangeSetting);
             }
         ));
         row
@@ -1878,7 +1900,7 @@ impl Details {
                 clear.connect_activated(glib::clone!(
                     #[weak(rename_to = this)]
                     self,
-                    move |_| this.confirm(tr("Clear History?"), tr("Every message is deleted for everyone. This cannot be undone."), tr("Clear"), false, |client: Client, token: String| -> Work { Box::pin(async move { client.clear_history(&IntentTicket::person(), &token).await.map(|_| ()) }) })
+                    move |_| this.confirm(tr("Clear History?"), tr("Every message is deleted for everyone. This cannot be undone."), tr("Clear"), Self::clear_history_now)
                 ));
                 danger.add(&clear);
             }
@@ -1887,7 +1909,7 @@ impl Details {
                 delete.connect_activated(glib::clone!(
                     #[weak(rename_to = this)]
                     self,
-                    move |_| this.confirm(tr("Delete Conversation?"), tr("It is deleted for everyone, with its messages."), tr("Delete"), true, |client: Client, token: String| -> Work { Box::pin(async move { client.delete_conversation(&IntentTicket::person(), &token).await }) })
+                    move |_| this.confirm(tr("Delete Conversation?"), tr("It is deleted for everyone, with its messages."), tr("Delete"), Self::delete_now)
                 ));
                 danger.add(&delete);
             }
@@ -2104,32 +2126,19 @@ impl Details {
         entry.grab_focus();
     }
 
-    /// Asks before something that cannot be undone (clearing, deleting), then does it and fetches the whole list.
-    /// With `gone` (deleting), the conversation leaves the list and closes as soon as the server says it is done.
-    fn confirm(self: &Rc<Self>, heading: &str, body: &str, verb: &str, gone: bool, work: impl FnOnce(Client, String) -> Work + 'static) {
+    /// Asks before something that cannot be undone (clearing, deleting), then does it (`then`).
+    fn confirm(self: &Rc<Self>, heading: &str, body: &str, verb: &str, then: impl FnOnce(&Rc<Self>) + 'static) {
         let dialog = adw::AlertDialog::new(Some(heading), Some(body));
         dialog.add_responses(&[("cancel", tr("Cancel")), ("confirm", verb)]);
         dialog.set_response_appearance("confirm", adw::ResponseAppearance::Destructive);
-        let work = RefCell::new(Some(work));
+        let then = RefCell::new(Some(then));
         dialog.connect_response(Some("confirm"), glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |_, _| {
-                let Some(work) = work.borrow_mut().take() else { return };
-                let future = work(this.client(), this.token.clone());
-                tasks::run(future, glib::clone!(
-                    #[weak]
-                    this,
-                    move |result| {
-                        let Some(window) = this.window.upgrade() else { return };
-                        match result {
-                            Ok(()) if gone => window.conversation_gone(&this.token),
-                            Ok(()) => {}
-                            Err(error) => this.toast(&vox_core::failure::say(if gone { vox_core::failure::Action::DeleteConversation } else { vox_core::failure::Action::ChangeSetting }, &error)),
-                        }
-                        window.refresh_fully();
-                    }
-                ));
+                if let Some(then) = then.borrow_mut().take() {
+                    then(&this);
+                }
             }
         ));
         dialog.present(self.parent().as_ref());

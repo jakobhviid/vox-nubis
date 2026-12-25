@@ -801,7 +801,7 @@ impl Ui {
         let Some(session) = window.session() else { return false };
         let actions = {
             let opened = self.opened.borrow();
-            let here = opened.as_ref().and_then(|opened| opened.conversations.get(&found.token)).map(|conversation| vox_core::allowed::Here::of(conversation, &session.talk()));
+            let here = opened.as_ref().and_then(|opened| opened.conversations.get(&found.token)).map(|conversation| vox_core::allowed::Here::of(conversation, &session.capabilities(conversation)));
             messages::actions(&found, here.as_ref(), &session.account.user_id)
         };
         let title = vox_core::drafts::reply_label(&found.author, &found.excerpt);
@@ -2019,7 +2019,7 @@ fn context(window: &Rc<Window>) -> Context {
     let has = |feature: &str| session.as_ref().is_some_and(|session| session.talk().has(feature));
     let conversation = window.open_view().zip(session.as_ref()).map(|(view, session)| {
         let conversation = view.conversation();
-        let mut context = ConversationContext::of(&conversation, &session.talk());
+        let mut context = ConversationContext::of(&conversation, &session.capabilities(&conversation));
         context.has_scheduled = true;
         context.has_breakout_rooms = crate::breakout_rooms::can_manage(session, &conversation);
         context

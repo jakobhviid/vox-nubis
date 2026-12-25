@@ -279,9 +279,6 @@ pub struct ConversationView {
     /// and the newest message that changed who is in it, to fetch again after the next one.
     participants: RefCell<Option<(String, std::time::Instant)>>,
     membership_seen: std::cell::Cell<i64>,
-    /// The newest system message seen that changed the conversation's settings (read-only, its name, the lobby) or its
-    /// call: a newer one fetches the conversation at once, rather than wait for the list (`follow_settings`).
-    settings_seen: std::cell::Cell<i64>,
     /// The server said the conversation is gone (`gone`), once.
     gone: std::cell::Cell<bool>,
     /// The composer, and the line said in its place while the account cannot write here: one shows, as
@@ -322,7 +319,7 @@ impl ConversationView {
 
     fn make(window: &Rc<Window>, session: Session, conversation: Conversation, panel: Option<Panel>) -> Rc<Self> {
         let token = conversation.token.clone();
-        let talk = session.talk();
+        let here = Here::of(&conversation, &session.capabilities(&conversation));
         let (updates, updates_receiver) = async_channel::unbounded::<ConversationEvent>();
         let store = window.store.clone();
         // The panel shows once opened.
@@ -351,7 +348,7 @@ impl ConversationView {
             following_draft: std::cell::Cell::new(false),
             session,
             token,
-            here: RefCell::new(Here::of(&conversation, &talk)),
+            here: RefCell::new(here),
             connection_toast: RefCell::new(None),
             conversation: RefCell::new(conversation),
             driver,
@@ -456,7 +453,6 @@ impl ConversationView {
             composer_hint: std::cell::OnceCell::new(),
             participants: RefCell::new(None),
             membership_seen: std::cell::Cell::new(0),
-            settings_seen: std::cell::Cell::new(0),
             gone: std::cell::Cell::new(false),
             composer_area: std::cell::OnceCell::new(),
             header_narrow: std::cell::Cell::new(false),
@@ -851,15 +847,16 @@ impl ConversationView {
         self.unread_before.set(None);
     }
 
-    /// The server no longer has the conversation for this account (deleted elsewhere, or the account removed): the
-    /// list is fetched whole at once, which takes it out and closes this view, rather than wait for the next full list.
+    /// The server no longer has the conversation for this account (deleted elsewhere, or the account removed): it is
+    /// fetched alone at once, and the server's "not found" takes it out of the list and closes this view, rather than
+    /// wait for the next full list.
     fn gone(&self) {
         if self.gone.replace(true) {
             return;
         }
         self.toast(tr("This conversation is gone: it was deleted, or you were removed from it"));
         if let Some(window) = self.window.upgrade() {
-            window.refresh_fully();
+            window.stale(&self.token);
         }
     }
 
@@ -920,7 +917,6 @@ impl ConversationView {
         let conversation = self.conversation.borrow().clone();
         self.title.set_title(&conversation.display_name);
         self.membership_seen.set(conversation.last_message.as_ref().map_or(0, |message| message.id));
-        self.settings_seen.set(conversation.last_message.as_ref().map_or(0, |message| message.id));
         self.show_subtitle();
         if has_participant_line(&conversation) {
             self.load_participants();
@@ -1863,12 +1859,16 @@ impl ConversationView {
         self.hold_arrivals(cached);
         self.name_reply();
         self.follow_pins();
-        self.follow_settings();
         self.tell_thread_watchers();
-        // The list's row shows what this timeline already has, a pin's notice too, not what the last list fetch had.
-        let newest = message::held_messages(&self.state.borrow().items).max_by_key(|message| message.id).cloned();
-        if let (Some(newest), Some(window)) = (newest, self.window.upgrade()) {
-            window.timeline_newest(&self.token, &newest);
+        // The list's row shows what this timeline already has, a pin's notice too, not what the last list fetch had; a
+        // system message that changed the conversation (made read-only, renamed, the lobby, a call), or someone else's
+        // message while it is archived, has the store fetch it at once, and the header, composer, details, call bar
+        // and row follow it (`AccountDriver::timeline_held`). Client Push says nothing of such changes.
+        if let Some(window) = self.window.upgrade() {
+            let changed = window.driver.timeline_held(&self.token, message::held_messages(&self.state.borrow().items), cached);
+            if changed {
+                window.render_list();
+            }
         }
         let rows = self.redraw();
         // A message gone to (a search hit, a pinned message, a quote) is scrolled to once it is shown.
@@ -3332,7 +3332,7 @@ impl ConversationView {
             unarchive.set_enabled(conversation.is_archived);
         }
         let participant_line = has_participant_line(&conversation);
-        let here = Here::of(&conversation, &self.session.talk());
+        let here = Here::of(&conversation, &self.session.capabilities(&conversation));
         if let Some(breakout_rooms) = self.breakout_rooms.get() {
             breakout_rooms.set_enabled(here.breakout_rooms);
         }
@@ -3393,32 +3393,6 @@ impl ConversationView {
             window.add_toast(toast.clone());
         }
         *self.connection_toast.borrow_mut() = Some((text, toast));
-    }
-
-    /// A system message that changed the conversation's settings (made read-only, renamed, the lobby) or its call
-    /// (started, ended) came into the timeline: the conversation is fetched at once, and its header, composer, details,
-    /// call bar and row follow it. The list would bring it only with its next refresh, as Client Push says nothing of
-    /// such changes.
-    fn follow_settings(self: &Rc<Self>) {
-        let newest = message::held_messages(&self.state.borrow().items)
-            .filter(|message| vox_core::conversations::changes_conversation(&message.system_message))
-            .map(|message| message.id)
-            .max()
-            .unwrap_or(0);
-        if newest <= self.settings_seen.get() {
-            return;
-        }
-        self.settings_seen.set(newest);
-        let (client, token) = (self.session.client.clone(), self.token.clone());
-        tasks::run(async move { client.conversation(&token).await }, glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |result| {
-                if let (Ok(conversation), Some(window)) = (result, this.window.upgrade()) {
-                    window.apply_conversation(conversation);
-                }
-            }
-        ));
     }
 
     /// The header's picture and its presence dot: a one-to-one's other person's (`vox_core::statuses::dot`), none on a

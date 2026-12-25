@@ -16,7 +16,8 @@ use vox_core::account::{self, Account};
 use vox_core::calls::{Buttons, Generation, LeaveFailure, Start};
 use vox_core::conversations::SortOrder;
 use vox_core::list_filter::{ListFilter, Show};
-use vox_core::driver::{AccountDriver, AccountEvent};
+use vox_core::driver::{AccountDriver, AccountEvent, Acted};
+use vox_core::store::{Action as StoreAction, ConversationKey, Gesture, Origin};
 use vox_core::failure::{self, Action};
 use vox_core::product;
 use vox_core::ringing::RingEnd;
@@ -38,7 +39,7 @@ struct State {
     open: Option<(String, Rc<ConversationView>)>,
     avatars: HashMap<String, gtk::gdk::Texture>,
     /// What the list's filter shows (`vox_core::list_filter`), and the rows it showed last, by token, for the row one
-    /// opened staying once read (`list_filter::rows`); emptied when the filter changes.
+    /// opened staying once read (`vox_core::store::views::rows`); emptied when the filter changes.
     show: Show,
     filter_shown: Vec<String>,
 }
@@ -1454,7 +1455,7 @@ impl Window {
     /// open.
     pub fn show_conversation(self: &Rc<Self>, conversation: Conversation) {
         let token = conversation.token.clone();
-        self.driver.hold_change(conversation);
+        self.driver.answer(conversation);
         self.render_list();
         self.open_conversation(&token);
     }
@@ -1778,104 +1779,69 @@ impl Window {
         self.toasts.add_toast(toast);
     }
 
+    /// An action on a conversation as an intent (`AccountDriver::act_and_wait`): the row shows it at once (the driver
+    /// tells the list changed), the server's answer ends it, and a refusal puts the row back, fetches the conversation
+    /// alone and is said with `words`. `then` hears the answer.
+    pub fn act(self: &Rc<Self>, token: &str, gesture: Gesture, make: impl FnOnce(ConversationKey) -> StoreAction, words: Action, then: impl FnOnce(&Rc<Self>, Acted) + 'static) {
+        let Some(conversation) = self.driver.key(token) else { return };
+        let (driver, action) = (self.driver.clone(), make(conversation));
+        tasks::run(async move { driver.act_and_wait(Origin::Person(gesture), action).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| match result {
+                Ok(acted) => then(&this, acted),
+                Err(error) => this.toast(&failure::say(words, &error)),
+            }
+        ));
+    }
+
+    /// The conversation may have changed on the server: the store fetches it alone, and the list follows.
+    pub fn stale(&self, token: &str) {
+        self.driver.stale(token);
+    }
+
     /// Mark as Read from a row's menu: the row shows it read at once, and the conversation's notifications go; the
     /// server's answer then has the last word.
     pub fn mark_read_here(self: &Rc<Self>, token: &str) {
-        let Some(session) = self.session() else { return };
-        let Some(last) = self.driver.conversation(token).and_then(|conversation| conversation.last_message.as_ref().map(|message| message.id)) else { return };
-        self.conversation_read(token, ReadMark { marker: last, left: 0, newest: last });
-        // Held like a change answered, as the read marks hold only the open conversation's.
-        if let Some(read) = self.driver.conversation(token) {
-            self.driver.hold_change(read);
-        }
-        let (client, asked) = (session.client.clone(), token.to_string());
-        tasks::run(async move { client.mark_read(&IntentTicket::person(), &asked, last).await }, glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |result| match result {
-                Ok(Some(conversation)) => this.apply_conversation(conversation),
-                Ok(None) => {}
-                Err(error) => {
-                    this.toast(&failure::say(Action::MarkRead, &error));
-                    this.refresh_fully();
-                }
-            }
-        ));
+        let Some(up_to) = self.driver.conversation(token).and_then(|conversation| conversation.last_message.as_ref().map(|message| message.id)) else { return };
+        self.act(token, Gesture::Menu, |conversation| StoreAction::MarkRead { conversation, up_to }, Action::MarkRead, |this, acted| this.withdraw_notifications(&acted.withdraw));
     }
 
-    /// Mark as Unread, from a row's menu or the header's: the count is the server's answer, shown at once.
+    /// Mark as Unread, from a row's menu or the header's: the count is the server's answer.
     pub fn mark_unread_here(self: &Rc<Self>, token: &str) {
-        let Some(session) = self.session() else { return };
-        self.forget_read_mark(token);
-        let (client, asked, token) = (session.client.clone(), token.to_string(), token.to_string());
-        tasks::run(async move { client.mark_unread(&IntentTicket::person(), &asked).await }, glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |result| match result {
-                Ok(conversation) => this.conversation_marked_unread(&token, conversation),
-                Err(error) => this.toast(&failure::say(Action::MarkUnread, &error)),
-            }
-        ));
+        self.act(token, Gesture::Menu, |conversation| StoreAction::MarkUnread { conversation }, Action::MarkUnread, |_, _| {});
     }
 
     /// Favourite or not, from a row's menu or the header's: the row moves at once, and back with a toast if the
-    /// server refuses (its answer has no conversation to take).
+    /// server refuses.
     pub fn set_favorite(self: &Rc<Self>, token: &str, favorite: bool) {
-        let Some(session) = self.session() else { return };
-        let changed = self.driver.conversation(token).map(|mut conversation| {
-            conversation.is_favorite = favorite;
-            conversation
-        });
-        if let Some(conversation) = changed {
-            self.apply_conversation(conversation);
-        }
-        let (client, asked) = (session.client.clone(), token.to_string());
-        tasks::run(async move { client.set_favorite(&IntentTicket::person(), &asked, favorite).await }, glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |result| {
-                // Refused: the whole list again, from the server, puts it back.
-                if let Err(error) = result {
-                    this.toast(&failure::say(Action::Favorite, &error));
-                    this.refresh_fully();
-                }
-            }
-        ));
+        self.act(token, Gesture::Menu, |conversation| StoreAction::SetFavorite { conversation, favorite }, Action::Favorite, |_, _| {});
+    }
+
+    /// The conversation's notifications, from a row's menu: shown at once, back with a toast if refused.
+    pub fn set_notification_level(self: &Rc<Self>, token: &str, level: vox_core::talk_api::conversations::NotificationLevel) {
+        self.act(token, Gesture::Menu, |conversation| StoreAction::SetNotificationLevel { conversation, level }, Action::Notifications, |_, _| {});
     }
 
     /// Archives a conversation, or brings it back, wherever it is asked (a row's menu, the header's, the details,
-    /// the Leave dialog). Archiving only tidies the list: the notifications stay as set. Every archive says
-    /// "Archived", with Undo; bringing one back says where it went. `quiet` (an Undo) shows nothing.
+    /// the Leave dialog): the row moves at once. Archiving only tidies the list: the notifications stay as set. Every
+    /// archive says "Archived", with Undo; bringing one back says where it went. `quiet` (an Undo) shows nothing.
     pub fn set_archived(self: &Rc<Self>, token: &str, archived: bool, quiet: bool) {
-        let Some(session) = self.session() else { return };
-        let client = session.client.clone();
-        let asked = token.to_string();
-        let token = token.to_string();
-        tasks::run(async move { client.set_archived(&IntentTicket::person(), &asked, archived).await }, glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |result| {
-                let conversation = match result {
-                    Ok(conversation) => conversation,
-                    Err(error) => {
-                        this.toast(&failure::say(if archived { Action::Archive } else { Action::Unarchive }, &error));
-                        return;
-                    }
-                };
-                this.apply_conversation(conversation);
-                if quiet {
-                    return;
-                }
-                if !archived {
-                    // Translators: a toast after a conversation was unarchived: it is back in the list.
-                    this.toast(tr("Moved to Conversations"));
-                    return;
-                }
-                let undo_token = token.clone();
-                // Translators: a toast after a conversation was archived.
-                this.toast_with_undo(tr("Archived"), move |this: &Rc<Self>| this.set_archived(&undo_token, false, true));
+        let gesture = if quiet { Gesture::Undo } else { Gesture::Click };
+        let words = if archived { Action::Archive } else { Action::Unarchive };
+        let undo_token = token.to_string();
+        self.act(token, gesture, |conversation| StoreAction::SetArchived { conversation, archived }, words, move |this, _| {
+            if quiet {
+                return;
             }
-        ));
+            if !archived {
+                // Translators: a toast after a conversation was unarchived: it is back in the list.
+                this.toast(tr("Moved to Conversations"));
+                return;
+            }
+            // Translators: a toast after a conversation was archived.
+            this.toast_with_undo(tr("Archived"), move |this: &Rc<Self>| this.set_archived(&undo_token, false, true));
+        });
     }
 
     /// Asks before leaving a conversation, offering to archive it instead, which keeps it and its history.
@@ -1906,21 +1872,10 @@ impl Window {
             self,
             move |_, response| match response {
                 "archive" => this.set_archived(&token, true, false),
+                // Out of the list, and closed if open, once the server says so.
                 "leave" => {
-                    let Some(session) = this.session() else { return };
-                    let (client, asked, token) = (session.client.clone(), token.clone(), token.clone());
-                    tasks::run(async move { client.remove_self(&IntentTicket::person(), &asked).await }, glib::clone!(
-                        #[weak]
-                        this,
-                        move |result| {
-                            match result {
-                                // Gone from the list at once, and closed if open.
-                                Ok(()) => this.conversation_gone(&token),
-                                Err(error) => this.toast(&failure::say(Action::Leave, &error)),
-                            }
-                            this.refresh_fully();
-                        }
-                    ));
+                    let gone = token.clone();
+                    this.act(&token, Gesture::Confirm, |conversation| StoreAction::Leave { conversation }, Action::Leave, move |this, _| this.conversation_gone(&gone));
                 }
                 _ => {}
             }
@@ -1928,10 +1883,10 @@ impl Window {
         dialog.present(Some(&self.window));
     }
 
-    /// A conversation the account is no longer in (left or deleted here): out of the list, and closed if open. A list
-    /// asked for before it went, and answered after, leaves it out too (`vox_core::store::account_list`).
+    /// A conversation the account is no longer in (left or deleted here; the store has it out of the list, and lists
+    /// asked for before it went leave it out too, `vox_core::store::account_list`): closed if open, and where it was
+    /// left forgotten.
     pub fn conversation_gone(self: &Rc<Self>, token: &str) {
-        self.driver.gone(token);
         let open = self.state.borrow().open.as_ref().is_some_and(|(open, _)| open == token);
         if open {
             self.close_conversation();
@@ -2435,16 +2390,22 @@ impl Window {
         self.palette.list_changed(&all);
         let show = self.state.borrow().show;
         let (shown, archived_badge, archived_attention) = {
-            let archived: Vec<&Conversation> = all.archived().into_iter().filter(|conversation| vox_core::sidebar::listed(conversation)).collect();
-            let badge = vox_core::conversations::archived_badge(archived.iter().copied(), count_all);
-            let attention = vox_core::conversations::archived_badge(archived.iter().copied(), false);
-            // The filter's rows (`vox_core::list_filter`); breakout rooms are reached from their main conversation, as
-            // in Talk's web client, not listed. The open conversation's row stays in Unread and Mentions once read.
-            let open = self.state.borrow().open.as_ref().map(|(token, _)| token.clone());
-            let open_row = open.as_deref().map(|token| all.get(token).map_or(token, |conversation| vox_core::sidebar::row_token(&all, conversation)).to_string());
+            // The list's view, the core's (`vox_core::store::views`): the filter's rows, breakout rooms reached from
+            // their main conversation, as in Talk's web client, not listed, and the open conversation's row kept in
+            // Unread and Mentions once read.
+            let view = vox_core::store::views::ListView {
+                order,
+                manual: self.manual_order(),
+                search: String::new(),
+                show,
+                tag: None,
+                selected: self.state.borrow().open.as_ref().map(|(token, _)| token.clone()),
+                count_all,
+            };
             let previous = self.state.borrow().filter_shown.clone();
-            let rows = vox_core::list_filter::rows(&all, order, &self.manual_order(), &ListFilter::new(show), open_row.as_deref(), &previous);
-            (rows.into_iter().cloned().collect::<Vec<Conversation>>(), badge, attention)
+            let rows = vox_core::store::views::rows(&all, &view, &previous);
+            let shown = if show == Show::All { rows.favorites.into_iter().chain(rows.conversations).collect() } else { rows.shown };
+            (shown.into_iter().map(|row| row.conversation).collect::<Vec<Conversation>>(), rows.archived_badge, rows.archived_attention)
         };
         self.state.borrow_mut().filter_shown = shown.iter().map(|conversation| conversation.token.clone()).collect();
         // Rows of conversations no longer in the list at all go; those the filter leaves out are kept for later.
@@ -2495,7 +2456,7 @@ impl Window {
             row.show(self, &all, conversation, &own_user, conversation.is_archived && show != Show::Archived);
             wanted.push(row.row.clone());
         }
-        self.show_filter(show, shown.is_empty(), archived_badge, archived_attention > 0, count_all);
+        self.show_filter(show, shown.is_empty(), archived_badge, archived_attention, count_all);
 
         // The tiles first, then the rows: one order, by which both the grid and the list sort.
         let names: Vec<String> = wanted_tiles.iter().map(|tile| tile.widget_name().to_string()).chain(wanted.iter().map(|row| row.widget_name().to_string())).collect();
@@ -2857,8 +2818,8 @@ impl Window {
         let actions = gio::SimpleActionGroup::new();
         let menu = gio::Menu::new();
         let token = conversation.token.clone();
-        // Each shows its result in the row at once (`mark_read_here`, `mark_unread_here`, `set_favorite`,
-        // `set_notification_level`), from the server's answer or put back with a toast if refused.
+        // Each is an intent the row shows at once (`mark_read_here`, `mark_unread_here`, `set_favorite`,
+        // `set_notification_level`), ended by the server's answer, or put back with a toast if refused.
         let first = gio::Menu::new();
         let read = gio::SimpleAction::new("read", None);
         let unread = conversation.unread_messages > 0;
@@ -2900,17 +2861,9 @@ impl Window {
             let Some(key) = parameter.and_then(|parameter| parameter.get::<String>()) else { return };
             let Some((_, _, level)) = LEVELS.iter().find(|(known, _, _)| *known == key).copied() else { return };
             action.set_state(&key.to_variant());
-            let Some(this) = weak.upgrade() else { return };
-            let Some(session) = this.session() else { return };
-            let (client, token) = (session.client.clone(), notify_token.clone());
-            tasks::run(async move { client.set_notification_level(&IntentTicket::person(), &token, level).await }, glib::clone!(
-                #[weak]
-                this,
-                move |result| match result {
-                    Ok(conversation) => this.apply_conversation(conversation),
-                    Err(error) => this.toast(&failure::say(Action::Notifications, &error)),
-                }
-            ));
+            if let Some(this) = weak.upgrade() {
+                this.set_notification_level(&notify_token, level);
+            }
         });
         actions.add_action(&notify);
         let notifications = gio::Menu::new();
@@ -3409,7 +3362,7 @@ impl Window {
     /// list, as they were.
     pub fn apply_conversation(self: &Rc<Self>, conversation: Conversation) {
         let token = conversation.token.clone();
-        self.driver.hold_change(conversation.clone());
+        self.driver.answer(conversation.clone());
         self.render_list();
         let open = self.state.borrow().open.clone();
         if let Some((open_token, view)) = open {
@@ -3430,13 +3383,6 @@ impl Window {
         }
         if let Some(chat) = self.call_chat() {
             chat.redraw_times();
-        }
-    }
-
-    /// The open view's newest message: its row's last message and place follow it at once (`follow_timeline`).
-    pub fn timeline_newest(self: &Rc<Self>, token: &str, newest: &vox_core::talk_api::chat::Message) {
-        if self.driver.timeline_newest(token, newest) {
-            self.render_list();
         }
     }
 
@@ -3461,33 +3407,20 @@ impl Window {
 
     /// Mark Unread from Here put the open view's read marker back: its row shows the server's count from there
     /// (one's own messages after it included, as Talk counts them), and no notification comes for it. Without the
-    /// conversation in the answer (servers without `federation-v1`), the list is fetched again.
+    /// conversation in the answer (servers without `federation-v1`), it is fetched alone.
     pub fn conversation_marked_unread(self: &Rc<Self>, token: &str, conversation: Option<Conversation>) {
         self.forget_read_mark(token);
-        let Some(conversation) = conversation else {
-            self.refresh_fully();
-            return;
-        };
-        self.driver.hold_change(conversation);
+        match conversation {
+            Some(conversation) => self.driver.answer(conversation),
+            None => self.driver.stale(token),
+        }
         self.render_list();
     }
 
-    /// Puts a conversation's read marker at `marker` (Undo after Mark Unread from Here, once its view has closed).
+    /// Puts a conversation's read marker at `marker` (Undo after Mark Unread from Here, once its view has closed), as
+    /// an intent.
     pub fn move_read_marker(self: &Rc<Self>, token: &str, marker: i64) {
-        let Some(session) = self.session() else { return };
-        let (client, token) = (session.client.clone(), token.to_string());
-        tasks::run(async move { client.mark_read(&IntentTicket::person(), &token, marker).await }, glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |result| match result {
-                Ok(Some(conversation)) => {
-                    let token = conversation.token.clone();
-                    this.conversation_marked_unread(&token, Some(conversation));
-                }
-                Ok(None) => this.refresh_fully(),
-                Err(error) => this.toast(&failure::say(Action::MarkUnread, &error)),
-            }
-        ));
+        self.act(token, Gesture::Undo, |conversation| StoreAction::MoveReadMarker { conversation, to: marker }, Action::MarkUnread, |_, _| {});
     }
 
     /// The person marked the conversation unread: its count is the server's again.

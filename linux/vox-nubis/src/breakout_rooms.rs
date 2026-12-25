@@ -21,7 +21,7 @@ use vox_core::i18n::{fill, tr, tr_in, tr_n};
 /// Whether the account may manage breakout rooms here (the core's `Here::breakout_rooms`): a moderator of a group or
 /// public conversation that is not a breakout room itself, on a server that has them on.
 pub fn can_manage(session: &Session, conversation: &Conversation) -> bool {
-    vox_core::allowed::Here::of(conversation, &session.talk()).breakout_rooms
+    vox_core::allowed::Here::of(conversation, &session.capabilities(conversation)).breakout_rooms
 }
 
 // Moving between a parent and its rooms.
