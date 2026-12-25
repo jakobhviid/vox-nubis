@@ -86,7 +86,7 @@ struct ShortcutMenu: Identifiable {
         }
     }
 
-    /// The item's key as the menus draw it: "⇧⌘U", "⌃⇥", "⌥⌘↓".
+    /// The item's key as the menus draw it: "⇧⌘U", "⌃⇥", "⌥⌘↓", "fn F".
     static func glyphs(_ item: NSMenuItem) -> String? {
         let equivalent = item.keyEquivalent
         guard !equivalent.isEmpty else { return nil }
@@ -107,7 +107,9 @@ struct ShortcutMenu: Identifiable {
             if equivalent != equivalent.lowercased() { modifiers.insert(.shift) }
             key = equivalent.uppercased()
         }
-        var text = ""
+        // The Globe key (fn), as View > Enter Full Screen has it: drawn as the key's own name, which every keyboard
+        // prints on it.
+        var text = modifiers.contains(.function) ? "fn " : ""
         if modifiers.contains(.control) { text += "⌃" }
         if modifiers.contains(.option) { text += "⌥" }
         if modifiers.contains(.shift) { text += "⇧" }
