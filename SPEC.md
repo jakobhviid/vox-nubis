@@ -108,12 +108,17 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   does (highlighted, the messages around it loaded), and its Mark as Read reads the conversation up to its last
   message without showing the window. A call starting in a
   conversation rings as an urgent notification with Decline, Answer with Video and Answer (Dismiss, Join with Video
-  and Join for a group's call; answering opens the call's window alone when the main window is closed), unless this window started it or the conversation's
-  calls are off (its details' Calls switch): in a one-to-one titled "Bob is calling", in a group "Call in Design
+  and Join for a group's call; answering opens the call's window alone when the main window is closed): in a one-to-one titled "Bob is calling", in a group "Call in Design
   review" with "Bob started a call." (who started it, from the conversation's last message, or where that is
-  something else, such as someone joining before the list came, from its chat's newest messages, read first for 3
-  seconds at most; "A call has started." where neither says), with the conversation's picture where it is loaded.
-  The missed call names the same person.
+  something else, such as someone joining before the list came, from its chat's newest messages; "A call has
+  started." where neither says), with the conversation's picture where it is loaded. The missed call names the same
+  person. **A call does not ring** (as Talk sends no call notification for it) when the account started it, on this
+  device or another, also when it left it again; when the account is in it on another device; when it was started
+  silent; when it is a file's conversation; when this client is in it; or when the conversation's calls are off (its
+  details' Calls switch). Before a call rings, the app checks: it reads the chat's newest messages where the list does
+  not say who started it, and asks the server at once whether the call rings for the account (where the server has
+  `call-notification-state-api`), 3 seconds at most for each. A call held back is never a missed call, and the
+  conversation's row and call bar still show it.
 - **The conversation list's filter** (`vox_core::list_filter`, the same rule on the Mac, docs/mac-design.md, "The
   sidebar"): one button at the sidebar's top whose menu has Show and Sort By. Show is one of All Conversations (every
   conversation not archived; the favourites as the app draws them), Unread (those with something unread, a breakout
@@ -137,8 +142,9 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   (Dismiss, Join with Video and Join for a group's call). Decline has the focus, so Enter typed in the composer never
   joins a call; Decline, Escape and the dialog's close
   button stop that call's ring and withdraw its notification, and leave other calls ringing. It closes by itself
-  when the call stops ringing (joined here, answered or declined elsewhere, ended, rung out). A call still ringing
-  when the window comes to the front shows it then. One dialog at a time.
+  when the call stops ringing (joined here, answered elsewhere, ended, rung out). Declining is this device's alone, as
+  in Talk, which has no state for it: the account's other devices ring on. A call still ringing when the window comes
+  to the front shows it then. One dialog at a time.
 - **The connection:** while the network is down ("Offline"), the server cannot be reached ("Cannot reach the
   server") or is in maintenance ("The server is in maintenance"), a banner at the top of the sidebar says so, with
   Retry, which fetches at once; it goes at the server's next answer. Collapsed to
@@ -959,7 +965,8 @@ holds a status code, a URL, a library's words or an "Error:".
   no message text: the server leaves its last message out of the account's conversation list.
 - A new notification alerts once, when the server says it should, and not when it is about the conversation the
   person is looking at, nor the one shown beside a call. Two notifications about the same message alert once.
-- Only Talk's notifications alert, and a call's does not: a call rings from the conversation list ("Sounds").
+- Only Talk's notifications alert, and a call's does not: a call rings from the conversation list, checked first
+  ("The window (Linux)", "Sounds").
   Nextcloud's other apps' notifications are left to the desktop's Nextcloud client.
 - A message's alert reads as the list does: the conversation's name, then the text, "Bob: ..." in a group; in a
   sensitive conversation, the server's subject in place of the text. Anything else (an invitation, a reminder) is
@@ -1004,9 +1011,9 @@ holds a status code, a URL, a library's words or an "Error:".
 - A conversation marked important sounds through do not disturb too, unless sounds are off (Never).
 - A call rings while its notification shows, until the person joins it here, dismisses it, or it ends; at most 45
   seconds. With its sound off it rings silently, ending the same way (its dialog goes with it). Where the server has `call-notification-state-api`, the app asks whether it should still
-  ring every 5 seconds, and at once when the conversation's chat says someone joined or left the call or that it
-  ended (Talk writes that there at once and says nothing of it through Client Push), so a ring stops within about a
-  second: answered or declined on another device, it stops and its notification goes (a stop Talk gives because a
+  ring every 2 seconds, as Talk's own clients do, and at once when the conversation's chat says someone joined or left
+  the call or that it ended (Talk writes that there at once), so a ring stops within about a second: answered on
+  another device, it stops and its notification goes (a stop Talk gives because a
   run killed in an earlier call left its session there, while the chat shows the account neither joined nor left
   this call, does not count: the call rings on); ended before anyone answered, it stops and the notification becomes a
   missed call, "Missed call from Bob" (in a group "Missed call in Design review") with when it rang, "At 14:05" (in a

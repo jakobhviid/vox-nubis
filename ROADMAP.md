@@ -145,6 +145,21 @@ hover bar on two rows.
   checked in reviews.
 - **What Talk cannot hold, kept locally and merged over the server's state:** a thread reply not yet seen past Talk's
   one read marker (today in memory for one run).
+- **Calls from the server's `call` notification,** as Talk's own clients ring (agreed with the maintainer on
+  2026-12-25, for 3.0.0; the analysis of a call the account started ringing its own Mac): a new source of truth for
+  calls, so it belongs in the store's design. The notifications list gains the rings (new `call` notifications) and
+  the calls gone (withdrawn ones, which stop a ring as answered elsewhere without the chat wait: Talk processes the
+  account's call notification when it joins on any device, and Client Push tells it). That brings Talk's own rules for
+  free: `silentFor`, a moderator's ring again (`POST call/{token}/ring/{attendeeId}`, seen only as a new notification),
+  the lobby, federation. The list's `hasCall` stays for showing calls and for their end, and the list-based ring with
+  its gate (`ringing::ring_decision`) stays for servers without the notifications app. Tests to start from: a call
+  notification rings and its removal stops it; ring again rings a known call; a missed call's notification does not
+  ring (the check at once answers 201); the first notifications list rings nothing; without the notifications app the
+  list rings.
+- **Move Here** for a call the account is in on another device, Vox to Vox: a signaling message to the account's own
+  old session telling it to leave, after Join Here. Talk's phone and web clients cannot follow it, so they keep Join
+  Here alone (what 2.0.0 offers, as Talk does). Optional.
+- **The rules that move into the store unchanged,** pure and tested: the ring's gate (`ringing::ring_decision`).
 - **Out of scope:** Talk's own limits (one read marker, no version per conversation, polling where Client Push does
   not run), and decisions of what Vox Nubis may change on the server (the review's B2).
 - **Design requirements, decided with the store:**

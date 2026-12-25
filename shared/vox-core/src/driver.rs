@@ -153,8 +153,9 @@ pub const LEAVE_DEADLINE: Duration = Duration::from_secs(8);
 /// deadline, which each of them has.
 pub const READY_WAIT: Duration = talk_api::REQUEST_TIMEOUT;
 
-/// How long a ring waits at most for the chat to say who started its call ([`AccountDriver::ring_named`]) or who
-/// stopped it ([`AccountDriver::stop_is_the_accounts`]), and how many of the chat's newest messages are read for it.
+/// How long a new call's check waits at most for each answer ([`AccountDriver::check_ring`]: the chat, for who started
+/// it, and the server), or a ring for the chat to say who stopped it ([`AccountDriver::stop_is_the_accounts`]), and how
+/// many of the chat's newest messages are read for it.
 const CALLER_WAIT: Duration = Duration::from_secs(3);
 const CALLER_MESSAGES: u32 = 20;
 
@@ -673,34 +674,28 @@ impl AccountDriver {
                 return;
             }
         };
-        let alerting = self.inner.platform.alerting();
         let mut events = Vec::new();
-        let mut unnamed = Vec::new();
         let mut unarchive_due = None;
-        let (capabilities_changed, rings, retries, audible) = {
+        let (capabilities_changed, checks, retries) = {
             let mut state = self.state();
             if state.connection.answered() {
                 events.push(AccountEvent::Banner(state.connection.banner()));
             }
             let changes = state.list.answered(request, fetched);
             let list = state.list.list();
-            // The rings, read off the list.
+            // The rings, read off the list: each new call is checked before it rings (`ringing`, "The gate").
             let calling = state.calls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string());
-            let ring_changes = state.ringer.list(list.all(), calling.as_deref(), Instant::now(), crate::now_seconds());
-            let audible = alerting.rings(state.own_status);
-            let mut rings = Vec::new();
+            let own_user = state.session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default();
+            let ring_changes = state.ringer.list(list.all(), &own_user, calling.as_deref(), crate::now_seconds());
+            let mut checks = Vec::new();
             for change in ring_changes {
                 events.push(match change {
-                    RingChange::Ring { conversation } => {
-                        rings.push(conversation.token.clone());
-                        // Who started it is looked for first where the list does not say (`ringing`, "Who is
-                        // calling"); the ring is told then.
-                        if crate::ringing::needs_caller(&conversation) {
-                            unnamed.push(conversation);
-                            continue;
-                        }
-                        AccountEvent::Ring { conversation, audible }
+                    RingChange::Check { conversation } => {
+                        checks.push(conversation);
+                        continue;
                     }
+                    // Only a check rings (`check_ring`).
+                    RingChange::Ring { .. } => continue,
                     RingChange::Over { token, missed } => AccountEvent::CallOver { token, missed },
                     RingChange::Stopped { token, why } => AccountEvent::RingStopped { token, why },
                 });
@@ -724,13 +719,10 @@ impl AccountDriver {
                 let archived = list.all().any(|conversation| conversation.is_archived);
                 unarchive_due = state.session.clone().map(|session| (session, archived));
             }
-            (changes.capabilities_changed, rings, retries, audible)
+            (changes.capabilities_changed, checks, retries)
         };
         if capabilities_changed {
             self.refresh_capabilities();
-        }
-        for token in rings {
-            self.watch_ring(token);
         }
         for (generation, token, client) in retries {
             let driver = self.clone();
@@ -748,29 +740,61 @@ impl AccountDriver {
         if let Some((session, archived)) = unarchive_due {
             self.settle_unarchive_default(&session, archived);
         }
-        for conversation in unnamed {
-            self.ring_named(conversation, audible);
+        for conversation in checks {
+            self.check_ring(conversation);
         }
         self.follow_scheduled();
     }
 
-    /// Tells the ring of a group's call whose list did not say who started it, once the chat's newest messages were
-    /// read for its start ([`CALLER_WAIT`] at most): named where it was found, its missed call too, and without a name
-    /// otherwise. Not told where it stopped meanwhile.
-    fn ring_named(&self, mut conversation: Box<Conversation>, audible: bool) {
-        let Some(client) = self.state().session.as_ref().map(|session| session.client.clone()) else { return };
+    /// Checks a new call before it rings (`ringing`, "The gate"), [`CALLER_WAIT`] at most for each answer: asks the
+    /// server at once whether it rings for the account (`notification-state`, where the server has it), and reads
+    /// the chat's newest messages where the list does not say who started the call, or where the server says stop
+    /// (whether the account acted in this call). Then rings, named where the start was found, or holds it back. An
+    /// answer that does not come is no reason to hold it back.
+    fn check_ring(&self, mut conversation: Box<Conversation>) {
+        let (client, asks, own_user) = {
+            let state = self.state();
+            let Some(session) = state.session.as_ref() else { return };
+            (session.client.clone(), ring_client(&state), session.account.user_id.clone())
+        };
         let (driver, signin) = (self.clone(), self.signin());
         self.spawn(async move {
             let token = conversation.token.clone();
-            if let Ok(Ok(page)) = tokio::time::timeout(CALLER_WAIT, client.history(&token, None, CALLER_MESSAGES)).await {
-                if let Some(start) = crate::ringing::call_start(&page.messages, conversation.call_start_time) {
-                    conversation.last_message = Some(start.clone());
+            let history = || async { tokio::time::timeout(CALLER_WAIT, client.history(&token, None, CALLER_MESSAGES)).await.ok().and_then(Result::ok) };
+            let asked = async {
+                match &asks {
+                    Some(asks) => tokio::time::timeout(CALLER_WAIT, asks.ringing(&token)).await.ok().and_then(Result::ok),
+                    None => None,
                 }
+            };
+            let needs_start = !crate::ringing::start_known(&conversation);
+            let (answer, mut page) = tokio::join!(asked, async { if needs_start { history().await } else { None } });
+            let stop = answer == Some(talk_api::ringing::Ringing::Stop);
+            if stop && page.is_none() {
+                page = history().await;
             }
-            if !driver.current(signin) || !driver.state().ringer.caller_found(&token, &conversation) {
-                return;
+            if let Some(start) = page.as_ref().and_then(|page| crate::ringing::call_start(&page.messages, conversation.call_start_time)) {
+                conversation.last_message = Some(start.clone());
             }
+            // A stop counts as the account's where the chat shows it acted, or cannot be read.
+            let account_acted = stop && page.as_ref().is_none_or(|page| crate::ringing::stopped_by_the_account(&page.messages, &own_user, conversation.call_start_time));
+            let alerting = driver.inner.platform.alerting();
+            let ring = {
+                let mut state = driver.state();
+                if !driver.current(signin) {
+                    return;
+                }
+                // What the list says now: this client joined meanwhile, say.
+                if let Some(listed) = state.list.list().get(&token) {
+                    conversation.participant_flags = listed.participant_flags;
+                }
+                let calling = state.calls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string());
+                let change = state.ringer.checked(&conversation, &own_user, answer, account_acted, calling.as_deref(), Instant::now());
+                change.map(|change| (change, alerting.rings(state.own_status)))
+            };
+            let Some((RingChange::Ring { conversation }, audible)) = ring else { return };
             driver.tell(vec![AccountEvent::Ring { conversation, audible }]);
+            driver.watch_ring(token);
         });
     }
 
@@ -1737,6 +1761,105 @@ mod tests {
         let (asked, events) = unarchive_default_with(true).await;
         assert!(asked.is_empty(), "with an archive in use, nothing changed");
         assert_eq!(events, ["UnarchiveDefaultAsk"]);
+    }
+
+    /// A server that notes each request (method and path, query left out) in `log`, and answers what `answer` gives
+    /// for it: a status and the OCS data.
+    async fn scripted_server(log: Arc<Mutex<Vec<String>>>, answer: fn(&str) -> (u16, serde_json::Value)) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let mut request = [0u8; 8192];
+                let read = socket.read(&mut request).await.unwrap_or(0);
+                let head = String::from_utf8_lossy(&request[..read]);
+                let line = head.lines().next().unwrap_or_default().split(' ').take(2).collect::<Vec<_>>().join(" ");
+                let line = line.split('?').next().unwrap_or_default().to_string();
+                log.lock().unwrap().push(line.clone());
+                let (status, data) = answer(&line);
+                let body = serde_json::json!({ "ocs": { "meta": { "status": "ok", "statuscode": status }, "data": data } }).to_string();
+                let answer = format!("HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                let _ = socket.write_all(answer.as_bytes()).await;
+            }
+        });
+        address
+    }
+
+    /// A platform that notes each event in the log the server notes its requests in.
+    struct Noting(Arc<Mutex<Vec<String>>>);
+
+    impl AccountPlatform for Noting {
+        fn event(&self, event: AccountEvent) {
+            let name = format!("{event:?}");
+            self.0.lock().unwrap().push(format!("event {}", name.split([' ', '(', '{']).next().unwrap_or_default()));
+        }
+        fn alerting(&self) -> Alerting {
+            Alerting::default()
+        }
+    }
+
+    fn ring_message(id: i64, system: &str, actor: &str) -> serde_json::Value {
+        serde_json::json!({ "id": id, "token": "x", "actorType": "users", "actorId": actor, "actorDisplayName": actor, "timestamp": 100 + id,
+            "message": "", "messageParameters": [], "systemMessage": system, "messageType": "system" })
+    }
+
+    fn call_conversation(token: &str, call: bool, last: Option<serde_json::Value>) -> Conversation {
+        serde_json::from_value(serde_json::json!({
+            "id": 1, "token": token, "type": 2, "displayName": token, "participantType": 3, "lastActivity": 1, "hasCall": call,
+            "callStartTime": 100, "notificationLevel": 1, "notificationCalls": 1, "lastMessage": last
+        }))
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_ring_is_checked_before_it_is_told() {
+        // "mine": the list says someone joined, the chat shows ann started it. "ben": the list shows Ben started it,
+        // the server says ring.
+        fn answer(line: &str) -> (u16, serde_json::Value) {
+            match line {
+                "GET /ocs/v2.php/apps/spreed/api/v4/call/mine/notification-state" => (200, serde_json::json!(null)),
+                "GET /ocs/v2.php/apps/spreed/api/v4/call/ben/notification-state" => (200, serde_json::json!(null)),
+                "GET /ocs/v2.php/apps/spreed/api/v1/chat/mine" => (200, serde_json::json!([ring_message(2, "call_joined", "ben"), ring_message(1, "call_started", "ann")])),
+                _ => (404, serde_json::json!({})),
+            }
+        }
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let server = scripted_server(log.clone(), answer).await;
+        let driver = AccountDriver::new(Handle::current(), Arc::new(Noting(log.clone())), Arc::new(MemoryCredentials::default()), "test");
+        let client = Client::new(&server, "test").unwrap().signed_in(talk_api::Credentials { login_name: "ann".into(), app_password: "none".into() });
+        let server_version = talk_api::capabilities::ServerVersion { major: 35, minor: 0, micro: 0, string: "35.0.0".into() };
+        let talk = TalkCapabilities {
+            version: "21.0.0".into(),
+            features: ["call-notification-state-api".to_string()].into(),
+            chat: talk_api::capabilities::ChatConfig { max_length: 32000, read_privacy_private: false, typing_privacy_private: false },
+            attachments: talk_api::capabilities::AttachmentsConfig { allowed: true, folder: "/Talk".into(), conversation_subfolders: false },
+            config: serde_json::json!({}),
+        };
+        let capabilities = Capabilities { server: server_version, talk: Some(talk), reference_api: false, push: None, user_status: None };
+        let account = Account { server: server.clone(), login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), trusted_certificates: Vec::new() };
+        driver.state().session = Some(Session { account, client, capabilities, network: NetworkWatch::default() });
+        let answered = |conversations: Vec<Conversation>| {
+            let request = driver.state().list.request(crate::now_seconds()).unwrap();
+            driver.state().list.back();
+            driver.list_answered(request, request.number, Ok(talk_api::conversations::ConversationList { conversations, talk_hash: None, modified_before: None }));
+        };
+        answered(vec![call_conversation("mine", false, None), call_conversation("ben", false, None)]);
+        log.lock().unwrap().clear();
+        answered(vec![call_conversation("mine", true, Some(ring_message(2, "call_joined", "ben"))), call_conversation("ben", true, Some(ring_message(1, "call_started", "ben")))]);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !log.lock().unwrap().iter().any(|line| line == "event Ring") && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        settle().await;
+        let log = log.lock().unwrap().clone();
+        let at = |what: &str| log.iter().position(|line| line == what).unwrap_or_else(|| panic!("no {what} in {log:?}"));
+        assert!(at("GET /ocs/v2.php/apps/spreed/api/v4/call/ben/notification-state") < at("event Ring"), "asked at once, before it rings: {log:?}");
+        assert_eq!(log.iter().filter(|line| *line == "event Ring").count(), 1, "ann's own call does not ring: {log:?}");
+        assert!(log.contains(&"GET /ocs/v2.php/apps/spreed/api/v1/chat/mine".to_string()), "the chat read for who started it");
+        assert!(!log[..at("event Ring")].contains(&"GET /ocs/v2.php/apps/spreed/api/v1/chat/ben".to_string()), "the list said who started it (the wait on its chat follows the ring)");
+        assert_eq!(driver.ringing(), ["ben"]);
+        driver.sign_out();
     }
 
     struct Recorder(Mutex<Vec<String>>);

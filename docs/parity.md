@@ -27,15 +27,15 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 235 | 233 |
+| Built | 236 | 234 |
 | Partly | 1 | 12 |
 | Not built | 14 | 21 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 3 | 7 |
+| Of the built, unchecked | 4 | 8 |
 
-Of the 284 rows, 154 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+Of the 285 rows, 155 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 27 are **not yet** (a step brings it), 98 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
@@ -417,6 +417,7 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 | Recording consent | Built | Built [16] | |
 | Ringing: dialog or panel | Built (dialog) [10] | Built (panel) | panel on purpose |
 | A ring stops as the call ends or is answered elsewhere | Built [14] | Built [14] | |
+| No ring for a call the account started, is in elsewhere, silent, or a file's | Built (unchecked) [14] | Built (unchecked) [14] | |
 | Call bar in a conversation, Join | Built | Built | |
 | Tiles with names, who speaks | Built | Built | |
 | The call's length shown | Built (the window's subtitle) | Built (the toolbar, the window) | |
@@ -493,9 +494,11 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
    (Continuity Camera included); a camera's own encoding is the system's concern. Linux decodes MJPEG and H.264
    cameras itself. Not checked on the Mac: the test VM has no camera (with none, the sheet and the window say "No
    camera connected", which was checked).
-14. The core's driver waits on the ringing conversation's chat and asks `notification-state` as soon as a message
-   about the call comes, with the 5 s check behind it: in the Linux VM a ring stopped 0.2 to 0.6 s after the caller
-   hung up. On the Mac's test VM a ring stopped within 0.1 s of the caller hanging up (and became a missed call),
+14. The core checks each new call before it rings (`ringing::ring_decision`: who started it, the account in it on
+   another device, silent, a file's conversation), so neither app rings for the account's own call, nor posts a
+   missed call for it. While a call rings, the core's driver asks `notification-state` every 2 s and waits on the
+   ringing conversation's chat, asking at once when a message about the call comes: in the Linux VM a ring stopped
+   0.2 to 0.6 s after the caller hung up. On the Mac's test VM a ring stopped within 0.1 s of the caller hanging up (and became a missed call),
    and within 1.3 s of the account joining the call from elsewhere.
 15. The same feature in each platform's material: over video the controls float over the stage's foot, on Linux in a
    dark pill of GNOME's on-screen display (libadwaita's `.osd`, in both styles), on the Mac in its glass bar; both

@@ -44,8 +44,9 @@ impl SoundChoice {
 
 /// The incoming call rings this long at most, unless answered, declined or ended sooner.
 pub const RING_SECONDS: u64 = 45;
-/// While it rings, the app asks this often whether it still should (`Client::ringing`).
-pub const RING_CHECK_SECONDS: u64 = 5;
+/// While it rings, the app asks this often whether it still should (`Client::ringing`), as Talk's own clients do; the
+/// first time at once, before it rings (`ringing`, "The gate").
+pub const RING_CHECK_SECONDS: u64 = 2;
 
 #[cfg(test)]
 mod tests {
