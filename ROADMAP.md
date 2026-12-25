@@ -20,31 +20,19 @@ polls, threads, breakout rooms), 9 the app icons and Settings, 10 running in the
 calls, 13 what the Mac adds, 14 accessibility, 15 the release, 16 videos, 17 the first beta's review, 18 presence and
 unread. What is left of a step is below under its area.
 
-## Now: the way to 2.0.0
+## Now: after 2.0.0
 
-Everything agreed for 2.0.0 is built; 2.0.0-beta.2 is out. Left:
-- **The first build published through `ci/release.sh`** (build once, publish the same files to beta or stable;
-  AGENTS.md, "Versioning", ARCHITECTURE.md, "Releases"; built 2026-12-25, tested with `publish --dry-run` alone):
-  a build of develop published to beta (`v2.0.0-build.<build>`), checked live: the release's files and digests
-  against the manifest, the beta cask installed from the tap, the appcast's item, Sparkle from 2.0.0-beta.2 on the
-  test VM (its build number, `20261225.1318`, compares lower than a new one). Then the stable 2.0.0 from the same
-  build, with Sparkle from 1.2.0 to it.
-  - **GitHub Pages from the `gh-pages` branch** (the maintainer: the `gh api` call that switches it), before the
-    first publish, or the page and the feed stay the ones the deleted `pages.yml` last deployed.
-  - **The signed disk image from `ci/release.sh build`:** the Mac part stopped at the archive on 2026-12-25, as the
-    provisioning profile installed on the maintainer's Mac predates the Communication Notifications and Time
-    Sensitive capabilities. The portal's current profile has both; `mac/release-profile.py fetch` saved it as
-    `mac/build/release-profile/VoxNubis.provisionprofile` in the release checkout there. Once the maintainer has
-    installed it (opened it on the Mac), a full build, then `spctl -a -vvv -t install` and `stapler validate` on its
-    disk image, and the restart for an update with that signed build on the test VM.
-  - `ci/cask.py`'s casks through `brew style`, which did not run here (bundler could not install its gems).
-  - The first publish makes the casks' `on_linux` part x86_64's alone; 2.0.0-beta.2 was the last release with
-    aarch64 files (the maintainer, 2026-12-25: ARM desktops running Linux are few and mostly VMs; brought back if a
-    need shows, an ARM Fedora VM on the Mac mini would build it).
-  - Then the pattern goes to Verso's and Cera's ROADMAPs, pointing here as the worked example.
-- **2.0.0's release notes:** `docs/releases/2.0.0.md`, approved by the maintainer on 2026-12-25; the stable release uses
-  them as written (add a line for the release-flow round's "Get Beta Versions" and restart after an update if it
-  ships in 2.0.0).
+2.0.0 is out (2026-12-25): build 202612252007, published to beta as `v2.0.0-build.202612252007` and then to stable as
+`v2.0.0` with the same files (digests identical), through `ci/release.sh`. Checked live: the files against the
+manifest, the packaging matrix on the published files, both casks moved, the appcast's item, GitHub Pages building
+from `gh-pages` on its own after a push, and Sparkle from 2.0.0-beta.2 to the build on the test VM (beta.2 predates the
+restart after an update, so that one hop took a click on "Install and Relaunch"). Left of the release flow:
+- (Mac) **Sparkle from 1.2.0 to 2.0.0** on the test VM, and the restart after an update with a signed build during a
+  call (tested with Dev builds and a local feed alone, with a window and in the background).
+- (Linux) **`brew upgrade` of both casks** on the GNOME VM, with the running app restarting as the new version.
+- `ci/cask.py`'s casks through `brew style`, which did not run here (bundler could not install its gems).
+- (Linux) **The Flatpak's restart after an update** is not built (the tarball's is).
+- A beta.2 install checks for updates on its own only from its second launch (Sparkle asks then), then every 24 hours.
 
 ## 2.1: the Mac's group calls first
 
