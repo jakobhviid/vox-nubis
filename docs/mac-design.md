@@ -1311,7 +1311,8 @@ with the call's length brings the call window forward.
   button, then the inspector's controls; the toolbar's buttons are not in it, as in Apple's apps. The incoming call
   panel is reached as a window (Full Keyboard Access's window keys, or a click), and its buttons then by Tab; while
   Vox Nubis is active the Call menu's keys answer and decline. Go To gives the focus back to what had it when it
-  closes with nothing chosen.
+  closes with nothing chosen; a conversation chosen in it (or in the sidebar's field) opens with the focus in its
+  composer, as ⌘L puts it (in its messages where the person may not write).
 - **Heard, not only read:** heard with VoiceOver on the test VM, its caption panel read (step 14): the sign-in page,
   the sidebar's rows, a conversation (author, time, reactions, replies, files, the "New Messages" line), the
   composer (a reply, a file on the shelf, sending), the message's actions, Go To, Settings, the details inspector,

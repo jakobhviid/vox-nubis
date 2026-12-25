@@ -494,9 +494,10 @@ final class ComposerModel {
         Log.app.info("composer: a mention token put in")
     }
 
-    func focus() {
-        guard let textView else { return }
-        textView.window?.makeFirstResponder(textView)
+    /// The field takes the focus; false while it is not drawn (or not in a window).
+    @discardableResult func focus() -> Bool {
+        guard let textView, let window = textView.window else { return false }
+        return window.makeFirstResponder(textView)
     }
 
     /// A reply or an edit started: VoiceOver says the bar over the field ("Replying to Ben: ..."), after the field

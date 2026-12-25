@@ -1753,8 +1753,8 @@ server before the next:
       her screen") and the mini window's line beyond mute (a share, the end) are not said or not checked.
     - **Not driven on the VM:** VO-Command-Space (the actions menu; the VM's synthetic keys open the Character Viewer
       instead), so a message's actions were read from the accessibility tree; Reduce Motion's fades were not filmed.
-    - **Go To choosing a conversation** leaves the focus at the window, not the timeline or the composer; seen, not
-      looked into.
+    - **Fixed for 1.2.1: Go To choosing a conversation** left the focus at the window; the conversation opens with the
+      focus in its composer, as ⌘L puts it (its messages where the person may not write).
     - **Seen once, not followed:** a "Cannot reach the server" banner for 13 s after Finder came forward; hover bars
       staying on rows that moved under a still pointer.
 15. **The release: the first Mac beta, 1.2.0-beta.1, is out** (2026-12-24; ARCHITECTURE.md, "Releases";

@@ -411,7 +411,7 @@ final class GoToModel {
             palette.picked(id: row.id, text: text)
             close()
             if let token = row.conversation?.token {
-                if inNewWindow { commands.openWindow(token) } else { openConversation(token) }
+                if inNewWindow { commands.openWindow(token) } else { openConversation(token, typing: true) }
             }
         case .person:
             palette.picked(id: row.id, text: text)
@@ -458,17 +458,35 @@ final class GoToModel {
         case .setting:
             commands.openSettings()
         case .conversation:
-            if let token = row.conversation?.token { openConversation(token) }
+            if let token = row.conversation?.token { openConversation(token, typing: true) }
         default:
             return
         }
     }
 
     /// Opens a conversation in the main window, as the sidebar does; a conversation window's choice opens there too.
-    private func openConversation(_ token: String) {
+    /// With `typing`, the focus goes to its composer once it shows, as ⌘L puts it, so the next keys write; where the
+    /// person may not write (no composer), to its messages.
+    private func openConversation(_ token: String, typing: Bool = false) {
         guard let commands else { return }
         if commands.ownToken != nil { commands.openMain() }
         commands.list.selectionChanged(to: token, byKeyboard: false, bringForward: commands.openWindow)
+        guard typing else { return }
+        Task {
+            // Up to 6 s for the conversation to load, then a second for its composer to be drawn.
+            var drawnFor = 0
+            for _ in 0..<70 {
+                if let timeline = TimelineModel.find(token), timeline.conversation != nil, timeline.loaded {
+                    if timeline.composer.focus() { return }
+                    drawnFor += 1
+                    if drawnFor >= 10 {
+                        if let table = timeline.table?.table { table.window?.makeFirstResponder(table) }
+                        return
+                    }
+                }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
     }
 
     /// Someone without a one-to-one (or its row's Chat): an empty composer for them in the main window; the
