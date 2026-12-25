@@ -29,6 +29,38 @@ Everything agreed for 2.0.0 is built. Left:
 - (Mac) **An important conversation breaking through a Focus:** the Time Sensitive entitlement ships since
   2.0.0-beta.1, not yet seen on the test VM.
 
+## 3.0.0: one state for each account, in the core
+
+The only item for 3.0.0 (agreed with the maintainer on 2026-12-25), after 2.0.0. Why: many of the bugs fixed in the
+2.0.0 rounds were state that went stale or was fought over, because state is derived in several places (the core,
+the bridge, the Mac's Swift models such as `ThreadCounts` and `TimelineModel`, Linux's widgets) and changes arrive by
+several routes (the person's actions, the list's poll, Client Push, signaling) with no one place deciding what is
+true. Examples: a thread's count lost on the Linux row after a newer message was read; the Mac's Threads count missing
+for a conversation opened after the window drew; the ring's panel left after joining from the conversation; a
+timeline snapshot unarchiving on the server (the review's B1); an archived conversation a new message brings back
+kept archived until the list's next refresh; a thread's summary moving the read marker past unseen messages (S2); the
+hover bar on two rows.
+- **One store per account in the core:** conversations, read state, threads and their counts, archive state, the
+  account's settings. The apps draw what it says and keep no derived copies; the bridge hands Swift the store's
+  changes rather than many separate answers. Both apps then agree by construction, and the rules are tested in Rust
+  once.
+- **Every change as a typed intent** (archive, mark read, send, a setting): applied at once to a layer of changes
+  waiting for the server, then sent; the server's answer replaces it, a failure undoes it and says so. A server answer
+  overrides a waiting field only when it was fetched after the intent finished: `AccountList::hold_change`, which
+  holds a whole conversation against older lists, made per field and for every kind of state.
+- **Targeted refresh on events:** a message, a Client Push notice or a signaling change marks that one conversation
+  stale, and the core fetches it then, rather than at the next 30 s poll (Talk's own rules, such as unarchiving on a
+  new message, then show at once).
+- **Writes come from the person's actions alone,** never from watching state (B1's lesson); in ARCHITECTURE.md and
+  checked in reviews.
+- **What Talk cannot hold, kept locally and merged over the server's state:** a thread reply not yet seen past Talk's
+  one read marker (today in memory for one run).
+- **Out of scope:** Talk's own limits (one read marker, no version per conversation, polling where Client Push does
+  not run), and decisions of what Vox Nubis may change on the server (the review's B2).
+- **In stages, each shippable, each through the gate and the lab:** the conversation list and archive state; read
+  state and threads; the apps' derived state moved into the core; targeted refresh. Before it: CI running on GitHub
+  (below, "Core, the API and the lab"), as a refactor of the core's most used part needs it.
+
 ## To build
 
 ### Chat and the timeline
