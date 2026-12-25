@@ -28,6 +28,7 @@
 //!   the messages participants exchange; [`hpb`]: the High Performance Backend's WebSocket.
 //! - [`tls`]: which server certificates a client accepts: the system's, and those the person trusted by their
 //!   fingerprint.
+//! - [`ticket`]: the leave every write takes ([`IntentTicket`]), saying why it is sent.
 
 pub mod breakout;
 pub mod capabilities;
@@ -53,6 +54,7 @@ mod serde_lenient;
 pub mod settings;
 pub mod signaling;
 pub mod threads;
+pub mod ticket;
 pub mod tls;
 pub mod user_status;
 
@@ -60,6 +62,7 @@ use std::time::Duration;
 use url::Url;
 
 pub use login::{AppPassword, LoginFlow, LoginPoll, ServerStatus};
+pub use ticket::{ConsequenceRule, IntentTicket, ProtocolWrite, Why};
 pub use tls::{PresentedCertificate, Trust, TrustedCertificate};
 
 /// What can go wrong talking to the server. Typed, so each platform can tell offline from signed out from refused

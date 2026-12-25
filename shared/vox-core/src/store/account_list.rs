@@ -1,5 +1,7 @@
 //! The conversation list as this client keeps it while the account runs: the server's lists, with what was done here
 //! and has not reached a list yet. Pure: [`crate::driver`] fetches and feeds the answers in, and the apps read it.
+//! The first part of the store ([`crate::store`]): its holds become per field pending values in stage 1
+//! (docs/store.md, 3.3).
 //!
 //! **Rules.**
 //! - One list is asked for at a time. Asked for while one is on its way (which may have left before a change), another
@@ -13,6 +15,7 @@
 //! - The open conversation's row follows its timeline's newest message (Talk keeps some out of the list's last
 //!   message, an unpin's notice), until the list has something newer.
 
+use super::clock::Clock;
 use crate::conversations::{follow_timeline, ConversationList, ListChanges};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -50,12 +53,20 @@ impl ReadMark {
 /// A list asked for: give it back with the answer ([`AccountList::answered`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Request {
-    /// Lists asked for so far, this one included.
+    /// The account's request clock as it left, in ticks ([`Request::sent`]): lists asked for so far, this one
+    /// included.
     pub number: u64,
     /// The `modified_since` to ask with; `None` for a full list.
     pub since: Option<i64>,
     /// When it was asked for, in seconds since the epoch.
     pub now: i64,
+}
+
+impl Request {
+    /// The clock's reading as this list left.
+    pub fn sent(&self) -> Clock {
+        Clock::from_ticks(self.number)
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -64,11 +75,12 @@ pub struct AccountList {
     list: Arc<ConversationList>,
     refreshing: bool,
     again: bool,
-    requested: u64,
-    /// Conversations as changes made here left them, with the requests counted then.
-    changed_here: HashMap<String, (u64, Conversation)>,
-    /// Conversations left or deleted here, with the requests counted then.
-    gone_here: HashMap<String, u64>,
+    /// The account's request clock: it ticks as each list leaves.
+    clock: Clock,
+    /// Conversations as changes made here left them, with the clock read then.
+    changed_here: HashMap<String, (Clock, Conversation)>,
+    /// Conversations left or deleted here, with the clock read then.
+    gone_here: HashMap<String, Clock>,
     read_marks: HashMap<String, ReadMark>,
     /// The open conversation's thread replies not seen yet ([`AccountList::threads_unread`]): its row counts at least
     /// that many.
@@ -94,6 +106,11 @@ impl AccountList {
     /// Whether a list is on its way.
     pub fn is_refreshing(&self) -> bool {
         self.refreshing
+    }
+
+    /// The account's request clock as it reads now.
+    pub fn clock(&self) -> Clock {
+        self.clock
     }
 
     /// A new sign-in: a list on its way for the last one no longer counts.
@@ -124,8 +141,8 @@ impl AccountList {
             return None;
         }
         self.refreshing = true;
-        self.requested += 1;
-        Some(Request { number: self.requested, since: self.list.next_since(now), now })
+        let number = self.clock.tick().ticks();
+        Some(Request { number, since: self.list.next_since(now), now })
     }
 
     /// The list asked for came back, answered or not. True when another was asked for meanwhile: ask again.
@@ -140,7 +157,7 @@ impl AccountList {
         let mut changes = self.list_mut().apply(fetched, request.since, request.now);
         self.keep_read_marks();
         self.keep_thread_floors();
-        self.keep_changes_made_here(request.number);
+        self.keep_changes_made_here(request.sent());
         changes.removed.retain(|token| self.list.get(token).is_none());
         changes
     }
@@ -148,7 +165,7 @@ impl AccountList {
     /// A conversation as a change made here left it (the server's answer): into the list, and held against lists asked
     /// for before it.
     pub fn hold_change(&mut self, conversation: Conversation) {
-        let requested = self.requested;
+        let requested = self.clock.now();
         self.gone_here.remove(&conversation.token);
         self.changed_here.insert(conversation.token.clone(), (requested, conversation.clone()));
         self.list_mut().upsert(conversation);
@@ -157,7 +174,7 @@ impl AccountList {
     /// A conversation the account is no longer in, left or deleted here: out of the list, and kept out of lists asked
     /// for before it went.
     pub fn gone(&mut self, token: &str) {
-        let requested = self.requested;
+        let requested = self.clock.now();
         self.gone_here.insert(token.to_string(), requested);
         self.changed_here.remove(token);
         self.list_mut().remove(token);
@@ -253,7 +270,7 @@ impl AccountList {
         true
     }
 
-    fn keep_changes_made_here(&mut self, request: u64) {
+    fn keep_changes_made_here(&mut self, request: Clock) {
         let held: Vec<Conversation> = self.changed_here.values().filter(|(at, _)| *at >= request).map(|(_, conversation)| conversation.clone()).collect();
         self.changed_here.retain(|_, (at, _)| *at >= request);
         for conversation in held {

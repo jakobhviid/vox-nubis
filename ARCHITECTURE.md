@@ -38,7 +38,7 @@ the same Rust the Linux window does, so the two behave alike and a fix lands onc
 | Crate | Runs on | Kind | Holds |
 |---|---|---|---|
 | `talk-api` | every platform | lib | The Nextcloud client: sign-in, Talk's OCS endpoints (conversations, chat, participants and the rest, "Chat"), files over WebDAV, Client Push's WebSocket ("Chat"), call signaling (internal) and the High Performance Backend's WebSocket ("Calls") |
-| `vox-core` | every platform | lib | The model the apps share: the account and sign-in flow, the account while it runs (`driver`, "The account's driver"), the conversation list and its order, the message timeline, drafts and the send queue (PRINCIPLES.md, 1), participants, breakout rooms, pins, threads, polls, notifications, when to fetch them (`updates`), statuses, the product's names and notice (`product`) |
+| `vox-core` | every platform | lib | The model the apps share: the account and sign-in flow, the account while it runs (`driver`, "The account's driver"), the store (`store`, "The store"), the conversation list and its order, the message timeline, drafts and the send queue (PRINCIPLES.md, 1), participants, breakout rooms, pins, threads, polls, notifications, when to fetch them (`updates`), statuses, the product's names and notice (`product`) |
 | `quickpick` | every platform | lib | The palette's engine, generic and with no Vox in it: folding, matching and ranking entries, and learning what is picked ("The palette's engine") |
 | `vox-call` | every platform | lib | Calls: the controller, the WebRTC engine (webrtc-rs), the audio pipeline (the AEC3 echo canceller of Google's audio processing module, RNNoise, Opus) and VP8 video ("Calls") |
 | `vox-linux` | Linux | lib | What Linux needs without a toolkit: the keyring, the files kept, media through GStreamer (calls, voice messages, and videos streamed from the server), the video probe, video's encoders and decoders on the GPU and in software, and the top bar icon on D-Bus ("Linux", "Video efficiency") |
@@ -234,7 +234,7 @@ conversation list with its refreshes on Client Push's events and timers (`update
 withdraw and dismiss once read (`notifications`), the calls that ring and when a ring becomes a missed call
 (`ringing`), the status heartbeat (`presence`), this client's call and its leaves the server has not confirmed
 (`calls`), and the changes made here that a list asked for before them must not undo, with the open conversation's
-read marks and newest message (`account_list`). Each rule lives in one of those pure modules, with its tests; the
+read marks and newest message (`store::account_list`, "The store"). Each rule lives in one of those pure modules, with its tests; the
 driver only runs them.
 
 - **Inputs and events.** The platform gives the driver what only it knows, as calls: the network came or went (GIO's
@@ -301,6 +301,35 @@ What only a platform can do well, the core asks for through a trait, and each ap
 
 The network's reachability is an input (`AccountDriver::network_changed`), not a trait: the platform watches it and
 tells the driver.
+
+### The store
+
+One state for each account in the core, which both apps draw from, with every change the person makes as a typed
+intent: 3.0.0's first part, designed in `docs/store.md` (its decisions D1 to D14 taken as it recommends) and built in
+the stages its section 11 lists. Stage 0 is in: groundwork that changes nothing a person sees. It lives in
+`vox_core::store`, pure, like the rest of the core's rules; the account's driver runs it.
+
+- **Keys carry the account** (`store::keys`): `AccountKey` (`Account::key`), `ConversationKey { account, token }`,
+  and the message, thread and ring keys on it. Every new type takes a key, never a bare token, with one account as
+  with several: a token is unique on its server, not across servers.
+- **The request clock** (`store::clock::Clock`) is how two answers about one thing are told apart, as Talk gives a
+  conversation no version and the list no ETag. It ticks as each request leaves, and each answer is taken with the
+  reading its request left at. The list's request counter is this clock (`AccountList`'s `Request::sent`); room
+  fetches and intents tick it once they move into the store.
+- **Pending fields** (`store::pending`): a field an intent changed shows the intent's value over the server's. A
+  server value replaces it only when the fetch that brought it left after the intent finished (its answer applied,
+  a reading of the clock, not a tick); one fetched earlier, or while the intent waited or was on its way, is kept
+  underneath and shows once the pending value goes. The intent's own answer, where it carries the field, is the
+  server's word as of then. This is `AccountList::hold_change` made per field: a held conversation keeps an old
+  unread count and last message along with the one field changed, which stage 1 ends.
+- **Intents** (`store::intents`): an `Intent` is an `Action` on a key with an `Origin`, in an `IntentState`
+  (awaiting the person's confirmation, waiting, on its way, done, failed). Stage 0 has the list's actions (favourite,
+  archive, the notifications, Mark Read, Mark Unread, moving the read marker, Leave), with their lane, how a newer one
+  coalesces with an older one not yet sent, and the action that undoes each, a new intent of the person's rather than
+  a rollback. Nothing runs them yet.
+- **The disk is a trait** (`store::disk::Disk`), so the portable core never touches a file format: per account a
+  shelf that must survive and one that may go (D3), written in batches, whole or not at all. `MemoryDisk` serves the
+  tests and a run whose files could not be opened; SQLite implements it in a crate of its own in stage 2 (D1, D2).
 
 ### The conversation's driver
 

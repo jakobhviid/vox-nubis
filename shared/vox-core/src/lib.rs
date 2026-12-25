@@ -44,7 +44,8 @@
 //! - [`updates`]: when to fetch the conversation list and the notifications: on Client Push's events, or on a timer.
 //! - [`update_restart`]: restarting as the newer version once an update is installed: at once, or after the call.
 //! - [`driver`]: the account while it runs, on all of the above: what every platform's app renders from.
-//! - [`account_list`]: the list as this client keeps it, with what was done here and not yet in a list.
+//! - [`store`]: one state for each account (3.0.0, built in stages): keys with the account in them, the request clock,
+//!   pending fields, intents, the disk's trait, and the list as this client keeps it (`store::account_list`).
 //! - [`sidebar`]: the list in the sidebar's sections, the search by name, Go to Conversation's matches, and rows that
 //!   hold still under the pointer.
 //! - [`palette`]: Go To, Vox's palette: its sources over the engine (`quickpick`), the ids, and the rows' words.
@@ -59,7 +60,6 @@
 pub use talk_api;
 
 pub mod account;
-pub mod account_list;
 pub mod allowed;
 pub mod arrivals;
 pub mod attention;
@@ -108,6 +108,7 @@ pub mod settings_rows;
 pub mod shared_items;
 pub mod sounds;
 pub mod statuses;
+pub mod store;
 pub mod text;
 pub mod threads;
 pub mod timeline;

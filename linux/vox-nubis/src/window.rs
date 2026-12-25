@@ -26,8 +26,8 @@ use vox_core::i18n::{fill, to_translate, tr, tr_in, tr_n};
 
 /// A signed-in account, ready to use: the core's (`vox_core::driver`).
 pub use vox_core::driver::Session;
-/// A read marker the open view set: the core's (`vox_core::account_list`).
-pub use vox_core::account_list::ReadMark;
+/// A read marker the open view set: the core's (`vox_core::store::account_list`).
+pub use vox_core::store::account_list::ReadMark;
 
 pub fn user_agent() -> String {
     product::user_agent("Linux")
@@ -1873,7 +1873,7 @@ impl Window {
     }
 
     /// A conversation the account is no longer in (left or deleted here): out of the list, and closed if open. A list
-    /// asked for before it went, and answered after, leaves it out too (`vox_core::account_list`).
+    /// asked for before it went, and answered after, leaves it out too (`vox_core::store::account_list`).
     pub fn conversation_gone(self: &Rc<Self>, token: &str) {
         self.driver.gone(token);
         let open = self.state.borrow().open.as_ref().is_some_and(|(open, _)| open == token);
@@ -3396,7 +3396,7 @@ impl Window {
     }
 
     /// The open conversation's threads hold this many new replies not seen: its row counts at least that many
-    /// (`vox_core::account_list::AccountList::threads_unread`).
+    /// (`vox_core::store::account_list::AccountList::threads_unread`).
     pub fn threads_unread(self: &Rc<Self>, token: &str, replies: u32) {
         if self.driver.threads_unread(token, replies) {
             self.render_list();

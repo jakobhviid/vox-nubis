@@ -93,7 +93,7 @@ async fn the_driver_connects_follows_the_list_and_posts_a_mention() {
     // Opening it takes its notification off the desktop; reading it dismisses it on the server.
     assert!(driver.set_open(Some(&token)).contains(&posted.id));
     let newest = driver.conversation(&token).and_then(|conversation| conversation.last_message).map(|message| message.id).unwrap();
-    let read = driver.read(&token, vox_core::account_list::ReadMark { marker: newest, left: 0, newest });
+    let read = driver.read(&token, vox_core::store::account_list::ReadMark { marker: newest, left: 0, newest });
     assert!(read.row_changed && read.withdraw.contains(&posted.id));
     assert_eq!(driver.conversation(&token).unwrap().unread_messages, 0);
 

@@ -9,7 +9,7 @@
 
 use std::sync::{Arc, Weak};
 
-use vox_core::account_list::ReadMark;
+use vox_core::store::account_list::ReadMark;
 use vox_core::calls::Announcement;
 use vox_core::notifications::{self as core_notifications, Posting};
 use vox_core::replying::{self, Replied};

@@ -7,7 +7,7 @@
 //! conversation opened; the person's: Retry, Mark as Read, a status), does the requests on a tokio runtime the
 //! platform gives it, and tells the platform what changed through [`AccountPlatform::event`], from the runtime's
 //! threads: the platform takes each event to its own thread and renders from the driver's state
-//! ([`AccountDriver::list`], [`AccountDriver::session`]). The rules are the pure parts': [`crate::account_list`],
+//! ([`AccountDriver::list`], [`AccountDriver::session`]). The rules are the pure parts': [`crate::store::account_list`],
 //! [`crate::connection`], [`crate::updates`], [`crate::notifications`], [`crate::ringing`], [`crate::presence`] and
 //! [`crate::calls`].
 //!
@@ -19,7 +19,7 @@
 //! may call back into it from [`AccountPlatform::event`].
 
 use crate::account::{Account, CredentialStore};
-use crate::account_list::{AccountList, ReadMark};
+use crate::store::account_list::{AccountList, ReadMark};
 use crate::calls::{CallControls, Generation, LeaveFailure};
 use crate::connection::{Banner, Connection};
 use crate::conversations::ConversationList;
@@ -652,7 +652,7 @@ impl AccountDriver {
         self.refresh();
     }
 
-    fn list_answered(&self, request: crate::account_list::Request, number: u64, result: talk_api::Result<talk_api::conversations::ConversationList>) {
+    fn list_answered(&self, request: crate::store::account_list::Request, number: u64, result: talk_api::Result<talk_api::conversations::ConversationList>) {
         // The first list's answer, whatever it is, ends the wait for the session (`ready_session`); a failed one
         // leaves the list as it was, with the banner saying why.
         let first = !std::mem::replace(&mut self.state().listed, true);
