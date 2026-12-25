@@ -15,10 +15,12 @@ if [ "${1:-}" = --platform ]; then
 fi
 range=${1:+$1..}${2:-HEAD}
 # The subject without its type, scope and breaking mark, its first letter capitalised unless its first word has a
-# capital of its own (iOS, macOS); with a platform, only the subjects for it.
+# capital of its own (iOS, macOS); with a platform, only the subjects for it. Why awk in the C locale: macOS's awk
+# stops on a subject that starts with a character beyond ASCII (as "⌘⌫ forgets ...") in a UTF-8 locale, and in C the
+# bytes pass as they came (toupper leaves them).
 subjects() {
   git log --no-merges --format=%s "$range" |
-    awk -v type="$1" -v platform="$platform" '
+    LC_ALL=C awk -v type="$1" -v platform="$platform" '
       match($0, "^" type "(\\([^)]*\\))?!?: ") {
         head = substr($0, 1, RLENGTH)
         text = substr($0, RLENGTH + 1)
