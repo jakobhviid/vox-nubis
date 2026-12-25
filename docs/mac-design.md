@@ -987,13 +987,15 @@ Accounts, Notifications, Audio and Video, Appearance, Privacy, AI Agents.
 - **Privacy:** Share Read Status and Share When You Are Typing, under the line that they are the account's settings in
   Talk, the same on every device. Hidden where the server has neither, and while signed out.
 - **AI Agents** (`sparkles`): Let AI Agents Use Vox Nubis ("An AI agent you run on this Mac, Claude Code for one, can
-  use Vox Nubis through MCP. Sensitive conversations stay hidden from it."), alone while off. On: Allow, with **Allow
+  read your conversations through MCP: their messages, threads, participants and shared files, without marking
+  anything read. Sensitive conversations stay hidden from it."), alone while off. On: Allow, with **Allow
   Using the Window** (off); Connect an Agent, the Claude Code command in a monospaced, selectable line with Copy (which
   says Copied for a moment), and under it that any agent starts the same program with `--mcp`; Activity, Connected Now
   (None or the count) and a disclosure group per agent, its name and when it came, whether it left and how many calls,
   opening to its calls, each the tool's name over its time, Failed or Refused at the end where it was. The six newest
-  agents and each one's twelve newest calls, to keep a Settings pane short (Linux lists all the core keeps). Read and
-  Act are not shown until they do something (SPEC.md, "Vox Nubis for AI agents").
+  agents and each one's twelve newest calls, to keep a Settings pane short (Linux lists all the core keeps). Reading
+  comes with the main switch, so it has no switch of its own; Act's is not shown until it does something (SPEC.md,
+  "Vox Nubis for AI agents").
 
 **App Icon,** as Verso's Mac does it (`AppIconChoice`): one look for light mode and one for dark mode, a row each
 (Light Mode, Dark Mode). A row shows the designs side by side at 48 points, **Grey** first and **Sky**, as drawn by the

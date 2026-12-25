@@ -79,6 +79,12 @@ pub fn mcp_log(lines: Vec<String>, count: u32, hidden: Vec<String>) -> String {
     mcp::log::text(&lines, count as usize, &hidden)
 }
 
+/// Whether `tool` is one of Read's, which the core answers itself ([`Account::mcp_read`]).
+#[uniffi::export]
+pub fn mcp_is_read(tool: String) -> bool {
+    mcp::is_read(&tool)
+}
+
 /// The app started serving agents: answers in the next seconds wait for the account to load
 /// (`vox_core::mcp::first_state`).
 #[uniffi::export]
@@ -203,6 +209,17 @@ impl Account {
     pub async fn mcp_first_state(&self) -> bool {
         let driver = self.driver.clone();
         crate::cancellable(None, async move { Ok(mcp::first_state(&driver).await.is_some()) }).await.unwrap_or(false)
+    }
+
+    /// A Read tool's result for `request` (`vox_core::mcp::read`): `arguments` as the agent gave them (a JSON object),
+    /// `open` the conversation the main window shows, read where no token is given. The core reads it from the
+    /// account's driver and Talk's API, never moving a read marker.
+    pub async fn mcp_read(&self, request: String, tool: String, arguments: String, open: Option<String>) -> String {
+        let driver = self.driver.clone();
+        let arguments: Value = serde_json::from_str(&arguments).unwrap_or_else(|_| serde_json::json!({}));
+        let reading = Request::decode(&request);
+        let answered = crate::cancellable(None, async move { Ok(mcp::read::answer(&reading, &tool, &arguments, &driver, open.as_deref()).await) }).await;
+        answered.unwrap_or_else(|_| Request::decode(&request).text("Reading failed inside Vox Nubis.", true))
     }
 
     /// `list_conversations`' data, as JSON: `shown`, the tokens the sidebar lists now in its order; `open` the one

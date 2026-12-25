@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 250 | 250 |
+| Built | 251 | 251 |
 | Partly | 1 | 11 |
-| Not built | 18 | 25 |
+| Not built | 17 | 24 |
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 3 | 8 |
+| Of the built, unchecked | 3 | 9 |
 
-Of the 304 rows, 168 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-30 are **not yet** (a step brings it), 101 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
+Of the 304 rows, 169 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+29 are **not yet** (a step brings it), 101 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
 ### The gaps, with a recommendation
@@ -873,8 +873,8 @@ holds the protocol, the tools' table and their answers, so both offer the same t
 | `screenshot`, the window alone, sensitive rows covered | Built [2] | Built [2] | |
 | `get_log`, secrets and sensitive tokens taken out | Built [3] | Built [3] | on purpose |
 | Sensitive conversations kept from agents | Built | Built | |
-| Titles marked as untrusted content | Built | Built | |
-| Read: a conversation's messages, search, threads, participants | Not built | Not built | not yet (ROADMAP.md, "Vox Nubis for AI agents") |
+| Titles, messages and names marked as untrusted content | Built | Built | |
+| Read: a conversation's messages, search, threads, participants, shared items, without moving a read marker | Built | Built (unchecked) | |
 | Act: send, react, mark read, set status, each send confirmed | Not built | Not built | not yet (ROADMAP.md, "Vox Nubis for AI agents") |
 | Add and Remove per client | Not built | Not built | not yet (ROADMAP.md, "Vox Nubis for AI agents") |
 | Meetings: a call's transcript, questions answered | Not built | Not built | not yet (ROADMAP.md, "Vox Nubis for AI agents") |

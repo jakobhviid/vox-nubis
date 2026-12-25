@@ -256,6 +256,13 @@ async fn settle(milliseconds: u64) {
 /// Runs a tool and makes its result for `request`.
 async fn run(request: &Request, tool: &str, arguments: &Value) -> String {
     let Some(window) = window() else { return request.text("Vox Nubis's window is not made yet.", true) };
+    if mcp::is_read(tool) {
+        // Read's answers are the core's, from the account's driver: the window says only which conversation is open.
+        let (driver, open) = (window.driver.clone(), window.agents_shown().open);
+        let (reading, tool, arguments) = (request.clone(), tool.to_owned(), arguments.clone());
+        let read = tasks::runtime().spawn(async move { mcp::read::answer(&reading, &tool, &arguments, &driver, open.as_deref()).await });
+        return read.await.unwrap_or_else(|_| request.text("Reading failed inside Vox Nubis.", true));
+    }
     match tool {
         "get_state" => {
             // Right after a start, the account's first state rather than "signed out" while it loads.

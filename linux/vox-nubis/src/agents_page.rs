@@ -27,8 +27,8 @@ pub fn page(window: &Rc<Window>) -> adw::PreferencesPage {
     let switch = searchable(
         adw::SwitchRow::builder()
             // Translators: the line under Let AI Agents Use Vox Nubis in Preferences, AI Agents. Claude Code is an AI
-            // agent's name: keep it.
-            .subtitle(tr("An AI agent you run on this computer, Claude Code for one, can use Vox Nubis through MCP. Sensitive conversations stay hidden from it."))
+            // agent's name: keep it. MCP is the Model Context Protocol: keep it.
+            .subtitle(tr("An AI agent you run on this computer, Claude Code for one, can read your conversations through MCP: their messages, threads, participants and shared files, without marking anything read. Sensitive conversations stay hidden from it."))
             .active(on)
             .build(),
         SettingId::AiAgents,

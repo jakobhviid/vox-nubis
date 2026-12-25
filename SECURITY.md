@@ -40,14 +40,18 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
 - **What an AI agent may see,** off until you switch it on (Let AI Agents Use Vox Nubis, in Preferences, AI Agents, on
   Linux and Settings, AI Agents, on the Mac): while it is on, a program you run on the same computer may use Vox Nubis
   through `vox-nubis --mcp` (SPEC.md, "Vox Nubis for AI agents"), on a socket only your own processes can open (on Linux
-  in your runtime folder, mode 0600 in a 0700 folder; on the Mac in Vox Nubis's App Group container, mode 0600, and
-  only your own user's processes are accepted). With Allow Using the Window (off) it may see your server and login,
-  your conversations' names as the list shows them, with their unread counts, open a conversation (which marks it
-  read, as opening it does), open the settings, read Vox Nubis's own settings, take pictures of its windows (which show
-  messages) and read this run's log, with passwords, tokens and keys taken out. Conversations you marked sensitive are
-  never shown to it, in the list, the pictures or the log. No tool sends, reacts, or shows the credential. What an
-  agent does with what it sees is up to the agent and whoever runs it: a cloud model's agent sends it to its provider.
-  What each agent did is listed on the same page, kept only until Vox Nubis quits.
+  in your runtime folder, mode 0600 in a 0700 folder; on the Mac in Vox Nubis's App Group container, mode 0600, and only
+  your own user's processes are accepted). It may read your conversations: their messages (before or after a point, a
+  page at a time, at most 30 calls a minute and 1000 messages and other items in 10 minutes for all agents together),
+  the server's search of them, their threads, participants and shared items, without moving your read marker or joining
+  anything. With Allow Using the Window (off) it may also see your server and login, your conversations' names as the
+  list shows them, with their unread counts, open a conversation (which marks it read, as opening it does), open the
+  settings, read Vox Nubis's own settings, take pictures of its windows (which show messages) and read this run's log,
+  with passwords, tokens and keys taken out. Conversations you marked sensitive are never shown to it, in the list, what
+  it reads or searches, the pictures or the log. No tool sends, reacts or shows the credential, and only opening a
+  conversation marks it read. What an agent does with what it sees is up to the agent and whoever runs it: a cloud
+  model's agent sends it to its provider. What each agent did is listed on the same page, kept only until Vox Nubis
+  quits.
 
 ## What it changes on your server by itself
 

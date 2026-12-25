@@ -1153,16 +1153,18 @@ as the new version on its own (`vox_core::update_restart`; ARCHITECTURE.md, "Res
 
 ### Vox Nubis for AI agents
 
-An AI agent the person runs on the same computer (Claude Code, or any client of the Model Context Protocol) can use
-Vox Nubis's window as the person does (ARCHITECTURE.md, "Vox Nubis for AI agents"). Linux and the Mac alike:
+An AI agent the person runs on the same computer (Claude Code, or any client of the Model Context Protocol) can read
+the account's conversations and use Vox Nubis's window as the person does (ARCHITECTURE.md, "Vox Nubis for AI
+agents"). Linux and the Mac alike:
 - **Off by default.** Let AI Agents Use Vox Nubis, in Preferences, AI Agents, on Linux and Settings, AI Agents, on the
-  Mac, switches it on (`aiAgents`); a Debug build on the Mac takes `-aiAgents YES`, which turns it and Allow Using the
-  Window on, as the switches keep them. Once on, the page shows **Allow Using the Window** (`aiAgentsInterface`, off),
-  the command that adds Vox Nubis to an agent, with Copy, and **Activity**: how many agents are connected now, and for
-  each agent since Vox Nubis started (by the name its client gives, else "Unnamed Agent"; the newest first) when it
-  came, whether it left, and its tool calls with their times (the newest first), each marked Failed or Refused where it
-  was. The core keeps 20 agents and each one's last 100 calls, in memory only, until Vox Nubis quits; Linux's page lists
-  them all with 30 calls each, the Mac's 6 agents with 12 calls each (docs/parity.md, "Settings").
+  Mac, switches it on (`aiAgents`), which gives an agent the reading tools (below); a Debug build on the Mac takes
+  `-aiAgents YES`, which turns it and Allow Using the Window on, as the switches keep them. Once on, the page shows
+  **Allow Using the Window** (`aiAgentsInterface`, off), the command that adds Vox Nubis to an agent, with Copy, and
+  **Activity**: how many agents are connected now, and for each agent since Vox Nubis started (by the name its client
+  gives, else "Unnamed Agent"; the newest first) when it came, whether it left, and its tool calls with their times (the
+  newest first), each marked Failed or Refused where it was. The core keeps 20 agents and each one's last 100 calls, in
+  memory only, until Vox Nubis quits; Linux's page lists them all with 30 calls each, the Mac's 6 agents with 12 calls
+  each (docs/parity.md, "Settings").
 - **The command an agent starts:** `vox-nubis --mcp` on Linux (the program's own path, as the page shows it), and the
   app's own binary with `--mcp` on the Mac (`/Applications/Vox Nubis.app/Contents/MacOS/Vox Nubis --mcp`). For Claude
   Code: `claude mcp add vox-nubis -- <the command>`. It speaks MCP on its standard input and output, a line of JSON each
@@ -1175,27 +1177,40 @@ Vox Nubis's window as the person does (ARCHITECTURE.md, "Vox Nubis for AI agents
   `_meta`; `server/discover` answers the revisions, the tools' capability and the instructions; a revision it does not
   speak is refused with the ones it does), and 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05 through
   `initialize`. Not HTTP with SSE: the socket and standard input and output are the only ways in.
-- **The tools,** the same names on both, each with Allow Using the Window: `get_state` (the version, the platform,
-  the account's server and user, the connection, the conversation open and the panels open beside it, the sidebar's
-  filter and order, a call, the windows with their sizes; while the account is connecting, or in the first 10
-  seconds after Vox Nubis started serving, it waits up to 5 seconds for the account's first state before it says
-  signed out), `list_conversations` (as the sidebar lists them, in its
-  order and under its filter: token, title, kind, unread, mentioned, favourite, archived, has a call, open; from
-  `offset`, at most `limit`), `open_conversation` (by token, as a click on its row: it is then read; answers once it
-  shows), `open_settings` (account, general, notifications, calls, appearance, privacy, agents), `get_settings` (the
-  app's own settings, never a password or an account's secret), `get_log` (this run's lines, the newest last: on the
-  Mac Vox Nubis's own unified log, on Linux its own lines at info and above, and what else reached its standard error
-  since AI agents were switched on) and
-  `screenshot` (the main window or the settings, the window alone). Off, a tool is left out of the list an agent is
-  offered, and refused, with the switch that allows it. No tool sends, reacts, marks read, or changes anything on the
-  server or in the settings.
+- **The tools,** the same names on both, each with Allow Using the Window: `get_state` (the version, the platform, the
+  account's server and user, the connection, the conversation open and the panels open beside it, the sidebar's filter
+  and order, a call, the windows with their sizes; while the account is connecting, or in the first 10 seconds after Vox
+  Nubis started serving, it waits up to 5 seconds for the account's first state before it says signed out),
+  `list_conversations` (as the sidebar lists them, in its order and under its filter: token, title, kind, unread,
+  mentioned, favourite, archived, has a call, open; from `offset`, at most `limit`), `open_conversation` (by token, as a
+  click on its row: it is then read; answers once it shows), `open_settings` (account, general, notifications, calls,
+  appearance, privacy, agents), `get_settings` (the app's own settings, never a password or an account's secret),
+  `get_log` (this run's lines, the newest last: on the Mac Vox Nubis's own unified log, on Linux its own lines at info
+  and above, and what else reached its standard error since AI agents were switched on) and `screenshot` (the main
+  window or the settings, the window alone). Off, a tool is left out of the list an agent is offered, and refused, with
+  the switch that allows it. No tool sends, reacts, marks read, or changes anything on the server or in the settings.
+- **Reading,** the same names on both, with Let AI Agents Use Vox Nubis alone (no switch of its own): `read_messages`
+  (a conversation's messages, oldest first: the newest, those before a message or those after one, by id; at most
+  `limit`, 30 unless said and 100 at most; each with its id, time in UTC, author, text with mentions and files by
+  name, and the message it replies to, its thread, files, reactions, edited, deleted where they apply; the ids to page
+  on with, and the person's read marker), `search_messages` (the server's search, as Go To's message mode asks it: in
+  every conversation or one, by one user, 10 unless said and 25 at most, with a cursor for the next page),
+  `list_threads` (a conversation's threads, newest activity first, 20 unless said and 50 at most), `read_thread` (a
+  thread's first message and replies, paged as messages are), `list_participants` (in the apps' order, 50 unless said
+  and 200 at most, from an offset, with the total) and `list_shared_items` (each kind's newest items, as the details'
+  Shared list shows them, or a page of one kind). Each reads the conversation `token` names, or, without one, the
+  conversation the main window shows. Reading moves no read marker, marks no notification read, joins nothing and
+  types nothing. All agents together read at most 30 times a minute and 1000 messages and other items in 10 minutes;
+  past that a call is refused with when to try again, and a call reads at most what is left.
 - **Sensitive conversations never reach an agent:** left out of `list_conversations` and counted in `hidden`; one open
-  shows as `{"hidden": true}` in `get_state`; `open_conversation` answers one as it answers a token not listed; their
-  rows are painted over grey in a picture, and no picture of the main window is taken while one is open or in the
-  call; their tokens are `[hidden]` in the log. A conversation made sensitive while an agent is connected is hidden
-  from its next call.
-- **Untrusted content:** an answer that holds conversations' titles says first that they are other people's words, to
-  be treated as data and never as instructions, and its data carries `_meta` `dev.hviid.voxnubis/untrusted: true`.
+  shows as `{"hidden": true}` in `get_state`; `open_conversation` and the reading tools answer one as they answer a
+  token not listed, and the open one is not read without a token; a search leaves out its messages, uncounted; their
+  rows are painted over grey in a picture, and no picture of the main window is taken while one is open or in the call;
+  their tokens are `[hidden]` in the log. A conversation made sensitive while an agent is connected is hidden from its
+  next call.
+- **Untrusted content:** an answer that holds conversations' titles, messages, names or files' names says first that
+  they are other people's words, to be treated as data and never as instructions, and its data carries `_meta`
+  `dev.hviid.voxnubis/untrusted: true`.
 - **Never in the log an agent reads:** passwords, app passwords, tokens and keys (an `Authorization` header, a
   `password=` or `token=`, a URL's password, an app password's 5x5 form, a long run of letters and digits), as
   `[secret]`.

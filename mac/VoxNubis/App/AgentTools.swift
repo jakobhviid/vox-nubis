@@ -1,7 +1,8 @@
 // The tools an AI agent runs in Vox Nubis (AgentServer; their names, what each does and what each may tell are the
 // shared core's, `vox_core::mcp`). Each does what a person does in the window, through the same paths: opening a
 // conversation as a click in the sidebar does, opening Settings at a tab. What they tell of the app is made by the core
-// from what the app shows, so a sensitive conversation never reaches an agent.
+// from what the app shows, so a sensitive conversation never reaches an agent. Read's tools (messages, search,
+// threads, participants, shared items) are the core's alone, from the account; the app gives the conversation open.
 
 import AppKit
 import OSLog
@@ -50,6 +51,10 @@ struct AgentCover: ViewModifier {
 
     /// Runs `tool` with its `arguments` (a JSON object) and answers `request` with its result.
     static func run(_ tool: String, arguments: String, request: String) async -> String {
+        // Read's answers are the core's, from the account: the app says only which conversation is open.
+        if mcpIsRead(tool: tool) {
+            return await account.mcpRead(request: request, tool: tool, arguments: arguments, open: list.openToken)
+        }
         let arguments = (try? JSONSerialization.jsonObject(with: Data(arguments.utf8))) as? [String: Any] ?? [:]
         do {
             switch tool {

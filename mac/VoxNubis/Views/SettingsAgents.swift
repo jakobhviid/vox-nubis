@@ -22,7 +22,7 @@ struct AgentsSettings: View {
             SettingsProblem(settings: settings)
             Section {
                 SettingToggle(title: settings.title("ai-agents"),
-                              line: tr("An AI agent you run on this Mac, Claude Code for one, can use Vox Nubis through MCP. Sensitive conversations stay hidden from it.", comment: "Settings, AI Agents, under Let AI Agents Use Vox Nubis. Claude Code is an AI agent's name; MCP is the Model Context Protocol: keep both."),
+                              line: tr("An AI agent you run on this Mac, Claude Code for one, can read your conversations through MCP: their messages, threads, participants and shared files, without marking anything read. Sensitive conversations stay hidden from it.", comment: "Settings, AI Agents, under Let AI Agents Use Vox Nubis. Claude Code is an AI agent's name; MCP is the Model Context Protocol: keep both."),
                               isOn: Binding(get: { settings.app.aiAgents }, set: { on in settings.change { $0.aiAgents = on } }))
             }
             if settings.app.aiAgents {

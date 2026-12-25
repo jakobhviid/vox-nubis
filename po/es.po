@@ -109,9 +109,9 @@ msgstr "Iniciar sesión…"
 msgid "Preferences…"
 msgstr "Ajustes…"
 
-#. the line under Let AI Agents Use Vox Nubis in Preferences, AI Agents. Claude Code is an AI agent's name: keep it.
+#. the line under Let AI Agents Use Vox Nubis in Preferences, AI Agents. Claude Code is an AI agent's name: keep it. MCP is the Model Context Protocol: keep it.
 #: linux/vox-nubis/src/agents_page.rs:31
-msgid "An AI agent you run on this computer, Claude Code for one, can use Vox Nubis through MCP. Sensitive conversations stay hidden from it."
+msgid "An AI agent you run on this computer, Claude Code for one, can read your conversations through MCP: their messages, threads, participants and shared files, without marking anything read. Sensitive conversations stay hidden from it."
 msgstr ""
 
 #. a heading in Preferences, AI Agents, over the switches for what an AI agent may do. A verb.
@@ -8561,7 +8561,7 @@ msgstr ""
 
 #. Settings, AI Agents, under Let AI Agents Use Vox Nubis. Claude Code is an AI agent's name; MCP is the Model Context Protocol: keep both.
 #: mac/VoxNubis/Views/SettingsAgents.swift:25
-msgid "An AI agent you run on this Mac, Claude Code for one, can use Vox Nubis through MCP. Sensitive conversations stay hidden from it."
+msgid "An AI agent you run on this Mac, Claude Code for one, can read your conversations through MCP: their messages, threads, participants and shared files, without marking anything read. Sensitive conversations stay hidden from it."
 msgstr ""
 
 #. Settings, AI Agents, under Allow Using the Window.

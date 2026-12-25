@@ -2893,13 +2893,14 @@ windows and does what the design says with them:
 
 ### Vox Nubis for AI agents
 
-An AI agent the person runs (Claude Code, or any client of the Model Context Protocol) can use Vox Nubis's window as
-the person does: see what it shows, list the conversations as the sidebar does, open one, open the settings, read the
-settings and the log, and take a picture of a window (SPEC.md, "Vox Nubis for AI agents"). It is Verso's design
+An AI agent the person runs (Claude Code, or any client of the Model Context Protocol) can read the account's
+conversations (messages, search, threads, participants, shared items) and use Vox Nubis's window as the person does:
+see what it shows, list the conversations as the sidebar does, open one, open the settings, read the settings and the
+log, and take a picture of a window (SPEC.md, "Vox Nubis for AI agents"). It is Verso's design
 (Verso's ARCHITECTURE.md, "Verso for AI agents"; same maintainer, MIT), our own code. It is also how our own agents
 check the apps where they cannot reach the window: the Mac, where Apple events over SSH are forbidden, and the lab's
-desktop VMs (AGENTS.md, "Checking the apps through MCP"). This first part is the Interface group; Read, Act, Add and
-Remove per client and meetings are the ROADMAP's.
+desktop VMs (AGENTS.md, "Checking the apps through MCP"). The Interface group and Read are built; Act, Add and Remove
+per client and meetings are the ROADMAP's.
 - **One protocol, the core's:** `vox_core::mcp` answers each line from the agent (JSON-RPC 2.0) and hands a tool's
   call to the app (`Handled::Call`, with an opaque `Request` the app answers through), whose result it stamps and
   writes back; the tools' names, descriptions and arguments are its table (`TOOLS`), so both apps offer the same tools
@@ -2929,12 +2930,12 @@ Remove per client and meetings are the ROADMAP's.
     gets `signedIn: false` while the account loads. Signed out for long, it answers at once.
   - **Not chosen: a port on the loopback,** which every local process and user reach, so it would need a token, and
     on the Mac the network server entitlement.
-- **Off until switched on, and each group behind its switch:** `aiAgents` (Let AI Agents Use Vox Nubis) starts and
-  stops the server; `aiAgentsInterface` (Allow Using the Window) gives the tools. The core decides per request from the
-  switches as they are (`Allowed`), so a switch turned off refuses the next call of an agent already connected, with
-  which switch allows it, and leaves its tools out of the list. Linux follows `settings.json` with a file monitor, so
-  an edit to the file (a checking agent's test profile) switches it as the page does; the Mac follows its settings
-  model, and `-aiAgents YES` turns both on in a Debug build.
+- **Off until switched on, and each group behind its switch:** `aiAgents` (Let AI Agents Use Vox Nubis) starts and stops
+  the server; `aiAgentsInterface` (Allow Using the Window) gives the window's tools, and Read comes with the main switch
+  alone (below). The core decides per request from the switches as they are (`Allowed`), so a switch turned off refuses
+  the next call of an agent already connected, with which switch allows it, and leaves its tools out of the list. Linux
+  follows `settings.json` with a file monitor, so an edit to the file (a checking agent's test profile) switches it as
+  the page does; the Mac follows its settings model, and `-aiAgents YES` turns both on in a Debug build.
 - **Sensitive conversations never reach an agent** (Talk's own mark, the conversation's `isSensitive`): the core
   leaves them out of the list and counts them (`hidden`), shows one open as hidden, answers opening one as it answers
   a token it does not list (so an agent cannot tell one from a wrong token), and replaces their tokens in the log. A
@@ -2943,8 +2944,43 @@ Remove per client and meetings are the ROADMAP's.
   the rows' frames, which each row reports (`AgentCover`).
 - **Untrusted content:** a conversation's title is someone else's words, and a path for prompt injection once agents
   read and act. An answer holding titles says so first, in a text item, and its data carries `_meta`
-  `dev.hviid.voxnubis/untrusted: true`; the server's instructions say the same. Messages, when Read brings them, go
-  the same way.
+  `dev.hviid.voxnubis/untrusted: true`; the server's instructions say the same. Read's answers (messages, people's and
+  files' names) go the same way, all of them: every one holds other people's words.
+- **Read, the core's from the account's driver** (`mcp::read`): `read_messages`, `search_messages`, `list_threads`,
+  `read_thread`, `list_participants` and `list_shared_items`, with the main switch alone, as the maintainer decided
+  (no switch of its own, as HIG on both asks of a switch that would only repeat another). Each answer is built in the
+  core from the driver's session and list and Talk's API, never from what the window draws: the apps pass only the
+  conversation open (`window.agents_shown().open`, the Mac's `list.openToken`), the one read where no `token` is given,
+  and await `read::answer` on the driver's runtime (Linux) or through the bridge's async `Account::mcp_read` (the
+  Mac). So both answer alike, and the store (docs/store.md, 10) can take Read's queries over later without the apps
+  changing.
+  - **Never a write:** every request is a GET, and the chat's are the forms that leave the read marker and the
+    notifications alone (`history`, `messages_after`, `thread_history` send `setReadMarker=0` and
+    `markNotificationsAsRead=0`). No session is joined and nothing typed: reading is not the person reading, and the
+    read marker is the person's (`talk_api::ticket`). `read::tests::reading_never_writes_nor_moves_the_read_marker`
+    runs every tool against a server that notes each request and a client that notes each write's ticket, and fails on
+    a write, a ticket or a chat read without those two.
+  - **Sensitive conversations stay out entirely:** a token of one is answered as `open_conversation` answers a token
+    it does not list (`views::openable`); the open one is not read without a token; the server's search finds
+    messages in every conversation, so a hit in a sensitive conversation, or in one not in the list, is dropped and
+    not counted (a count would tell whether a sensitive conversation holds the words searched for). A private
+    reply's origin (another conversation's name) is not passed on.
+  - **Limits, for all agents together** (`read::Budget`, in memory): 30 calls a minute and 1000 items (messages,
+    hits, threads, people, shared items) in 10 minutes; a call past either is refused with when to try again, and a
+    call reads at most what the window has left, so no agent pages through a conversation's whole history in one go.
+    One budget for every agent, not one each: a client that starts a bridge for each call (the lab's `mcp.py`) would
+    otherwise start a fresh budget each time. Each page has its own bound (`*_MOST`: 100 messages, 25 hits, 50
+    threads, 200 people, 50 shared items, 10 of each kind in the overview), and each its default where the agent
+    gives none (30, 10, 20, 50, 20, 5).
+  - **The answers:** times in ISO 8601 UTC; a message's text with mentions and files by name (`rich::plain_text`, a
+    system message's `names_text`), edits and reactions (system messages that change others) left out, oldest first,
+    with the ids to page on (`older`, `newer`, from a full page) and the person's read marker (`lastRead`), so an agent
+    can tell what is unread without moving it; a search's hits as Go To's message mode makes them
+    (`palette::messages::from_server`: the author without "in" and the conversation's name); the participants in the
+    apps' order (`participants::ordered`); the shared items as the details' Shared list makes them (`shared_items`).
+  - **No list of conversations in Read:** `list_conversations` is the sidebar's, an Interface tool; an agent with
+    Read alone finds conversations through the one open and through search's hits. Whether Read should list them too
+    is open (ROADMAP.md, "Vox Nubis for AI agents").
 - **A picture is the window alone:** on Linux GTK draws the window into a PNG at its size in points
   (`WidgetPaintable`). A window keeps no drawing of itself to read (Preferences' came out empty, while the main
   window's did not), so the picture attaches its paintable, has the window drawn again and reads it once drawn. On the

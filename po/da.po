@@ -110,10 +110,10 @@ msgstr "Log ind…"
 msgid "Preferences…"
 msgstr "Indstillinger…"
 
-#. the line under Let AI Agents Use Vox Nubis in Preferences, AI Agents. Claude Code is an AI agent's name: keep it.
+#. the line under Let AI Agents Use Vox Nubis in Preferences, AI Agents. Claude Code is an AI agent's name: keep it. MCP is the Model Context Protocol: keep it.
 #: linux/vox-nubis/src/agents_page.rs:31
-msgid "An AI agent you run on this computer, Claude Code for one, can use Vox Nubis through MCP. Sensitive conversations stay hidden from it."
-msgstr "En AI-agent, du kører på denne computer, for eksempel Claude Code, kan bruge Vox Nubis gennem MCP. Følsomme samtaler forbliver skjult for den."
+msgid "An AI agent you run on this computer, Claude Code for one, can read your conversations through MCP: their messages, threads, participants and shared files, without marking anything read. Sensitive conversations stay hidden from it."
+msgstr "En AI-agent, du kører på denne computer, for eksempel Claude Code, kan læse dine samtaler gennem MCP: deres beskeder, tråde, deltagere og delte filer, uden at markere noget som læst. Følsomme samtaler forbliver skjult for den."
 
 #. a heading in Preferences, AI Agents, over the switches for what an AI agent may do. A verb.
 #. Allow Guests: the button that allows guests with the password.
@@ -8562,8 +8562,8 @@ msgstr "Åbn kontoindstillinger i browser"
 
 #. Settings, AI Agents, under Let AI Agents Use Vox Nubis. Claude Code is an AI agent's name; MCP is the Model Context Protocol: keep both.
 #: mac/VoxNubis/Views/SettingsAgents.swift:25
-msgid "An AI agent you run on this Mac, Claude Code for one, can use Vox Nubis through MCP. Sensitive conversations stay hidden from it."
-msgstr "En AI-agent, du kører på denne Mac, for eksempel Claude Code, kan bruge Vox Nubis gennem MCP. Følsomme samtaler forbliver skjult for den."
+msgid "An AI agent you run on this Mac, Claude Code for one, can read your conversations through MCP: their messages, threads, participants and shared files, without marking anything read. Sensitive conversations stay hidden from it."
+msgstr "En AI-agent, du kører på denne Mac, for eksempel Claude Code, kan læse dine samtaler gennem MCP: deres beskeder, tråde, deltagere og delte filer, uden at markere noget som læst. Følsomme samtaler forbliver skjult for den."
 
 #. Settings, AI Agents, under Allow Using the Window.
 #: mac/VoxNubis/Views/SettingsAgents.swift:31

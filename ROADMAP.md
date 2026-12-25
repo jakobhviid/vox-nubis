@@ -155,7 +155,8 @@ hover bar on two rows.
      (its state, a picture of its window) rather than synthetic clicks and screenshots alone, which makes the store's
      stages much easier to verify.
   3. The store, designed with the requirements above, built in its stages.
-  4. MCP's Read and Act on the store's intents (agents as one more writer, through the same path as the person).
+  4. MCP's Act on the store's intents (agents as one more writer, through the same path as the person), and Read's
+     answers moved onto the store's queries (Read is built on Talk's API).
   5. More than one account (below), on the store.
 
 ### More than one account
@@ -455,20 +456,30 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 ### Vox Nubis for AI agents (MCP), both apps, after 2.0.0
 
 Decided by the maintainer (2026-12-25): Vox Nubis gets MCP. The server, the `--mcp` bridge, the AI Agents page with its
-activity list and the Interface group are built on both apps (ARCHITECTURE.md, "Vox Nubis for AI agents"; SPEC.md, the
-same). Left:
-- **Read** (with the main switch, no switch of its own): a conversation's messages before or since a point, search,
-  threads, participants, shared items. Sensitive conversations stay out (`mcp::views`), and messages go marked as
-  untrusted content, as titles do. Learned: the core builds every answer from what each app says it shows
-  (`views::Shown`), so Read's answers belong in the core too, from the account's driver, with the apps only saying
-  which conversation is open.
+activity list, the Interface group and Read are built on both apps (ARCHITECTURE.md, "Vox Nubis for AI agents"; SPEC.md,
+the same). Left:
+- **Read, what is left of it:**
+  - *A list of conversations without Allow Using the Window:* `list_conversations` is an Interface tool (the sidebar's,
+    under its filter), so an agent with Read alone finds conversations only through the one open and search's hits.
+    To decide: Read's own list (every conversation the account is in, not the sidebar's filter), or
+    `list_conversations` moved to Read.
+  - *On the store:* Read asks Talk's API each time. Once the store keeps runs and threads (docs/store.md, stages 2
+    and 3), its answers become the store's queries with an agent's audience (docs/store.md, 10), and search asks the
+    offline index first.
+  - *The limits are a first choice* (30 calls a minute, 1000 items in 10 minutes, for all agents together): to adjust
+    once real agents use them.
+  - *Checked on the Mac with an account:* the Mac's Read is the core's answer through the bridge, checked there
+    signed out (each tool's answer, Read alone with Allow Using the Window off, the limits, get_state's wait), not yet
+    against a signed-in lab account's conversations, threads, files and a sensitive conversation, as on Linux.
+  - *Two log lines in `driver.rs`* still go to the standard error with `eprintln!` (kept out of the store's stage 1,
+    which works in that file): to the `log` facade once it is merged.
 - **Act** (its own switch, off): send (into a thread too), react, mark read, set status. Each send confirmed in the
   app ("Claude Code wants to send to Design review: ... Send / Cancel"), as clients' own confirmation (elicitation)
   varies. An agent that reads other people's messages and can send is a path for prompt injection to leak a chat.
   `set_setting` (Verso's) comes with it, behind the same switch, never for the AI Agents page's own settings or the
   account's; `get_settings` reads only.
-- **The page's switches for those:** Read and Act are not shown until they do something (HIG on both); the page grows a
-  switch for Act then, under Allow.
+- **The page's switch for Act:** not shown until it does something (HIG on both); the page grows it then, under Allow.
+  Read has none: it comes with the main switch.
 - **Add and Remove per client** on that page: the clients found on this computer, each Added, Not added or Added with
   an old path (the app moved), with Add or Remove; only our own `vox-nubis` entry is touched, the file's form and
   comments kept, a backup first. Where a client has its own command, it may do it (`claude mcp add -s user`, `codex mcp
@@ -503,7 +514,7 @@ same). Left:
     runs under one name.
   - **The command shown is the program's own path** (`/opt/vox-nubis/libexec/vox-nubis` from the tarball), which
     breaks when the app moves or updates to another path; Add and Remove per client is where an old path shows.
-- **Size:** Read moderate; Act with confirmation moderate; Add and Remove per client the largest (entitlements,
+- **Size:** Act with confirmation moderate; Add and Remove per client the largest (entitlements,
   form-keeping edits, tests per client); meetings large, after the rest.
 
 ## To check
