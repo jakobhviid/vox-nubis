@@ -868,16 +868,18 @@ struct ThreadSummary: View {
                     if !thread.title.isEmpty {
                         Text(thread.title).bold().lineLimit(1).truncationMode(.tail)
                     }
-                    Text(tr(one: "{count} reply", other: "{count} replies", count: Int(thread.replies), comment: "Under a thread's first message in the timeline: how many replies it has.")).bold().foregroundStyle(Color.accentColor)
+                    Text(tr(one: "{count} reply", other: "{count} replies", count: Int(thread.replies), comment: "Under a thread's first message in the timeline: how many replies it has.")).bold().foregroundStyle(Color.accentColor).fixedSize()
                     if let line = thread.unreadLine {
                         Circle().fill(Color.accentColor).frame(width: 7, height: 7)
-                        Text(line).bold().foregroundStyle(Color.accentColor)
+                        Text(line).bold().foregroundStyle(Color.accentColor).fixedSize()
                     }
                     if let author = thread.lastAuthor, let time = thread.lastTime {
                         Text(tr("Last reply from {author}, {time}", ["author": author, "time": TimelineFormat.clock(time)], comment: "Under a thread in the timeline: {author} wrote the newest reply, {time} is when (a clock time or a date).")).foregroundStyle(.secondary)
+                            // In a narrow timeline (the thread pane open) the line gives way first, cut short.
+                            .lineLimit(1).truncationMode(.tail).layoutPriority(-1)
                     }
                     if thread.open && thread.notShown > 0 {
-                        Text(tr(one: "{count} more in the thread", other: "{count} more in the thread", count: Int(thread.notShown), comment: "Under a thread opened in the timeline: the replies not shown there.")).foregroundStyle(.secondary)
+                        Text(tr(one: "{count} more in the thread", other: "{count} more in the thread", count: Int(thread.notShown), comment: "Under a thread opened in the timeline: the replies not shown there.")).foregroundStyle(.secondary).lineLimit(1).layoutPriority(-1)
                     }
                 }
                 .font(.callout)
@@ -885,7 +887,7 @@ struct ThreadSummary: View {
             .buttonStyle(.plain)
             // The whole thread with its own field, beside the timeline (docs/mac-design.md, "Threads").
             Button(tr("All Replies", comment: "Under a thread in the timeline: opens the whole thread beside the conversation.")) { context.model.showThread(thread.root, title: thread.title) }
-                .buttonStyle(.link).font(.callout)
+                .buttonStyle(.link).font(.callout).fixedSize()
                 .help(tr("Open the thread beside the conversation", comment: "The tooltip of All Replies."))
             if !thread.own { Spacer(minLength: 60) }
         }
