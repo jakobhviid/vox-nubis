@@ -77,7 +77,7 @@ The rows behind each are marked **gap** in the tables below.
 | Older pages keep the view still | Built [2] | Built | |
 | Going to a message, gaps filling | Built | Built | |
 | Opening again where it was left | Built (across starts) | Built (across starts) [11] | |
-| Reactions shown, who reacted | Built | Built (unchecked) [3] | on purpose (on the corner) [14] |
+| Reactions shown, who reacted | Built | Built [3] | on purpose (on the corner) [14] |
 | Adding any reaction | Built | Built [4] | |
 | Hover bar on a message | Built | Built [14] | on purpose (with the time) |
 | Reply | Built | Built | |
@@ -113,8 +113,8 @@ The rows behind each are marked **gap** in the tables below.
    view's top as link cards fill in (M3 step 5's open list).
 2. Linux stops a fling under way where a page lands (GTK's deceleration would otherwise carry the view up by the
    page's height); the Mac's momentum goes on.
-3. The Mac asks for the names again by the core's fingerprints, as Linux; not checked on the Mac (M2, "Who reacted on
-   the Mac").
+3. The Mac asks for the names again by the core's fingerprints, as Linux, at each hover over a reaction (the
+   bridge fetches them only when the reactions changed).
 4. The Mac's Add Reaction (the hover bar, the menus, ⌘T) opens a popover with the quick reactions and a search of
    every emoji. A chip's click adds or takes back as on Linux.
 5. Both apps offer what the core's `allowed` answers; the Mac's pinning was not tried with a moderator.

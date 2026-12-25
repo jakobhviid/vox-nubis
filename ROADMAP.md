@@ -320,9 +320,6 @@ in `lab/gnome-vm/evidence/talk-compat/`.
 - **Reactions are up to 30 s late** in every client, Talk's web client too: the server's chat cache
   (`docs/talk-compat.md`, "Delays"). Not checked with the HPB. Talk Desktop showing Vox's replies late is Talk
   Desktop's own.
-- **Who reacted on the Mac:** a reaction taken back and given by another with the same counts asks for the names
-  again (the core's `reactions_seen`), checked on Linux on Plasma; the Mac takes the same fingerprints from the core,
-  not checked there.
 - **Own screen share:** Vox shows no preview of what it shares, only the pressed button and GNOME's indicator
   (178-vox-share-1s).
 - **End for everyone in a one-to-one:** Talk Desktop offers it there, Vox in groups only (SPEC). Design, kept.

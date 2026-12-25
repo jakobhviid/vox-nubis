@@ -245,17 +245,20 @@ struct MessageRow: View {
                     }
                     if let emoji = message.largeEmoji, !message.deleted {
                         Text(emoji).font(.system(size: 48 * TextSize.scale))
+                            .help(TimelineFormat.full(message.timestamp))
                             .reactionBadges(message: message, context: context)
                             .hoverBar(message: message, rowID: rowID, hovering: hovering, context: context)
                         if message.edited || message.pinned { Foot(message: message, colour: Color.secondary) }
                     } else {
+                        // The time is the bubble's own tooltip, under the badge and the hover bar: around them, it took
+                        // the place of each reaction's tooltip (who reacted).
                         Bubble(message: message, context: context, look: look, tail: context.lastOfRun, outlined: contrast == .increased)
+                            .help(TimelineFormat.full(message.timestamp))
                             .reactionBadges(message: message, context: context)
                             .hoverBar(message: message, rowID: rowID, hovering: hovering, context: context)
                     }
                 }
                 .frame(maxWidth: 560, alignment: message.own ? .trailing : .leading)
-                .help(TimelineFormat.full(message.timestamp))
                 if !message.own { Spacer(minLength: context.innerRoom) }
             }
             .padding(.top, message.reactions.isEmpty ? 0 : ReactionBadges.rise)
@@ -499,10 +502,14 @@ struct ReactionChip: View {
         }
         .help(who.isEmpty ? reaction.label : who)
         .accessibilityLabel(who.isEmpty ? reaction.label : tr("{reaction}: {names}", ["reaction": reaction.label, "names": who], comment: "What VoiceOver says of a reaction on a message once who gave it is known. {reaction} is the emoji and its count, {names} who reacted."))
+        // Asked at each hover: the bridge keeps the names by the core's fingerprints (`who_reacted`), so they are
+        // fetched again only when the reactions changed, a reaction taken back and given by another included.
         .onHover { inside in
-            guard inside, who.isEmpty, let conversation = context.model.conversation else { return }
+            guard inside, let conversation = context.model.conversation else { return }
             Task { who = (try? await conversation.whoReacted(id: message, emoji: reaction.emoji)) ?? "" }
         }
+        // Until then, a changed count shows no names from before.
+        .onChange(of: reaction) { who = "" }
     }
 
     /// The emoji, and the count where more than one gave it; one's own on the accent, as Messages marks one's own
