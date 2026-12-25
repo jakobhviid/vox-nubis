@@ -149,9 +149,24 @@ def linux(text, version, build, channel, sha):
         # Two blocks side by side left one blank line too many at their seam.
         body = [line for index, line in enumerate(body) if not (line == "" and index > 0 and body[index - 1] == "")]
     body = [line.replace("(x86_64 and aarch64)", "(x86_64)") for line in body]
+    body = stanza_groups(body)
     url = (f'    url "{REPOSITORY}/releases/download/{tag_part(channel)}/'
            'vox-nubis-#{version.csv.first}-#{version.csv.second}-x86_64.tar.gz"')
     return replace_part(text, "linux", with_linux_restart(set_lines(body, version, build, sha, url, "on_linux")))
+
+
+def stanza_groups(body):
+    """The part's lines grouped as `brew style` wants (Cask/StanzaGrouping): version and sha256 with url in one
+    group, no blank line inside it; `depends_on` a group of its own after it."""
+    out = []
+    for index, line in enumerate(body):
+        if line == "" and out and out[-1].startswith("    version ") and index + 1 < len(body) \
+                and body[index + 1].startswith("    sha256 "):
+            continue
+        if line.startswith("    depends_on ") and out and out[-1].startswith("    url "):
+            out.append("")
+        out.append(line)
+    return out
 
 
 LINUX_CAVEAT = ["      After an upgrade, a running Vox Nubis restarts as the new version,",

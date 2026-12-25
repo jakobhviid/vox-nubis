@@ -30,7 +30,6 @@ restart after an update, so that one hop took a click on "Install and Relaunch")
 - (Mac) **Sparkle from 1.2.0 to 2.0.0** on the test VM, and the restart after an update with a signed build during a
   call (tested with Dev builds and a local feed alone, with a window and in the background).
 - (Linux) **`brew upgrade` of both casks** on the GNOME VM, with the running app restarting as the new version.
-- `ci/cask.py`'s casks through `brew style`, which did not run here (bundler could not install its gems).
 - (Linux) **The Flatpak's restart after an update** is not built (the tarball's is).
 - A beta.2 install checks for updates on its own only from its second launch (Sparkle asks then), then every 24 hours.
 
