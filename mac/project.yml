@@ -76,6 +76,10 @@ targets:
       - path: VoxNubis/AppIconDev.icon
         type: file
         buildPhase: resources
+      # The texts in each language offered, made from po/ by mac/build-rust.sh: tr()'s tables (Translation.swift). The
+      # .lproj folders in it are the app's localizations.
+      - path: build/Localization
+        buildPhase: resources
       - path: ../THIRD-PARTY-NOTICES.md
         buildPhase: resources
       # Vox Nubis's own ringtones (shared/assets/ringtones/README.md): every .m4a there, at the bundle's top.

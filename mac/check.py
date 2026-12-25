@@ -8,6 +8,7 @@ the Xcode project builds it) and the bridge's library.
 from pathlib import Path
 import concurrent.futures
 import os
+import shutil
 import subprocess
 
 repo = Path(__file__).resolve().parent
@@ -33,10 +34,15 @@ cases = {
     'notifications': [app('NotificationContent'), 'Tests/NotificationChecks.swift'],
     'calls': [app('CallAudio'), app('Devices'), app('LaunchArguments'), 'Tests/CallChecks.swift'],
     'video': [app('VideoToolboxCoders'), 'Tests/VideoChecks.swift'],
+    'translations': ['Tests/TranslationChecks.swift'],
 }
 
+# The checks run more than once, each time with these launch arguments; the others run once, with none. The texts in
+# Danish and in English, whatever the Mac's own language is.
+runs = {'translations': [['-AppleLanguages', '(da)'], ['-AppleLanguages', '(en)']]}
+
 # The checks that link the shared core.
-with_core = {'bridge', 'account', 'statuses', 'list', 'timeline', 'composer', 'palette', 'playing', 'details', 'sheets', 'threads-polls', 'settings', 'background', 'notifications', 'calls', 'video'}
+with_core = {'bridge', 'account', 'statuses', 'list', 'timeline', 'composer', 'palette', 'playing', 'details', 'sheets', 'threads-polls', 'settings', 'background', 'notifications', 'calls', 'video', 'translations'}
 bridge = repo / 'build'
 core = out / 'core'
 # VoxCore loaded whole: an object file only a conformance needs (BridgeError's LocalizedError) is otherwise left out.
@@ -71,8 +77,10 @@ def check(item):
         try:
             build = subprocess.run(['xcrun', 'swiftc', '-swift-version', '6', '-parse-as-library', *sources,
                                     '-o', str(binary)], cwd=repo, stdout=stream, stderr=subprocess.STDOUT, timeout=600)
-            result = build.returncode or subprocess.run([str(binary)], cwd=repo, stdout=stream,
-                                                        stderr=subprocess.STDOUT, timeout=120).returncode
+            result = build.returncode
+            for arguments in runs.get(name, [[]]):
+                result = result or subprocess.run([str(binary), *arguments], cwd=repo, stdout=stream,
+                                                  stderr=subprocess.STDOUT, timeout=120).returncode
         except subprocess.TimeoutExpired as expired:
             stream.write(f'\ntimed out after {expired.timeout} s: {expired.cmd[0]}\n')
             result = 1
@@ -81,6 +89,9 @@ def check(item):
 
 if with_core & cases.keys():
     build_core()
+# The texts' tables beside the checks, where a program's own bundle has them (`translations`).
+for tables in (bridge / 'Localization').glob('*.lproj'):
+    shutil.copytree(tables, out / tables.name, dirs_exist_ok=True)
 with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
     results = list(pool.map(check, cases.items()))
 for name, result, log in results:

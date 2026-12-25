@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the bridge (shared/vox-bridge) for the Xcode project: a static library for Apple silicon (the Mac app is arm64
-# alone; ARCHITECTURE.md, "The Mac's build"), its Swift bindings, an xcframework that wraps them, and the version for
-# Xcode. Runs on an Apple silicon Mac with the Rust target added (`rustup target add aarch64-apple-darwin`); xcodegen
+# alone; ARCHITECTURE.md, "The Mac's build"), its Swift bindings, an xcframework that wraps them, the texts' tables
+# and the version for Xcode. Runs on an Apple silicon Mac with the Rust target added (`rustup target add aarch64-apple-darwin`); xcodegen
 # reads the results from mac/build/.
 #
 #   mac/build-rust.sh [debug|release]      (release when not given)
@@ -120,6 +120,12 @@ xcodebuild -create-xcframework -library "target/$target/$profile/libvox_bridge.a
 for database in "$out"/*/Build/Intermediates.noindex/XCBuildData; do
   if [ -d "$database" ]; then rm -rf "$database"; fi
 done
+
+# The app's texts in each language offered, from the catalogs Linux reads too (ARCHITECTURE.md, "Translations"):
+# tr()'s tables, which project.yml carries whole as the app's resources. Their .lproj folders are the app's
+# localizations, the languages macOS offers for it.
+rm -rf "$out/Localization"
+python3 -I po/i18n.py apple "$out/Localization"
 
 # The release line's version, the same as Linux's packages', and the build number, the build's UTC time to the minute
 # (20261223.1435), which rises with every build as Sparkle needs, also between two builds of one version;

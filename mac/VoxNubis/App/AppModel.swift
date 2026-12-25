@@ -7,7 +7,12 @@ import VoxCore
 @MainActor
 @Observable
 final class AppModel {
-    static let shared = AppModel()
+    /// The one model, made first thing as the app starts: the core's texts are looked up in the app's tables from
+    /// before it is made (Translation).
+    static let shared: AppModel = {
+        Translation.install()
+        return AppModel()
+    }()
 
     let product = VoxCore.product()
 
