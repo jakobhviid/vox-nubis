@@ -23,15 +23,13 @@ jobs:
           components: clippy
           targets: aarch64-apple-darwin
       - uses: Swatinem/rust-cache@v2
-      - name: Native libraries (libvpx for VP8; cmake builds libopus; meson, ninja and clang the bridge's audio processing; GLib, GStreamer and the plugins its tests play through for vox-linux)
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q libvpx-dev cmake meson ninja-build clang libglib2.0-dev libgstreamer1.0-dev \
-            libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+      # vox-linux (GStreamer) is checked with the window, in Fedora (below).
+      - name: Native libraries (libvpx for VP8; cmake builds libopus; meson, ninja and clang the bridge's audio processing)
+        run: sudo apt-get update -q && sudo apt-get install -y -q libvpx-dev cmake meson ninja-build clang
       - name: clippy (warnings are errors)
-        run: cargo clippy --workspace --exclude vox-nubis --all-targets -- -D warnings
+        run: cargo clippy --workspace --exclude vox-nubis --exclude vox-linux --all-targets -- -D warnings
       - name: tests
-        run: cargo test --workspace --exclude vox-nubis
+        run: cargo test --workspace --exclude vox-nubis --exclude vox-linux
       - name: the core stays portable
         run: cargo check -p talk-api -p vox-core --no-default-features --target aarch64-apple-darwin
       - name: the translations' template and catalogs (po/i18n.py check, with gettext's msgfmt)
@@ -61,7 +59,7 @@ jobs:
           cargo test -p vox-core --test session_contract -- --ignored --test-threads=1
 
   fedora-window:
-    # The window needs newer libraries than Ubuntu's (GTK 4.18, libadwaita 1.8, webrtc-audio-processing 2 for echo
+    # The window and vox-linux need newer libraries than Ubuntu's (GTK 4.18, libadwaita 1.8, GStreamer, webrtc-audio-processing 2 for echo
     # cancellation), so it is checked in the distribution it is developed against.
     runs-on: ubuntu-latest
     container: fedora:44
@@ -69,12 +67,13 @@ jobs:
       - name: Build dependencies
         run: |
           dnf install -y -q git gcc gcc-c++ cmake cargo rust clippy gtk4-devel libadwaita-devel libvpx-devel nasm \
-            webrtc-audio-processing-devel gstreamer1-devel gstreamer1-plugins-base-devel meson ninja-build clang which
+            webrtc-audio-processing-devel gstreamer1-devel gstreamer1-plugins-base-devel gstreamer1-plugins-base \
+            gstreamer1-plugins-good meson ninja-build clang which
       - uses: actions/checkout@v5
       - name: clippy (warnings are errors) and tests
         run: |
-          cargo clippy -p vox-nubis --all-targets -- -D warnings
-          cargo test -p vox-nubis
+          cargo clippy -p vox-nubis -p vox-linux --all-targets -- -D warnings
+          cargo test -p vox-nubis -p vox-linux
 
   macos:
     # The Mac (ARCHITECTURE.md, "The Mac"): the portable crates' and the bridge's clippy and tests on a Mac, then the
@@ -99,13 +98,13 @@ jobs:
           components: clippy, llvm-tools
           targets: aarch64-apple-darwin
       - uses: Swatinem/rust-cache@v2
-      - name: meson and ninja (the bridge builds Google's audio processing module with them)
-        run: brew install meson ninja
       - name: The bridge for Xcode
         run: mac/build-rust.sh debug
       - name: clippy (warnings are errors) and tests of the portable crates and the bridge
-        # The libvpx mac/build-rust.sh built (vox-call's video links it static, as in the app).
+        # The libvpx mac/build-rust.sh built (vox-call's video links it static, as in the app), and the cmake, meson
+        # and ninja it keeps in mac/build/tools where the runner lacks them.
         run: |
+          export PATH="$PWD/mac/build/tools/bin:$PATH"
           vpx=$(dirname "$(dirname "$(ls mac/build/libvpx-*/lib/libvpx.a | head -1)")")
           export VPX_LIB_DIR="$PWD/$vpx/lib" VPX_INCLUDE_DIR="$PWD/$vpx/include" VPX_VERSION="${vpx##*libvpx-}" VPX_STATIC=1
           cargo clippy -p talk-api -p vox-core -p vox-bridge --all-targets -- -D warnings
