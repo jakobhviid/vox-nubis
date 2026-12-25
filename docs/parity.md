@@ -27,15 +27,15 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 226 | 224 |
+| Built | 227 | 225 |
 | Partly | 1 | 12 |
 | Not built | 16 | 23 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 3 | 8 |
+| Of the built, unchecked | 3 | 9 |
 
-Of the 277 rows, 146 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+Of the 278 rows, 147 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 27 are **not yet** (a step brings it), 97 **on purpose**, 6 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 6 gap rows make the 5 items below.
 
