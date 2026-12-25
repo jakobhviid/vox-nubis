@@ -3318,7 +3318,7 @@ impl Window {
             format!(
                 "{} {}\nGTK {}.{}.{}\n\nVideo (best path per codec and direction):\n{video}\n\nThe latest call's video (codecs negotiated):\n{call}\n\nPlaying videos and sound files (a decoder found):\n{playable}\n",
                 product::NAME,
-                product::VERSION,
+                product::version_line(),
                 gtk::major_version(),
                 gtk::minor_version(),
                 gtk::micro_version()
@@ -3327,7 +3327,7 @@ impl Window {
         let about = adw::AboutDialog::builder()
             .application_name(product::NAME)
             .developer_name("Jakob Hviid")
-            .version(product::VERSION)
+            .version(product::version_shown())
             .website(env!("CARGO_PKG_REPOSITORY"))
             .issue_url(concat!(env!("CARGO_PKG_REPOSITORY"), "/issues"))
             .license_type(gtk::License::MitX11)

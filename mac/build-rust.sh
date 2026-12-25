@@ -22,10 +22,14 @@ case "$profile" in
   debug) cargo_profile=(--profile dev) ;;
 esac
 out=mac/build
-# The release line's version (ci/version.sh), built into the core as Linux's builds have it
-# (`vox_core::product::VERSION`): the window shows it, and the bridge's user agent is the core's.
-version=$(ci/version.sh)
+# The release line's version (ci/version.sh, or VOX_NUBIS_VERSION where ci/release.sh build gives it), built into the
+# core as Linux's builds have it (`vox_core::product::VERSION`): the window shows it, and the bridge's user agent is the
+# core's. The build number is VOX_NUBIS_BUILD where given (a release build's, the same as its Linux files'), else this
+# build's UTC time to the minute; only a given one goes into the core, so a Debug build's core is not built again each
+# minute.
+version=${VOX_NUBIS_VERSION:-$(ci/version.sh)}
 export VOX_NUBIS_VERSION=$version
+build=${VOX_NUBIS_BUILD:-$(date -u +%Y%m%d%H%M)}
 # The oldest macOS the app runs on (project.yml's deploymentTarget): rustc and the C compiler behind ring both read
 # it. Without it the C parts are built for the SDK's own version, newer than the app's.
 export MACOSX_DEPLOYMENT_TARGET=26.0
@@ -127,14 +131,12 @@ done
 rm -rf "$out/Localization"
 python3 -I po/i18n.py apple "$out/Localization"
 
-# The release line's version, the same as Linux's packages', and the build number, the build's UTC time to the minute
-# (20261223.1435), which rises with every build as Sparkle needs, also between two builds of one version;
-# Config/Base.xcconfig reads them. A beta's version without its suffix (0.2.0 for 0.2.0-beta.1): Apple's version
-# strings are numbers alone, and Sparkle's beta channel, not the number, is what makes a build a beta. The whole
-# version goes into the Info.plist's VoxFullVersion, which About and Sparkle's window show (AppVersion.swift).
+# The release line's version, the same as Linux's packages', and the build number (202612231435), which rises with
+# every build as Sparkle needs, also between two builds of one version; Config/Base.xcconfig reads them. The version
+# has no channel in it (ARCHITECTURE.md, "Releases"): one build goes to beta and then to stable unchanged, and the
+# person's Settings choose Sparkle's channel (Updates.swift). It goes into the Info.plist's VoxFullVersion too, which
+# About and Sparkle's window show with the build number beside it (AppVersion.swift).
 marketing=${version%%-*}
-channel=stable
-[ "$version" = "$marketing" ] || channel=beta
-printf 'MARKETING_VERSION = %s\nCURRENT_PROJECT_VERSION = %s\nVOX_CHANNEL = %s\nVOX_FULL_VERSION = %s\n' \
-  "$marketing" "$(date -u +%Y%m%d.%H%M)" "$channel" "$version" > "$out/Version.xcconfig"
-echo "built $out/VoxBridge.xcframework and $out/Generated/vox_bridge.swift ($profile, $version)"
+printf 'MARKETING_VERSION = %s\nCURRENT_PROJECT_VERSION = %s\nVOX_FULL_VERSION = %s\n' \
+  "$marketing" "$build" "$version" > "$out/Version.xcconfig"
+echo "built $out/VoxBridge.xcframework and $out/Generated/vox_bridge.swift ($profile, $version, build $build)"

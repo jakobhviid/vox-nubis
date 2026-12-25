@@ -323,7 +323,7 @@ msgstr ""
 #: mac/VoxNubis/Views/PollSheets.swift:278
 #: mac/VoxNubis/Views/ScheduledMessages.swift:195
 #: mac/VoxNubis/Views/SettingsAccounts.swift:89
-#: mac/VoxNubis/Views/SettingsWindow.swift:343
+#: mac/VoxNubis/Views/SettingsWindow.swift:355
 #: mac/VoxNubis/Views/SignInView.swift:130
 #: mac/VoxNubis/Views/ThreadPane.swift:555
 #: mac/VoxNubis/Views/TimelineTable.swift:931
@@ -344,7 +344,7 @@ msgstr "Cancelar"
 #: mac/VoxNubis/Views/DetailsSheets.swift:21
 #: mac/VoxNubis/Views/NewConversation.swift:270
 #: mac/VoxNubis/Views/SettingsAccounts.swift:146
-#: mac/VoxNubis/Views/SettingsWindow.swift:216
+#: mac/VoxNubis/Views/SettingsWindow.swift:228
 msgid "Remove"
 msgstr "Remover"
 
@@ -375,7 +375,7 @@ msgstr "Renomear"
 #: mac/VoxNubis/Views/BreakoutRooms.swift:130
 #: mac/VoxNubis/Views/BreakoutRooms.swift:148
 #: mac/VoxNubis/Views/BreakoutRooms.swift:152
-#: mac/VoxNubis/Views/CallBar.swift:32
+#: mac/VoxNubis/Views/CallBar.swift:36
 #: mac/VoxNubis/Views/CallWindow.swift:603
 #: mac/VoxNubis/Views/NewConversation.swift:450
 #: mac/VoxNubis/Views/NewConversation.swift:454
@@ -418,17 +418,17 @@ msgstr ""
 #. in the menu beside Join on the bar of a call one is not in.
 #. the buttons of a call that started in a group: Dismiss stops the ringing without joining.
 #. The call bar's menu item: join the call with the camera on.
-#: linux/vox-nubis/src/call_bar.rs:54
+#: linux/vox-nubis/src/call_bar.rs:62
 #: shared/vox-core/src/calls.rs:416
 #: shared/vox-core/src/palette/commands.rs:227
-#: mac/VoxNubis/Views/CallBar.swift:37
-#: mac/VoxNubis/Views/CallBar.swift:46
+#: mac/VoxNubis/Views/CallBar.swift:41
+#: mac/VoxNubis/Views/CallBar.swift:50
 msgid "Join with Video"
 msgstr ""
 
 #. What VoiceOver calls the small menu beside the call bar's Join button.
-#: linux/vox-nubis/src/call_bar.rs:55
-#: mac/VoxNubis/Views/CallBar.swift:45
+#: linux/vox-nubis/src/call_bar.rs:63
+#: mac/VoxNubis/Views/CallBar.swift:49
 msgid "More Ways to Join"
 msgstr ""
 
@@ -508,7 +508,7 @@ msgstr ""
 #. The green toolbar button while joining a call.
 #: linux/vox-nubis/src/call_window.rs:562
 #: mac/VoxNubis/App/CallModel.swift:461
-#: mac/VoxNubis/Views/CallBar.swift:122
+#: mac/VoxNubis/Views/CallBar.swift:126
 #: mac/VoxNubis/Views/CallWindow.swift:146
 msgid "Joining"
 msgstr ""
@@ -543,8 +543,8 @@ msgstr ""
 #: linux/vox-nubis/src/compact.rs:86
 #: linux/vox-nubis/src/preferences.rs:654
 #: mac/VoxNubis/Views/MiniWindow.swift:454
-#: mac/VoxNubis/Views/SettingsWindow.swift:207
-#: mac/VoxNubis/Views/SettingsWindow.swift:208
+#: mac/VoxNubis/Views/SettingsWindow.swift:219
+#: mac/VoxNubis/Views/SettingsWindow.swift:220
 msgid "Stop"
 msgstr ""
 
@@ -1097,7 +1097,7 @@ msgstr ""
 #: linux/vox-nubis/src/person_composer.rs:30
 #: linux/vox-nubis/src/shortcuts.rs:77
 #: linux/vox-nubis/src/threads_panel.rs:570
-#: shared/vox-core/src/notifications.rs:388
+#: shared/vox-core/src/notifications.rs:389
 #: mac/VoxNubis/App/ComposerModel.swift:307
 #: mac/VoxNubis/Views/BreakoutRooms.swift:160
 #: mac/VoxNubis/Views/Composer.swift:140
@@ -1157,7 +1157,7 @@ msgstr ""
 #: linux/vox-nubis/src/preferences.rs:407
 #: mac/VoxNubis/Views/DetailsInspector.swift:212
 #: mac/VoxNubis/Views/GoToCard.swift:63
-#: mac/VoxNubis/Views/SettingsWindow.swift:115
+#: mac/VoxNubis/Views/SettingsWindow.swift:116
 msgid "Messages"
 msgstr ""
 
@@ -1301,7 +1301,7 @@ msgstr "Arquivar"
 #: linux/vox-nubis/src/conversation.rs:1527
 #: linux/vox-nubis/src/window.rs:2858
 #: shared/vox-core/src/palette/commands.rs:215
-#: mac/VoxNubis/Views/CallBar.swift:147
+#: mac/VoxNubis/Views/CallBar.swift:151
 #: mac/VoxNubis/Views/Sidebar.swift:206
 #: mac/VoxNubis/Views/Sidebar.swift:492
 msgid "Unarchive"
@@ -1754,7 +1754,7 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:945
 #: linux/vox-nubis/src/preferences.rs:361
 #: mac/VoxNubis/Views/DetailsSheets.swift:151
-#: mac/VoxNubis/Views/SettingsWindow.swift:95
+#: mac/VoxNubis/Views/SettingsWindow.swift:96
 msgid "Background"
 msgstr ""
 
@@ -2059,8 +2059,8 @@ msgstr ""
 #: linux/vox-nubis/src/preferences.rs:583
 #: mac/VoxNubis/Views/DetailsInspector.swift:754
 #: mac/VoxNubis/Views/DetailsInspector.swift:758
-#: mac/VoxNubis/Views/SettingsWindow.swift:207
-#: mac/VoxNubis/Views/SettingsWindow.swift:208
+#: mac/VoxNubis/Views/SettingsWindow.swift:219
+#: mac/VoxNubis/Views/SettingsWindow.swift:220
 #: mac/VoxNubis/Views/TimelineTable.swift:832
 #: mac/VoxNubis/Views/VoiceMessage.swift:32
 #: mac/VoxNubis/Views/VoiceMessage.swift:33
@@ -2484,8 +2484,8 @@ msgstr ""
 #: linux/vox-nubis/src/message.rs:429
 #: linux/vox-nubis/src/message.rs:1986
 #: linux/vox-nubis/src/message.rs:2359
-#: shared/vox-core/src/notifications.rs:387
-#: shared/vox-core/src/notifications.rs:390
+#: shared/vox-core/src/notifications.rs:388
+#: shared/vox-core/src/notifications.rs:391
 #: mac/VoxNubis/App/Commands.swift:392
 #: mac/VoxNubis/Views/TimelineRows.swift:1018
 #: mac/VoxNubis/Views/TimelineRows.swift:1077
@@ -3402,7 +3402,7 @@ msgstr ""
 #. when a sound plays for new messages or incoming calls, in Preferences: always, unless one's status is Do Not Disturb, or never.
 #. Settings, Notifications, Ring: whether a call rings aloud.
 #: linux/vox-nubis/src/preferences.rs:25
-#: mac/VoxNubis/Views/SettingsWindow.swift:175
+#: mac/VoxNubis/Views/SettingsWindow.swift:187
 msgid "Always"
 msgstr ""
 
@@ -3412,7 +3412,7 @@ msgstr ""
 
 #. Settings, Notifications, Ring: whether a call rings aloud.
 #: linux/vox-nubis/src/preferences.rs:27
-#: mac/VoxNubis/Views/SettingsWindow.swift:177
+#: mac/VoxNubis/Views/SettingsWindow.swift:189
 msgid "Never"
 msgstr ""
 
@@ -3454,7 +3454,7 @@ msgstr ""
 
 #. Settings, General: the heading over the settings of archived conversations.
 #: linux/vox-nubis/src/preferences.rs:448
-#: mac/VoxNubis/Views/SettingsWindow.swift:123
+#: mac/VoxNubis/Views/SettingsWindow.swift:124
 msgid "Archived Conversations"
 msgstr ""
 
@@ -3478,7 +3478,7 @@ msgstr ""
 #: shared/vox-core/src/details.rs:28
 #: shared/vox-core/src/threads.rs:109
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:41
-#: mac/VoxNubis/Views/SettingsWindow.swift:130
+#: mac/VoxNubis/Views/SettingsWindow.swift:131
 #: mac/VoxNubis/Views/Sidebar.swift:485
 msgid "Off"
 msgstr ""
@@ -3490,7 +3490,7 @@ msgstr ""
 #: linux/vox-nubis/src/window.rs:2792
 #: shared/vox-core/src/details.rs:28
 #: shared/vox-core/src/threads.rs:108
-#: mac/VoxNubis/Views/SettingsWindow.swift:131
+#: mac/VoxNubis/Views/SettingsWindow.swift:132
 #: mac/VoxNubis/Views/Sidebar.swift:484
 msgid "Mentions Only"
 msgstr ""
@@ -3505,7 +3505,7 @@ msgstr ""
 #: linux/vox-nubis/src/window.rs:2792
 #: shared/vox-core/src/details.rs:28
 #: shared/vox-core/src/threads.rs:107
-#: mac/VoxNubis/Views/SettingsWindow.swift:132
+#: mac/VoxNubis/Views/SettingsWindow.swift:133
 #: mac/VoxNubis/Views/Sidebar.swift:374
 #: mac/VoxNubis/Views/Sidebar.swift:483
 msgid "All Messages"
@@ -3522,14 +3522,14 @@ msgstr ""
 #. the row in Preferences, Notifications, for a sound file of one's own as the ringtone.
 #. Settings, Notifications: the row of one's own ringtone.
 #: linux/vox-nubis/src/preferences.rs:564
-#: mac/VoxNubis/Views/SettingsWindow.swift:228
+#: mac/VoxNubis/Views/SettingsWindow.swift:240
 msgid "Sound File"
 msgstr ""
 
 #. the button that opens the file chooser for a ringtone of one's own.
 #. Settings, Notifications: chooses a sound file as one's own ringtone.
 #: linux/vox-nubis/src/preferences.rs:566
-#: mac/VoxNubis/Views/SettingsWindow.swift:222
+#: mac/VoxNubis/Views/SettingsWindow.swift:234
 msgid "Choose a Sound…"
 msgstr ""
 
@@ -3687,7 +3687,7 @@ msgstr ""
 #. the button on the row Forget What Go To Has Learned, in Preferences, Privacy.
 #. Settings, Privacy: forgets the order Go To learned, after asking.
 #: linux/vox-nubis/src/preferences.rs:994
-#: mac/VoxNubis/Views/SettingsWindow.swift:334
+#: mac/VoxNubis/Views/SettingsWindow.swift:346
 msgid "Forget…"
 msgstr ""
 
@@ -3698,20 +3698,20 @@ msgstr ""
 #. asked before Go To forgets what it learned (Preferences, Privacy).
 #. The question before Go To's learned order is forgotten.
 #: linux/vox-nubis/src/preferences.rs:1003
-#: mac/VoxNubis/Views/SettingsWindow.swift:342
+#: mac/VoxNubis/Views/SettingsWindow.swift:354
 msgid "Forget What Go To Has Learned?"
 msgstr ""
 
 #. asked before Go To forgets what it learned (Preferences, Privacy).
 #. Below the question before Go To's learned order is forgotten.
 #: linux/vox-nubis/src/preferences.rs:1003
-#: mac/VoxNubis/Views/SettingsWindow.swift:346
+#: mac/VoxNubis/Views/SettingsWindow.swift:358
 msgid "Go To shows the conversations as on its first run again. Nothing else is removed."
 msgstr ""
 
 #. The button that forgets Go To's learned order, in its question.
 #: linux/vox-nubis/src/preferences.rs:1004
-#: mac/VoxNubis/Views/SettingsWindow.swift:344
+#: mac/VoxNubis/Views/SettingsWindow.swift:356
 msgid "Forget"
 msgstr ""
 
@@ -3722,7 +3722,7 @@ msgstr ""
 
 #. Settings, Privacy: under the settings the server keeps for the account.
 #: linux/vox-nubis/src/preferences.rs:1029
-#: mac/VoxNubis/Views/SettingsWindow.swift:328
+#: mac/VoxNubis/Views/SettingsWindow.swift:340
 msgid "Your account's settings in Talk, the same on every device."
 msgstr ""
 
@@ -3742,7 +3742,7 @@ msgstr ""
 #. The conversation's toolbar button during a call.
 #: linux/vox-nubis/src/prejoin.rs:221
 #: shared/vox-core/src/palette/commands.rs:231
-#: mac/VoxNubis/Views/CallBar.swift:89
+#: mac/VoxNubis/Views/CallBar.swift:93
 #: mac/VoxNubis/Views/CallWindow.swift:248
 #: mac/VoxNubis/Views/MiniWindow.swift:445
 msgid "Turn Camera Off"
@@ -3751,7 +3751,7 @@ msgstr ""
 #. The conversation's toolbar button during a call.
 #: linux/vox-nubis/src/prejoin.rs:221
 #: shared/vox-core/src/palette/commands.rs:230
-#: mac/VoxNubis/Views/CallBar.swift:89
+#: mac/VoxNubis/Views/CallBar.swift:93
 #: mac/VoxNubis/Views/CallWindow.swift:248
 #: mac/VoxNubis/Views/MiniWindow.swift:445
 msgid "Turn Camera On"
@@ -4373,7 +4373,7 @@ msgstr "Atalhos de Teclado"
 
 #. {app} is Vox Nubis.
 #: linux/vox-nubis/src/window.rs:1565
-#: mac/VoxNubis/App/Updates.swift:96
+#: mac/VoxNubis/App/Updates.swift:152
 msgid "About {app}"
 msgstr ""
 
@@ -4545,7 +4545,7 @@ msgstr ""
 #. A conversation's menu item.
 #: linux/vox-nubis/src/window.rs:2301
 #: linux/vox-nubis/src/window.rs:2802
-#: shared/vox-core/src/notifications.rs:391
+#: shared/vox-core/src/notifications.rs:392
 #: shared/vox-core/src/palette/commands.rs:207
 #: mac/VoxNubis/Views/Sidebar.swift:480
 msgid "Mark as Read"
@@ -5800,7 +5800,7 @@ msgstr ""
 #. beside one's own message that could not be sent: {reason} is why.
 #. why a reply typed in a notification was not sent; {reason} is the server's refusal in words.
 #: shared/vox-core/src/labels.rs:37
-#: shared/vox-core/src/notifications.rs:406
+#: shared/vox-core/src/notifications.rs:407
 msgid "Not sent: {reason}"
 msgstr ""
 
@@ -6063,37 +6063,37 @@ msgid "Microphone on"
 msgstr ""
 
 #. a notification: {name} reacted to one of your messages; {reaction} is the emoji, {message} the message's text.
-#: shared/vox-core/src/notifications.rs:230
+#: shared/vox-core/src/notifications.rs:231
 msgid "{name} reacted with {reaction} to “{message}”"
 msgstr ""
 
 #. a notification: {name} reacted to one of your messages; {reaction} is the emoji.
-#: shared/vox-core/src/notifications.rs:232
+#: shared/vox-core/src/notifications.rs:233
 msgid "{name} reacted with {reaction} to your message"
 msgstr ""
 
 #. a notification under the name of whoever reacted to one of your messages; {reaction} is the emoji, {message} the message's text.
-#: shared/vox-core/src/notifications.rs:235
+#: shared/vox-core/src/notifications.rs:236
 msgid "Reacted with {reaction} to “{message}”"
 msgstr ""
 
 #. a notification under the name of whoever reacted to one of your messages; {reaction} is the emoji.
-#: shared/vox-core/src/notifications.rs:238
+#: shared/vox-core/src/notifications.rs:239
 msgid "Reacted with {reaction} to your message"
 msgstr ""
 
 #. a missed call's notification action, which calls the person (or the group) back.
-#: shared/vox-core/src/notifications.rs:393
+#: shared/vox-core/src/notifications.rs:394
 msgid "Call Back"
 msgstr ""
 
 #. the title of a notification after a reply typed in a notification could not be sent. {name} is the conversation's name.
-#: shared/vox-core/src/notifications.rs:403
+#: shared/vox-core/src/notifications.rs:404
 msgid "Your reply to {name} was not sent"
 msgstr ""
 
 #. a reply typed in a notification that could not go now: it waits in the conversation.
-#: shared/vox-core/src/notifications.rs:408
+#: shared/vox-core/src/notifications.rs:409
 msgid "It waits in the conversation, and goes when you open it."
 msgstr ""
 
@@ -6532,9 +6532,15 @@ msgstr[1] ""
 msgid "{name} in {conversation}"
 msgstr ""
 
+#. The version in About, then the build's number, the time it was built: 2.0.0 (build 202612251530).
+#: shared/vox-core/src/product.rs:35
+#: mac/VoxNubis/App/AppVersion.swift:36
+msgid "{version} (build {build})"
+msgstr ""
+
 #. the non-affiliation notice in the About window. Keep its meaning exactly; the names stay as they are.
 #. The About panel's line under the version: the non-affiliation notice. Keep the names.
-#: shared/vox-core/src/product.rs:22
+#: shared/vox-core/src/product.rs:48
 #: mac/Config/Info.plist (NSHumanReadableCopyright)
 msgid "Vox Nubis is an independent, unofficial project. It is not affiliated with, endorsed by, or sponsored by Nextcloud GmbH. “Nextcloud” and “Nextcloud Talk” are used only to describe the server this software works with, and remain the marks of their owner."
 msgstr ""
@@ -7560,7 +7566,7 @@ msgid "{date} at {time}"
 msgstr ""
 
 #. The app menu's item, as Sparkle and macOS apps name it.
-#: mac/VoxNubis/App/Updates.swift:102
+#: mac/VoxNubis/App/Updates.swift:158
 msgid "Check for Updates…"
 msgstr ""
 
@@ -7640,44 +7646,44 @@ msgid "No Rooms"
 msgstr ""
 
 #. The tooltip of the call bar's Join button.
-#: mac/VoxNubis/Views/CallBar.swift:35
+#: mac/VoxNubis/Views/CallBar.swift:39
 msgid "Join the call"
 msgstr ""
 
 #. The tooltip of the toolbar's camera button during a call, with its key.
-#: mac/VoxNubis/Views/CallBar.swift:92
+#: mac/VoxNubis/Views/CallBar.swift:96
 #: mac/VoxNubis/Views/CallWindow.swift:247
 msgid "Turn Camera Off (⇧⌘O)"
 msgstr ""
 
 #. The tooltip of the toolbar's camera button during a call, with its key.
-#: mac/VoxNubis/Views/CallBar.swift:92
+#: mac/VoxNubis/Views/CallBar.swift:96
 #: mac/VoxNubis/Views/CallWindow.swift:247
 msgid "Turn Camera On (⇧⌘O)"
 msgstr ""
 
 #. The tooltip of the green toolbar button that shows the call window.
-#: mac/VoxNubis/Views/CallBar.swift:104
+#: mac/VoxNubis/Views/CallBar.swift:108
 msgid "Show the Call"
 msgstr ""
 
 #. The green toolbar button during a call, before one has joined it.
-#: mac/VoxNubis/Views/CallBar.swift:121
+#: mac/VoxNubis/Views/CallBar.swift:125
 msgid "Not Joined"
 msgstr ""
 
 #. The green toolbar button during a call, before it is connected.
-#: mac/VoxNubis/Views/CallBar.swift:123
+#: mac/VoxNubis/Views/CallBar.swift:127
 msgid "In Call"
 msgstr ""
 
 #. The bar over an archived conversation's messages.
-#: mac/VoxNubis/Views/CallBar.swift:144
+#: mac/VoxNubis/Views/CallBar.swift:148
 msgid "This conversation is archived."
 msgstr ""
 
 #. The tooltip of the archived bar's Unarchive button.
-#: mac/VoxNubis/Views/CallBar.swift:148
+#: mac/VoxNubis/Views/CallBar.swift:152
 msgid "Back to the conversation list"
 msgstr ""
 
@@ -7969,7 +7975,7 @@ msgstr ""
 
 #. Below the question asked after the first sign-in, whether to open the app at login. {app} is Vox Nubis.
 #: mac/VoxNubis/Views/ContentView.swift:40
-#: mac/VoxNubis/Views/SettingsWindow.swift:96
+#: mac/VoxNubis/Views/SettingsWindow.swift:97
 msgid "Messages and calls reach this Mac only while {app} runs."
 msgstr ""
 
@@ -8416,132 +8422,147 @@ msgid "Not allowed: System Settings, Privacy & Security, Camera"
 msgstr ""
 
 #. Settings, General: opens macOS's Login Items settings, where the app may be allowed to open at login.
-#: mac/VoxNubis/Views/SettingsWindow.swift:100
+#: mac/VoxNubis/Views/SettingsWindow.swift:101
 msgid "Allow in Login Items Settings…"
 msgstr ""
 
 #. Settings, General, when macOS waits for Open at Login to be allowed.
-#: mac/VoxNubis/Views/SettingsWindow.swift:102
+#: mac/VoxNubis/Views/SettingsWindow.swift:103
 msgid "macOS asks you to allow it"
 msgstr ""
 
 #. Settings, General: where macOS allows an app to open at login, as its System Settings names the places.
-#: mac/VoxNubis/Views/SettingsWindow.swift:103
+#: mac/VoxNubis/Views/SettingsWindow.swift:104
 msgid "System Settings, General, Login Items & Extensions"
 msgstr ""
 
 #. Settings, General, under Stay in Dock. {app} is Vox Nubis.
-#: mac/VoxNubis/Views/SettingsWindow.swift:109
+#: mac/VoxNubis/Views/SettingsWindow.swift:110
 msgid "Off, {app} leaves the Dock when its last window closes and stays in the menu bar."
 msgstr ""
 
 #. Settings, General, under Stay in Dock while the menu bar item is off. {app} is Vox Nubis.
-#: mac/VoxNubis/Views/SettingsWindow.swift:110
+#: mac/VoxNubis/Views/SettingsWindow.swift:111
 msgid "On while the menu bar item is off, so {app} can always be found."
 msgstr ""
 
 #. Settings, General, under Send Pictures Smaller.
-#: mac/VoxNubis/Views/SettingsWindow.swift:117
+#: mac/VoxNubis/Views/SettingsWindow.swift:118
 msgid "Large photos are resized and sent without their location and other details. A HEIC photo is sent as a JPEG."
 msgstr ""
 
 #. Settings, General, under the setting for link previews.
-#: mac/VoxNubis/Views/SettingsWindow.swift:120
+#: mac/VoxNubis/Views/SettingsWindow.swift:121
 msgid "Where the server has no preview, this Mac visits the link to make one, without your account."
 msgstr ""
 
 #. Settings: under a setting the server keeps for the account.
-#: mac/VoxNubis/Views/SettingsWindow.swift:135
+#: mac/VoxNubis/Views/SettingsWindow.swift:136
 msgid "Your setting in Talk, the same on every device."
 msgstr ""
 
 #. Settings, General, under the setting that counts every unread archived conversation.
-#: mac/VoxNubis/Views/SettingsWindow.swift:139
+#: mac/VoxNubis/Views/SettingsWindow.swift:140
 msgid "The Archived badge counts them all, not only mentions, direct messages and calls."
 msgstr ""
 
+#. Settings, General: the heading over how the app updates itself.
+#: mac/VoxNubis/Views/SettingsWindow.swift:149
+msgid "Updates"
+msgstr ""
+
+#. Settings, General, Updates: whether the app updates to betas too, as macOS apps name it.
+#: mac/VoxNubis/Views/SettingsWindow.swift:150
+msgid "Get Beta Versions"
+msgstr ""
+
+#. Settings, General, under Get Beta Versions.
+#: mac/VoxNubis/Views/SettingsWindow.swift:151
+msgid "Betas come before each release, to try what is coming. Turned off, the next release replaces a beta."
+msgstr ""
+
 #. Settings, Notifications: opens macOS's notification settings for the app.
-#: mac/VoxNubis/Views/SettingsWindow.swift:167
+#: mac/VoxNubis/Views/SettingsWindow.swift:179
 msgid "Open Notification Settings…"
 msgstr ""
 
 #. Settings, Notifications, Ring: rings unless a Focus is on, as macOS names Focus.
-#: mac/VoxNubis/Views/SettingsWindow.swift:176
+#: mac/VoxNubis/Views/SettingsWindow.swift:188
 msgid "Unless a Focus or Do Not Disturb"
 msgstr ""
 
 #. Settings, Notifications, under Ring.
-#: mac/VoxNubis/Views/SettingsWindow.swift:180
+#: mac/VoxNubis/Views/SettingsWindow.swift:192
 msgid "When someone calls you."
 msgstr ""
 
 #. Settings, Notifications: the heading over macOS's own ringtones. A name, usually kept.
-#: mac/VoxNubis/Views/SettingsWindow.swift:186
+#: mac/VoxNubis/Views/SettingsWindow.swift:198
 msgid "macOS"
 msgstr ""
 
 #. Settings, Notifications: the heading over one's own ringtone.
-#: mac/VoxNubis/Views/SettingsWindow.swift:194
+#: mac/VoxNubis/Views/SettingsWindow.swift:206
 msgid "Your Sound"
 msgstr ""
 
 #. Settings, Notifications: under Sound File, while there is none.
-#: mac/VoxNubis/Views/SettingsWindow.swift:229
+#: mac/VoxNubis/Views/SettingsWindow.swift:241
 msgid "A sound of your own, at most 30 seconds long."
 msgstr ""
 
 #. Settings, Notifications, under the setting that rings in a panel.
-#: mac/VoxNubis/Views/SettingsWindow.swift:232
+#: mac/VoxNubis/Views/SettingsWindow.swift:244
 msgid "A small window at the top of the screen with Answer and Decline. Off, a ringing call is a time-sensitive notification only."
 msgstr ""
 
 #. Settings, Notifications: the ringtone a choice of none plays. {name} is its name.
-#: mac/VoxNubis/Views/SettingsWindow.swift:255
+#: mac/VoxNubis/Views/SettingsWindow.swift:267
 msgid "{name} (Default)"
 msgstr ""
 
 #. Settings, Notifications: whether macOS lets the app notify.
-#: mac/VoxNubis/Views/SettingsWindow.swift:267
+#: mac/VoxNubis/Views/SettingsWindow.swift:279
 msgid "Allowed"
 msgstr ""
 
 #. Settings, Notifications: whether macOS lets the app notify.
-#: mac/VoxNubis/Views/SettingsWindow.swift:268
+#: mac/VoxNubis/Views/SettingsWindow.swift:280
 msgid "Turned off in System Settings"
 msgstr ""
 
 #. Settings, Notifications: whether macOS lets the app notify.
-#: mac/VoxNubis/Views/SettingsWindow.swift:269
+#: mac/VoxNubis/Views/SettingsWindow.swift:281
 msgid "Not asked yet"
 msgstr ""
 
 #. Settings, Notifications: whether macOS lets the app notify.
-#: mac/VoxNubis/Views/SettingsWindow.swift:270
+#: mac/VoxNubis/Views/SettingsWindow.swift:282
 msgid "Not known"
 msgstr ""
 
 #. Settings, Appearance, under Show in Menu Bar.
-#: mac/VoxNubis/Views/SettingsWindow.swift:288
+#: mac/VoxNubis/Views/SettingsWindow.swift:300
 msgid "The cloud in the menu bar, with its badges and a menu of calls, status and more."
 msgstr ""
 
 #. Settings, Appearance, under the menu bar icon's Show in Color.
-#: mac/VoxNubis/Views/SettingsWindow.swift:291
+#: mac/VoxNubis/Views/SettingsWindow.swift:303
 msgid "The blue cloud, rather than the menu bar's black or white."
 msgstr ""
 
 #. Settings, Privacy, under Share Read Status: what sharing it gives in return.
-#: mac/VoxNubis/Views/SettingsWindow.swift:314
+#: mac/VoxNubis/Views/SettingsWindow.swift:326
 msgid "And see when others have read your messages."
 msgstr ""
 
 #. Settings, Privacy, under the setting that shares one's typing: what sharing it gives in return.
-#: mac/VoxNubis/Views/SettingsWindow.swift:321
+#: mac/VoxNubis/Views/SettingsWindow.swift:333
 msgid "And see when others are typing."
 msgstr ""
 
 #. Settings, Privacy, under the setting that forgets what Go To learned.
-#: mac/VoxNubis/Views/SettingsWindow.swift:337
+#: mac/VoxNubis/Views/SettingsWindow.swift:349
 msgid "The order Go To learned from what you picked. Kept only on this Mac."
 msgstr ""
 

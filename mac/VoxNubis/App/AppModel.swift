@@ -25,6 +25,9 @@ final class AppModel {
     /// Sparkle's updater runs (Updates).
     var updatesOn = false
 
+    /// Settings, General, Get Beta Versions (`UpdateChannel`): nil until the feed has been read once.
+    var getBetaVersions: Bool?
+
     /// The login items' states (LoginItem).
     private(set) var loginItems = LoginItem.summary
 

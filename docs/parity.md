@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 240 | 239 |
+| Built | 240 | 240 |
 | Partly | 1 | 11 |
 | Not built | 14 | 21 |
-| N/A | 34 | 18 |
+| N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 8 |
 
-Of the 289 rows, 160 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-26 are **not yet** (a step brings it), 98 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
+Of the 290 rows, 160 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+26 are **not yet** (a step brings it), 99 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
 ### The gaps, with a recommendation
@@ -789,23 +789,25 @@ Both take what notifies from the core (`vox_core::notifications`).
 
 | Feature | Linux | Mac | Why they differ |
 |---|---|---|---|
-| Release tarball, x86_64 and aarch64 | Built [1] | N/A | on purpose |
+| Release tarball, x86_64 | Built [1] | N/A | on purpose |
 | Flatpak bundle | Built | N/A | on purpose |
 | Flathub | Not built | N/A | on purpose; Linux: First release |
 | Homebrew cask | Built | Built [3] | |
 | Signed, notarized disk image | N/A | Built [3] | on purpose |
 | In-app updates | N/A | Built [2] | on purpose |
+| Get Beta Versions, a setting | N/A | Built [2] | on purpose |
 | Release notes per platform | Built | Built | |
 | Sandboxed | Built (Flatpak) | Built | |
 | About with the non-affiliation notice | Built | Built | |
 | Troubleshooting information, Report an Issue | Built (About) | Built (Help) | on purpose |
 
-1. aarch64 is built by the release workflow but has not run on ARM hardware with a desktop.
+1. x86_64 alone since 2.0.0's builds: aarch64 went, as ARM desktops running Linux are few (ROADMAP.md, "On ARM").
 2. Sparkle installs from inside the sandbox (checked), from the feed on Vox Nubis's page, checked against Vox Nubis's
-   own key; an update from one Mac release to the next waits for 1.2.0-beta.2 (ROADMAP.md, M3, step 15). Sparkle's
-   window and About show the whole version (`VoxFullVersion`; a Dev build's About says "Version 1.2.0-dev
-   (20261225.0056)"), checked with a Dev build and a local feed on the test VM. Linux updates through Homebrew or
-   Flatpak.
+   own key. Sparkle's window and About show the version with the build number beside it ("2.0.0 (build
+   202612251530)"), checked on the test VM with a release build. One build serves beta and stable, so the channel is
+   a setting, Settings, General, Get Beta Versions (ARCHITECTURE.md, "Releases"), on by default where the running
+   build is newer than the feed's newest stable item. Linux chooses by what it installs: `vox-nubis@beta` or the
+   stable cask, or a release's Flatpak.
 3. Since 1.2.0-beta.1: the beta cask's `on_macos` part, and the disk image judged "Notarized Developer ID" on the
    test VM; the stable cask's comes with the first stable release with the Mac. Apple silicon alone.
 

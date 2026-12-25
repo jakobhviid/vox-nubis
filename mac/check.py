@@ -41,10 +41,10 @@ cases = {
 
 # The checks run more than once, each time with these launch arguments; the others run once, with none. The texts in
 # Danish and in English, whatever the Mac's own language is.
-runs = {'translations': [['-AppleLanguages', '(da)'], ['-AppleLanguages', '(en)']]}
+runs = {'translations': [['-AppleLanguages', '(da)'], ['-AppleLanguages', '(en)']], 'version': [['-AppleLanguages', '(en)']]}
 
 # The checks that link the shared core.
-with_core = {'bridge', 'account', 'statuses', 'list', 'timeline', 'composer', 'palette', 'playing', 'details', 'sheets', 'threads-polls', 'settings', 'app-icon', 'background', 'notifications', 'calls', 'video', 'translations'}
+with_core = {'version', 'bridge', 'account', 'statuses', 'list', 'timeline', 'composer', 'palette', 'playing', 'details', 'sheets', 'threads-polls', 'settings', 'app-icon', 'background', 'notifications', 'calls', 'video', 'translations'}
 bridge = repo / 'build'
 core = out / 'core'
 # VoxCore loaded whole: an object file only a conformance needs (BridgeError's LocalizedError) is otherwise left out.

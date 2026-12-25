@@ -9,12 +9,38 @@ pub const APP_ID: &str = "dev.hviid.VoxNubis";
 /// The name with what it works with, for stores, package descriptions and the About window's subtitle.
 pub const FULL_NAME: &str = "Vox Nubis for Nextcloud Talk";
 
-/// This build's version: the one its release was built as (`VOX_NUBIS_VERSION`, from `ci/version.sh`, which the
-/// release tarball and the Flatpak's source set), else Cargo's, 0.0.0 for a build of one's own.
+/// This build's version: the release it is a candidate for (`VOX_NUBIS_VERSION`, from `ci/version.sh`, which
+/// `ci/release.sh build` sets for the tarball and the Flatpak's source), with no channel in it, as the same files go to
+/// beta and to stable; else Cargo's, 0.0.0 for a build of one's own.
 pub const VERSION: &str = match option_env!("VOX_NUBIS_VERSION") {
     Some(version) if !version.is_empty() => version,
     _ => env!("CARGO_PKG_VERSION"),
 };
+
+/// This build's number (`VOX_NUBIS_BUILD`): the build's UTC time to the minute (202612251530), which
+/// `ci/release.sh build` gives the Linux files and the Mac's alike; none for a build of one's own.
+pub const BUILD: Option<&str> = match option_env!("VOX_NUBIS_BUILD") {
+    Some(build) if !build.is_empty() => Some(build),
+    _ => None,
+};
+
+/// The version and the build number as `--version` prints them, untranslated: `2.0.0 (build 202612251530)`.
+pub fn version_line() -> String {
+    with_build(VERSION, BUILD, "{version} (build {build})")
+}
+
+/// The version as About shows it, the build number beside it, in the person's language.
+pub fn version_shown() -> String {
+    // Translators: The version in About, then the build's number, the time it was built: 2.0.0 (build 202612251530).
+    with_build(VERSION, BUILD, crate::i18n::tr("{version} (build {build})"))
+}
+
+fn with_build(version: &str, build: Option<&str>, pattern: &str) -> String {
+    match build {
+        Some(build) => crate::i18n::fill(pattern, &[("version", &version), ("build", &build)]),
+        None => version.to_string(),
+    }
+}
 
 /// The non-affiliation notice (SPEC.md, "The non-affiliation notice"), word for word everywhere it shows, and in the
 /// person's language where it is translated (`i18n::tr` as it shows).
@@ -106,6 +132,13 @@ mod tests {
         assert_eq!(AppIcon::parse("sand"), None);
         assert_eq!(AppIcon::Cloud.by_night(), AppIcon::CloudNight);
         assert_eq!(AppIcon::DEFAULT_LIGHT.by_night(), AppIcon::DEFAULT_DARK);
+    }
+
+    #[test]
+    fn the_build_number_stands_beside_the_version_where_there_is_one() {
+        assert_eq!(with_build("2.0.0", Some("202612251530"), "{version} (build {build})"), "2.0.0 (build 202612251530)");
+        assert_eq!(with_build("2.0.0", None, "{version} (build {build})"), "2.0.0");
+        assert!(version_line().starts_with(VERSION));
     }
 
     #[test]

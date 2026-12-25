@@ -69,7 +69,7 @@ fn main() -> glib::ExitCode {
         move |_, options| {
             // Before the toolkit starts, so it needs no display: a release's check runs it on the tarball.
             if options.contains("version") {
-                println!("{} {}", product::NAME, product::VERSION);
+                println!("{} {}", product::NAME, product::version_line());
                 return std::ops::ControlFlow::Break(glib::ExitCode::SUCCESS);
             }
             start_hidden.set(options.contains("background") || options.contains("search-provider"));

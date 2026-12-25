@@ -53,13 +53,10 @@
 	<!-- The App Group the share extension will share with the app (docs/mac-design.md). -->
 	<key>VoxAppGroup</key>
 	<string>$(VOX_APP_GROUP)</string>
-	<!-- The whole version, 1.2.0-beta.4, which About and Sparkle's window show (AppVersion.swift):
-	     CFBundleShortVersionString holds only its numbers. Vox Nubis Dev's ends in -dev. -->
+	<!-- The version, which About and Sparkle's window show with the build number beside it (AppVersion.swift). It has no
+	     channel in it: Settings choose Sparkle's (Updates.swift). Vox Nubis Dev's ends in -dev. -->
 	<key>VoxFullVersion</key>
 	<string>$(VOX_FULL_VERSION)$(VOX_VERSION_SUFFIX)</string>
-	<!-- The channel this build updates on, stable or beta (mac/build-rust.sh). -->
-	<key>VoxUpdateChannel</key>
-	<string>$(VOX_CHANNEL)</string>
 	<!-- Sparkle: its installer, which replaces the sandboxed app from outside the sandbox, the feed on Vox Nubis's
 	     page (site/build.py, which the pages workflow publishes after each release), and the key an update is checked
 	     against. Only a release run from Applications reads the feed (Updates.swift). -->

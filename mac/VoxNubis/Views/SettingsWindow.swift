@@ -84,7 +84,8 @@ struct SettingsProblem: View {
 
 // MARK: General
 
-/// General: Background (Open at Login, Stay in the Dock without a Window), Messages, Archived Conversations.
+/// General: Background (Open at Login, Stay in the Dock without a Window), Messages, Archived Conversations, and in a
+/// copy that updates itself, Updates (Get Beta Versions).
 struct GeneralSettings: View {
     @Bindable var model: AppModel
     private let settings = SettingsModel.shared
@@ -141,6 +142,17 @@ struct GeneralSettings: View {
                                   settings.change { $0.countEveryUnread = on }
                                   model.account.list.reload()
                               }))
+            }
+            // Sparkle's channel (Updates): the releases, and the betas before each where it is on. Its default waits for
+            // the feed, read once as the tab opens.
+            if model.updatesOn {
+                Section(tr("Updates", comment: "Settings, General: the heading over how the app updates itself.")) {
+                    SettingToggle(title: tr("Get Beta Versions", comment: "Settings, General, Updates: whether the app updates to betas too, as macOS apps name it."),
+                                  line: tr("Betas come before each release, to try what is coming. Turned off, the next release replaces a beta.", comment: "Settings, General, under Get Beta Versions."),
+                                  isOn: Binding(get: { model.getBetaVersions ?? false }, set: { Updates.setBetaVersions($0) }))
+                        .disabled(model.getBetaVersions == nil)
+                }
+                .onAppear { Updates.readFeedForDefault() }
             }
         }
     }
