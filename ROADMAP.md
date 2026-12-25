@@ -1746,8 +1746,10 @@ server before the next:
       with no control focused (seen with the address filled in at launch), so the first Tab only went into the field,
       where VoiceOver's cursor already was; the field has the focus as the page shows, and the first Tab goes on to
       Sign In….
-    - **The composer's order for VoiceOver:** going back from the field reads Send, then Attach, then the shelf; the
-      field (an AppKit view in SwiftUI) comes last in the tree, so Send comes before it.
+    - **The composer's order for VoiceOver:** checked for 1.2.1 and not seen again: the accessibility tree and
+      VoiceOver's own steps read the reply bar, its Cancel, the shelf, Attach, the field, Send and Emoji & Symbols in
+      that order, with a reply and a file on the shelf or without; back from the field is Attach, forward is Send.
+      Nothing changed; reopen with the steps if it comes back.
     - **Fixed for 1.2.1: long previews in the sidebar's rows** were read whole before "3 unread messages", and a
       preview ending in a full stop read "them.,". The core's row label (both apps) says the preview cut on a word
       after about 80 characters, with "…", and without its closing stop (`spoken_preview`, tested in the core).
