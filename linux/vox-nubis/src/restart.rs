@@ -156,7 +156,7 @@ pub fn ask_running(program: &str) -> glib::ExitCode {
             &path,
             "org.gtk.Actions",
             "Activate",
-            Some(&(ACTION, vec![program.to_variant()], glib::VariantDict::new(None).end()).to_variant()),
+            Some(&activate_args(ACTION, Some(program.to_variant()))),
             None,
             gio::DBusCallFlags::NONE,
             5000,
@@ -182,8 +182,9 @@ pub fn ask_running(program: &str) -> glib::ExitCode {
         return glib::ExitCode::SUCCESS;
     }
     // A version from before the action: its Quit, then the bus starts the new one.
-    let quit = bus.call_sync(Some(product::APP_ID), &path, "org.gtk.Actions", "Activate", Some(&("quit", Vec::<glib::Variant>::new(), glib::VariantDict::new(None).end()).to_variant()), None, gio::DBusCallFlags::NONE, 5000, gio::Cancellable::NONE);
-    if quit.is_err() {
+    let quit = bus.call_sync(Some(product::APP_ID), &path, "org.gtk.Actions", "Activate", Some(&activate_args("quit", None)), None, gio::DBusCallFlags::NONE, 5000, gio::Cancellable::NONE);
+    if let Err(error) = quit {
+        eprintln!("{}: {error}", tr("Vox Nubis could not be asked to restart"));
         return glib::ExitCode::SUCCESS;
     }
     let deadline = Instant::now() + Duration::from_secs(15);
@@ -198,11 +199,22 @@ pub fn ask_running(program: &str) -> glib::ExitCode {
     }
     // Without Run in Background the old one's window was shown, so the new one's is too.
     if !run_in_background() {
-        let _ = bus.call_sync(Some(product::APP_ID), &path, "org.gtk.Application", "Activate", Some(&(glib::VariantDict::new(None).end(),).to_variant()), None, gio::DBusCallFlags::NONE, 10000, gio::Cancellable::NONE);
+        let _ = bus.call_sync(Some(product::APP_ID), &path, "org.gtk.Application", "Activate", Some(&glib::Variant::tuple_from_iter([platform_data()])), None, gio::DBusCallFlags::NONE, 10000, gio::Cancellable::NONE);
     }
     // Translators: Homebrew's output after an update from an older version, which was quit and started again.
     println!("{}", tr("Vox Nubis was restarted as the new version."));
     glib::ExitCode::SUCCESS
+}
+
+/// `org.gtk.Actions.Activate`'s `(sava{sv})`, built from its parts: a `Variant` in a Rust tuple is boxed, which makes
+/// `(savv)`, and the app refuses that.
+fn activate_args(action: &str, parameter: Option<glib::Variant>) -> glib::Variant {
+    glib::Variant::tuple_from_iter([action.to_variant(), glib::Variant::array_from_iter_with_type(glib::VariantTy::VARIANT, parameter.map(|value| value.to_variant())), platform_data()])
+}
+
+/// An empty `a{sv}`, the platform data GApplication's calls carry.
+fn platform_data() -> glib::Variant {
+    glib::VariantDict::new(None).end()
 }
 
 /// The app's object path on the bus, as GApplication makes it from the app's ID.
@@ -260,6 +272,15 @@ mod tests {
         assert_eq!(session_bus_address(&runtime, 1), "unix:path=/run/user/42/bus");
         let own = |name: &str| (name == "DBUS_SESSION_BUS_ADDRESS").then(|| "unix:abstract=x".to_string());
         assert_eq!(session_bus_address(&own, 1), "unix:abstract=x");
+    }
+
+    #[test]
+    fn activate_carries_the_types_the_app_expects() {
+        assert_eq!(activate_args("quit", None).type_().as_str(), "(sava{sv})");
+        let restart = activate_args(ACTION, Some("/opt/vox-nubis".to_variant()));
+        assert_eq!(restart.type_().as_str(), "(sava{sv})");
+        assert_eq!(restart.child_value(1).child_value(0).as_variant().and_then(|value| value.get::<String>()).as_deref(), Some("/opt/vox-nubis"));
+        assert_eq!(glib::Variant::tuple_from_iter([platform_data()]).type_().as_str(), "(a{sv})");
     }
 
     #[test]

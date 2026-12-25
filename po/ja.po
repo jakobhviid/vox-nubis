@@ -3743,6 +3743,7 @@ msgstr ""
 
 #. Said by `vox-nubis --restart-for-update` in Homebrew's output after an update, then the error.
 #: linux/vox-nubis/src/restart.rs:167
+#: linux/vox-nubis/src/restart.rs:187
 msgid "Vox Nubis could not be asked to restart"
 msgstr ""
 
@@ -3757,12 +3758,12 @@ msgid "Vox Nubis is restarting as the new version."
 msgstr ""
 
 #. Homebrew's output after an update, then the error: the old version quit, the new did not start.
-#: linux/vox-nubis/src/restart.rs:196
+#: linux/vox-nubis/src/restart.rs:197
 msgid "Vox Nubis quit, but the new version could not be started"
 msgstr ""
 
 #. Homebrew's output after an update from an older version, which was quit and started again.
-#: linux/vox-nubis/src/restart.rs:204
+#: linux/vox-nubis/src/restart.rs:205
 msgid "Vox Nubis was restarted as the new version."
 msgstr ""
 
