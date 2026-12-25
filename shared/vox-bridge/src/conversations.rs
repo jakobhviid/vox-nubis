@@ -168,6 +168,9 @@ pub struct ConversationRow {
     pub has_call: bool,
     pub favorite: bool,
     pub archived: bool,
+    /// Marked sensitive: no preview, and never shown to an AI agent (`vox_core::mcp::views`), its row covered in a
+    /// picture of the window.
+    pub sensitive: bool,
     /// The notification level in effect (the server's default read for the conversation's kind).
     pub notifications: Notifications,
     /// Talk lets the account leave it (not the last moderator of a group, say).
@@ -221,6 +224,7 @@ impl ConversationRow {
             has_call: conversation.has_call,
             favorite: conversation.is_favorite,
             archived: conversation.is_archived,
+            sensitive: conversation.is_sensitive,
             notifications,
             can_leave: conversation.can_leave_conversation,
             here: crate::allowed::Here::of(conversation, talk),

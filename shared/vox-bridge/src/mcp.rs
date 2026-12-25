@@ -1,0 +1,241 @@
+//! Vox Nubis for AI agents on the Mac (`vox_core::mcp`; ARCHITECTURE.md, "Vox Nubis for AI agents"): the app's server
+//! hands each line from an agent's connection to its [`McpConnection`] and writes back the line it gets, or runs the
+//! tool it names and writes back its result, made here. What the tools tell of the app (the state, the sidebar's
+//! list, the settings, the log) is made by the core from what Swift gives, so both apps answer alike and a sensitive
+//! conversation never reaches an agent.
+
+use std::sync::Mutex;
+
+use serde_json::Value;
+use vox_core::mcp::{self, activity, views, Allowed, Connection, Handled, Request};
+
+use crate::account::Account;
+
+/// What to do with a line from the agent: `reply` to write back; or a tool to run (`tool`, its `arguments` as a JSON
+/// object), whose result goes to `request`, kept as it is; neither for a notification.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct McpHandled {
+    pub reply: Option<String>,
+    pub request: Option<String>,
+    pub tool: Option<String>,
+    pub arguments: Option<String>,
+}
+
+/// One agent's connection: made as it is accepted, dropped as it closes, which the activity shows as the agent gone.
+#[derive(uniffi::Object)]
+pub struct McpConnection {
+    connection: Mutex<Connection>,
+}
+
+#[uniffi::export]
+impl McpConnection {
+    #[uniffi::constructor]
+    pub fn new() -> Self {
+        McpConnection { connection: Mutex::new(Connection::new()) }
+    }
+
+    /// The answer to a line from the agent: `on` is Let AI Agents Use Vox Nubis, `interface` Allow Using the Window;
+    /// `version` the app's.
+    pub fn handle(&self, line: String, on: bool, interface: bool, version: String) -> McpHandled {
+        let mut connection = self.connection.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        match connection.handle(&line, Allowed { on, interface }, &version) {
+            Handled::Reply(reply) => McpHandled { reply: Some(reply), request: None, tool: None, arguments: None },
+            Handled::Call { request, tool, arguments } => McpHandled { reply: None, request: Some(request.encode()), tool: Some(tool), arguments: Some(arguments) },
+            Handled::Nothing => McpHandled { reply: None, request: None, tool: None, arguments: None },
+        }
+    }
+}
+
+impl Default for McpConnection {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// A tool's result in words, for `request`; `failed` where it could not do it.
+#[uniffi::export]
+pub fn mcp_text_result(request: String, words: String, failed: bool) -> String {
+    Request::decode(&request).text(&words, failed)
+}
+
+/// A tool's result as data (`json`, made by the core's `mcp_*` calls), for `request`; `untrusted` where it carries
+/// conversations' titles.
+#[uniffi::export]
+pub fn mcp_data_result(request: String, json: String, untrusted: bool) -> String {
+    let value: Value = serde_json::from_str(&json).unwrap_or(Value::Null);
+    Request::decode(&request).data(&value, untrusted)
+}
+
+/// A tool's result as a PNG picture with a line about it, for `request`.
+#[uniffi::export]
+pub fn mcp_picture_result(request: String, png: Vec<u8>, words: String) -> String {
+    Request::decode(&request).picture(&png, &words)
+}
+
+/// `get_log`'s answer from the app's own lines, the newest last: the last `count`, with secrets and the sensitive
+/// conversations' tokens (`hidden`) left out.
+#[uniffi::export]
+pub fn mcp_log(lines: Vec<String>, count: u32, hidden: Vec<String>) -> String {
+    mcp::log::text(&lines, count as usize, &hidden)
+}
+
+/// How a call ended, as the AI Agents page shows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum McpOutcome {
+    Running,
+    Done,
+    Failed,
+    Refused,
+}
+
+/// A tool's call, as the page lists it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct McpCall {
+    pub tool: String,
+    /// Seconds since 1970.
+    pub at: i64,
+    pub outcome: McpOutcome,
+}
+
+/// An agent, as the page lists it: its client's name (empty until it says), when it came, whether it is still
+/// connected, and its newest calls, the oldest first.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct McpAgent {
+    pub id: u64,
+    pub name: String,
+    pub version: String,
+    pub connected_at: i64,
+    pub connected: bool,
+    pub calls: Vec<McpCall>,
+    pub total_calls: u64,
+}
+
+impl From<activity::Agent> for McpAgent {
+    fn from(agent: activity::Agent) -> Self {
+        McpAgent {
+            id: agent.id,
+            name: agent.name,
+            version: agent.version,
+            connected_at: agent.connected_at,
+            connected: agent.connected,
+            calls: agent
+                .calls
+                .into_iter()
+                .map(|call| McpCall {
+                    tool: call.tool,
+                    at: call.at,
+                    outcome: match call.outcome {
+                        activity::Outcome::Running => McpOutcome::Running,
+                        activity::Outcome::Done => McpOutcome::Done,
+                        activity::Outcome::Failed => McpOutcome::Failed,
+                        activity::Outcome::Refused => McpOutcome::Refused,
+                    },
+                })
+                .collect(),
+            total_calls: agent.total_calls,
+        }
+    }
+}
+
+/// The agents of this run, the newest first.
+#[uniffi::export]
+pub fn mcp_agents() -> Vec<McpAgent> {
+    activity::agents().into_iter().map(McpAgent::from).collect()
+}
+
+/// Counts up with each change of the agents' list, so the page draws it again only then.
+#[uniffi::export]
+pub fn mcp_activity_generation() -> u64 {
+    activity::generation()
+}
+
+/// One of the app's windows, for `get_state`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct McpWindow {
+    pub kind: String,
+    pub width: i32,
+    pub height: i32,
+    pub focused: bool,
+    pub conversation: Option<String>,
+}
+
+/// What the app shows, as Swift knows it, for `get_state`: the core adds the account and hides what is sensitive.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct McpShown {
+    pub platform: String,
+    pub connection: String,
+    pub open: Option<String>,
+    pub panels: Vec<String>,
+    pub filter: String,
+    pub order: String,
+    pub call: Option<String>,
+    pub windows: Vec<McpWindow>,
+}
+
+#[uniffi::export]
+impl Account {
+    /// `get_state`'s data, as JSON, `version` the app's.
+    pub fn mcp_state(&self, shown: McpShown, version: String) -> String {
+        let account = self.driver.session().map(|session| (session.account.server.clone(), session.account.user_id.clone()));
+        let shown = views::Shown {
+            platform: shown.platform,
+            account,
+            connection: shown.connection,
+            open: shown.open,
+            panels: shown.panels,
+            filter: shown.filter,
+            order: shown.order,
+            call: shown.call,
+            windows: shown.windows.into_iter().map(|window| views::WindowShown { kind: window.kind, width: window.width, height: window.height, focused: window.focused, conversation: window.conversation }).collect(),
+        };
+        views::state(&shown, &self.driver.list(), &version).to_string()
+    }
+
+    /// `list_conversations`' data, as JSON: `shown`, the tokens the sidebar lists now in its order; `open` the one
+    /// open.
+    pub fn mcp_conversations(&self, shown: Vec<String>, open: Option<String>, offset: u32, limit: u32) -> String {
+        views::conversations(&self.driver.list(), &shown, open.as_deref(), offset as usize, limit as usize).to_string()
+    }
+
+    /// Why `open_conversation` cannot open `token` (a sensitive one answers as one not listed); none where it may.
+    pub fn mcp_refuses_opening(&self, token: String) -> Option<String> {
+        views::openable(&self.driver.list(), &token).err()
+    }
+
+    /// Whether `token` is a sensitive conversation: no picture is taken while one is open or in the call, and its row
+    /// is covered in one.
+    pub fn mcp_is_sensitive(&self, token: String) -> bool {
+        views::is_sensitive(&self.driver.list(), Some(&token))
+    }
+
+    /// The sensitive conversations' tokens, which the log leaves out.
+    pub fn mcp_sensitive_tokens(&self) -> Vec<String> {
+        views::sensitive_tokens(&self.driver.list())
+    }
+
+    /// `get_settings`' data, as JSON.
+    pub fn mcp_settings(&self) -> String {
+        views::settings(&self.settings.get()).to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_comes_back_as_a_reply_or_a_call_and_a_call_as_its_result() {
+        let connection = McpConnection::new();
+        let listed = connection.handle(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#.into(), true, true, "2.1.0".into());
+        assert!(listed.reply.unwrap().contains("get_state") && listed.request.is_none());
+        let call = connection.handle(r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_log","arguments":{"lines":5}}}"#.into(), true, true, "2.1.0".into());
+        assert_eq!(call.tool.as_deref(), Some("get_log"));
+        let result: Value = serde_json::from_str(&mcp_data_result(call.request.unwrap(), r#"{"open":null}"#.into(), true)).unwrap();
+        assert_eq!(result["id"], 2);
+        assert_eq!(result["result"]["content"][0]["text"], mcp::UNTRUSTED);
+        let off = connection.handle(r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_state"}}"#.into(), false, true, "2.1.0".into());
+        assert!(off.reply.unwrap().contains("Let AI Agents Use Vox Nubis"));
+        assert!(mcp_agents().iter().any(|agent| agent.calls.iter().any(|call| call.tool == "get_log" && call.outcome == McpOutcome::Done)));
+        assert_eq!(mcp_log(vec!["one".into(), "two".into()], 1, Vec::new()).lines().last(), Some("two"));
+    }
+}

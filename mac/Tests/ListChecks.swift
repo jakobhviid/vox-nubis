@@ -50,7 +50,7 @@ struct ListChecks {
 
         let row = ConversationRow(token: "t", name: "Release planning", kind: .group, lastActivity: 10, preview: "Leon: can you check",
                                   draft: false, lastIsCall: false, unread: 3, mentioned: true, capsule: "@", badgeAccent: true, hasCall: true,
-                                  favorite: false, archived: false, notifications: .mentionsOnly, canLeave: true,
+                                  favorite: false, archived: false, sensitive: false, notifications: .mentionsOnly, canLeave: true,
                                   here: Here(write: .yes, silence: nil, react: true, call: .yes, moderate: false, pin: false,
                                              attach: true, polls: true, inLobby: false, threads: true,
                                              startThread: true, breakoutRooms: false),
