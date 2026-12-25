@@ -216,10 +216,20 @@ if [ "$signed" = yes ]; then
   # The hardened runtime on the app and the helper, which notarization demands; the app's profile inside it, and the
   # helper's inside the helper where one was named.
   for code in "$app" "$app/$helper"; do
-    codesign --display --verbose=2 "$code" 2>&1 | grep -q 'flags=.*runtime' ||
-      { echo "$(basename "$code") is not signed with the hardened runtime" >&2; exit 1; }
+    # Read whole before matching: `grep -q` ending the pipe early fails it under pipefail, runtime or not.
+    signature=$(codesign --display --verbose=2 "$code" 2>&1)
+    case $signature in
+      *flags=*runtime*) ;;
+      *) echo "$(basename "$code") is not signed with the hardened runtime" >&2; exit 1 ;;
+    esac
   done
   [ -f "$app/Contents/embedded.provisionprofile" ] || { echo "$app_name carries no provisioning profile" >&2; exit 1; }
+  if [ "$style" = manual ]; then
+    embedded=$(security cms -D -i "$app/Contents/embedded.provisionprofile" 2>/dev/null | plutil -extract UUID raw - 2>/dev/null || true)
+    [ "$embedded" = "$APP_PROFILE" ] ||
+      { echo "$app_name carries the profile ${embedded:-none}, not $APP_PROFILE" >&2; exit 1; }
+    echo "$app_name carries the profile $embedded"
+  fi
   if [ -n "${LOGIN_ITEM_PROFILE:-}" ] && [ ! -f "$app/$helper/Contents/embedded.provisionprofile" ]; then
     echo "the login item helper carries no provisioning profile, though LOGIN_ITEM_PROFILE names one" >&2; exit 1
   fi
