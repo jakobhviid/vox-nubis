@@ -249,6 +249,12 @@ driver only runs them.
   changes while someone holds it), so rendering never holds the driver's lock.
 - **One lock, never held across a request nor while an event is told,** so a platform may call back into the driver
   from an event, as Swift will through uniffi's foreign traits.
+- **A ring names its caller however the list came.** Talk's "started a call" is the conversation's last message only
+  until someone joins or writes, and a list Client Push asks for may come after that; the poll's 30 s make it more
+  likely still. Where a group's list does not say who started the call, the driver reads the chat's newest messages
+  for the call's start (`ringing::call_start`, no older than the call) before it tells the ring, 3 s at most, and
+  the missed call keeps the name. Reading the participants in the call instead would name who is in it, not who
+  started it.
 - **What stays the platform's:** how a notification, a ring, the banner and a status look and sound; the sounds
   themselves; the network's state; where the credential is kept; the windows. A ring's sound and the notification
   that shows it are Linux's (`sounds`, `gio::Notification`); when it starts and stops is the driver's.

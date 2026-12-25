@@ -1007,10 +1007,10 @@ list") and in M2 and M4, for the maintainer to decide.
      the test VM has one audio device and no camera, and shows nothing for the system's effects; on real hardware.
    - **Swipes on a row:** the actions were checked through accessibility; the VM's List ignores a synthetic swipe.
    - **Certificate changed, Client Push's own:** needs an HTTPS account on the lab.
-   Found on the way: the first request after a launch or a sign-in failing as "cannot be reached" is in the core
-   sweep (below, "The core sweep"). Not fixed: a ring through Client Push is announced without the caller's name;
-   after the server ends a sign-in, the sign-in page's address is empty; the untrusted certificate sheet's server has
-   no port; a forward that sent nothing is logged as sent.
+   Found on the way: the first request after a launch or a sign-in failing as "cannot be reached", and a ring
+   through Client Push announced without the caller's name, are in the core sweep (below, "The core sweep"). Not
+   fixed: after the server ends a sign-in, the sign-in page's address is empty; the untrusted certificate sheet's
+   server has no port; a forward that sent nothing is logged as sent.
 3. **Built: the call window's chat panel on both apps** (M4, "Where a call lives"): the core's rules, Linux's panel,
    and the Mac's Chat inspector (`feat/mac-call-chat`, 2026-12-25; docs/mac-design.md, "Calls", "As built"), its
    bridge the core's one driver for both views. Checked on the test VM against the lab with a browser peer, in
@@ -2248,6 +2248,14 @@ needs a build** and a check on the test VM:
   launch, before and after, 40 s on, and another opened after. Not checked: the Mac (its Shared tab right after a
   launch, a sign-in after "signed out by the server"); the bridge's synchronous `open_conversation` still refuses
   without a session, which the cleared list leaves no row to reach.
+- **A ring names its caller however the list came** (ARCHITECTURE.md, "The account's driver"; SPEC.md, the window's
+  rings): "A call has started" came where the group's last message, when the list came, was not Talk's "started a
+  call" (someone joined first). The driver reads the chat's newest messages for the call's start before telling
+  the ring, 3 s at most; the missed call keeps the name. Checked with Client Push: a call started by one lab user and
+  joined by another at once rang "cs1-ben started a call" where the build before said "A call has started", and its
+  missed call 40 s on named cs1-ben; a call started alone still named its caller. Not checked: the Mac (the
+  sequence it saw, a ring 1.3 s after the call started, was not reproduced as such: in the lab Talk writes "started a
+  call" before the call shows in the list, and a fresh call's ring named its caller with Client Push too).
 
 ### Ringtones (both apps)
 

@@ -111,8 +111,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   conversation rings as an urgent notification with Decline, Answer with Video and Answer (Dismiss, Join with Video
   and Join for a group's call; answering opens the call's window alone when the main window is closed), unless this window started it or the conversation's
   calls are off (its details' Calls switch): in a one-to-one titled "Bob is calling", in a group "Call in Design
-  review" with "Bob started a call." (who started it, from the conversation's last message; "A call has started."
-  when that is something else), with the conversation's picture where it is loaded.
+  review" with "Bob started a call." (who started it, from the conversation's last message, or where that is
+  something else, such as someone joining before the list came, from its chat's newest messages, read first for 3
+  seconds at most; "A call has started." where neither says), with the conversation's picture where it is loaded.
+  The missed call names the same person.
 - **An incoming call while Vox Nubis has the focus** shows a dialog over the focused window instead of the
   notification, whose banner GNOME and Plasma would show beside it (the notification is not sent, or is withdrawn as
   the dialog shows when the window comes to the front while the call rings): the caller's picture (in a group, theirs; in a one-to-one, the conversation's),

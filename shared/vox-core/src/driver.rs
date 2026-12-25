@@ -137,6 +137,11 @@ pub const LEAVE_DEADLINE: Duration = Duration::from_secs(8);
 /// deadline, which each of them has.
 pub const READY_WAIT: Duration = talk_api::REQUEST_TIMEOUT;
 
+/// How long a ring waits at most for who started its call to be found in the chat ([`AccountDriver::ring_named`]),
+/// and how many of the chat's newest messages are read for it.
+const CALLER_WAIT: Duration = Duration::from_secs(3);
+const CALLER_MESSAGES: u32 = 20;
+
 /// How long one wait on a ringing conversation's chat lasts ([`AccountDriver::follow_ring_chat`]); another follows
 /// while it rings.
 const RING_WAIT: Duration = Duration::from_secs(30);
@@ -644,7 +649,8 @@ impl AccountDriver {
         };
         let alerting = self.inner.platform.alerting();
         let mut events = Vec::new();
-        let (capabilities_changed, rings, retries) = {
+        let mut unnamed = Vec::new();
+        let (capabilities_changed, rings, retries, audible) = {
             let mut state = self.state();
             if state.connection.answered() {
                 events.push(AccountEvent::Banner(state.connection.banner()));
@@ -660,6 +666,12 @@ impl AccountDriver {
                 events.push(match change {
                     RingChange::Ring { conversation } => {
                         rings.push(conversation.token.clone());
+                        // Who started it is looked for first where the list does not say (`ringing`, "Who is
+                        // calling"); the ring is told then.
+                        if crate::ringing::needs_caller(&conversation) {
+                            unnamed.push(conversation);
+                            continue;
+                        }
                         AccountEvent::Ring { conversation, audible }
                     }
                     RingChange::Over { token, missed } => AccountEvent::CallOver { token, missed },
@@ -680,7 +692,7 @@ impl AccountDriver {
                 .collect();
             let call_over = state.calls.list_answered(number, has_call);
             events.push(AccountEvent::ListUpdated { removed: changes.removed, call_over });
-            (changes.capabilities_changed, rings, retries)
+            (changes.capabilities_changed, rings, retries, audible)
         };
         if capabilities_changed {
             self.refresh_capabilities();
@@ -701,6 +713,29 @@ impl AccountDriver {
         }
         self.refresh_own_status();
         self.tell(events);
+        for conversation in unnamed {
+            self.ring_named(conversation, audible);
+        }
+    }
+
+    /// Tells the ring of a group's call whose list did not say who started it, once the chat's newest messages were
+    /// read for its start ([`CALLER_WAIT`] at most): named where it was found, its missed call too, and without a name
+    /// otherwise. Not told where it stopped meanwhile.
+    fn ring_named(&self, mut conversation: Box<Conversation>, audible: bool) {
+        let Some(client) = self.state().session.as_ref().map(|session| session.client.clone()) else { return };
+        let (driver, signin) = (self.clone(), self.signin());
+        self.spawn(async move {
+            let token = conversation.token.clone();
+            if let Ok(Ok(page)) = tokio::time::timeout(CALLER_WAIT, client.history(&token, None, CALLER_MESSAGES)).await {
+                if let Some(start) = crate::ringing::call_start(&page.messages, conversation.call_start_time) {
+                    conversation.last_message = Some(start.clone());
+                }
+            }
+            if !driver.current(signin) || !driver.state().ringer.caller_found(&token, &conversation) {
+                return;
+            }
+            driver.tell(vec![AccountEvent::Ring { conversation, audible }]);
+        });
     }
 
     /// A conversation as a change made here left it (the server's answer, or what was asked, shown at once): into

@@ -15,6 +15,11 @@
 //!   it also asks every [`crate::sounds::RING_CHECK_SECONDS`], in case the wait fails.
 //! - A call that ends while it rings, or that the server calls missed, is a missed call. So is a ring that rings out,
 //!   but its call goes on and can still be joined: when that call ends, it is a missed call like the others.
+//! - **Who is calling** comes from the conversation's last message, Talk's "started a call" ([`announce`]). Where the
+//!   list's last message is something else (someone joined before the list came, a message was written, or a list
+//!   Client Push asked for raced the call's start), the driver looks for that message in the chat first
+//!   ([`call_start`]), a few seconds at most, so a ring names the caller however the list came; not found, the ring
+//!   is told without a name.
 
 use crate::calls::{announce, Announcement};
 use crate::sounds::RING_SECONDS;
@@ -114,6 +119,18 @@ impl Ringer {
         changes
     }
 
+    /// Who started the call ringing in `token` was found after its ring began (`conversation`, its last message the
+    /// call's start): its missed call names them too. False when it no longer rings.
+    pub fn caller_found(&mut self, token: &str, conversation: &Conversation) -> bool {
+        match self.rings.get_mut(token) {
+            Some(ring) => {
+                ring.missed.announcement = announce(conversation);
+                true
+            }
+            None => false,
+        }
+    }
+
     /// The ring in `token` rang out by `now`: it stops, missed, while its call goes on.
     pub fn rang_out(&mut self, token: &str, now: Instant) -> Option<RingChange> {
         let ring = self.rings.get(token)?;
@@ -161,6 +178,22 @@ impl Ringer {
     }
 }
 
+/// Whether a ring's announcement still needs its caller: a group's call whose list did not say who started it (a
+/// one-to-one's caller is the conversation).
+pub fn needs_caller(conversation: &Conversation) -> bool {
+    announce(conversation).conversation.is_some() && announce(conversation).caller.is_none()
+}
+
+/// The message that started the conversation's current call, among the chat's newest `messages`: its "started a
+/// call", no older than the call (`call_start_time`, seconds; Talk writes both in the same second, a second of slack
+/// allowed). The newest such message where there are several.
+pub fn call_start(messages: &[Message], call_start_time: i64) -> Option<&Message> {
+    messages
+        .iter()
+        .filter(|message| message.system_message == "call_started" && !message.actor_display_name.is_empty() && message.timestamp + 1 >= call_start_time)
+        .max_by_key(|message| message.id)
+}
+
 /// Whether a message in a ringing conversation's chat is about its call (someone joined, left, or it ended or was
 /// missed), so the server is asked at once whether it still rings ([module docs](self)).
 pub fn about_the_call(message: &Message) -> bool {
@@ -181,6 +214,40 @@ mod tests {
 
     fn rings(changes: &[RingChange]) -> Vec<&str> {
         changes.iter().filter_map(|change| if let RingChange::Ring { conversation } = change { Some(conversation.token.as_str()) } else { None }).collect()
+    }
+
+    fn message(id: i64, system: &str, name: &str, timestamp: i64) -> Message {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "token": "a", "actorType": "users", "actorId": name.to_lowercase(), "actorDisplayName": name,
+            "timestamp": timestamp, "message": "", "messageParameters": {}, "systemMessage": system, "messageType": "system"
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_ring_the_list_did_not_name_finds_who_started_the_call() {
+        let mut joined = conversation("a", true);
+        joined.call_start_time = 100;
+        joined.last_message = Some(message(12, "call_joined", "Cy", 101));
+        assert!(needs_caller(&joined), "a group's list that says someone joined");
+        let mut one_to_one = joined.clone();
+        one_to_one.kind = talk_api::conversations::ConversationType::OneToOne;
+        assert!(!needs_caller(&one_to_one), "a one-to-one's caller is the conversation");
+        // Newest first, as Talk sends the history: an older call's start is not this call's.
+        let chat = [message(12, "call_joined", "Cy", 101), message(11, "call_started", "Ben", 100), message(8, "call_started", "Ann", 40)];
+        assert_eq!(call_start(&chat, 100).map(|message| message.actor_display_name.as_str()), Some("Ben"));
+        assert!(call_start(&chat[2..], 100).is_none(), "only an older call's start");
+        // Found after the ring began: the missed call names them.
+        let mut ringer = Ringer::default();
+        let now = Instant::now();
+        ringer.list(&[conversation("a", false)], None, now, 0);
+        assert_eq!(rings(&ringer.list(&[joined.clone()], None, now, 1000)), ["a"]);
+        joined.last_message = Some(chat[1].clone());
+        assert!(!needs_caller(&joined));
+        assert!(ringer.caller_found("a", &joined));
+        let Some(RingChange::Stopped { why: RingEnd::RangOut(missed), .. }) = ringer.rang_out("a", now + Duration::from_secs(RING_SECONDS)) else { panic!("rang out") };
+        assert_eq!(missed.announcement.heading, "Ben started a call");
+        assert!(!ringer.caller_found("a", &joined), "no longer rings");
     }
 
     #[test]

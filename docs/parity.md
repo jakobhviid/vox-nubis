@@ -533,7 +533,9 @@ Both take what notifies from the core (`vox_core::notifications`).
    network comes back, both start new connections and ask the open conversation again at once (the Mac's network
    from `NWPathMonitor`, Linux's from GIO). On the Mac's test VM, with Client Push, a ring came 1.3 s after the call
    started (8 s without it) and a message's notification 0.5 s after it was sent; the network coming back was
-   checked without Client Push only.
+   checked without Client Push only. On both, a group's ring names who started the call where the list's last
+   message is something else (someone joined first): the core reads the chat for the call's start, 3 s at most.
+   Checked on Linux; the Mac's needs a build.
 9. On Linux a click that started the app (or a desktop search's result) opens its conversation once the account has
    connected with its list (the core's `AccountDriver::ready_session`). The Mac opens a conversation from its row,
    which comes with the list; the bridge's requests made while connecting (a conversation's details, its Shared tab)
