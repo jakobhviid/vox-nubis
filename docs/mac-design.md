@@ -1308,7 +1308,8 @@ with the call's length brings the call window forward.
   inspector; in the timeline the arrows move message to message and Tab goes through a message's links and buttons,
   as on Linux; every action is in the menu bar with a key or reachable by Tab. Tab's round in the main window: the
   Search field, the list, the account at the foot (one stop), the timeline, the composer's + menu, field and emoji
-  button, then the inspector's controls; the toolbar's buttons are not in it, as in Apple's apps. The incoming call
+  button, then the inspector's controls; the toolbar's buttons are not in it, as in Apple's apps. The sign-in page
+  opens with the address field focused, so Tab goes on to Sign In… (and the notice's Close, when there is one). The incoming call
   panel is reached as a window (Full Keyboard Access's window keys, or a click), and its buttons then by Tab; while
   Vox Nubis is active the Call menu's keys answer and decline. Go To gives the focus back to what had it when it
   closes with nothing chosen; a conversation chosen in it (or in the sidebar's field) opens with the focus in its

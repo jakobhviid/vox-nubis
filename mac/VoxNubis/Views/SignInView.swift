@@ -5,9 +5,11 @@ import VoxCore
 /// Signing in (docs/mac-design.md, "Other parts, briefly"): the server's address, its status read as it is typed, and
 /// Sign In…, which opens the default browser at Nextcloud's own page (Login Flow v2) and waits with Cancel. The
 /// password is typed only there, never in the app: the browser has the person's passwords, passkeys and single
-/// sign-on.
+/// sign-on. The address field has the keyboard's focus as the page shows, so the first Tab goes on to Sign In… (with
+/// none, the first Tab only went into the field, where VoiceOver's cursor already was, and seemed to stay there).
 struct SignInView: View {
     @Bindable var model: AppModel
+    @FocusState private var addressFocused: Bool
 
     var body: some View {
         let account = model.account
@@ -27,6 +29,7 @@ struct SignInView: View {
                 }
                 Section {
                     TextField(tr("Server Address", comment: "The sign-in page: the field for the Nextcloud server's address."), text: $model.typedAddress, prompt: Text(verbatim: "cloud.example.com"))
+                        .focused($addressFocused)
                         .onSubmit(start)
                         .disabled(account.signIn != .idle && !isFailed)
                     addressLine
@@ -41,6 +44,8 @@ struct SignInView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(24)
+        // After the window is up, or the focus would stay at the window.
+        .onAppear { DispatchQueue.main.async { addressFocused = true } }
         // The server's status, read once typing rests (the status check of step 1).
         .task(id: model.typedAddress) {
             guard (try? model.address?.get()) != nil else { return }

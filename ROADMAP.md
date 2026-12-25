@@ -1742,8 +1742,10 @@ server before the next:
     sign-out and a sign-in as someone else. Full Keyboard Access, Reduce Motion, Increase Contrast and Reduce
     Transparency on the VM: Tab's round in the main window; the call bar and the muted notice fade without sliding,
     the swipe snaps back at once, and the pills over call video are solid. Open:
-    - **The sign-in page under VoiceOver:** Tab did not leave the address field with VoiceOver on (seen once, the
-      focus held there); without VoiceOver Tab goes round the field, Sign In… and the notice's Close.
+    - **Fixed for 1.2.1: the sign-in page under VoiceOver:** Tab seemed to stay in the address field. The page opened
+      with no control focused (seen with the address filled in at launch), so the first Tab only went into the field,
+      where VoiceOver's cursor already was; the field has the focus as the page shows, and the first Tab goes on to
+      Sign In….
     - **The composer's order for VoiceOver:** going back from the field reads Send, then Attach, then the shelf; the
       field (an AppKit view in SwiftUI) comes last in the tree, so Send comes before it.
     - **Fixed for 1.2.1: long previews in the sidebar's rows** were read whole before "3 unread messages", and a
