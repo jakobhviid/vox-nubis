@@ -107,7 +107,10 @@ FILE | gh secret set NAME -R jakobhviid/vox-nubis`, or `gh secret set NAME -R ja
 
 The profiles are Developer ID ones, with the team's Developer ID Application certificate, made in the developer
 portal and valid with it until 2027-12-07:
-- the app's, "Vox Nubis Provisioning Profile", for the App ID `dev.hviid.VoxNubis` with App Groups on: the Keychain
+- the app's, "Vox Nubis Provisioning Profile", for the App ID `dev.hviid.VoxNubis` with App Groups, Communication
+  Notifications and Time Sensitive Notifications on (the last two since 2.0.0; a capability turned on in the portal
+  means the profile regenerated there, then `mac/release-profile.py fetch` on the build Mac saves it and prints the
+  `gh secret set` line, and the build fails to export with an old profile that lacks one): the Keychain
   access group needs a profile, and it grants the App Groups `group.dev.hviid.VoxNubis` and the team's (`TEAM.*`, the
   one the app uses), as Verso's does;
 - the login item helper's, "Vox Nubis Login Item", for the App ID `dev.hviid.VoxNubis.LoginItem` with no capability.

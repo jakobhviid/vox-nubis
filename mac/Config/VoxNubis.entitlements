@@ -33,6 +33,13 @@
 	<!-- Save to Downloads. -->
 	<key>com.apple.security.files.downloads.read-write</key>
 	<true/>
+	<!-- A message's notification as a communication notification, with the sender's picture and name (the
+	     INSendMessageIntent, NotificationContent.swift); a release's profile grants it (the release skill). -->
+	<key>com.apple.developer.usernotifications.communication</key>
+	<true/>
+	<!-- An important conversation's notification breaks through a Focus (interruptionLevel .timeSensitive). -->
+	<key>com.apple.developer.usernotifications.time-sensitive</key>
+	<true/>
 	<!-- Sparkle's installer, which replaces the sandboxed app from outside it (ARCHITECTURE.md, "The Mac"). -->
 	<key>com.apple.security.temporary-exception.mach-lookup.global-name</key>
 	<array>

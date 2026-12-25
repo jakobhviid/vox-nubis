@@ -1015,10 +1015,11 @@ list") and in M2 and M4, for the maintainer to decide.
    bridge the core's one driver for both views. Checked on the test VM against the lab with a browser peer, in
    English and Danish, light and dark, and with VoiceOver (step 14). Open on the Mac: full screen, another Space, and a window covered long enough for the mini window; Mark Unread across the two
    views, checked by the bridge's tests only.
-4. **Communication Notifications and Time Sensitive Notifications:** the maintainer turns both on for the app's
-   identifier in Apple's developer portal and makes a new Developer ID provisioning profile for the release secret,
-   at the Mac (planned for the maintainer's next session there); then a signed build on the test VM (step 11's
-   "Entitlements").
+4. **Built: Communication Notifications and Time Sensitive Notifications** (2026-12-25): the maintainer turned both
+   on for `dev.hviid.VoxNubis` in the developer portal and regenerated its Developer ID profile; `mac/release-profile.py
+   fetch` saved it on the build Mac (it grants both), and it is the `MAC_APP_PROFILE` secret. Both entitlements are in
+   `Config/VoxNubis.entitlements`; a signed Vox Nubis Dev build took them through automatic provisioning and ran.
+   Checked on the test VM with the release: below, step 15.
 5. **Built: accessibility, VoiceOver** (step 14, `feat/mac-voiceover`, 2026-12-25): below, step 14, with what is open.
 
 **Released: 1.2.0** (2026-12-25, from `9e6cf8b`, 1.2.0-beta.5's commit), with items 1, 2, 3 and 5; item 4 goes to

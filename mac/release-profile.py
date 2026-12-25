@@ -15,6 +15,9 @@ ios/appstore.py.
                                     a Developer ID profile for each with the team's Developer ID Application
                                     certificates, saved in mac/build/release-profile/, then says how to give them to
                                     the release workflow (its secrets)
+    mac/release-profile.py fetch    saves each App ID's active Developer ID profile in mac/build/release-profile/
+                                    (one made or regenerated in the portal, after a capability was turned on), prints
+                                    the entitlements it grants and how to give it to the release workflow
 
 It reads the API key as mac/dev-app.sh does: ASC_KEY_ID and ASC_ISSUER_ID from the environment or the git-ignored
 mac/.env.local, the key from ASC_KEY_FILE, else ~/.appstoreconnect/private_keys/AuthKey_<ASC_KEY_ID>.p8. Making the
@@ -216,11 +219,41 @@ def make():
     return 0
 
 
+def fetch():
+    connect = Connect()
+    commands = []
+    for piece in PIECES:
+        app = bundle_id(connect, piece["identifier"])
+        if app is None:
+            sys.exit(f"the App ID {piece['identifier']} is not registered (make registers it)")
+        active = [item for item in profiles(connect, app) if item["attributes"].get("profileState") == "ACTIVE"]
+        if not active:
+            print(f"{piece['identifier']}: no active Developer ID profile")
+            continue
+        attributes = max(active, key=lambda item: item["attributes"].get("expirationDate") or "")["attributes"]
+        saved = SAVED / piece["file"]
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        saved.write_bytes(base64.b64decode(attributes["profileContent"]))
+        print(f"saved \"{attributes['name']}\" ({attributes.get('uuid')}), until {attributes.get('expirationDate')}, "
+              f"as {saved.relative_to(MAC.parent)}")
+        # What it grants: the plist inside the signed profile (`security cms -D` on the Mac).
+        decoded = subprocess.run(["security", "cms", "-D", "-i", str(saved)], capture_output=True, check=False)
+        if decoded.returncode == 0:
+            import plistlib
+            granted = plistlib.loads(decoded.stdout).get("Entitlements", {})
+            for key in sorted(granted):
+                print(f"  {key}")
+        commands.append(f"  base64 -i {saved.relative_to(MAC.parent)} | gh secret set {piece['secret']} -R jakobhviid/vox-nubis")
+    print("Give them to the release workflow:")
+    print("\n".join(commands))
+    return 0
+
+
 if __name__ == "__main__":
     command = sys.argv[1] if len(sys.argv) == 2 else ""
-    if command not in ("check", "make"):
+    if command not in ("check", "make", "fetch"):
         sys.exit(__doc__)
     try:
-        sys.exit(check() if command == "check" else make())
+        sys.exit({"check": check, "make": make, "fetch": fetch}[command]())
     except RuntimeError as error:
         sys.exit(f"mac/release-profile.py: {error}")
