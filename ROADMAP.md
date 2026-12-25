@@ -1006,20 +1006,20 @@ list") and in M2 and M4, for the maintainer to decide.
    - **Swipes on a row:** the actions were checked through accessibility; the VM's List ignores a synthetic swipe.
    - **Certificate changed, Client Push's own:** needs an HTTPS account on the lab.
    Found on the way: the first request after a launch or a sign-in failing as "cannot be reached", and a ring
-   through Client Push announced without the caller's name, are in the core sweep (below, "The core sweep"). Not
-   fixed: after the server ends a sign-in, the sign-in page's address is empty; the untrusted certificate sheet's
-   server has no port; a forward that sent nothing is logged as sent.
+   through Client Push announced without the caller's name, are in the core sweep (below, "The core sweep"). Fixed
+   with step 14 (`feat/mac-voiceover`, checked on the test VM): the sign-in page's address after a sign-out, the
+   person's or the server's; the untrusted certificate sheet's server with its port ("127.0.0.1:8443"); the forward
+   log counting the conversations reached ("1 of 1").
 3. **Built: the call window's chat panel on both apps** (M4, "Where a call lives"): the core's rules, Linux's panel,
    and the Mac's Chat inspector (`feat/mac-call-chat`, 2026-12-25; docs/mac-design.md, "Calls", "As built"), its
    bridge the core's one driver for both views. Checked on the test VM against the lab with a browser peer, in
-   English and Danish, light and dark. Open on the Mac: VoiceOver in the inspector and on the button's count (step
-   14); full screen, another Space, and a window covered long enough for the mini window; Mark Unread across the two
+   English and Danish, light and dark, and with VoiceOver (step 14). Open on the Mac: full screen, another Space, and a window covered long enough for the mini window; Mark Unread across the two
    views, checked by the bridge's tests only.
 4. **Communication Notifications and Time Sensitive Notifications:** the maintainer turns both on for the app's
    identifier in Apple's developer portal and makes a new Developer ID provisioning profile for the release secret,
    at the Mac (planned for the maintainer's next session there); then a signed build on the test VM (step 11's
    "Entitlements").
-5. **Accessibility, VoiceOver** (step 14), last before the release.
+5. **Built: accessibility, VoiceOver** (step 14, `feat/mac-voiceover`, 2026-12-25): below, step 14, with what is open.
 After 1.2.0: step 13, threads' titles and following, recording a voice message, a preview of one's own screen share.
 
 Each step below says what of it is built and what is still open. The design is `docs/mac-design.md` (second draft, December 2026, after the UX review; its open
@@ -1719,10 +1719,35 @@ server before the next:
       until the oldest macOS is 27 or an `#available` branch is worth it.
 13. **What the Mac adds:** the share extension, Spotlight's conversations, Handoff's link, Translate, drops on the Dock
     icon. App Intents with the Focus filter, and widgets, after the first release.
-14. **Accessibility,** heard with VoiceOver (the chat, the ringing panel and a call) and driven with Full Keyboard
-    Access on the VM, with Reduce Motion, Increase Contrast and Reduce Transparency on. New messages said as they
-    arrive take `vox_core::arrivals` through the bridge (its wording and gathering, which Linux uses with Orca), said
-    with `NSAccessibility.post(element:notification:.announcementRequested)` at a low priority.
+14. **Built: accessibility** (`feat/mac-voiceover`, 2026-12-25; docs/mac-design.md, "Accessibility"): new messages
+    said as they arrive, from `vox_core::arrivals` through the bridge (its wording and gathering, which Linux uses with
+    Orca), at low priority, for the conversation shown in the main window or the call's Chat inspector while the app
+    is active and that window key, never one's own; the timeline's rotors (Messages, Unread, Mentions, Links, Files,
+    AppKit's custom rotors). Heard with VoiceOver on the test VM, its caption panel read: the sign-in page, the
+    sidebar's rows, a conversation, the composer (a reply, a file, sending), the message's actions in the
+    accessibility tree, Go To, Settings, the details inspector, the ringing panel, a call with its Chat inspector, and
+    the mini window. Fixed on the way: the ringing panel's captions read twice, the call window's chevron menus read as
+    "Go Up", mute and "You are muted" not said, the reply and edit bar not said, files joining the shelf not said, Go
+    To leaving the focus at the window, the details' and the sign-in page's headings, the account at the sidebar's
+    foot three elements (and three Full Keyboard Access stops), and the pictures of the last account shown after a
+    sign-out and a sign-in as someone else. Full Keyboard Access, Reduce Motion, Increase Contrast and Reduce
+    Transparency on the VM: Tab's round in the main window; the call bar and the muted notice fade without sliding,
+    the swipe snaps back at once, and the pills over call video are solid. Open:
+    - **The sign-in page under VoiceOver:** Tab did not leave the address field with VoiceOver on (seen once, the
+      focus held there); without VoiceOver Tab goes round the field, Sign In… and the notice's Close.
+    - **The composer's order for VoiceOver:** going back from the field reads Send, then Attach, then the shelf; the
+      field (an AppKit view in SwiftUI) comes last in the tree, so Send comes before it.
+    - **Long previews in the sidebar's rows** are read whole before "3 unread messages" (the core's row label, as on
+      Linux), and a preview ending in a full stop reads "them.,". Recommend: the core cuts the preview in the label
+      and drops the doubled stop, for both apps.
+    - **Call tiles:** the design's "camera on" is not in a tile's label; the stage's changes ("Carol Weber is sharing
+      her screen") and the mini window's line beyond mute (a share, the end) are not said or not checked.
+    - **Not driven on the VM:** VO-Command-Space (the actions menu; the VM's synthetic keys open the Character Viewer
+      instead), so a message's actions were read from the accessibility tree; Reduce Motion's fades were not filmed.
+    - **Go To choosing a conversation** leaves the focus at the window, not the timeline or the composer; seen, not
+      looked into.
+    - **Seen once, not followed:** a "Cannot reach the server" banner for 13 s after Finder came forward; hover bars
+      staying on rows that moved under a still pointer.
 15. **The release: the first Mac beta, 1.2.0-beta.1, is out** (2026-12-24; ARCHITECTURE.md, "Releases";
     the `release` skill). Apple silicon alone (the maintainer, 2026-12-24: Intel Macs are not supported), so the
     bridge, the app and the disk image are arm64. Built: `mac/release.sh` (the Release build signed with Developer ID
@@ -2243,17 +2268,21 @@ needs a build** and a check on the test VM:
   notification click, Mark as Read and desktop search did nothing when they started the app, and act once
   connected. A sign-in the server ended takes the list with it, so the Mac's next sign-in does not show the old rows
   (and open one) before its session is there. Checked: a conversation opened by `open-conversation` 0.4 s after
-  launch, before and after, 40 s on, and another opened after. Not checked: the Mac (its Shared tab right after a
-  launch, a sign-in after "signed out by the server"); the bridge's synchronous `open_conversation` still refuses
-  without a session, which the cleared list leaves no row to reach.
+  launch, before and after, 40 s on, and another opened after. On the Mac (the test VM, `feat/mac-voiceover`): the
+  Shared tab opened 2.5 s after a launch showed the conversation's file, though the lab connects in 0.5 s, so the
+  tab was not opened while connecting (it is not kept across launches, and a click inside 0.5 s was not managed);
+  after "signed out by the server", a sign-in as another lab user showed only that user's rows, and the address
+  field held the server. Not checked: the Shared tab asked during the connecting itself; the bridge's synchronous
+  `open_conversation` still refuses without a session, which the cleared list leaves no row to reach.
 - **A ring names its caller however the list came** (ARCHITECTURE.md, "The account's driver"; SPEC.md, the window's
   rings): "A call has started" came where the group's last message, when the list came, was not Talk's "started a
   call" (someone joined first). The driver reads the chat's newest messages for the call's start before telling
   the ring, 3 s at most; the missed call keeps the name. Checked with Client Push: a call started by one lab user and
   joined by another at once rang "cs1-ben started a call" where the build before said "A call has started", and its
-  missed call 40 s on named cs1-ben; a call started alone still named its caller. Not checked: the Mac (the
-  sequence it saw, a ring 1.3 s after the call started, was not reproduced as such: in the lab Talk writes "started a
-  call" before the call shows in the list, and a fresh call's ring named its caller with Client Push too).
+  missed call 40 s on named cs1-ben; a call started alone still named its caller. On the Mac (the test VM,
+  `feat/mac-voiceover`): a group call started by a lab user rang with "Cy Lund started a call" in the panel, and its
+  missed call named Cy Lund. Not checked: the sequence the Mac saw, a ring 1.3 s after the call started, as such (in
+  the lab Talk writes "started a call" before the call shows in the list).
 - **A session left in a call does not answer the next one** (ARCHITECTURE.md, "The account's driver"; SPEC.md,
   the desktop's rings): an app killed in a call leaves its session there; when that call ends without it, Talk keeps
   the session flagged in a call for minutes (about 4.5 in the lab) and says stop for the next call at once, so its

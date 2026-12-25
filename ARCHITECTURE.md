@@ -361,6 +361,9 @@ follows them as Linux's panel does:
   out, a problem nobody asked about, as the outbox's retries) to the first view.
 - **Shown and typing:** the conversation shows while any view shows (the shorter wait, the session active), and one's
   own typing is told while any view's composer has text.
+- **New messages said (the Mac):** each of the bridge's views gathers its own arrivals (`vox_core::arrivals`) from
+  the timeline it hears and says them only while told to (`Conversation::set_saying`, while that view's window is
+  key and the app active), so a message shown in both views is said once, by the view in front.
 - **Read marks:** each view keeps its own `timeline::ReadMarker` for what it has on screen, and sends `MarkRead`; the
   driver sends a mark at or below the last the server took from here only as an answer (`Read` with that marker), so
   two views marking the same message cost one request. Mark Unread from Here in one view holds the other views' marks

@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 227 | 220 |
-| Partly | 1 | 14 |
-| Not built | 16 | 26 |
+| Built | 226 | 224 |
+| Partly | 1 | 12 |
+| Not built | 16 | 23 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 3 | 9 |
+| Of the built, unchecked | 3 | 8 |
 
-Of the 278 rows, 145 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-30 are **not yet** (a step brings it), 96 **on purpose**, 6 **gaps** and 1 **unclear**, counted from the rows' first
+Of the 277 rows, 146 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+27 are **not yet** (a step brings it), 97 **on purpose**, 6 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 6 gap rows make the 5 items below.
 
 ### The gaps, with a recommendation
@@ -469,7 +469,8 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
    window"): the title bar's Chat button, ⇧⌘C (F-keys are media keys on Mac keyboards; ⌥⌘I is the details
    inspector's), the unread count in an accent pill on the button while hidden; closed with the window into the mini
    window and back with it. On both, no alert for the conversation while the chat shows, and those shown withdrawn as
-   it opens; checked on the test VM against the lab with a browser peer, VoiceOver not.
+   it opens; checked on the test VM against the lab with a browser peer, and on the Mac with VoiceOver (new messages
+   said in the inspector, the button's count as its value).
 13. The Mac takes the cameras AVFoundation lists, by name, with System Default following the system's choice
    (Continuity Camera included); a camera's own encoding is the system's concern. Linux decodes MJPEG and H.264
    cameras itself. Not checked on the Mac: the test VM has no camera (with none, the sheet and the window say "No
@@ -664,16 +665,16 @@ Both take what notifies from the core (`vox_core::notifications`).
 |---|---|---|---|
 | Rows and messages named for a reader | Built [1] | Built [1] | |
 | A message's actions as reader actions | N/A | Built | on purpose |
-| New messages announced | Built | Not built | not yet (step 14) |
-| Rotors (messages, mentions, links) | N/A | Not built | not yet (step 14) |
-| Heard end to end with a screen reader | Not built [2] | Not built | (Linux: M2; Mac: step 14) |
-| Reduced motion | Built [3] | Partly [5] | not yet (step 14) |
-| High or increased contrast | Built [3] | Partly [5] | not yet (step 14) |
+| New messages announced | Built | Built [6] | |
+| Rotors (messages, mentions, links) | N/A | Built [6] | on purpose |
+| Heard end to end with a screen reader | Not built [2] | Built [7] | not yet (M2) |
+| Reduced motion | Built [3] | Built [5] | |
+| High or increased contrast | Built [3] | Built [5] | |
 | Text size | Built (the system's) | Built (View menu) | on purpose [4] |
 | Touch: long press | Built (unchecked) | N/A | on purpose |
 
 1. Read through the accessibility tree (AT-SPI, the Mac's accessibility API); Orca was heard for Go To and the
-   keyboard areas only, VoiceOver's caption panel read for Go To only.
+   keyboard areas only; VoiceOver end to end (note 7).
 2. M2's open accessibility item. Heard with Orca on Linux so far: Go To and the keyboard areas, a conversation
    opened from Go To (its name and the composer, not the sidebar, which only selects its row), steps in the sidebar
    (the row stepped to), and the poll window (note 7 of the timeline).
@@ -681,8 +682,18 @@ Both take what notifies from the core (`vox_core::notifications`).
    contrast (the composer's ring).
 4. GNOME scales text for every app; macOS has no system text size for Mac apps, so the Mac's View menu has Make Text
    Bigger, Smaller and Normal Size, as Messages.
-5. The Mac follows Reduce Motion in Go To's card (no scale as it opens) and Increase Contrast on the solid bubbles
-   (an outline, not checked); the rest is step 14's.
+5. The Mac follows Reduce Motion (Go To's card opens without growing, the call bar and the "You are muted" notice
+   fade without sliding, a swipe to reply snaps back at once), Increase Contrast (bubbles outlined) and Reduce
+   Transparency (the system's glass solid; the name pills over call tiles and in the mini window solid under
+   either). Checked on the test VM with the three on: the outlines and solid fills seen; the motion not filmed.
+6. Both say new messages in the core's words and gathering (`vox_core::arrivals`), never one's own; the Mac at low
+   priority, for the conversation shown (the main window or the call's Chat inspector) while the app is active and
+   that window key. The Mac's timeline has VoiceOver rotors (Messages, Unread, Mentions, Links, Files);
+   rotors are VoiceOver's, so Linux has none.
+7. Heard with VoiceOver on the test VM (docs/mac-design.md, "Accessibility"), its caption panel read: the sign-in
+   page, the sidebar's rows, a conversation, the composer (a reply, a file, sending), a message's actions, Go To,
+   Settings, the details inspector, the ringing panel, a call with its Chat inspector, and the mini window; with
+   Full Keyboard Access, Tab's round in the main window.
 
 ## Keyboard
 

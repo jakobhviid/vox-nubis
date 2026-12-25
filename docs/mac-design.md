@@ -1091,8 +1091,8 @@ sits (`incoming-call.png`):
   level above normal windows; unverified over a full-screen app on macOS 27, to check on the VM).
 - **It never takes the keyboard when it appears** (`nonactivatingPanel`), so a Return typed in another app never
   answers, the Mac's form of Linux's "Decline has the focus". It is answered with a click, or with VoiceOver, which
-  announces it at high priority ("Bob Smith is calling. Answer, Answer with Video, Decline") and moves to it with
-  VO-F2 or the window chooser. Once clicked it may become key (`becomesKeyOnlyIfNeeded`), and then Return answers and
+  reads it as it appears ("Call in MVO Plans", "Cy Lund started a call.", then Dismiss, Join with Video and Join,
+  each once) and moves to it with VO-F2 or the window chooser. Once clicked it may become key (`becomesKeyOnlyIfNeeded`), and then Return answers and
   Escape declines. The Call menu's keys (⇧⌘↩, ⇧⌘D) work only while Vox Nubis is the active app, as every menu key does;
   there is no global key.
 - It rings with the chosen ringtone (SPEC.md, "Sounds"; Opening by default), looping on the chosen speakers, as the
@@ -1128,8 +1128,9 @@ call bar, the toolbar's capsule, "You are muted" and push to talk are as below; 
   window forward. Closing the call window into the mini window closes the chat; the window comes back with it open.
   Its content is made only while it shows, and made again each time it stops showing. Checked on the test VM against
   the lab with a browser peer, in English and Danish, light and dark: the drafts, sending from each view, the badge,
-  the alerts and their withdrawal, the mini window and back, ⇧⌘C from the main window. Not checked: VoiceOver, full
-  screen, another Space, a window covered long enough for the mini window.
+  the alerts and their withdrawal, the mini window and back, ⇧⌘C from the main window; with VoiceOver, new messages
+  said in the inspector and the Chat button's count as its value. Not checked: full screen, another Space, a window
+  covered long enough for the mini window.
 - **The controls** are Microphone and Camera with their chevrons (the camera's also holds Video Effects…), Share
   Screen, Raise Hand, More (Video Effects…, Show Mini Window) and Leave with End Call for Everyone… for moderators.
   Reactions, Live Transcription, Hide My Video and Hide People Without Video are not built, and the controls do not
@@ -1143,8 +1144,9 @@ call bar, the toolbar's capsule, "You are muted" and push to talk are as below; 
   VM: minimised, closed, hidden (⌘H) and covered (after the second) show it, unhidden and Back to Call take it away;
   320 by 180 at first, the hover capsule hiding 3 s after the pointer leaves, the muted, hand and unread badges (the
   unread click bringing back the call window with its Chat inspector open), dragging and settling into the nearest corner, kept for the next time,
-  and "Peer 197 ended the call" for 3 s before it goes. Not checked: another Space, full screen, resizing from its
-  edges, the setting off, the place across launches, VoiceOver's announcements.
+  and "Peer 197 ended the call" for 3 s before it goes; with VoiceOver, its title, the unread count and its buttons,
+  and "Muted" and "Unmuted" said. Not checked: another Space, full screen, resizing from its edges, the setting off,
+  the place across launches, VoiceOver on the line's other changes (a share, the end).
 - **The incoming call panel** says "Vox Nubis · Call", and rings with the chosen ringtone (`Ringer`). While the app is in the background, the ring's notification is posted too, silently, so the
   call waits in Notification Center should the panel be missed; with the app active, the panel alone.
 - **The camera** sends 360 lines in its own shape and a share 720 lines at 15 a second. Asked for on a Mac with
@@ -1291,21 +1293,34 @@ with the call's length brings the call window forward.
 - **VoiceOver:** every row of the sidebar and the timeline is one element read as Linux's accessible names are ("Carol
   Weber, 08:56. Can you check the notes. Reactions: Thumbs up, 2"), with "Sent" or "Read by everyone" for one's own.
   A message's actions are VoiceOver's custom actions (Reply, Add Reaction, Copy, Delete…), so VO-Command-Space reaches
-  them without the hover bar. Rotors for the timeline: Unread, Mentions, Links, Files. New messages in the open
-  conversation are announced at low priority; a ringing call at high. The call's tiles are named ("Carol Weber,
-  speaking, camera on") and the stage's changes announced ("Carol Weber is sharing her screen").
+  them without the hover bar. The timeline's rotors are Messages, Unread, Mentions, Links and Files: AppKit's custom
+  rotors on the table (SwiftUI's `accessibilityRotor` does not reach across the table's cells), listing every loaded
+  message from the first, with loading tokens so listing them does not scroll; a chosen one is scrolled to and read.
+  New messages are said as they arrive, at low priority, in the core's words and gathering as on Linux
+  (`vox_core::arrivals`: "Ben Ortiz: The room is booked for ten.", "2 new messages from Cy Lund and Ben Ortiz"):
+  for the conversation shown, in the main window or the call's Chat inspector, while the app is active and that
+  window key; never one's own. Also said: the microphone turned off or on in a call ("Muted", "Unmuted"), the "You
+  are muted" notice, the composer's bar as a reply or an edit starts ("Replying to Ben Ortiz: …"), and files joining
+  the composer's shelf ("1 file to send…"). The ringing panel is read as it appears ("Call in MVO Plans", "Cy Lund
+  started a call."), each button once. The call's tiles are named ("Carol Weber, speaking", "muted"); the Chat
+  button's value is its count ("1 unread message").
 - **Full Keyboard Access and the keyboard alone:** Tab moves between the sidebar, the timeline, the composer and the
   inspector; in the timeline the arrows move message to message and Tab goes through a message's links and buttons,
-  as on Linux; every action is in the menu bar with a key or reachable by Tab. The incoming call panel is reached as a
-  window (Full Keyboard Access's window keys, or a click), and its buttons then by Tab; while Vox Nubis is active the
-  Call menu's keys answer and decline.
-- **Heard, not only read:** the ringing panel and a call are tried with VoiceOver on the VM (M3), as the people for
-  whom a missed call costs most rely on what is announced.
-- **Reduce Motion:** reactions in a call appear and fade without floating; the jump to a message and to the newest is
-  a cut, not a scroll; the inspector and panels appear without sliding.
-- **Increase Contrast and Reduce Transparency:** the system turns its glass and materials solid by itself; our own
-  colours (bubbles, the badge, the "New Messages" line) take the darker or lighter variant of the asset catalog's
-  high-contrast appearance, and bubbles get an outline.
+  as on Linux; every action is in the menu bar with a key or reachable by Tab. Tab's round in the main window: the
+  Search field, the list, the account at the foot (one stop), the timeline, the composer's + menu, field and emoji
+  button, then the inspector's controls; the toolbar's buttons are not in it, as in Apple's apps. The incoming call
+  panel is reached as a window (Full Keyboard Access's window keys, or a click), and its buttons then by Tab; while
+  Vox Nubis is active the Call menu's keys answer and decline. Go To gives the focus back to what had it when it
+  closes with nothing chosen.
+- **Heard, not only read:** heard with VoiceOver on the test VM, its caption panel read (step 14): the sign-in page,
+  the sidebar's rows, a conversation (author, time, reactions, replies, files, the "New Messages" line), the
+  composer (a reply, a file on the shelf, sending), the message's actions, Go To, Settings, the details inspector,
+  the ringing panel, a call (its controls, mute, the Chat inspector and its count) and the mini window.
+- **Reduce Motion:** Go To's card opens without growing; the call bar and the "You are muted" notice fade without
+  sliding; a swipe to reply snaps back at once; the jump to a message and to the newest is a cut, not a scroll.
+- **Increase Contrast and Reduce Transparency:** the system turns its glass and materials solid by itself; bubbles
+  and the sidebar's rows get an outline under Increase Contrast; the name pills over the call's tiles and in the mini
+  window are solid black under either, not see-through.
 - **Text size:** macOS has no system-wide Dynamic Type for Mac apps (macOS 14's Text Size setting covers Apple's apps;
   unverified whether third-party apps can follow it on macOS 27). View > Make Text Bigger, Make Text
   Smaller and Make Text Normal Size (⌘+, ⌘−, ⌥⌘0, Messages' words and keys on macOS 27) set the timeline's and the
@@ -1473,5 +1488,5 @@ The review's items not applied, or applied in part, with the reason:
   messages alert follows the person's Talk levels and needs no setting.
 - **Measurements the review asks for are listed, not done:** what a join does to the other devices,
   `INFocusStatusCenter`, the ring panel over full-screen apps, the context menus'
-  icons on macOS 27, and VoiceOver on the ring and the call. The macOS VM was off while this was revised; they are in
+  icons on macOS 27 (VoiceOver on the ring and the call: heard in step 14). The macOS VM was off while this was revised; they are in
   ROADMAP.md, M3, "Still open".
