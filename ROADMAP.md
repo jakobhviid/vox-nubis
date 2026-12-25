@@ -22,12 +22,38 @@ unread. What is left of a step is below under its area.
 
 ## Now: the way to 2.0.0
 
-Everything agreed for 2.0.0 is built. Left:
-- **2.0.0-beta.2,** then the stable 2.0.0 from its commit. Before the tag: the internal build in the GNOME VM
-  (`ci/release.sh internal --vm`) and on the packaging matrix (`lab/packaging/matrix.sh --dist target/dist/internal`),
-  `docs/parity.md` read against both apps, and the adversarial review AGENTS.md asks for.
+Everything agreed for 2.0.0 is built; 2.0.0-beta.2 is out. Left:
+- **The adversarial review's findings** (B1 and B2, a sent message unarchiving and the Unarchive default; S1 to S3;
+  six nits), in a round of their own; then 2.0.0-beta.3, Sparkle from an earlier beta on the test VM, the packaging
+  matrix on its files (`lab/packaging/matrix.sh v2.0.0-beta.3`), and the stable 2.0.0 from its commit.
+- (both) **Answering a call from another conversation while in a call:** it rings (the core skips only the conversation
+  being called); what Answer does then is not checked. If it leaves two calls, Answer leaves the first (End &
+  Answer) for 2.0.0; call waiting with Hold is 3.0.0's.
 - (Mac) **An important conversation breaking through a Focus:** the Time Sensitive entitlement ships since
   2.0.0-beta.1, not yet seen on the test VM.
+- **2.0.0's release notes** telling what came since 1.2.0, as the commit subjects alone read as the developers'.
+
+## 2.1: the Mac's group calls first
+
+Agreed with the maintainer on 2026-12-25, after 2.0.0, in this order:
+- (Mac) **The rest of calls on the Mac** (step 12): reactions in a call; the raised hand's toast (the core's
+  `HandToast`); the grid's pages (the bridge hands the page and the count; the window shows the first page); a share in
+  a window of its own with zoom; calls following breakout rooms; live transcription; the controls hiding over video
+  (`call_basics::controls_hide`, `controls_float`; beside a strip at the side, centred on the stage alone as Linux's);
+  the ringing and in-call badges on the Dock and the menu bar item, and the menu's call rows (`Account.background`
+  passes no call yet; the images are in the asset catalog).
+- (both) **Recording a voice message** from the composer, as Talk Desktop and the web client do; MP3 or WAV
+  (ARCHITECTURE.md, "Voice messages"), the recording's rules in the core. Agreed for after 1.2.0; `docs/parity.md`'s
+  gap 1.
+- (both) **A preview of one's own screen share** (Linux's Compact View, the Mac's mini window). `docs/parity.md`'s gap
+  3.
+- (Linux) **A cached conversation list:** started without the server, Linux shows no list (it is not cached), so
+  cached runs are reached only after the app has connected and lost the server again.
+- (both) **The website** (a priority before the public release, the maintainer, 2026-12-23): `site/` has a first page
+  and the feed; Verso's full page is the pattern (`style.css`, the screenshots, `llms.txt`, the social preview; Verso's
+  DESIGN.md, "The website"), and its place on `jakob.hviid.phd` (the `jakobhviid.github.io` repository) beside Verso
+  and Immich Mount.
+- (lab) **CI running on GitHub** (below, "Core, the API and the lab"), early in 2.x, as 3.0.0's store needs it.
 
 ## 3.0.0: one state for each account in the core, and more than one account
 
@@ -130,13 +156,8 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### Chat and the timeline
 
-- (both) **Recording a voice message** from the composer, as Talk Desktop and the web client do; MP3 or WAV
-  (ARCHITECTURE.md, "Voice messages"), the recording's rules in the core. Agreed for after 1.2.0; `docs/parity.md`'s
-  gap 1.
 - (both) **A first-frame picture for a video** where the server makes no preview; and Open With… and a drag out of a
   large video still fetch it whole (trimmed at the next start to the core's limits).
-- (Linux) **A cached conversation list:** started without the server, Linux shows no list (it is not cached), so
-  cached runs are reached only after the app has connected and lost the server again.
 - (Linux) **The "New Messages" line's placement:** opening with unread messages puts it at the view's top in some runs;
   in most it ends 250 to 300 points above it as link cards fill in. The view does not hold while rows above it grow.
 - (Linux) **A fast wheel at the top** (40 steps at once) shows the top of the page that landed rather than holding the
@@ -229,14 +250,6 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### Calls
 
-- (Mac) **The rest of calls on the Mac** (step 12): reactions in a call; the raised hand's toast (the core's
-  `HandToast`); the grid's pages (the bridge hands the page and the count; the window shows the first page); a share in
-  a window of its own with zoom; calls following breakout rooms; live transcription; the controls hiding over video
-  (`call_basics::controls_hide`, `controls_float`; beside a strip at the side, centred on the stage alone as Linux's);
-  the ringing and in-call badges on the Dock and the menu bar item, and the menu's call rows (`Account.background`
-  passes no call yet; the images are in the asset catalog).
-- (both) **A preview of one's own screen share** (Linux's Compact View, the Mac's mini window). `docs/parity.md`'s gap
-  3.
 - (both) **End-to-end encrypted calls** (`call-end-to-end-encryption`, Olm and frame keys), HPB only.
 - (both) **After a Decline, a call started again at once** does not ring until the list has seen the first end (the
   core's rule; it rang after about 50 s).
@@ -342,10 +355,6 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### Packaging, releases and the website
 
-- (both) **The website** (a priority before the public release, the maintainer, 2026-12-23): `site/` has a first page
-  and the feed; Verso's full page is the pattern (`style.css`, the screenshots, `llms.txt`, the social preview; Verso's
-  DESIGN.md, "The website"), and its place on `jakob.hviid.phd` (the `jakobhviid.github.io` repository) beside Verso
-  and Immich Mount.
 - (Mac) **A smoke test that signs the release in on the test VM,** as Verso's `vm.sh smoke`.
 - (Mac) **`SHA256SUMS`** holds Linux's files alone (the disk image is signed and notarized, its digest on the release).
 - (Linux) **Caches across tags:** a tag's run restores only caches saved on `main`, and the release workflow saves none
@@ -428,7 +437,8 @@ Built, not yet seen where it matters.
 
 ### On real Mac hardware (the maintainer's Mac or the Mac mini)
 
-- Calls: voice processing running and its echo cancellation, ducking of other apps, the muted-speech listener, ⌥Space
+- Calls (the maintainer checks them when they have someone to call, and reports what goes wrong; a camera was seen
+  in a call on their Mac): voice processing running and its echo cancellation, ducking of other apps, the muted-speech listener, ⌥Space
   to talk (held keys cannot be sent to the VM); a device change during a call (USB or Bluetooth headset, AirPods'
   microphone switching to its call profile); the microphone and speakers' menus with more than one device; a USB
   camera, Continuity Camera and switching cameras; background blur, Video Effects… and Mic Mode… (the system's panels);
@@ -436,8 +446,8 @@ Built, not yet seen where it matters.
 - A real two-finger swipe on a row and on a message (reply), and Reduce Motion's fades filmed.
 - The player: picture in picture, full screen, media keys, AirPlay, the microphone prompt the VM shows on first play;
   a voice message's sound.
-- Settings: the microphone's meter moving, the camera preview, Play Test Sound heard; the ring on speakers other than
-  the default.
+- Settings: Play Test Sound heard; the ring on speakers other than the default (the microphone's meter and the camera
+  preview were seen working by the maintainer).
 - The design's unverified points: CallKit's absence for native Mac apps in practice, a panel over full-screen apps, the
   screen picker without the Screen Recording permission, what `INFocusStatusCenter` reports and whether it asks, the
   Dock badge with System Settings' Badges switch, context menus' icons on macOS 27.
@@ -645,8 +655,6 @@ Built, not yet seen where it matters.
 - **Hardware video:** H.264 encoders (`vah264enc`, `vah264lpenc`, `nvh264enc`; Fedora's drivers leave H.264 out), AMD
   and NVIDIA (`va` through Mesa, `nvcodec`, whose tuning is a guess), the low-power `lp` encoders.
 - **A touchpad's kinetic scrolling** over older pages, and a real touchscreen's pinch in the share window.
-- **Danish read by a Danish speaker** in the app (`po/da.po` was translated by a model; its header says so); fixes as
-  a pull request to `po/da.po`.
 - **A federated user added end to end** in the people picker (the lab's servers do not federate).
 
 ## Watch for
