@@ -200,6 +200,26 @@ Seen on macOS 27.2.1:
   default); ⌥⌘Q keeps them for the next launch, and so does a kill.
 - **The menu bar's items are small in a shot:** `screencapture -x -R<x>,<y>,<w>,<h>` on the VM, in the screen's points
   (twice a shot's coordinates), gives them at full size; fetch the file with `scp`.
+- **A tooltip shown by hovering stalls:** after the first, the next `move` onto another view shows nothing until a
+  click somewhere neutral (the window's empty title bar) resets the hover.
+- **A `List` row ignores a synthetic two-finger swipe** (scroll events from a CGEvent tool), while a message's swipe
+  to reply takes it with a negative DX. Check a row's swipe actions through its `AXCell`'s custom actions instead
+  (`AXPerformAction` with the action's name), and say in the doc that the gesture itself was not checked.
+- **A call does not ring while its conversation is open** in the main window (the conversation's call bar shows it
+  instead): open another conversation before starting the ring.
+- **A CGEvent with the fn flag leaves fn held:** later keys come as fn keys (F-keys, Globe shortcuts) until a
+  `flagsChanged` event with no flags is posted. Post one after any key event that set modifiers by hand.
+- **Killing the app in a call leaves its session in the call on the server:** `notification-state` then answers 404
+  and later rings stop at once as "answered elsewhere", until Talk drops the session. Leave with ⌘Q, which asks
+  "Leave the call and quit?" and leaves cleanly.
+- **Client Push needs the lab's name:** its websocket is `ws://ind-vox-nc-1.incus:8282/ws`, so the VM needs
+  `127.0.0.1 ind-vox-nc-1.incus` in `/etc/hosts` (marked with a comment, removed at the end) and the reverse tunnel
+  on 8282 as well as 8280. Port 8290 is the HPB lab's; do not take it.
+- **The app's own sign-in is its own app password,** "Vox Nubis (macOS)" in `occ user:auth-tokens:list`, not one
+  made for curl; revoke that one to check "signed out by the server" (`occ user:auth-tokens:delete <user> <id>`).
+- **Full screen is Globe-F on macOS 27** (the View menu's Enter Full Screen shows it); ⌃⌘F does nothing. The
+  window's AXFullScreen attribute (System Events) says whether it took.
+- **`vm.sh combo` takes cliclick's modifier names,** `alt`, `cmd`, `ctrl`, `fn`, `shift`; `opt` fails.
 - **Screenshots:** `vm.sh` writes its pictures to `~/.cache/vox-vmshot/`; delete them once read. Where a round changes
   how the app looks, keep a few that show the result in `/tmp/vox-mac-shots/` (named in order, `01-...png`) and list
   them in the report, so they can be looked at before the work is merged. Not every screenshot, and not for rounds

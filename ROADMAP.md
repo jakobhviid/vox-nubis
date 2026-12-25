@@ -967,8 +967,21 @@ list") and in M2 and M4, for the maintainer to decide.
    composer and its + menu, the message menu, the conversation menu, Settings' six panes, the details inspector, Go
    To, the New Poll and status message sheets, the sign-out question, the ringing panel, the call window, a missed
    call's notification, the sign-in page and About; then English without the argument. Open: "Translations" below.
-2. **A round on the test VM over the Mac's rows marked "(unchecked)"** in docs/parity.md (30), with the full version
-   in Sparkle's window and About (step 15).
+2. **Built: a round on the test VM over the Mac's rows marked "(unchecked)"** in docs/parity.md (`fix/mac-checks`,
+   2026-12-25), with the whole version in Sparkle's window and About (step 15) and Swift 6's three warnings gone. Of
+   the 30, 21 were checked; five were fixed on the way (who reacted in a reaction's tooltip, ⌘⌫ in Go To, the call
+   window's full screen and Escape, "No camera connected", a sensitive conversation's row showing its last message),
+   with two Danish texts and the fn key in Keyboard Shortcuts. Forwarding a read-only voice message is refused.
+   Still open, 9 rows:
+   - **Recording consent and recording state:** need the HPB lab (Talk refuses recording on the internal signaling).
+   - **Switching devices mid-call, USB cameras, Continuity Camera, background blur, Video Effects… and Mic Mode…:**
+     the test VM has one audio device and no camera, and shows nothing for the system's effects; on real hardware.
+   - **Swipes on a row:** the actions were checked through accessibility; the VM's List ignores a synthetic swipe.
+   - **Certificate changed, Client Push's own:** needs an HTTPS account on the lab.
+   Found on the way, not fixed: the first request after a launch or a sign-in can fail as "cannot be reached" (the
+   Shared tab, "Cannot open the conversation"); a ring through Client Push is announced without the caller's name;
+   after the server ends a sign-in, the sign-in page's address is empty; the untrusted certificate sheet's server has
+   no port; a forward that sent nothing is logged as sent.
 3. **The call window's chat panel on both apps** (M4, "Where a call lives"): the core's rules and Linux's panel are
    built; the Mac's Chat inspector is to come.
 4. **Communication Notifications and Time Sensitive Notifications:** the maintainer turns both on for the app's

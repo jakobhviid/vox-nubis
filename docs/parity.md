@@ -33,7 +33,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 3 | 30 |
+| Of the built, unchecked | 3 | 9 |
 
 Of the 278 rows, 145 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 31 are **not yet** (a step brings it), 95 **on purpose**, 6 **gaps** and 1 **unclear**, counted from the rows' first
@@ -66,11 +66,11 @@ The rows behind each are marked **gap** in the tables below.
 |---|---|---|---|
 | Bubbles, runs, days, big emoji | Built | Built [14] | on purpose (Messages' look) |
 | Markdown, mentions, links | Built | Built | |
-| Cached runs and gaps at once on opening | Built | Built (unchecked) | |
+| Cached runs and gaps at once on opening | Built | Built | |
 | Link preview cards | Built | Built | |
 | Pictures and picture groups | Built | Built | |
 | System lines, folded runs | Built | Built | |
-| Typing line, and telling others | Built | Built (unchecked) | |
+| Typing line, and telling others | Built | Built | |
 | Read ticks | Built | Built (Read, Delivered) [14] | on purpose |
 | "New Messages" line, jump button | Built [1] | Built | |
 | Jump keys (⌘J, ⇧⌘J) | N/A | Built | on purpose (the menu bar) |
@@ -81,17 +81,17 @@ The rows behind each are marked **gap** in the tables below.
 | Adding any reaction | Built | Built [4] | |
 | Hover bar on a message | Built | Built [14] | on purpose (with the time) |
 | Reply | Built | Built | |
-| Reply by a two-finger swipe | N/A | Built (unchecked) | on purpose |
+| Reply by a two-finger swipe | N/A | Built | on purpose |
 | Reply Privately | Built [12] | Built [12] | |
 | Edit, Up edits the last | Built | Built | |
 | Delete | Built [15] | Built [15] | |
 | Copy, copy link, open in browser | Built | Built | |
 | Forward | Built | Built [9] | |
-| Pin and unpin | Built | Built (unchecked) [5] | |
+| Pin and unpin | Built | Built [5] | |
 | Pin bar, hide | Built | Built | |
 | Mark Unread from Here | Built | Built | |
 | Its Undo | Built (toast) | Built (⌘Z) | on purpose |
-| Remind Me | Built | Built (unchecked) | |
+| Remind Me | Built | Built | |
 | Message menu complete | Built | Built [6] | |
 | A message's menu by keyboard | Built | Built (the Message menu) | on purpose |
 | Pending message: Retry, Edit, Discard | Built | Built | |
@@ -117,7 +117,8 @@ The rows behind each are marked **gap** in the tables below.
    bridge fetches them only when the reactions changed).
 4. The Mac's Add Reaction (the hover bar, the menus, ⌘T) opens a popover with the quick reactions and a search of
    every emoji. A chip's click adds or takes back as on Linux.
-5. Both apps offer what the core's `allowed` answers; the Mac's pinning was not tried with a moderator.
+5. Both apps offer what the core's `allowed` answers; on the Mac a moderator's Pin for Everyone and Unpin were
+   checked on the test VM.
 6. The Mac's Message menu also has New Poll… and New Thread…, as its composer's + menu does (Linux has them in the
    composer's + menu, as Poll… and Thread…, and in Go To).
 7. Both name who voted for each option once a public poll has ended (Talk sends the names only then; the core's
@@ -174,7 +175,7 @@ The rows behind each are marked **gap** in the tables below.
 | Drafts per conversation, with reply | Built | Built | |
 | Draft shown in the sidebar row | Built | Built | |
 | Outbox states, Retry, Discard | Built | Built [1] | |
-| Waiting offline, sent when back | Built | Built (unchecked) [1] | |
+| Waiting offline, sent when back | Built | Built [1] | |
 | Send later: in an hour, tomorrow 9:00 | Built [4] | Built [4] | |
 | Send later: a custom time | Built | Built | |
 | Scheduled messages list, edit, cancel | Built | Built | |
@@ -187,8 +188,8 @@ The rows behind each are marked **gap** in the tables below.
 | Placeholder names the account | N/A | Not built | not yet (M2, more than one account) |
 
 1. The composer's follow-ups (waiting to send, a file waiting offline, the draft line naming mentions, oneself left
-   out of mentions) are in the core and reach the Mac through the bridge, but no Swift changed and the Mac's half is
-   not checked (M3, step 6).
+   out of mentions) are in the core and reach the Mac through the bridge. Of the Mac's half, a text waiting to send
+   while the server could not be reached, and sent once it could, was checked on the test VM; the rest was not.
 2. Linux's Check Spelling is in Preferences and the composer's menu, with the language kept; the Mac's is the
    system's, in the composer's context menu, so Settings has no row for it.
 3. Linux reads the open list again every 60 seconds, so a message scheduled, changed or cancelled on another device
@@ -213,11 +214,11 @@ The rows behind each are marked **gap** in the tables below.
 | Drop on the Dock icon | N/A | Not built | not yet (step 13) |
 | A link or text dragged in | Built | Built | |
 | Drag files out | Built | Built [1] | |
-| Large files in chunks, with progress | Built | Built (unchecked) | |
+| Large files in chunks, with progress | Built | Built | |
 | Picture viewer | Built (its own) | Built (Quick Look) | on purpose |
 | HEIC with no server preview | Built | Built | |
 | Pictures sent smaller | Built | Built [2] | |
-| HEIC sent as JPEG | Built | Built (unchecked) [2] | |
+| HEIC sent as JPEG | Built | Built [2] | |
 | Save a file | Built (Save As…) | Built (to Downloads) | on purpose |
 | Save As… on the Mac | N/A | Built | on purpose |
 | Open With (choose the app) | Built | Built [3] | |
@@ -229,8 +230,8 @@ The rows behind each are marked **gap** in the tables below.
 1. Linux fetches the file as the drag starts (a link above 20 MB); the Mac gives the downloaded file, not yet a file
    promise (M3 step 5's open list).
 2. With Send Pictures Smaller on (the default), the Mac's bridge makes the smaller copy with the core's
-   `pictures::smaller`, decoding through ImageIO (the bridge's `PictureReader`); off, the file goes as it is. A HEIC
-   photo sent from the Mac is not checked on the VM.
+   `pictures::smaller`, decoding through ImageIO (the bridge's `PictureReader`); off, the file goes as it is. On the
+   test VM a 6016-pixel HEIC photo went as a 1600-pixel JPEG, and as itself with the setting off.
 3. The Mac's message menu and the player's toolbar have Open With… with the apps that open the file; QuickTime Player
    is left out for WebM, MKV and Ogg, which it claims but cannot open.
 4. Both play a video or sound file in the app, streamed with range requests (`vox_core::playing`). Linux was checked
@@ -265,7 +266,7 @@ The rows behind each are marked **gap** in the tables below.
 | A call on, in the row | Built | Built | |
 | Notifications-off mark in the row | Built | Built | |
 | Row menu | Built | Built [1] | |
-| Swipes on a row | N/A | Built (unchecked) | on purpose |
+| Swipes on a row | N/A | Built (unchecked) [14] | on purpose |
 | Arrow keys open after a rest | N/A [2] | Built | on purpose |
 | Archived | Built (a page) | Built (a folded section) | on purpose |
 | Archive's Undo | Built (toast) | Built (⌘Z) | on purpose |
@@ -348,6 +349,9 @@ The rows behind each are marked **gap** in the tables below.
    one-to-one's presence dot from the core's roles (a group's has none).
 13. Both step through the core's `sidebar::step`. Linux: Alt+↑ and Alt+↓, with Shift for the unread ones; the Mac's
    Conversation menu: ⌃Tab and ⌃⇧Tab, ⌥⌘↓ and ⌥⌘↑ for the unread ones.
+14. The Mac's swipe actions (Read or Unread, Archive with its Undo) were checked on the test VM through each row's
+   accessibility actions; the gesture itself needs a trackpad, which the VM has not (its scroll events do not reach a
+   list's swipes).
 
 ## Search and Go To
 
@@ -391,16 +395,16 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 | Audio and video calls | Built | Built | |
 | Mesh, HPB, TURN, ICE restarts | Built | Built [8] | |
 | Sheet before joining | Built | Built [11] | |
-| Recording consent | Built | Built (unchecked) | |
+| Recording consent | Built | Built (unchecked) [16] | |
 | Ringing: dialog or panel | Built (dialog) [10] | Built (panel) | panel on purpose |
-| A ring stops as the call ends or is answered elsewhere | Built [14] | Built (unchecked) [14] | |
+| A ring stops as the call ends or is answered elsewhere | Built [14] | Built [14] | |
 | Call bar in a conversation, Join | Built | Built | |
 | Tiles with names, who speaks | Built | Built | |
 | The call's length shown | Built (the window's subtitle) | Built (the toolbar, the window) | |
 | Mute, camera, device menus | Built | Built | |
 | Switching devices mid-call | Built | Built (unchecked) [9] | |
 | USB cameras (MJPEG, H.264), named | Built [1] | Built (unchecked) [13] | |
-| A camera's failure said | Built [1] | Built (unchecked) | |
+| A camera's failure said | Built [1] | Built | |
 | Continuity Camera | N/A | Built (unchecked) [13] | on purpose |
 | Screen sharing | Built (portal) | Built (ScreenCaptureKit) | |
 | Small window while sharing | Built (Compact View) | Built (the mini window) | |
@@ -410,11 +414,11 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 | Raised hands numbered, hand toast | Built | Partly (numbered) | not yet: the toast (step 12) |
 | Reactions in a call | Built | Not built | not yet (step 12) |
 | "You are muted" | Built | Built | |
-| Push to talk | Built (Space) | Built (⌥Space, unchecked) | key on purpose |
+| Push to talk | Built (Space) | Built (⌥Space) | key on purpose |
 | Call keys | Built (M, V, R) | Built (⇧⌘M, ⇧⌘O, ⇧⌘E, ⇧⌘Y, ⌥⌘1, ⌥⌘2, ⇧⌘H, ⇧⌘0) | ⇧⌘ on purpose |
-| Full screen | Built (F11) | Built (the window's own, unchecked) | |
+| Full screen | Built (F11) | Built (the window's own) | |
 | End Call for Everyone (groups) | Built | Built | |
-| Recording state shown | Built | Built (unchecked) | |
+| Recording state shown | Built | Built (unchecked) [16] | |
 | Live transcription | Built (unchecked) [2] | Not built | not yet (step 12) |
 | Calls follow breakout rooms | Built [3] | Not built | not yet (step 12) |
 | Echo cancellation, noise suppression | Built [4] | Built [4] | system's on purpose |
@@ -449,7 +453,7 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
    Quitting leaves the call on both; the Mac asks first (`docs/mac-design.md`, "Where the Mac differs", 3).
 7. The Mac's are the system's (Control Center), applied before the app sees the camera's pictures, at no cost of
    ours; Video Effects… in Settings and in the call shows them. Linux's background blur is M4's "later, for their
-   cost".
+   cost". Not checked on the Mac: the test VM has no camera.
 8. Mesh and the HPB checked on the test VM against the lab with a browser peer; TURN and ICE restarts are
    `vox-call`'s, unchecked on the Mac.
 9. The engine restarts on a device change; the VM has one sound device, so no change was tried.
@@ -464,16 +468,21 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
    later round; the bridge does not carry the two views yet.
 13. The Mac takes the cameras AVFoundation lists, by name, with System Default following the system's choice
    (Continuity Camera included); a camera's own encoding is the system's concern. Linux decodes MJPEG and H.264
-   cameras itself.
+   cameras itself. Not checked on the Mac: the test VM has no camera (with none, the sheet and the window say "No
+   camera connected", which was checked).
 14. The core's driver waits on the ringing conversation's chat and asks `notification-state` as soon as a message
    about the call comes, with the 5 s check behind it: in the Linux VM a ring stopped 0.2 to 0.6 s after the caller
-   hung up. The Mac has it through the bridge once built; not checked there.
+   hung up. On the Mac's test VM a ring stopped within 0.1 s of the caller hanging up (and became a missed call),
+   and within 1.3 s of the account joining the call from elsewhere.
 15. The same feature in each platform's material: over video the controls float over the stage's foot, on Linux in a
    dark pill of GNOME's on-screen display (libadwaita's `.osd`, in both styles), on the Mac in its glass bar; both
    hide by `vox_core::call_basics::controls_hide`, which on Linux also holds them while the pointer rests on the pill.
    Linux's tile names and corner tile lift where the pill would cover them (the seventh Linux sweep). They float only
    where nothing at the stage's foot would sit under them, the grid's pages or the strip of people under the stage
    (`call_basics::controls_float`); there they sit under the stage.
+16. Talk offers recording only with the HPB and a recording server; the lab the Mac's test VM uses has the internal
+   signaling, so the Mac's consent line and recording state are not checked (Linux's were, on the HPB lab with a
+   stand-in recording server).
 
 ## Notifications
 
@@ -484,7 +493,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | A message's notification | Built | Built | |
 | A picture on it | Built [1] | Not built [1] | not yet (step 11's open items) |
 | Important: urgent, time-sensitive | Built | Partly [5] | not yet (step 11's open items) |
-| Sensitive: no text | Built | Built (unchecked) | |
+| Sensitive: no text | Built | Built | |
 | Withdrawn when read elsewhere | Built | Built | |
 | Reply in the notification | Not built [2] | Built | unclear on Linux |
 | Mark as Read in the notification | Built | Built | |
@@ -495,7 +504,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | A message's sound | Built (a setting) | Built [3] | on purpose |
 | The ring's sound: a ringtone | Built [4] | Built [4] | on purpose (the default) |
 | Do Not Disturb or a Focus | Built (the status) | Built (the Focus) | |
-| Messages and rings at once (Client Push) | Built | Built (unchecked) [8] | |
+| Messages and rings at once (Client Push) | Built | Built [8] | |
 | A notification while not running | Not built | Not built | (M1: push proxy) |
 
 1. Linux shows the conversation's picture; the Mac's communication notifications show the sender's, with the app's
@@ -516,7 +525,9 @@ Both take what notifies from the core (`vox_core::notifications`).
    Decline (Join, Join with Video and Dismiss on a group's).
 8. The core's driver follows Client Push on both and leaves out a push endpoint on a loopback address; when the
    network comes back, both start new connections and ask the open conversation again at once (the Mac's network
-   from `NWPathMonitor`, Linux's from GIO). Not checked on the Mac.
+   from `NWPathMonitor`, Linux's from GIO). On the Mac's test VM, with Client Push, a ring came 1.3 s after the call
+   started (8 s without it) and a message's notification 0.5 s after it was sent; the network coming back was
+   checked without Client Push only.
 
 ## Settings
 
@@ -524,7 +535,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 |---|---|---|---|
 | The window | Built (pages) | Built [1] | on purpose (tabs) |
 | The account and Sign Out | Built | Built | |
-| Trusted certificates, Remove | Built | Built (unchecked) | |
+| Trusted certificates, Remove | Built | Built | |
 | Run in Background | Built | N/A | on purpose |
 | Start or Open at Login | Built | Built [2] | |
 | Send Pictures Smaller | Built | Built | |
@@ -567,7 +578,8 @@ Both take what notifies from the core (`vox_core::notifications`).
    a call uses the microphone and speakers chosen, the camera and People Strip with step 12's second half.
 10. The system's menus, for the camera and microphone Settings' preview runs. The preview's camera runs on a format
    that takes the effects (the menu lists only what the active format supports), and the app is made active first.
-   Not checked: the test VM has no camera.
+   Not checked: on the test VM both buttons ask the system (the log says so) and nothing shows, as it has no camera
+   and its virtual sound device offers no modes.
 11. Linux's Notifications page and the Mac's Notifications tab list the same own tones under the same identifiers; the
    sound file (at most 30 seconds, refused with the reason otherwise) is copied into the app's data and kept through
    Sign Out. Linux lists the sound theme's first, the Mac the system's ringtones (`docs/mac-design.md`, "Settings").
@@ -579,10 +591,10 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Login Flow v2 in the browser | Built | Built | |
 | Waiting for the browser: Open Again, Cancel, Copy Link | Built | Partly [4] | not yet (M3, "Parity follow-ups on the Mac") |
 | Untrusted certificate, trust by fingerprint | Built | Built [1] | |
-| Certificate changed, Client Push's own | Built | Built (unchecked) | |
+| Certificate changed, Client Push's own | Built | Built (unchecked) [5] | |
 | Where the app password is kept | Built (keyring) | Built (Keychain) | on purpose |
 | Sign Out revokes the app password | Built | Built | |
-| Signed out by the server | Built | Built (unchecked) | |
+| Signed out by the server | Built | Built | |
 | Status | Built | Built [3] | |
 | Status message | Built | Built [2] | |
 | Presence heartbeat | Built | Built | |
@@ -599,6 +611,9 @@ Both take what notifies from the core (`vox_core::notifications`).
    status 998; `talk-api` reads it as not offered, and the core says "No statuses on this server", dims the status
    items and sends no heartbeat there.
 4. The Mac has Open the Page Again and Cancel, not Copy Link (for a browser on another device).
+5. Needs an account signed in over HTTPS; the lab signs in over HTTP only. Trusting a certificate, its row in
+   Settings and Remove (after which the app asks again) were checked on the test VM with a TLS stand-in in front of
+   the lab.
 
 ## Running in the background
 
@@ -663,7 +678,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Every command in the menu bar | N/A | Built [1] | on purpose |
 | A list of the keys | Built (dialog) | Built (window) [2] | on purpose |
 | Straight to an area | Built (Alt+1 to 4) | Built (⌃1 to ⌃4) [3] | keys on purpose |
-| Round the areas | Built (F6) | Built (unchecked) [4] | on purpose |
+| Round the areas | Built (F6) | Built [4] | on purpose |
 | Message field from anywhere | Built (Ctrl+L) | Built (⌘L) | |
 | Typing in the messages goes to the field | Built | Built | |
 | Undo for what a toast undoes | Built (toast) | Built (⌘Z) | on purpose |
@@ -672,8 +687,9 @@ Both take what notifies from the core (`vox_core::notifications`).
    dimmed, with their keys.
 2. Linux's shortcuts dialog (Ctrl+?); the Mac's menus show each key, and Help > Keyboard Shortcuts lists them in a
    window read from the menus (no Apple Help Book yet).
-3. ⌃4 (the details) is unchecked on the VM.
-4. Full Keyboard Access's Tab between the Mac's focus sections, unchecked.
+3. ⌃4 opens the details and moves the focus into them (checked on the test VM).
+4. With Full Keyboard Access on, Tab goes from the sidebar (the list, the account, Search) through the toolbar to
+   the messages and the composer (checked on the test VM).
 
 ## Localisation
 
@@ -682,7 +698,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | The app's texts translated | Built [1] | Built [1] | |
 | Launcher entry translated | Built | N/A | on purpose |
 | Clock format followed | Built [2] | Built (the system's) | on purpose |
-| Dates in the texts' language | Partly [3] | Built (unchecked) [3] | not yet (Linux: "Translations") |
+| Dates in the texts' language | Partly [3] | Built [3] | not yet (Linux: "Translations") |
 | What the server says, in its language | Built | Built | |
 
 1. From one catalog (`po/`): Danish in full on both, not yet read by a Danish speaker; eight more languages hold
@@ -704,7 +720,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Flathub | Not built | N/A | on purpose; Linux: First release |
 | Homebrew cask | Built | Built [3] | |
 | Signed, notarized disk image | N/A | Built [3] | on purpose |
-| In-app updates | N/A | Built (unchecked) [2] | on purpose |
+| In-app updates | N/A | Built [2] | on purpose |
 | Release notes per platform | Built | Built | |
 | Sandboxed | Built (Flatpak) | Built | |
 | About with the non-affiliation notice | Built | Built | |
@@ -712,8 +728,10 @@ Both take what notifies from the core (`vox_core::notifications`).
 
 1. aarch64 is built by the release workflow but has not run on ARM hardware with a desktop.
 2. Sparkle installs from inside the sandbox (checked), from the feed on Vox Nubis's page, checked against Vox Nubis's
-   own key; an update from one Mac release to the next waits for 1.2.0-beta.2 (ROADMAP.md, M3, step 15). Linux
-   updates through Homebrew or Flatpak.
+   own key; an update from one Mac release to the next waits for 1.2.0-beta.2 (ROADMAP.md, M3, step 15). Sparkle's
+   window and About show the whole version (`VoxFullVersion`; a Dev build's About says "Version 1.2.0-dev
+   (20261225.0056)"), checked with a Dev build and a local feed on the test VM. Linux updates through Homebrew or
+   Flatpak.
 3. Since 1.2.0-beta.1: the beta cask's `on_macos` part, and the disk image judged "Notarized Developer ID" on the
    test VM; the stable cask's comes with the first stable release with the Mac. Apple silicon alone.
 
