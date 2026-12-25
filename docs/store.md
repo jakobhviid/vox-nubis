@@ -1,0 +1,1060 @@
+# The 3.0.0 store: the design
+
+The design of 3.0.0's first part: one state for each account in the core, which both apps draw from, with every
+change the person makes as a typed intent, targeted refresh, one persistence layer and the bridge as a feed of
+changes; and what the second part, more than one account, needs from it. Written on 2026-12-25 from the code on
+`develop` (c528c89), Talk's server code (nextcloud/spreed `main`, 26.0.0-dev, read for behaviour only) and the lab's
+Nextcloud 35.0.4. Nothing here is built yet; ROADMAP.md, "3.0.0", says how far it has got.
+
+The scope, the requirements and the order are ROADMAP.md's, agreed with the maintainer on 2026-12-25, and are taken
+as given. Where this document thinks one of them is wrong it says so in section 12 and the report to the
+coordinator, not by changing ROADMAP.md.
+
+How to read it: sections 1 to 10 are the design; section 11 cuts it into stages, each of which can be picked up and
+built on its own once the stages before it are in; section 12 lists what the maintainer decides. A claim marked
+**(lab)** was checked on the lab's Nextcloud 35.0.4 with users of this round's own; **(Talk)** was read in Talk's
+server code; **(analysis)** comes from the calls and notifications analysis of 2026-12-25, which checked it on the
+lab; anything else is read in Vox Nubis's own code, with its file and line.
+
+**The store and principle 5.** PRINCIPLES.md, 5, says the app is "a view with a cache, not a second store". The
+store keeps that: it is the one place the app's view of the server lives, a cache of what the server said plus the
+changes the person made that the server has not answered yet, plus the few facts Talk cannot hold. It never decides
+anything the server would (it does not predict Talk's own rules, such as unarchiving on a new message: it fetches
+them), and a server answer fetched after a change finished always wins over that change.
+
+## Contents
+
+1. Today's state
+2. The model
+3. Intents and the pending layer
+4. Refresh
+5. Writes only from the person's actions
+6. Persistence
+7. The bridge as a feed of changes
+8. Calls and notifications in the store
+9. More than one account
+10. What MCP needs from it
+11. Stages
+12. Open decisions for the maintainer
+
+**The design in short.**
+- `vox_core::store` holds an `AccountStore` per account inside one `AppStore`: conversations (the server's fields
+  with pending fields over them), messages in runs, read state, threads, notifications, rings and missed calls, the
+  account's settings and status, and the facts only this device has (thread replies seen, drafts, reading places,
+  the outbox). Pure, like today's `account_list` and `timeline`; the account's driver runs it.
+- Every change is an `Intent` with an `Origin`. Applied at once to the fields it touches as `Pending`, queued in the
+  intents' queue (the outbox, generalised), sent, and ended by the server: a value fetched by a request that left
+  after the intent finished replaces it. This is `AccountList::hold_change` made per field and for every kind of
+  state, with one request clock per account.
+- Events mark conversations stale; a planner fetches `GET /room/{token}` for a few, an incremental list for many.
+  The 30 s list poll and the 5 min full list stay, as Talk gives no other way to hear a group message without a
+  mention or a conversation deleted elsewhere.
+- Only intents write to the server; snapshot handlers are pure functions with no way to write, and a replay test
+  proves that observing never writes.
+- One persistence layer: SQLite per account (a file that must survive, a file that may go), in a crate of its own
+  so the portable core stays pure Rust. It gives the cached list for an offline start, offline search, and the
+  intents' queue.
+- The bridge becomes a feed: the core wakes Swift once, Swift takes the changes since its last take as diffs of the
+  rows it draws. Linux takes the same diffs.
+- Rings come from the server's `call` notification where the notifications app runs (the analysis's Fix 3), from the
+  list elsewhere; rings, missed calls and notifications are store entities; one call manager sits above the
+  accounts.
+
+## 1. Today's state
+
+### 1.1 Where state is held
+
+**The core (`shared/vox-core`).**
+
+| Holder | Where | What it holds | Fed by | On disk |
+|---|---|---|---|---|
+| `ConversationList` | `conversations.rs:19-24` | The server's conversations by token, the incremental list's cursor (`modified_before`), Talk's hash, when the last full list came | `apply` (`:394`) from each list | No |
+| `AccountList` | `account_list.rs:61-78` | The list above, plus `changed_here` and `gone_here` (whole conversations held against older lists), `read_marks` (the open conversation's marks the server has not taken), `thread_floors` (the open conversation's unseen thread replies), `followed` (the timeline's newest message for the row), `open`, the list request's single flight | The driver; the apps through the driver (`hold_change`, `read`, `threads_unread`, `timeline_newest`) | No |
+| `AccountDriver` state | `driver.rs:185-217` | The session, the `AccountList`, the `Inbox`, the `Ringer`, this client's call (`CallControls`) and its unconfirmed leaves, the connection's banner, the heartbeat, `in_use`, `beside`, the network, the own status, the scheduled messages written here (`ScheduledHere`) | Requests it makes; the platform's calls | No |
+| `Inbox` | `notifications.rs:33-42` | The notifications listed, their ETag, whether the first list came, what has alerted (by target), the newest id | `fetch_notifications` (`driver.rs:1044`) | No |
+| `Ringer` | `ringing.rs:71-79` | Each conversation's known call start, the calls ringing, those that rang out and go on | Each list (`ringing.rs:82`), the server's `notification-state`, the platform's stop | No |
+| `ScheduledHere` | `send_later.rs`, in the driver | Messages this app scheduled, to unarchive their conversation once Talk posts them | `talk_api::Writing` | No (ROADMAP.md, "Chat": lost at a restart) |
+| `ConversationDriver` and `Timeline` | `conversation.rs:52` (commands), `:194` (shared), `timeline.rs` | The open conversation's messages in runs with gaps, its outbox, link previews, typing, the chat wait, the signaling session, the draft and "New Messages" line shared by its views (`views`) | History, the chat's long poll, the person's commands, signaling | Runs: `cache/<account>/timeline/<token>.json`; outbox: `data/<account>/outbox/<token>.json` (`files.rs:172-237`) |
+| `ReadingPlaces` | `reading_place.rs:71` | Where each conversation was left | The views | `cache/<account>/place/<token>.json` (`files.rs:196-211`) |
+| Drafts | `drafts.rs`, `files.rs:239-` | What is typed and not sent | The composers | `data/<account>/drafts/<token>.json` |
+| Call layouts | `files.rs:213-220` | Each conversation's last call layout | The call windows | `data/<account>/call-layout/<token>.json` |
+| `Settings` | `settings.rs:26-130` | The app's settings, the Linux window's size and open conversation, Linux's manual order per account | Preferences and Settings | `config/settings.json` |
+| Account | `files.rs:127-135` | The one account signed in, its trusted certificates | Sign-in | `config/account.json` |
+| Go To's learning | `quickpick/src/store.rs` | Frecency per entry and per typed text | The palettes | Its own JSON file |
+
+**The bridge (`shared/vox-bridge`, 326 exported functions in 24 files).** `Account` (`account.rs:553-580`) keeps the
+driver, the files, the reading places, the settings keeper, the open conversations' drivers, the Focus, this
+client's call (`CallsShared`) and the certificates seen. `Conversation` (`timeline.rs`) keeps the rows Swift shows,
+each with an identity, and turns each `Snapshot` into removals, insertions and changes for the table; it also works
+out the open conversation's unseen thread replies from the laid-out rows and pushes them into the list
+(`timeline.rs:556-560`). The list is read whole after each `AccountEvent::ListUpdated` (`conversations.rs:354`).
+
+**The Mac (`mac/VoxNubis`).**
+
+| Model | Where | Derived state it holds |
+|---|---|---|
+| `ConversationList` | `App/ConversationList.swift:14-110, 166-210` | The sections as last read, the selection and open token, Show Unread keeping the selected row (`keepingSelected`), the order held under the pointer, message hits, the order and manual order in `UserDefaults` (`conversationOrder`, `manualOrder.<account>`, `sidebar.show`, `conversation.open`) |
+| `TimelineModel` | `App/TimelineModel.swift:13-97, 226-250` | Rows, `unreadBelow`, `unreadThreads`, the pill's words, link cards, progress, folds, the conversation's `Here`, the bridge's `Conversation` |
+| `ThreadCounts` | `App/TimelineModel.swift:647-654`, read in `Views/MainWindow.swift:233` | A singleton of each open timeline's unseen replies, for the toolbar's Threads count |
+| `AccountModel` | `App/AccountModel.swift:22-62, 293-355` | Phase, details, connected, banner, own status, notices; routes `ListUpdated` to `ConversationList.reload` and the Dock badge |
+| `Notifier`, `CallModel` | `App/Notifier.swift:119-150`, `App/CallModel.swift:152-160` | The ring's panel and notification, posted notifications, pictures; `CallModel.begin` withdraws a ring the core stopped without an event |
+| `DetailsModel`, `SettingsModel` | `App/DetailsModel.swift`, `App/SettingsModel.swift` | The details' participants and settings as last fetched; the app's and the account's settings |
+
+**Linux (`linux/vox-nubis`).**
+
+| Holder | Where | Derived state it holds |
+|---|---|---|
+| `Window` | `window.rs:35-128` | Rows and favourite tiles by token, their positions and the order last shown, the open view, avatars, Show Archived, the reading places, the selection's sync, the pointer's hold, the suspended and reopened conversation |
+| `ConversationView` | `conversation.rs:122-304` | Its own copy of the conversation and its `Here` (`:133-135`), the read marker (`read`, `:235`), unread counts (`unread`, `unread_before`), the unseen threads and their `Seen` (`:233-238`), the pins (`:248-256`), who reacted, participants and settings seen |
+| Row actions | `window.rs:1679-1800`, `2710-2780` | Mark read, mark unread, favourite, archive written with the client directly, beside the driver's own versions (`driver.rs:923-1020`) that the Mac uses |
+
+### 1.2 How changes arrive
+
+| Route | Where | When | What it changes |
+|---|---|---|---|
+| The person's actions | `driver.rs:918-1020` (row actions), `window.rs:1679-1800` (Linux's own), `conversation.rs:52` (timeline commands), and about 55 kinds of server writes called straight from Linux's views and the bridge (details, polls, threads, breakout rooms, statuses, scheduled messages) | At once | The server; the list through `hold_change` where the caller remembers to |
+| The list's poll | `updates.rs:38-42, 127-131`, `driver.rs:618-740` | Every 30 s, Client Push or not; every 5 min while offline | Conversations with activity or attendee changes since the cursor (Talk's `modifiedSince`), every one-to-one (`includeStatus=true`, `talk-api/src/conversations.rs:23`), every conversation with a call |
+| The full list | `conversations.rs:12-16, 382-391` | Every 5 min; on coming back to the window after a minute; after leaving | Everything, including what went |
+| Client Push | `updates.rs:149-156`, `talk-api/src/push.rs:104-113` | `notify_notification`: notifications and the list; `notify_activity`: the list | Nothing by itself: the events name no conversation |
+| Notifications | `driver.rs:1044-1098`, `notifications.rs:69-100` | On push, every 15 min with push, every 30 s without | Posts and withdrawals; nothing in the list |
+| The chat's long poll | `updates.rs:334-370`, `conversation.rs` | The open conversation, 10 s while shown, 30 s hidden | Its timeline; its row's newest message (`timeline_newest`); a system message that changes the conversation fetches it in each app (`conversations.rs:155`) |
+| The ring's chat wait | `driver.rs:1176-1210` | While a call rings | The ring's end |
+| Signaling | `conversation.rs:1340-1360`, `talk-api/src/hpb.rs` | The open conversation's session (internal or the HPB); the call's | Typing, who is in the room, the call; the HPB's room list events are parsed (`hpb.rs:62, 423`) and used nowhere |
+| `notification-state` | `driver.rs:1147-1235` | While a call rings, every few seconds | The ring |
+
+### 1.3 The stale-state bugs and their root causes
+
+The ROADMAP's examples, all fixed in the 2.0.0 rounds but one, and what this round found in the code.
+
+| Bug | State | Root cause | What the store changes |
+|---|---|---|---|
+| A thread's count lost on the Linux row after a newer message was read | Fixed | The row's count is the server's number patched by two in-memory overlays (`read_marks`, `thread_floors`, `account_list.rs:72-75`) that every write path must re-apply; one that does not drops the count | The count is derived from one place on every change (section 2.4); no overlay to forget |
+| The Mac's Threads count missing for a conversation opened after the window drew | Fixed | The count lived in a Swift singleton (`ThreadCounts`) filled as a side effect of the timeline applying rows, not as state of the conversation | The count is a field of the conversation's row in the feed |
+| The ring's panel left after joining from the conversation | Fixed in `CallModel.swift:159` | The ring lived in two places: the core's `Ringer` and the Mac's panel; `begin_call` stopped the first without an event, so the second never heard | The ring is a store entity; the panel draws its state, so a ring stopped by any path goes from the screen |
+| A timeline snapshot unarchiving on the server (B1) | Fixed | A server write derived from watching state (the timeline's newest message was one's own) | Writes come only from intents; observing has no way to write (section 5) |
+| An archived conversation a new message brings back stays archived until the list's next refresh | **Open** (ROADMAP.md, "The sidebar") | The timeline hears the message at once through the chat's long poll, but the archive flag lives in the list, which only the 30 s poll refreshes; a group message without a mention makes no notification, so no Client Push either. Talk unarchives in the same request that posts the message **(lab)**: `GET /room/{token}` right after says `isArchived: false` | A message from someone else in an archived conversation marks it stale, and the planner fetches it (section 4) |
+| A thread's summary moving the read marker past unseen messages (S2) | Fixed | What is read was worked out from the rows on screen in two views, each with its rules | The read rules run once in the core on what the views report seen (section 2.4) |
+| The hover bar on two rows | Fixed | Each row kept its own hover: two owners of one fact | Not the store's: pointer state stays in the apps. The lesson (one owner per fact) holds inside a view too |
+
+**Found in this round (not reported before).**
+
+- **F1. An optimistic change can flicker back.** `AccountDriver::set_favorite` (`driver.rs:923-938`) and Linux's
+  `set_favorite` (`window.rs:1719-1739`) hold the new value before the request leaves and never hold it again after
+  the answer. `hold_change` counts lists asked for up to then (`account_list.rs:150-155`), and a list asked for after
+  the hold but answered before the server applied the favourite is taken as the server's word
+  (`keep_changes_made_here`, `:256-267`): the star goes off until the next list. A race the code allows; not seen in
+  use. The pending rule in section 3.3 (a fetch overrides only once it left after the intent *finished*) closes it.
+- **F2. A held conversation wipes the overlays.** `hold_change` upserts the whole conversation without re-applying
+  `read_marks` or `thread_floors` (`account_list.rs:150-155`), and `answered` re-applies the held conversations
+  after the overlays (`:139-146`). So a setting changed on the open conversation (its notifications, a favourite),
+  Mark Unread's answer or a conversation fetched again after a refusal (`bridge/timeline.rs:984-991`) drops the row's
+  thread count, and can raise its unread count above what the timeline has left, until a list asked for later (read in
+  the code, not reproduced). The store has no whole-conversation holds: pending is per field (section 3).
+- **F3. The open conversation's unseen thread replies are worked out from laid-out rows, twice:** in the bridge
+  (`timeline.rs:556-560`) and in Linux's view (`conversation.rs:2244`), each with its own `threads::Seen`, which is
+  why the call's chat and the main window disagree (ROADMAP.md, "Threads").
+- **F4. A read or a send on another device leaves notifications up for up to 15 minutes** with Client Push
+  connected (the analysis: no event comes; `updates.rs:40`). Fix 4, a pure rule being built beside this design, moves
+  into the store as it is (section 4.5).
+- **F5. A refused change is undone by fetching the whole list** (`refresh_fully` after a failed favourite, read or
+  unarchive, `driver.rs:877, 936, 967`): the person waits for the largest request there is to see one row
+  put back.
+- **F6. The open conversation is copied into each view** (Linux's `ConversationView::conversation` and `here`, the
+  Mac's `TimelineModel.here`), and each app applies a conversation fetched again (`ConversationEvent::Changed`) on
+  its own route (`window.rs:3256-3270`, `bridge/timeline.rs:984-987`).
+- **F7. The manual order is kept in two places:** Linux's `settings.json` (`manual_order`, per account) and the Mac's
+  `UserDefaults` (`manualOrder.<account>`). It is the account's, and belongs in the store.
+
+### 1.4 Talk's limits that shape the design
+
+- **No version per conversation, and no ETag on the list.** The list answers `X-Nextcloud-Talk-Hash` (the
+  capabilities') and `X-Nextcloud-Talk-Modified-Before` (the next cursor), no ETag, and a 200 to `If-None-Match`
+  **(lab)**. `lastActivity` is in seconds; the attendee's `lastAttendeeActivity` is not in the answer **(Talk,
+  `RoomFormatter.php`)**. So nothing tells two snapshots of one conversation apart except when they were fetched:
+  hence the request clock (section 3.3).
+- **An incremental list carries attendee changes.** `modifiedSince` keeps rooms with a call, rooms with activity
+  since, every one-to-one when statuses are asked, and rooms whose attendee changed since **(Talk,
+  `RoomController.php:282-301`)**: favourite, read marker, notification level, archive, important, sensitive, tags,
+  muted, hidden pin, permissions. Checked: an archive, a read marker and a favourite set on another device each came
+  in the next incremental list **(lab)**.
+- **A room change that posts no system message is missing from incremental lists.** A lobby timer set alone did not
+  come in the next incremental list; a description and the lobby's state did (they post a message) **(lab)**. Such a
+  change waits for the 5 min full list, or a targeted fetch.
+- **Client Push names nothing.** `notify_notification` and `notify_activity` carry no body **(talk-api `push.rs`)**,
+  and Talk sends no push messages of its own **(Talk: no `notify_push` use outside its setup check)**. A push event
+  can only lead to the notifications' list, whose entries name their conversation, or to a list.
+- **A group message without a mention notifies nobody** (no notification, so no push) **(analysis)**: only a list or
+  the chat's poll shows it. So the 30 s poll stays.
+- **One read marker per conversation, none per thread.** A thread's attendee has only its notification level
+  **(Talk, `ResponseDefinitions.php:830-833`)**.
+- **The HPB tells a user's sessions about the room list:** `roomlist` events (`invite`, `disinvite`, `update`) name
+  the room **(the signaling protocol's docs; Talk, `BackendNotifier.php:161-330`)**. `update` follows room property
+  changes, not attendee ones. Not checked on the lab's HPB.
+- **The federated copy of a conversation carries the host's server and token** (`remoteServer`, `remoteToken`)
+  **(Talk, `ResponseDefinitions.php:636-637`)**; `talk_api::conversations::Conversation` does not read them yet.
+- **Talk 24 has conversation tags** (`conversation-tags`, `tagIds` on the conversation, tags with `favorites` and
+  `other` as fixed ones) **(Talk)**: server state the sidebar's filters may use; the store models them as attendee
+  fields.
+
+## 2. The model
+
+### 2.1 The shape
+
+```text
+AppStore                                  (one per app run)
+├── accounts: AccountKey → AccountStore   (one per account signed in; one today)
+├── identities, pairs                     (whose message is one's own; one conversation seen from two accounts)
+├── app settings and app-wide intents     (status for all, settings for all)
+├── CallManager                           (one call at a time across accounts; call waiting and Hold)
+└── views and subscriptions               (the merged list, timelines, details: section 7)
+
+AccountStore
+├── account: details, capabilities, Talk's own settings, own status, connection, request clock
+├── conversations: token → Conversation   (server fields + pending fields + local facts)
+├── messages: token → runs                (Timeline, as today, for open ones; cached runs for the rest)
+├── threads: (token, root) → ThreadInfo   (+ seen, local)
+├── notifications: Inbox                  (server list, ETag, alerted)
+├── rings and missed calls                (section 8)
+├── intents: the queue                    (the outbox generalised: section 3.6)
+└── local facts: drafts, reading places, call layouts, scheduled here, manual order
+```
+
+The store is pure, in the pattern the core already has (`account_list`, `timeline`, `ringing`): functions take the
+state and an input (a server answer, an intent, an event) and return what changed. `AccountDriver` runs it: it does
+the requests the store asks for, feeds the answers in, and tells the subscribers. `ConversationDriver` keeps running
+an open conversation's chat (waiting, sending, uploads, signaling), with its output going into the store rather than
+to the views straight (stage 4).
+
+Proposed module layout:
+
+```text
+shared/vox-core/src/store/
+  mod.rs        AppStore, AccountStore, apply_* functions
+  keys.rs       AccountKey, ConversationKey, MessageKey, ThreadKey, RingKey
+  clock.rs      Clock: the account's request clock
+  pending.rs    Pending<T>, the override rule
+  intents.rs    Intent, Action, Origin, IntentId, each action's fields and endpoint
+  read.rs       read state: the marker, what was seen, unread counts, thread replies seen
+  refresh.rs    stale marks and the fetch planner
+  views.rs      the list's sections and order, the timeline's rows, details (from sidebar.rs, rows.rs)
+  calls.rs      rings, missed calls and the CallManager (section 8)
+  feed.rs       subscriptions, changes, effects
+  disk.rs       the Disk trait the store persists through
+shared/vox-disk/            a crate of its own: Disk on SQLite (section 6)
+```
+
+### 2.2 Keys
+
+```rust
+pub struct AccountKey(String);                                        // Account::key(): "user@host/path"
+pub struct ConversationKey { pub account: AccountKey, pub token: String }
+pub struct MessageKey { pub conversation: ConversationKey, pub id: i64 }
+pub struct ThreadKey { pub conversation: ConversationKey, pub root: i64 }
+pub struct RingKey { pub conversation: ConversationKey, pub call_start: i64 }   // one ring per call
+```
+
+Every new type takes a `ConversationKey`, never a bare token, from stage 0, with one account. A token is unique on a
+server, not across servers.
+
+### 2.3 Entities
+
+| Entity | Key | Server truth | Local only | Derived (never stored as truth) | Kept |
+|---|---|---|---|---|---|
+| Account | `AccountKey` | Capabilities, Talk's user settings (read privacy, typing privacy, unarchive mode, sort order), own status and message, statuses offered | Label and colour (multi-account), trusted certificates | Banner, `Here` per conversation | Config (account list), data |
+| Conversation | `ConversationKey` | Room fields: name, type, description, last activity, last message, call (`hasCall`, `callStartTime`, `callFlag`), lobby, read-only, permissions, listable, expiry, `remoteServer`/`remoteToken`. Attendee fields: read marker, unread count, unread mention (direct), favourite, archived, important, sensitive, notification level, call notifications, tags, hidden pin, muted until, participant type, `lastCommonReadMessage` | Pending fields; manual order place | The row: preview, unread shown, new thread replies, badge, section, `Here` | Cache (snapshot), data (manual order) |
+| Messages | `MessageKey`, in runs per conversation | Messages, reactions, edits, deletions, the thread a message is in | Outgoing messages (the outbox) until confirmed | Rows (`rows::layout`), "New Messages" line | Cache (runs), data (outbox) |
+| Read state | `ConversationKey` | The marker, the unread count, `lastCommonReadMessage` | What the views have seen and not sent; thread replies seen past the marker (`threads::Seen`); Mark Unread from Here's hold | Unread shown on the row, the jump button's count, new replies per thread | Data (thread seen) |
+| Threads | `ThreadKey` | `ThreadInfo`: title, last message, replies, last activity; the thread's notification level | Seen up to (above) | "2 new replies", the pill, the Threads count | Cache (infos) |
+| Archive | Conversation field | `isArchived` | Pending | Section | With the conversation |
+| Settings | App / account / conversation | Talk's user settings; per conversation: attendee fields above; per thread: its level | The app's settings (`settings.json`) | The value shown where app and accounts differ | Config, server |
+| Calls | `ConversationKey` | The call's flags from the list; peers and their sessions from the call API and signaling | This client's call (`CallControls`), leaves not confirmed | "In this call on another device" (the analysis's Fix 6) | No |
+| Rings | `RingKey` | The `call` notification (where the notifications app runs), `notification-state`, the call's end | Declined here, rang out here | Ring or not (the gate) | No |
+| Missed calls | `RingKey` | The call ended without this account | Shown, dismissed | The announcement | No (the system keeps posted ones) |
+| Notifications | `(AccountKey, id)` | The list and its ETag | Alerted (by target), the first list seen | What to post and withdraw | No |
+| Intents | `IntentId` | The answer | The queue and each one's state | Pending fields | Data (messages and those that must survive) |
+| Drafts, reading places, call layouts, scheduled here | `ConversationKey` | Scheduled messages themselves are the server's | All of them | | Data, cache (places) |
+
+### 2.4 Server truth, local facts, derived values
+
+**A conversation as shown** is worked out on every change, never patched in place:
+
+```text
+shown = server snapshot
+      + pending fields (section 3), each until a later fetch says otherwise
+      + newest message: the larger by id of the list's lastMessage and the timeline's newest
+        (Talk keeps some out of the list's last message, an unpin's notice: today's `followed`)
+      + unread: the read rules below
+```
+
+**The read rules** (today spread over `ReadMark::lowers`, `threads_unread`, `floor_threads` and the views):
+- The server's count, unless a pending read marker knows better: the server has not taken it, has nothing newer than
+  the timeline had when it was set, and counts more than the timeline has left (`ReadMark::lowers`,
+  `account_list.rs:34-39`, unchanged).
+- At least the thread replies not seen: replies held in the conversation's messages (open or cached), from others,
+  in a thread whose summary has not been seen up to them (`threads::Seen`), at or before the server's marker. This is
+  what Talk cannot hold, merged over its count; with the seen marks kept on disk it holds after the conversation is
+  closed and after a restart, which ROADMAP.md's "Threads" asks for.
+- One conversation has one `ReadMarker` (what is seen, its hold for Mark Unread from Here) and one `Seen` in the
+  store, whatever the number of views: each view reports what it has on screen (`seen(newest, keys on screen)`), and
+  the store merges. The call's chat and the main window then agree.
+
+**Kept local because Talk cannot hold it:** thread replies seen past the one read marker; drafts; the outbox until
+confirmed; reading places; call layouts; the manual order; messages scheduled here (to unarchive once posted, Vox
+Nubis's own rule); what has alerted; a ring declined or rung out here; an account's label and colour; which of two
+paired copies is shown.
+
+**What stays in the apps:** the window's size and place, the sidebar's width, the selection and the keyboard's
+focus, scroll positions (a reading place is the store's once saved), the pointer and hover, open menus and popovers,
+toasts' timing, the platform's notifications and sounds.
+
+### 2.5 Views over the store
+
+A view is a query with parameters, whose result the feed diffs (section 7):
+- **The list:** accounts (all, or one: the per-account filter and the Mac's Focus filters), what to show (all,
+  unread, favourites, archived, a tag: the sidebar's filter), the order (Talk's or Vox Nubis's orders, manual), the
+  search text, and the row to keep where it is (Show Unread keeps the selected row until the selection moves, today
+  the Mac's `keepingSelected`). Rows are ordered as today (`sidebar::sections`, `ConversationList::sorted_by`); the
+  order held under the pointer stays the apps' (it is about the pointer), with `sidebar::held_order` doing the work.
+- **A timeline:** one conversation's rows (`rows::layout`), its typing line, pin, unread below, threads with new
+  replies.
+- **Threads, details, the account's summary** (banner, own status, the Dock's and the top bar's counts, the archive's
+  badge), **calls** (rings, missed calls, this client's call, call waiting).
+
+The merged list of several accounts is the list view over every `AccountStore`, with one row for a federated pair
+(section 9).
+
+## 3. Intents and the pending layer
+
+### 3.1 The type
+
+```rust
+pub struct Intent {
+    pub id: IntentId,           // unique in the app run; kept with the intent on disk
+    pub origin: Origin,         // who asked (section 5)
+    pub action: Action,         // what, on which ConversationKey or AccountKey
+}
+
+pub enum IntentState {
+    AwaitingConfirmation,       // an agent's send, until the person confirms in the app (section 10)
+    Waiting,                    // queued: offline, or behind another in its lane
+    InFlight { sent: Clock },
+    Done { finished: Clock },   // answered; its pending fields stay until a later fetch
+    Failed { words: String, kind: FailureKind },
+}
+```
+
+`AccountDriver::act(intent) -> IntentId` is the one way in, for both apps and the bridge (`Account.act`), with the
+outcome in the feed (section 7). Where the caller needs the answer itself (a new conversation's token, a poll's id),
+`act_and_wait` returns it too.
+
+### 3.2 The intents
+
+What each one shows at once, what ends it, and how it coalesces. "Pending" is the fields shown before the server
+answers; "answer-first" means nothing changes on screen until the server answers (the intent still exists, for
+ordering, failure and the log).
+
+| Intent | Talk endpoint | Pending | Answer | Coalesces | Undo | Survives a restart |
+|---|---|---|---|---|---|---|
+| `SetFavorite` | `POST/DELETE room/{t}/favorite` | `is_favorite` | None (no conversation): stays pending until a later fetch | A newer one not yet sent replaces it | The opposite | No |
+| `SetArchived` | `POST/DELETE room/{t}/archive` | `is_archived` | The conversation | As above | The opposite (Linux's toast) | No |
+| `SetImportant`, `SetSensitive` | `room/{t}/important`, `sensitive` | The field | The conversation | As above | The opposite | No |
+| `SetNotificationLevel`, `SetCallNotifications` | `room/{t}/notify`, `notify-calls` | The field | The conversation | As above | The level before | No |
+| `SetTags` | Talk 24's tags | `tag_ids` | The conversation | As above | The tags before | No |
+| `MarkRead { up_to }` (row, notification, timeline seen) | `POST chat/{t}/read` | The marker with the timeline's left count | The conversation (`federation-v1`) or none | To the largest; never behind the server's | `MoveReadMarker` to the marker before | No |
+| `MarkUnread` (row) | `DELETE chat/{t}/read` | Unread shown as the server answers | The conversation, or a list without `federation-v1` | No | `MoveReadMarker` | No |
+| `MarkUnreadFrom { message }`, `MoveReadMarker { to }` | `POST chat/{t}/read` | The marker, the hold | As above | A barrier: nothing coalesces across it | Each other | No |
+| `HidePin`, `Pin`, `Unpin` | `pin` endpoints | Hidden pin; the message's pin | The message or none | No | The opposite | No |
+| `Leave`, `DeleteConversation` | `DELETE room/{t}/participants/self`, `DELETE room/{t}` | Answer-first; then the conversation's absence is pending against older lists (today's `gone_here`) | None | No | None | No |
+| `StartOneToOne`, `CreateConversation` | `POST room` | Answer-first; then its presence is pending against older lists (today's `changed_here`) | The conversation | No | None | No |
+| Room settings: rename, description, lobby, read-only, listable, password, permissions, expiry, mention permissions, picture | `room/{t}/...` | Answer-first (a moderator's change, refused often; the details show a spinner) | The conversation | No | None | No |
+| Participants: add, remove, promote, demote, ban | `room/{t}/participants...`, `ban` | Answer-first | The participant or none | No | None | No |
+| `Send` (text, reply, thread reply, private reply), `SendFile`, `SendVoice` | `POST chat/{t}`, the attachment flow | The outgoing message in the timeline (today's outbox entry) | The message | No: order is kept (PRINCIPLES.md, 1) | Take Back before it leaves | **Yes** |
+| `Edit`, `DeleteMessage`, `React`, `Unreact` | `chat/{t}/{id}`, `reaction/{t}/{id}` | The message as changed | The message | A reaction toggled twice before it leaves cancels out | The opposite | Today no; decision D5 |
+| Polls: create, vote, close | `poll/{t}` | Answer-first | The poll | No | None | No |
+| Scheduled messages: schedule, change, delete; reminders | `chat/{t}/schedule...`, `reminder` | Answer-first | The message | No | Delete | No |
+| Threads: rename, level | `chat/{t}/threads/{id}` | The title; the level | The thread | A newer level replaces | The level before | No |
+| `SetStatus`, `SetStatusMessage`, `ClearStatusMessage` | `user_status` | The own status | The status | Newer replaces | The status before | No |
+| `SetTalkSetting` (read privacy, typing privacy, unarchive mode) | `settings/user` | The setting | None | Newer replaces | The value before | No |
+| Calls: answer, decline, hold, resume, leave | `call/{t}` and signaling | The call manager's state (section 8.4) | The join's answer | No | None | No |
+
+App-wide intents (multi-account, section 9) are one intent fanned out to one per account, each with its own state;
+the person sees one outcome with the accounts it failed for.
+
+### 3.3 Pending per field, and when the server wins
+
+```rust
+/// Ticks when a request leaves for this account's server: a list, a room, an intent.
+pub struct Clock(u64);
+
+pub struct Pending<T> { pub value: T, pub intent: IntentId, pub state: IntentState }
+
+impl<T> Pending<T> {
+    /// Whether a value of this field fetched by a request that left at `sent` replaces this pending one.
+    pub fn yields_to(&self, sent: Clock) -> bool {
+        matches!(self.state, IntentState::Done { finished } if sent > finished)
+    }
+}
+```
+
+**The rule.** Each fetch (a list, `GET /room/{token}`, the notifications) records the clock as it leaves. Each
+intent records the clock as it leaves and again as its answer is applied (`finished`). A server value of a field
+replaces that field's pending value only when the fetch left after the intent finished. A value fetched earlier, or
+while the intent was waiting or on its way, is kept as the server's snapshot underneath and shown once the pending
+field goes.
+
+**The intent's own answer** is a snapshot taken at `finished`: where it carries the conversation, its fields
+replace the pending ones it touched (the server has spoken for that moment), and the others pending stay.
+
+**The read marker** yields by its own rule as well as the clock: once the server's marker is at or past it, or the
+server has messages newer than the timeline had when it was set (today's `ReadMark::lowers`).
+
+**Absence and presence** are fields too: a conversation left here is absent, pending against lists that left before
+the leave finished; one made here is present the same way. This is today's `gone_here` and `changed_here`
+(`account_list.rs:68-71`) without holding a whole conversation.
+
+**Why per field.** Holding a whole conversation (today's `hold_change`) keeps an old unread count, last message and
+call state along with the one field changed (F2), and needs every overlay re-applied after it. Per field, the server's
+snapshot keeps moving under the pending field.
+
+**Two intents on one field:** the newer is shown; a waiting older one is dropped unsent where the action coalesces
+(the table); one already on its way goes, and its answer is taken for the fields no newer intent touches.
+
+### 3.4 Failure and undo
+
+- **A refusal or a failure** ends the intent as `Failed` with the core's words (`failure::say`, as today), drops its
+  pending fields so the server's snapshot shows again, and marks the conversation stale (section 4), so it is fetched
+  alone rather than with the whole list (F5). The feed says it once (`IntentOutcome::Failed`), and the app shows it
+  as it does today (a toast on Linux, the sheet's or the window's notice on the Mac).
+- **A refusal that says the person may no longer do this** (403, 412, `failure::Kind`) also fetches the conversation,
+  as `ConversationEvent::Changed` does today, so `Here` follows.
+- **A signed-out answer** (401) stops everything as today.
+- **Undo** is a new intent with the person as its origin (the toast's Undo is a person's action), built by
+  `Action::undo(&self, before: &Conversation) -> Option<Action>` from the value before. It is never a rollback of the
+  first intent's request.
+
+### 3.5 Ordering
+
+- **Lanes.** Intents on one conversation go in order within their lane: **messages** (sends, edits, deletions,
+  reactions: first in, first out, as the outbox is today; a file's upload runs beside, as it does today), and **state**
+  (everything else on the conversation: per field, newest wins). Lanes of different conversations, and the account's
+  own lane (status, Talk settings), run side by side.
+- **Barriers.** `MarkUnreadFrom` and `MoveReadMarker` are barriers in the state lane: a `MarkRead` queued after one is
+  not merged into one queued before it.
+- **Across accounts** nothing is ordered; an app-wide intent's parts go in each account's lane.
+
+### 3.6 The outbox as the intents' queue, and offline
+
+The outbox (`Timeline::outbox`, kept on disk before each send, tried again every 10 s, `session.rs`) is the messages
+lane of the intents' queue. Its rules stay as they are: a send whose outcome is unknown is unconfirmed and checked for
+its echo before it goes again (PRINCIPLES.md, 2); failed sends stay with Retry, Discard and Take Back. What changes is
+where it lives (the store's queue and its table on disk, section 6) and that other intents share its machinery.
+
+**Offline.** While the server cannot be reached:
+- Sends wait in the queue, on disk, as today.
+- State intents show at once as pending (the row moves, the star lights) with the waiting look the pending message
+  has, wait in memory, and go when the connection is back. One that has waited longer than a limit (10 minutes is the
+  proposal), or whose run ends, is dropped with a notice ("Not archived: the server could not be reached"), its
+  pending fields with it. Decision D5: today state intents fail at once offline.
+- Answer-first intents fail at once offline, as today, with the core's words.
+
+## 4. Refresh
+
+### 4.1 Stale marks
+
+```rust
+pub enum Stale {
+    Conversation(ConversationKey),   // fetch GET /room/{token}
+    List,                            // an incremental list
+    FullList,                        // the full list
+    Notifications(AccountKey),       // the notifications, with their ETag
+}
+```
+
+The store marks; the planner (`store::refresh`) turns marks into requests: within a quarter of a second, or at once
+for the open conversation, it fetches each stale conversation alone while there are a few (four is the proposal),
+and one incremental list instead where there are more. One list or room fetch per conversation at a time; a mark made
+while one is on its way asks for another after it, as `AccountList::request` does for the list.
+
+A conversation's fetch records the clock like any fetch, replaces only that conversation, and does not move the
+list's cursor or remove anything. A 404 for it (not a 401, not a failure) removes the conversation: deleted, or the
+account removed from it. This shortens ROADMAP.md's "A conversation deleted elsewhere ... waits for the full list"
+wherever something marks it stale.
+
+### 4.2 What each event marks
+
+| Event | Marks | Why |
+|---|---|---|
+| An intent answered with the conversation | Nothing | The answer is a snapshot |
+| An intent answered without it (favourite, a read without `federation-v1`) | Nothing at once | The pending field holds until a later fetch; the next poll ends it |
+| An intent failed | The conversation | Section 3.4 |
+| A new message from someone else in an archived conversation (the chat's poll, the ring's wait) | The conversation | Talk unarchives as the message is posted, by the account's unarchive mode **(lab)**; the store does not predict it (PRINCIPLES.md, 5) |
+| A system message that changes the conversation (`conversations::changes_conversation`: read-only, the lobby, a moderator, a call) | The conversation | Moved from both apps into the core (today `window.rs` and the bridge each fetch) |
+| `call_started`, `call_ended`, `call_ended_everyone`, `call_missed` in a chat being read | The conversation | The call's flags; the ring's end (section 8) |
+| A notification added about a conversation (message, mention, reply, reaction, invitation, call) | The conversation | Its unread count, mention, call |
+| A notification gone (read, dismissed or joined on another device) | The conversation | Read or joined elsewhere; Talk processes call notifications when the account joins **(analysis)** |
+| `notify_notification` | Notifications | Push names nothing (section 1.4); the notifications' diff marks conversations |
+| `notify_activity` | List | Names nothing |
+| A read marker that rose in any snapshot (list, room, answer) | Notifications, and withdraws locally at once | Fix 4 (section 4.5) |
+| The HPB's `roomlist`: `invite`, `update` / `disinvite` | The conversation / the conversation (removed on 404) | Only with an account-level HPB session, decision D8 |
+| The window comes back after a minute | Full list | As today (`due_on_return`) |
+| The network comes back; push connects or drops | List and notifications | As today (`updates::Schedule`) |
+| Timers | List every 30 s (5 min offline); full list every 5 min; notifications every 15 min with push, 30 s without | As today: a group message without a mention, and a conversation that went, are heard no other way |
+
+### 4.3 What stays as it is
+
+- **The polls.** Targeted refresh shortens the time to the events that arrive; it cannot replace the 30 s list,
+  which is the only way to hear a group message without a mention, nor the 5 min full list, the only way to hear a
+  conversation that went where nothing else says so. The design does not lengthen either.
+- **`includeStatus=true` on every list** makes every incremental list carry every one-to-one, for their people's
+  statuses (`talk-api/src/conversations.rs:23`; Talk, `RoomController.php:284-287`). Correct, but the largest part of
+  a quiet poll; asking for statuses on every other poll is a separate, measured change, not the store's.
+- **ETags:** the notifications keep theirs; Talk has none for the list or a room (section 1.4).
+
+### 4.4 Talk's limits, restated as rules
+
+- A snapshot is ordered only by when its request left (no version): the clock rule.
+- Attendee changes made on another device arrive in the next incremental list **(lab)**; a room change that posts no
+  system message waits for the full list or a targeted fetch **(lab)**.
+- One read marker: a folded thread reply passed by it is the store's to remember (section 2.4).
+
+### 4.5 Fix 4 in the store
+
+The analysis's Fix 4 (`ListChanges.read_further` with `a_read_marker_moved_elsewhere_names_its_notifications`) is
+being built in `AccountList::answered` beside this design. In the store the same pure rule runs on every snapshot
+that carries the read marker, not only lists: a room fetch, an intent's answer. When the server's marker rises, the notifications
+about messages at or before it (not reactions, not calls: Talk drops chat notifications at or before the marker when
+the list is next read, but keeps reactions **(analysis, Talk `Notifier.php:520-531`)**) are withdrawn from the
+desktop at once and the notifications are marked stale, so the server's list confirms it.
+
+## 5. Writes only from the person's actions
+
+**The rule** (ROADMAP.md, B1's lesson): the app writes to the server because the person did something, never because
+it saw something. A server answer, a list, a timeline snapshot, a notification or a signaling event never causes a
+write.
+
+**Origins.** Every intent says why it exists:
+
+```rust
+pub enum Origin {
+    /// The person did it: which kind of gesture, for the log and the tests.
+    Person(Gesture),                     // Click, Key, Menu, Drag, NotificationAction, Undo, Confirm
+    /// An agent through MCP's Act, confirmed by the person where the action needs it (section 10).
+    Agent { client: String, confirmed_by_person: bool },
+    /// A consequence of an intent the person made, named here so the list stays short.
+    Consequence { of: IntentId, rule: ConsequenceRule },
+    /// What the protocol needs, not a change of state the person sees.
+    Protocol(ProtocolWrite),
+}
+```
+
+The non-person writes, the whole list, each written down in ARCHITECTURE.md with its reason:
+
+| Write | Origin | Why it is allowed |
+|---|---|---|
+| Unarchive after the person wrote in an archived conversation, also once a message scheduled here is posted | `Consequence` of the send | SPEC.md, "Archived conversations": writing says it is in use again |
+| Dismissing a conversation's notifications once the person read it | `Consequence` of the read | History and waiting never mark them read |
+| The read marker following what the person has seen | `Person(Seen)` | Seeing on screen while the window is active is the person's act (SPEC.md, "The read marker") |
+| Session state (active, inactive), joining the conversation's room for chat signaling, the status heartbeat, leaving a call on quit, leaves tried again | `Protocol` | Presence and protocol, not state the person changes |
+| Unarchive on New Messages given at connect (B2) | `Protocol(UnarchiveDefault)` | Decided with the maintainer; told once, with Undo (ROADMAP.md, "Waiting for the maintainer") |
+
+**How it is enforced.**
+- **Types.** Server snapshots enter through `apply_*` functions that take `&mut AccountStore` and the answer and
+  return what changed; they get no `Client` and no intent queue, so they cannot write. Only `act` enqueues, and only
+  the driver's intent runner holds the client's write methods. Talk-api's write methods take an `&IntentTicket`
+  (made by the runner from the intent being sent), so a write without an intent does not compile; the protocol
+  writes have tickets of their own kinds.
+- **Tests.** `observing_never_writes`: the driver against the `counting_server` harness (`driver.rs` tests) fed
+  lists, room answers, notifications, push events, chat pages and signaling events, random and recorded, with no
+  intent; the server must see no `POST`, `PUT` or `DELETE` but the protocol's (session state, heartbeat), which the
+  test names. Run in every stage from stage 0, and again with every new event kind.
+- **Review.** The adversarial review before each release checks the list above against `Origin`'s uses; the apps'
+  code calls `act` only from a gesture's handler (an action, a button, a menu, a key, a notification's action), never
+  from `onChange`, `didSet`, `.task`, an observer or a GTK `notify` signal. `mac/check.py` gains a check that flags
+  `act(` inside those Swift constructs; Linux's is a review item.
+
+## 6. Persistence
+
+### 6.1 One layer: SQLite
+
+**Recommendation: SQLite**, through `rusqlite`, with SQLite compiled in (`bundled`), WAL mode, in a crate of its
+own (`shared/vox-disk`) implementing the store's `Disk` trait, so `vox-core` stays pure Rust and its portability
+check (`cargo check -p talk-api -p vox-core --target aarch64-apple-darwin`) is untouched.
+
+Why, against files (today's JSON written whole and renamed):
+- **One transaction for what belongs together:** an intent queued with its pending fields, a page of messages with
+  its run's bounds, the cursor with the list it came with. Files give one file at a time.
+- **Writes of what changed,** not whole files: a new message is a row, not the conversation's 400 cached messages
+  written again; better for the battery (PRINCIPLES.md, 14) and the SSD.
+- **Search offline** with FTS5 over cached messages, which files cannot give without loading everything.
+- **An offline start** reads the list and the newest run of each conversation in a few queries.
+- **Many small files** become two per account; signing out deletes them.
+
+Against a pure-Rust store (`redb`, a key-value store): no SQL, no full-text search, and a format few tools read when
+something goes wrong. Against the system's SQLite: one version and FTS5 everywhere is what PRINCIPLES.md, 11,
+"Compatibility before size", asks; the release tarball, the Flatpak, Homebrew and the Mac app all compile C already
+(opus, libvpx, the audio processing). Decisions D1 and D2.
+
+**Flatpak:** no impact; the database is in the app's own data and cache folders. **The Mac's sandbox:** the
+container's folders, as today.
+
+### 6.2 Files
+
+Per account, under the platform's folders (`files::Paths`):
+- `data/<account>/state.sqlite3`: **what must survive** (the intents' queue with the outbox, drafts, thread replies
+  seen, messages scheduled here, call layouts, the manual order, the agents' log).
+- `cache/<account>/cache.sqlite3`: **what may go** (conversations' snapshots and the list's cursor, messages and runs,
+  threads, reading places, the search index). The OS may empty the cache folder (the Mac's `Caches`); the app then
+  starts as after a first sign-in, losing nothing typed.
+
+Both are opened in one connection (`ATTACH`), so a query can join them. App-wide: `config/accounts.json` (the
+accounts signed in, their labels and colours, trusted certificates: today's `account.json`, made a list) and
+`config/settings.json`, which stays a file (decision D4). Go To's learning stays in its file (it is the `quickpick`
+crate's, and app-wide).
+
+### 6.3 Schema sketch
+
+```sql
+-- state.sqlite3: what must survive
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);         -- schema version, what was migrated
+CREATE TABLE intents (
+  id INTEGER PRIMARY KEY, lane TEXT NOT NULL, token TEXT, action TEXT NOT NULL,   -- action: JSON of Action
+  origin TEXT NOT NULL, state TEXT NOT NULL, queued_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0, error TEXT);                    -- today's Outgoing rows live here
+CREATE TABLE drafts (token TEXT PRIMARY KEY, draft TEXT NOT NULL);
+CREATE TABLE thread_seen (token TEXT NOT NULL, root INTEGER NOT NULL, seen INTEGER NOT NULL, PRIMARY KEY (token, root));
+CREATE TABLE scheduled_here (token TEXT NOT NULL, id TEXT NOT NULL, send_at INTEGER NOT NULL, PRIMARY KEY (token, id));
+CREATE TABLE call_layouts (token TEXT PRIMARY KEY, layout TEXT NOT NULL);
+CREATE TABLE manual_order (place INTEGER PRIMARY KEY, token TEXT NOT NULL UNIQUE);
+CREATE TABLE agent_log (id INTEGER PRIMARY KEY, client TEXT NOT NULL, at INTEGER NOT NULL, intent INTEGER, what TEXT NOT NULL);
+
+-- cache.sqlite3: what may go
+CREATE TABLE conversations (token TEXT PRIMARY KEY, snapshot TEXT NOT NULL,       -- the server's JSON
+  last_activity INTEGER NOT NULL, archived INTEGER NOT NULL, favorite INTEGER NOT NULL, sensitive INTEGER NOT NULL);
+CREATE TABLE list_cursor (id INTEGER PRIMARY KEY CHECK (id = 1), modified_before INTEGER, talk_hash TEXT, last_full INTEGER);
+CREATE TABLE messages (rowid INTEGER PRIMARY KEY, token TEXT NOT NULL, id INTEGER NOT NULL, at INTEGER NOT NULL,
+  actor_type TEXT NOT NULL, actor_id TEXT NOT NULL, thread_id INTEGER, body TEXT NOT NULL, UNIQUE (token, id));
+CREATE TABLE runs (token TEXT NOT NULL, from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, PRIMARY KEY (token, from_id));
+CREATE TABLE threads (token TEXT NOT NULL, id INTEGER NOT NULL, info TEXT NOT NULL, last_activity INTEGER NOT NULL, PRIMARY KEY (token, id));
+CREATE TABLE reading_places (token TEXT PRIMARY KEY, place TEXT NOT NULL);
+CREATE VIRTUAL TABLE message_text USING fts5(text, content='messages', content_rowid='rowid',
+  tokenize='unicode61 remove_diacritics 2');                           -- not for sensitive conversations
+```
+
+Snapshots and messages are kept as the server's JSON (the `talk_api` types serialised), with the columns the start and
+the search need beside them: the schema does not follow every field Talk adds.
+
+**Writing.** One writer task per account takes batches from the store: an intent is written before it is sent (as
+the outbox is today); the rest is written at most once a second while it changes (today's cache: at most every ten
+seconds), and on quit. **Limits:** the runs per conversation as today (`CACHED_RUN`, `CACHED_RUNS`, `timeline.rs:171-177`);
+conversations not opened for 90 days lose their messages (a proposal). **Versions:** `meta.schema`; a cache of another
+version is dropped and fetched again; the state file is migrated forward by numbered steps, each tested.
+
+### 6.4 Migration from today's files
+
+On the first start of the stage that brings the database, per account, in one transaction:
+
+| Today | Into | How |
+|---|---|---|
+| `data/<account>/outbox/<token>.json` | `intents` | Every `Outgoing`, in order, state as it was (unconfirmed stays unconfirmed) |
+| `data/<account>/drafts/<token>.json` | `drafts` | As they are |
+| `data/<account>/call-layout/<token>.json` | `call_layouts` | As they are |
+| `cache/<account>/place/<token>.json` | `reading_places` | As they are |
+| `cache/<account>/timeline/<token>.json` | `messages`, `runs` | Read with today's reader (`files.rs:172-185`), both versions |
+| `settings.json`'s `manual_order` (Linux), `UserDefaults`' `manualOrder.<account>` (the Mac, through the bridge) | `manual_order` | The app hands it over once |
+
+The old files are renamed (`.migrated`), not deleted, for one release, so going back to the release before finds the
+outbox and the drafts; the release after deletes them. A migration that fails leaves the files as they were and runs
+the store without a disk for that run, saying so in the log.
+
+### 6.5 Offline start, reading and search
+
+- **Start:** the accounts, the list from `conversations` (the rows drawn at once, the banner saying it is not
+  connected), drafts and the queue; each conversation opened shows its cached runs (as today). The first fetch
+  replaces the list. This is ROADMAP.md 2.1's "A cached conversation list" on Linux, for both apps.
+- **Reading offline:** every cached run, every conversation in the list; opening one not cached says it needs the
+  server.
+- **Search offline:** FTS over cached messages, sensitive conversations left out, shown as Go To's local results at
+  once with the server's below (docs/palette.md, "Message mode": "local results at once, the server's below").
+
+### 6.6 Privacy
+
+The database holds message text, as today's cache does: files private to their owner (0600, folders 0700, as
+`files.rs` makes them). Signing out closes and deletes both files with their `-wal` and `-shm`. `PRAGMA
+secure_delete = ON` on the cache, so pages freed while signed in do not keep text. SECURITY.md says what is kept.
+
+## 7. The bridge as a feed of changes
+
+### 7.1 Shape: a wake, then a take
+
+```rust
+/// Told that something changed for this subscription. At most one wake is outstanding: until `take`, further
+/// changes only mark it.
+pub trait Listener: Send + Sync { fn changed(&self); }
+
+pub struct Subscription { /* the view's parameters, what was delivered */ }
+impl Subscription {
+    pub fn set_view(&self, view: View);   // the list's accounts, filter, order, search, row kept; a conversation
+    pub fn take(&self) -> Changes;        // what changed since the last take, as diffs of what was delivered
+}
+
+pub struct Changes {
+    pub reset: bool,                                     // first take, or too far behind: everything, no diff
+    pub list: Option<ListDiff>,                          // per section: removed, inserted, moved, changed rows
+    pub timelines: Vec<(ConversationKey, TimelineDiff)>, // rows::changes, as the bridge's TimelineChange today
+    pub threads: Vec<(ConversationKey, ThreadsDiff)>,
+    pub account: Option<AccountSummary>,                 // banner, own status, badges and counts
+    pub calls: Option<CallsState>,                       // rings, missed calls, this client's call, call waiting
+    pub intents: Vec<IntentOutcome>,                     // failed (words, kind), undo offered, waiting for confirmation
+    pub effects: Vec<Effect>,                            // one-shot: post, withdraw, sounds, a notice to say once
+}
+```
+
+**Recommendation: a wake, then a take** (decision D7). The core keeps, per subscription, what it last delivered (rows
+with their keys and fingerprints, as the bridge's timeline keeps the rows Swift shows today) and computes the diff from
+that to now at `take`. Several changes between two takes are one diff; nothing piles up. The alternative, pushing
+each change set as it happens (as `TimelineEvent` does today), needs a queue that can grow while the main thread is
+busy, and diffs that are merged or replayed in order.
+
+**Granularity: rows as drawn.** A `ConversationRow` (as `bridge/conversations.rs:103-143` has it, with the new
+thread replies and the account's label added), a timeline `Row` (`rows::layout`), a thread's row: the core makes
+them, as it does today, so Swift and GTK draw and never derive. Raw server objects do not cross.
+
+### 7.2 Threading and back-pressure
+
+- `changed` is called on the core's runtime. Swift hops to the main actor (`Task { @MainActor in model.apply(sub.take()) }`),
+  as `AccountListener.event` does today; Linux hops to GLib's main context.
+- `take` runs on the caller's thread (the main actor, GTK's main thread): a diff of the view's rows against what was
+  delivered, cheap for a list of hundreds and a timeline's laid-out rows. Where the rows need the platform's day and
+  clock (`TimelineListener.day`, `clock` today), the subscription holds a formatter the platform gave it, called
+  during `take` on the same thread.
+- **Back-pressure** is the single outstanding wake: a slow main thread gets one larger diff, never a queue of them.
+  Effects are a queue (they must not be lost), bounded: past 100, the oldest posts become one "and N more" post;
+  withdrawals are never dropped.
+- `reset` after a sign-in, a new subscription, or a view whose delivered state was dropped.
+
+### 7.3 What it replaces
+
+| Today (bridge) | In the feed |
+|---|---|
+| `AccountEvent::ListUpdated` + `Account.conversations(order, manual, filter, archivedBadgeAll)`, `Account.conversation(token)`, `Account.background()` | The list view's `ListDiff` and `AccountSummary` |
+| The row actions: `set_favorite`, `set_archived`, `mark_read`, `move_read_marker`, `mark_unread`, `set_notifications`, `leave` (`conversations.rs:394-460`) | `Account.act(Intent)`, outcome in `intents` |
+| The details' setters (`details.rs`, 21 functions), threads' (`threads.rs`, 13), scheduled messages' (`scheduled.rs`), polls' (`polls.rs`), status (`conversations.rs:545-603`) | `act`; their reads become views where they change while shown, queries where they are read once |
+| `TimelineChange.unread_threads`, `threads_unread` pushed into the list (`timeline.rs:556-560`), the Mac's `ThreadCounts` | Fields of the row and of the timeline view |
+| `AccountEvent::Ringing`, `RingEnded`; `Notifier.ring`, `ringEnded`, `withdrawRing` | `CallsState` (the ring's state, drawn by the panel), effects for the sound |
+| `AccountEvent::Notify`, `Withdraw` | Effects |
+| `AccountEvent::OwnStatus`, `Account.own_status()`, `statuses_offered()` | `AccountSummary` |
+| `TimelineEvent` (the timeline's events) | The timeline view's diffs; its one-shot events (a message taken back, an edit refused, a revealed message) become effects addressed to the view that asked, as `views` does today |
+| Pure helpers (words, labels, status looks, failure words, `held_order`, `step_conversation`) | Stay as they are |
+
+About 60 of the 326 functions go or become `act` and views; the helpers stay. `AccountListener` keeps the account's
+own events (sign-in, certificates, banner) or folds them into `AccountSummary`; that is the stage's call.
+
+### 7.4 Linux
+
+Linux calls the core straight (no uniffi), so it subscribes with a closure that wakes GLib's main context and takes
+the same `Changes`. `Window::render_list` becomes applying a `ListDiff` to the rows it keeps by token (`window.rs:48,
+58-62`), which is the shape it already has; the conversation view applies `TimelineDiff` as the Mac's table does.
+The view's own copies (F6) go.
+
+## 8. Calls and notifications in the store
+
+### 8.1 Notifications
+
+The account's `Inbox` (`notifications.rs`) moves into the `AccountStore` as it is, with its rules (the first list
+alerts nothing; a notification alerts once by target; withdrawn when gone; the page limit). What changes:
+- The diff marks conversations stale (section 4.2).
+- Fix 4 runs on every snapshot (section 4.5).
+- The analysis's Fix 2 (a reaction worded as a reaction, deduplicated by id) belongs in its rules before the store
+  and moves with them.
+- What to post is an effect worked out from the store, the app's settings (`Alerting`) and, with several accounts,
+  the account's Focus filter (section 9).
+- `call` notifications are a ring source (8.2).
+
+### 8.2 Rings
+
+**Where they come from** (the analysis's Fix 3, deferred to here):
+- **With the notifications app** (as Talk's own clients ring): a new `call` notification rings; its removal
+  (`call_gone`: Talk processes it when the account joins on any device **(analysis)**) ends the ring as answered
+  elsewhere, at once, without the chat wait; a new `call` notification for a call already known rings again (Talk's
+  ring again); a call with no notification does not ring. The server's own rules (`silentFor`, the lobby, file
+  conversations, the call's initiator, calls turned off) come with it for nothing **(analysis)**.
+- **Without it:** the list's `hasCall`, behind the analysis's Fix 1 gate (`ring_decision`: not one the account
+  started, not one it is in on another device, not silent, not a file conversation, calls on), as `Ringer::list`
+  with the gate.
+- The list's call flags show the call on the row and end it either way; `notification-state` is asked at once when a
+  ring starts and every 2 s after, with `stopped_by_the_account` before a stop is believed (`driver.rs:1147-1235`),
+  as the analysis proposes.
+
+**The ring entity** (`RingKey`: conversation and call start):
+
+```text
+Noticed (a call notification, or hasCall)
+  → Checking (the gate, the immediate notification-state)
+      → Withheld(why)                       (StartedByAccount, InCallElsewhere, Silent, FileConversation, CallsOff)
+      → Ringing { source, audible, caller }
+           → Answered here | Declined here  (local: Talk has no decline state)
+           → Elsewhere                      (the call notification gone, or a stop the account caused)
+           → RangOut (45 s; the call goes on: a missed call one can join)
+           → Missed (the call ended, or notification-state said missed)
+  RangOut → Over(missed) when the call ends
+  Ringing again: a new call notification for a known RingKey, from any state but Ringing
+```
+
+The panel, the ring's notification and its sound draw this state from `CallsState`; a ring that leaves `Ringing` by
+any path leaves the screen (the ring's panel bug cannot come back). Declining stays local (the analysis's boundary 3,
+decision D12).
+
+### 8.3 Missed calls
+
+An entity per `RingKey`, made when a ring ends `Missed` or `Over(missed)`, never for a call the account started or
+was in (the gate). Posted as an effect; dismissed when the conversation is opened or the call joined
+(`forget_missed`).
+
+### 8.4 One call manager above the accounts
+
+`CallManager` lives in the `AppStore`, not in any account:
+- **This client's call** (today `CallControls` in the driver's state, `driver.rs:200`, and its unconfirmed leaves),
+  keyed by `ConversationKey`, one at a time across accounts.
+- **Rings from every account** come to it; it decides how each shows: as a ring, or softly as call waiting during a
+  call, offering End & Answer, Hold & Answer and Decline (ROADMAP.md, "More than one account": designed once, needed
+  with one account too).
+- **Hold** is its state: the held call stays connected with the microphone and camera off, its sound muted, no video
+  received (unsubscribed with the HPB, muted locally peer to peer); Resume brings it back. The call window draws
+  "On hold: Design review".
+- **In a call shows every account in a call** (the status setting): the manager tells the app-wide status intent.
+- Intents: `Answer(RingKey)`, `AnswerHolding`, `AnswerEnding`, `Decline(RingKey)`, `Resume`, `Leave`. vox-call stays
+  below it, one call engine per account's session.
+
+## 9. More than one account
+
+What the store holds for it, so stage 1 does not paint it into a corner:
+- **Everything keyed by account** (section 2.2), one `AccountStore` each, one database pair each, one request clock
+  each, one driver each. The `AppStore` holds the map; one account is the case N = 1, not a special case.
+- **The merged list** is the list view over every account, with the account filter (one, all) as a parameter and the
+  account's label on the row. The Mac's Focus filters set the filter, and the Dock's count and the banners follow it
+  (the effects carry the account).
+- **Identities across accounts:** the set of one's actors (`users`/user id on each server, and the `federated_users`
+  ids under which one's other accounts appear) answers "is this message mine" everywhere. Code that compares
+  `actor_id` with the session's user id goes through it.
+- **Federated pairs:** a conversation whose `remoteServer` and `remoteToken` are another signed-in account's server
+  and a token in it is the same conversation seen from two accounts. One row (the copy the person chose, kept
+  locally; the host's by default is the proposal), notifications and unread counted once, the other copy kept quietly
+  for sending as the other identity. `talk_api` reads the two fields first; the probe ROADMAP.md asks for (the fields
+  across Talk versions, on two lab servers) comes before this part is built.
+- **App-wide intents:** `SetStatus { scope: AllAccounts }` and settings for all fan out to each account's lane, with
+  one outcome listing the accounts it failed for; an account's lasting override is a local fact the fan-out skips.
+  A status set elsewhere is not fought: nothing writes on observing.
+- **Capabilities per conversation:** `Here` takes the conversation's key and asks the store for that conversation's
+  capabilities (the account's, narrowed for a federated conversation), never the session's alone. Stage 1 makes this
+  the only way `Here` is computed.
+- **One call manager above accounts** (section 8.4).
+- **What stage 1 must already do:** keys with the account in them; the database per account; `act` taking keys; the
+  list view merging N stores; `Here` per conversation key; the `CallManager` type in the `AppStore` (even if it only
+  holds today's `CallControls` at first).
+
+## 10. What MCP needs from it
+
+ROADMAP.md, "Vox Nubis for AI agents": the app serves MCP on its own socket; Read, Act and Interface tools in groups.
+
+- **Read** is queries over the store, with an `Audience::Agent` that leaves out sensitive conversations and their
+  messages at the query, not in each tool:
+  - what is open and unread, the list: the list view's rows (all accounts, labelled);
+  - a conversation's messages before or since a point: the store's runs, fetched through the driver where not held;
+  - search: the offline index, then the server's search;
+  - threads, participants, shared items: the store's threads; participants and shared items fetched through the
+    driver.
+  Messages go to the agent marked as untrusted content.
+- **Act** is intents with `Origin::Agent`: `Send` (into a thread too), `React`, `MarkRead`, `SetStatus`. A send
+  starts in `AwaitingConfirmation`; the app asks ("Claude Code wants to send to Design review: ... Send / Cancel"),
+  and the person's Send is a `Person(Confirm)` intent that releases it; Cancel ends it. Agents are one more writer
+  through the same path as the person: the same lanes, pending fields, failures and log.
+- **What each agent did:** the `agent_log` table, written as each agent intent is queued and ends.
+- **Interface:** "what the app reports" (ROADMAP.md's order, step 2) is a subscription's `take` with `reset`: the same
+  rows on both apps, which is what lets agents verify the store's stages without screenshots alone.
+
+## 11. Stages
+
+ROADMAP.md's stages (the list and archive; read state and threads; the apps' derived state; targeted refresh),
+refined: a groundwork stage first, persistence as a stage of its own, the apps' derived state in two parts, and the
+smallest targeted refresh (the archived lag) moved into stage 1, where the list is. Each stage goes through the gate
+(clippy, `cargo test --workspace`, the i18n check; the Mac's unsigned build and `mac/check.py` where Swift or the bridge
+changes), docs in the same commits (ARCHITECTURE.md's "The store" section grows with each, SPEC.md where behaviour
+changes, `docs/parity.md`), and the lab on both apps, with the UI rules (a screenshot right after each action, again
+after about 40 s, then the reverse action). "Another device" below is curl with its own cookie jar as the same lab
+user, as the analysis did.
+
+### Stage 0: groundwork (no change a person sees)
+
+- **Scope:** `store` with keys, `Clock`, `Pending`, `Intent`/`Action`/`Origin` (the list's actions only), `Disk` as
+  a trait with an in-memory implementation; `AccountList` moved under `store` with its request counter as the
+  `Clock`; talk-api's write methods taking an `IntentTicket` (section 5); the replay harness.
+- **Files:** `shared/vox-core/src/store/{mod,keys,clock,pending,intents,disk}.rs`, `account_list.rs` (moved),
+  `driver.rs`, `shared/talk-api/src/lib.rs` and its write methods' signatures, their callers in `linux/` and
+  `shared/vox-bridge/` (mechanical), ARCHITECTURE.md ("The store", the non-person writes table).
+- **Moves out of the apps:** nothing.
+- **Tests:** `account_list`'s tests pass unchanged; `a_pending_field_is_kept_against_a_fetch_sent_before_the_intent_finished`;
+  `a_fetch_sent_after_the_intent_finished_is_the_servers_word`; `a_waiting_intent_never_yields`;
+  `observing_never_writes` (section 5).
+- **Lab:** `driver_contract` and `conversation_contract` against the lab's Nextcloud.
+- **Risk:** low; the tickets touch many call sites. **Back out:** revert the merge.
+
+### Stage 1: the conversation list and archive state
+
+- **Scope:** every attendee-level change on a conversation through `act` with per-field pending (favourite,
+  archive, important, sensitive, notifications, call notifications, tags, mark read and unread from a row, leave,
+  delete, a new one-to-one); whole-conversation holds gone (F1, F2); a refusal fetches the conversation, not the list
+  (F5); the list view in the core with its diffs (filters: all, unread, favourites, archived, tags; orders; search;
+  the row kept under Show Unread); `Here` per conversation key; the minimal targeted refresh: a message from someone
+  else in an archived conversation and a system message that changes the conversation mark it stale, and the planner
+  fetches it (the archived lag).
+- **Files:** `store/{intents,pending,views,refresh,feed}.rs`, `driver.rs` (row actions become `act`),
+  `sidebar.rs`, `conversations.rs`; `shared/vox-bridge/src/conversations.rs` (`act`, the list subscription),
+  `account.rs`; `mac/VoxNubis/App/ConversationList.swift`, `AccountModel.swift`, `Views/Sidebar.swift`;
+  `linux/vox-nubis/src/window.rs` (`mark_read_here`, `mark_unread_here`, `set_favorite`, `set_archived`,
+  `apply_conversation`, `render_list`), `conversation.rs`, `details.rs`, `palette.rs` (their calls).
+- **Moves out of the apps:** Linux's row actions (ROADMAP.md, "Chat": "Linux's row actions ... which the Mac takes
+  from `AccountDriver`"); the Mac's `keepingSelected` and the sections it re-reads after each `ListUpdated`; each
+  app's fetch on a system message that changes the conversation.
+- **Tests:** `a_list_sent_while_a_favourite_is_on_its_way_does_not_undo_it`;
+  `a_list_sent_after_the_favourite_finished_is_the_servers_word`;
+  `a_setting_answered_keeps_the_rows_read_mark_and_thread_count`;
+  `an_archive_refused_shows_the_server_value_and_says_why`; `a_refusal_fetches_the_conversation_not_the_list`;
+  `two_archives_before_the_first_left_send_only_the_last`; `undo_of_archive_is_an_intent_of_the_persons`;
+  `a_conversation_left_here_stays_out_of_older_lists`; `a_conversation_made_here_stays_in_older_lists`;
+  `a_message_from_someone_else_in_an_archived_conversation_fetches_it`;
+  `a_message_of_ones_own_in_an_archived_conversation_fetches_nothing`;
+  `the_list_view_moves_rows_rather_than_replacing_them`;
+  `show_unread_keeps_the_selected_row_until_the_selection_moves`; `the_filters_sections_and_counts` (each filter);
+  `observing_never_writes` with the new events.
+- **Lab, on Linux (GNOME VM) and the Mac (test VM):** archive and unarchive from the row, the header and the details,
+  with Undo; favourite from the row and the header; Mark Read and Mark Unread from the row; the notifications level;
+  each filter; another device archiving and favouriting (the row follows within 30 s); the network off and a
+  favourite (the words, the row back); Unarchive on New Messages at All Messages, the conversation archived and open,
+  another user writing (the row back in Conversations within about a second, the header's "Archived ·" gone).
+- **Risk:** high: the most used part of both apps. **Back out:** revert the merge; nothing on disk changes.
+
+### Stage 2: one persistence layer
+
+- **Scope:** `shared/vox-disk` (SQLite, section 6); the store loading at start and writing in batches; the intents'
+  queue with the outbox in it; drafts, reading places, call layouts, the manual order, messages scheduled here (closing
+  ROADMAP.md, "Chat": "A message scheduled in an archived conversation ... while the app is closed"); the cached list
+  for an offline start on both apps (closing ROADMAP.md 2.1's Linux item); the offline search index; the migration.
+- **Files:** `shared/vox-disk/` (new), `shared/vox-core/src/{files,drafts,reading_place,send_later,session}.rs`,
+  `store/disk.rs`, `driver.rs`, `conversation.rs`; `linux/vox-linux/src/store.rs`; `shared/vox-bridge/src/account.rs`,
+  `reading.rs`; the Mac's `manualOrder` hand-over; SPEC.md ("what it keeps"), SECURITY.md.
+- **Moves out of the apps:** the Mac's `manualOrder.<account>` and Linux's `manual_order` in `settings.json`.
+- **Tests:** `the_migration_keeps_the_outbox_in_order_with_its_states`; `the_migration_keeps_drafts_places_and_layouts`;
+  `a_failed_migration_leaves_the_files_and_runs_without_a_disk`; `the_old_files_are_renamed_not_deleted`;
+  `a_start_without_the_server_shows_the_cached_list`; `an_intent_is_on_disk_before_it_is_sent`;
+  `a_scheduled_message_posted_while_closed_unarchives_at_the_next_start`;
+  `signing_out_deletes_both_databases`; `an_emptied_cache_folder_starts_like_a_first_sign_in_and_keeps_the_outbox`;
+  `offline_search_finds_cached_messages_but_not_sensitive_ones`; `a_cache_of_another_version_is_dropped`.
+- **Lab, both apps:** an unsent message (the network off), quit, the update installed, the message still there and
+  sent once the network is back; a start with the server unreachable (the list drawn, the banner); search offline;
+  sign out and the account's files gone; the Flatpak on Linux (the database in its folders).
+- **Risk:** data loss in the migration. **Back out:** revert; the renamed files are taken back by a one-off rename in
+  the revert, or by the release before, which ignores the database.
+
+### Stage 3: read state and threads
+
+- **Scope:** one `ReadMarker` and one `threads::Seen` per conversation in the store, the views reporting what they
+  have seen; `MarkRead` from what is seen, `MarkUnreadFrom`, `MoveReadMarker` as intents; unread counts and new thread
+  replies derived in the core (section 2.4) for the row, the timeline's jump button, the Threads count and the pill;
+  thread replies seen kept on disk; Fix 4 on every snapshot.
+- **Files:** `store/read.rs`, `threads.rs`, `timeline.rs` (`ReadMarker`), `conversation.rs`, `views.rs`;
+  `shared/vox-bridge/src/timeline.rs` (no more `threads_unread` push), `threads.rs`; `mac/VoxNubis/App/TimelineModel.swift`
+  (`ThreadCounts` goes), `Views/MainWindow.swift`, `Views/ThreadPane.swift`; `linux/vox-nubis/src/conversation.rs`
+  (`read`, `unread`, `unread_threads`, `seen_threads` go), `threads_panel.rs`, `details.rs`.
+- **Moves out of the apps:** each view's read marker and `Seen`, the Mac's `ThreadCounts`, Linux's thread count
+  push (F3).
+- **Tests:** `a_reply_seen_in_the_calls_chat_is_seen_in_the_main_window`;
+  `a_folded_reply_passed_by_the_marker_stays_new_after_reopening`;
+  `a_folded_reply_passed_by_the_marker_stays_new_after_a_restart`;
+  `the_rows_thread_count_survives_a_setting_change_and_a_newer_read`;
+  `the_threads_count_is_there_for_a_conversation_opened_before_its_window`;
+  `a_summary_reads_up_to_its_root_only` (S2, moved); `mark_unread_from_here_holds_every_views_marks`;
+  `a_read_marker_moved_elsewhere_withdraws_its_notifications_not_reactions_or_calls`;
+  `a_room_fetch_with_a_higher_marker_withdraws_too`.
+- **Lab, both apps:** a thread reply folded off screen, a newer message read at the foot (the row and the pill keep
+  the reply); the call window's chat and the main window on one conversation (one seen); quit and reopen (the reply
+  still new); Mark Unread from Here and Undo; another device reading (the notifications go within seconds with Client
+  Push: the analysis's L7).
+- **Risk:** medium (the read marker is PRINCIPLES.md, 2's). **Back out:** revert; the `thread_seen` table is left
+  unread.
+
+### Stage 4a: the apps' derived state into the core (timeline, details, summary)
+
+- **Scope:** the open conversation, its `Here`, pins, typing line, unread below and details come from the store's
+  views; `ConversationEvent::Changed` handled in the core (F6); the account's summary (Dock badge, top bar, archive
+  badge) from `AccountSummary`; `ConversationDriver` writes into the store.
+- **Files:** `conversation.rs`, `views.rs`, `pins.rs`, `details.rs`, `allowed.rs`; `shared/vox-bridge/src/{timeline,details,background}.rs`;
+  `mac/VoxNubis/App/{TimelineModel,DetailsModel,Background}.swift`; `linux/vox-nubis/src/{conversation,details,window,tray}.rs`
+  (the `vox-linux` tray).
+- **Moves out of the apps:** Linux's view copies (`conversation`, `here`, `pins`, `participants`, `settings_seen`),
+  the Mac's `TimelineModel.here` and the details' cached reads; the badge counts.
+- **Tests:** `a_refused_action_updates_here_in_every_view`; `the_badge_counts_follow_the_filter_and_the_setting`;
+  `the_pin_hidden_on_another_device_goes_at_the_next_list`; `one_timeline_diff_per_take_however_many_changes`.
+- **Lab, both apps:** a moderator making the conversation read-only from another device (the composer goes in the
+  main window and the call's chat); pins hidden elsewhere; the Dock badge and Linux's top bar count with the
+  setting.
+- **Risk:** medium, wide. **Back out:** revert.
+
+### Stage 4b: rings, notifications and the call manager
+
+- **Scope:** rings, missed calls and notifications as store entities (section 8); Fix 3 (the call notification as
+  the ring's source, `call_gone`, ring again) with the list and Fix 1's gate where the notifications app is missing
+  (Fix 1 and 2 are built before the store, as the analysis proposes, and move in); the panel and notifications
+  drawing `CallsState`; `CallManager` in the `AppStore` with today's `CallControls` and leaves; call waiting and Hold
+  as its pure rules and tests (the interface for them is its own step, ROADMAP.md's call waiting).
+- **Files:** `ringing.rs`, `notifications.rs`, `calls.rs`, `driver.rs`, `store/calls.rs`; `shared/vox-bridge/src/{account,notifications,calls}.rs`;
+  `mac/VoxNubis/App/{Notifier,CallModel}.swift`, `Views/IncomingCallPanel.swift`; `linux/vox-nubis/src/{window,ring_notification,call_window}.rs`.
+- **Moves out of the apps:** the ring's panel and notification state; `CallModel.begin`'s own withdrawal
+  (`CallModel.swift:159`).
+- **Tests:** the analysis's `a_call_notification_rings_and_its_removal_stops_it`, `ring_again_rings_a_known_call`,
+  `a_missed_call_notification_does_not_ring`, `the_first_notifications_list_rings_nothing`,
+  `without_the_notifications_app_the_list_rings`; `a_ring_stopped_by_starting_the_call_leaves_the_screen`;
+  `a_call_ringing_during_a_call_rings_as_waiting`; `hold_and_answer_holds_the_first_call`;
+  `an_own_unanswered_call_ending_is_not_a_missed_call` (moved).
+- **Lab, both apps:** the analysis's L1 to L10 (L8, ring again, newly passing); Linux and the Mac signed in as one
+  user (a call rings both, answered on one, gone from the other).
+- **Risk:** medium; calls are PRINCIPLES.md, 4's. **Back out:** revert.
+
+### Stage 5: targeted refresh on every event
+
+- **Scope:** the planner for every source of section 4.2: the notifications' diff, a notification gone, the read
+  marker's rise, call messages in a chat being read, intents' outcomes, a room's 404; the HPB's `roomlist` events if
+  decision D8 says so; the budget (four rooms, then a list) and the quarter-second coalescing.
+- **Files:** `store/refresh.rs`, `driver.rs`, `updates.rs`, `notifications.rs`; with D8, `talk-api/src/hpb.rs` and
+  an account-level signaling session in the driver.
+- **Moves out of the apps:** nothing left by then.
+- **Tests:** `a_new_notification_fetches_its_conversation_not_the_list`; `five_stale_conversations_fetch_one_list`;
+  `a_room_fetch_does_not_move_the_lists_cursor`; `stale_marks_coalesce_within_a_quarter_second`;
+  `a_room_fetch_answered_404_removes_the_conversation`; `a_room_fetch_answered_401_signs_out_and_removes_nothing`;
+  `the_polls_keep_their_intervals`.
+- **Lab, both apps:** a mention from another user (the row's mention within a second of the notification);
+  a conversation deleted elsewhere while another is open, with a notification about it (gone at once); with the HPB
+  lab (`--hpb`) and D8, a rename elsewhere.
+- **Risk:** low to medium (more requests if coalescing is wrong: watch the request counts in the log on the lab).
+  **Back out:** revert.
+
+After the store, in ROADMAP.md's order: MCP's Read and Act on the intents (section 10), then more than one account
+(section 9).
+
+## 12. Open decisions for the maintainer
+
+| # | Decision | Options | Recommendation |
+|---|---|---|---|
+| D1 | The persistence layer | (a) SQLite; (b) JSON files as today; (c) a pure-Rust key-value store (`redb`) | (a): one transaction for an intent and its fields, writes of what changed, offline search with FTS5, an offline start in a few queries (section 6.1) |
+| D2 | Which SQLite | (a) compiled in (`bundled`) in a crate of its own, outside the portable core; (b) the system's library | (a): one version and FTS5 everywhere (PRINCIPLES.md, 11); every package compiles C already; the core's portability check stays as it is |
+| D3 | How many databases | (a) per account, one that must survive (data) and one that may go (cache); (b) one for the app with an account column | (a): signing out deletes files; the OS may empty the cache without losing what was typed; several accounts stay apart |
+| D4 | The app's settings | (a) `settings.json` stays a file; (b) into SQLite | (a): app-wide, small, read at once by both apps' preferences, and readable by a person; the store's one layer is for the account's state |
+| D5 | State intents while offline | (a) fail at once, as today; (b) shown pending and kept in memory up to 10 minutes or the run; (c) kept on disk across restarts | (b): the person's change shows and goes when it can; on disk, an archive replayed hours later would fight what was done elsewhere meanwhile. Sends stay on disk (PRINCIPLES.md, 1). Edits, deletions and reactions: (b) too |
+| D6 | Which intents show before the answer | (a) attendee changes (favourite, archive, important, sensitive, levels, tags, read marks) at once, room settings and participants after the answer; (b) all after the answer | (a): what is the person's own shows at once; what a moderator changes for everyone is refused often enough to wait for |
+| D7 | The feed's shape | (a) a wake, then a take of diffs from what was delivered; (b) pushed change sets in order | (a): coalesces by itself, no queue to grow, the same for Swift and GTK (section 7) |
+| D8 | The HPB's room list events | (a) not in 3.0; (b) an account-level signaling session where the HPB runs, for `roomlist` events | (a) for 3.0: a second always-open connection costs battery, and the events miss attendee changes and messages; measure its cost on the HPB lab before (b) |
+| D9 | Sensitive conversations | (a) cached as today, left out of the search index and of agents; (b) not cached at all | (a): the cache is what makes them open at once; Talk's "sensitive" hides previews, it does not forbid keeping |
+| D10 | 2.1's "A cached conversation list" on Linux | (a) built in the store's stage 2 for both apps; (b) built on files in 2.1 | (a): built once, on the layer that stays, and the Mac gets it too |
+| D11 | The non-person writes | The list in section 5 | Confirm it; anything not on it is a bug |
+| D12 | Rings | (a) from the server's call notification where the notifications app runs, the list elsewhere; Decline local; (b) the list always | (a), the analysis's Fix 3: Talk's own clients' way, with `silentFor`, ring again and the lobby for nothing. "Decline everywhere" (deleting the call notification) stays local, as the analysis recommends |
+| D13 | A paired federated conversation's row | (a) the person's choice per pair, the host's copy by default; (b) always the host's | (a), after the probe ROADMAP.md asks for |
+| D14 | Old messages in the cache | (a) as today per conversation, and a conversation not opened for 90 days loses its messages; (b) kept until signing out | (a): the cache stays small on a laptop open all day |
