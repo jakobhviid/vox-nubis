@@ -468,7 +468,9 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 15. The same feature in each platform's material: over video the controls float over the stage's foot, on Linux in a
    dark pill of GNOME's on-screen display (libadwaita's `.osd`, in both styles), on the Mac in its glass bar; both
    hide by `vox_core::call_basics::controls_hide`, which on Linux also holds them while the pointer rests on the pill.
-   Linux's tile names and corner tile lift where the pill would cover them (the seventh Linux sweep).
+   Linux's tile names and corner tile lift where the pill would cover them (the seventh Linux sweep). They float only
+   where nothing at the stage's foot would sit under them, the grid's pages or the strip of people under the stage
+   (`call_basics::controls_float`); there they sit under the stage.
 
 ## Notifications
 

@@ -832,8 +832,9 @@ coming forward, or a line to read (live transcription's, the status line, what i
 while the pointer rests on it, while one of its menus is open, while the keyboard is in it (focus that came by Tab or
 another key since the last click, as GTK's own focus ring fades after a few seconds), and while GNOME's screen reader
 is on (Settings, Accessibility; the AT-SPI bus's `ScreenReaderEnabled`, asked each time it would hide). With animations
-off it goes at once. Without video, with the grid's pages (their pill would sit under it) and in Compact View the
-controls sit in the bar under the stage, plain and always shown. While the pill shows, the toasts, one's own corner
+off it goes at once. Without video, with the grid's pages or the strip of people under the stage (a tile clicked onto
+the stage, or a shared screen with the strip below: the pill would sit over them; `call_basics::controls_float`) and
+in Compact View the controls sit in the bar under the stage, plain and always shown. While the pill shows, the toasts, one's own corner
 tile where the pill would cover it, and a tile's name where the pill would cover it (its own small dark label, kept
 inside its tile) are lifted above it, and go back to the foot when it hides.
 

@@ -3258,11 +3258,13 @@ impl CallWindow {
         self.tiles.borrow().values().any(|tile| tile.picture.is_visible() && tile.frame.parent().is_some())
     }
 
-    /// While video shows in the full view, with no pages to turn (the pager would sit under them), the controls float
-    /// over the stage's foot in a dark pill, GNOME's on-screen display (`.osd`, in both styles, as the Mac's are glass),
-    /// and hide a while after; otherwise they sit in the view's bottom bar under the stage, shown.
+    /// While video shows in the full view, with no pages to turn and no strip under the stage (the pill would sit over
+    /// them: `call_basics::controls_float`), the controls float over the stage's foot in a dark pill, GNOME's on-screen
+    /// display (`.osd`, in both styles, as the Mac's are glass), and hide a while after; otherwise they sit in the
+    /// view's bottom bar under the stage, shown.
     fn follow_video(&self) {
-        let over = !self.compact_on.get() && !self.closed.get() && !self.pager.is_visible() && self.video_on_stage();
+        let strip_below = self.strip_side.get() == Some(StripSide::Below);
+        let over = !self.compact_on.get() && !self.closed.get() && call_basics::controls_float(self.video_on_stage(), self.pager.is_visible(), strip_below);
         if over == self.controls_over.replace(over) {
             return;
         }

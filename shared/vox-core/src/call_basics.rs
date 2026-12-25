@@ -382,9 +382,25 @@ pub fn controls_hide(video: bool, held: ControlsHeld) -> bool {
     video && !(menu_open || keyboard_inside || screen_reader || saying || pointer_on)
 }
 
+/// Whether the call's controls float over the stage's foot (DESIGN.md, "The call window"): while someone's video or a
+/// shared screen shows, unless something at the stage's foot would sit under them, the grid's pages or the strip of
+/// people under the stage (a tile clicked onto the stage, a shared screen with the strip below); then they sit under
+/// the stage, as without video.
+pub fn controls_float(video: bool, pages: bool, strip_below: bool) -> bool {
+    video && !pages && !strip_below
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_controls_float_over_video_unless_the_pages_or_the_strip_are_under_them() {
+        assert!(controls_float(true, false, false));
+        assert!(!controls_float(false, false, false), "no video: under the stage");
+        assert!(!controls_float(true, true, false), "the grid's pages");
+        assert!(!controls_float(true, false, true), "the strip under the stage");
+    }
 
     #[test]
     fn the_controls_hide_over_video_unless_something_holds_them() {

@@ -738,9 +738,9 @@ Built (`feat/linux-sweep-7`):
   the names lift only where the pill would cover them, a name never out of its tile. Checked in the GNOME VM with a
   browser peer's camera: light, dark and high contrast, hidden, the pointer resting on it for 40 seconds, the video
   going (the controls back under the stage) and coming back. Left open from it:
-  - **The strip under the stage is covered by the pill** (a tile clicked onto the stage, or a shared screen with the
-    strip below): the strip's tiles sit where the pill floats, as they sat under sweep 6's strip. Recommend: while the
-    strip is below, keep the controls under the stage (no pill), as with the grid's pages.
+  - **Built: while the strip is under the stage** (a tile clicked onto the stage, or a shared screen with the strip
+    below), the controls sit under the stage, as with the grid's pages (`call_basics::controls_float`, for the Mac's
+    call window too).
   - Not checked: a line in the pill (live transcription, a status line, what is shared; the lab had none to show),
     the fade itself (the VM runs with animations off), KDE Plasma's Breeze, and the Flatpak.
 - **The status message without an emoji sends none**, as the Mac's does (DESIGN.md, "The sidebar's foot";
