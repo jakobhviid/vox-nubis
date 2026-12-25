@@ -3030,9 +3030,10 @@ Mac (Vox Nubis Dev, `dev.hviid.VoxNubis.Dev`), so it never touches the installed
 its build number is not built into the core (so the core is not built again each minute), it is never published and
 never updates.
 
-**GitHub** keeps `ci.yml`: pull requests from others and the weekly contract run that catches a change in Talk.
-`release.yml` and `pages.yml` run only by hand until they go, with `ci.yml`'s `macos` job (ROADMAP.md, "2.1"). Not chosen: CI builds of the releases (Verso's and Vox Nubis's before 2.0.0's builds, the
-tag-started `release.yml`), which built a stable again from its beta's commit, so the files stable shipped were never
+**GitHub** keeps `ci.yml` alone: pull requests from others and the weekly contract run that catches a change in Talk.
+The Mac's side is built and checked on the maintainer's Mac, not in CI. Not chosen: CI builds of the releases (Verso's
+and Vox Nubis's before 2.0.0's builds, a tag-started release workflow, and a `macos` job that built the app with
+GitHub's older Xcode), which built a stable again from its beta's commit, so the files stable shipped were never
 the ones tested, took 27 minutes a run, and needed the Mac's certificate, key and profiles as repository secrets.
 
 - **Vox-specific: the Mac's own items.** Signing for release uses Developer ID provisioning profiles. The app's is for
@@ -3073,7 +3074,7 @@ the ones tested, took 27 minutes a run, and needed the Mac's certificate, key an
 | Calls | Two Vox Nubis clients in one call through the lab's Talk, audio and video both ways, typing and reactions (`cargo test -p vox-call --test call_contract -- --ignored`); Vox Nubis with Talk's own web client in a browser, over the internal signaling and the HPB, and through TURN alone (`lab/nextcloud-server/call-interop.sh [--hpb] [--relay] [--video]`) | Erebus |
 | Audio processing | Each noise suppressor and the echo canceller over recorded speech and noise and a simulated echo, scored against the clean voice ("Audio"; `cargo test -p vox-call --release --features apm --test audio_measure -- --ignored`, after `tests/fixtures/fetch.sh`); the echo canceller through PipeWire with virtual speakers and microphone (`lab/gnome-vm/exp/echo-check.sh`) | Any machine; `lab/gnome-vm` |
 | Desktop | The window, notifications, the keyring, PipeWire audio in a real session, screenshots | `lab/gnome-vm` |
-| The Mac | The bridge's tests (`cargo test -p vox-bridge`, on Linux too); the app built and its offline checks (`mac/check.py`); the app run on the macOS test VM (the `mac-dev` and `mac-test-vm` skills) | CI's `macos` job, the maintainer's Mac, the test VM |
+| The Mac | The bridge's tests (`cargo test -p vox-bridge`, on Linux too); the app built and its offline checks (`mac/check.py`); the app run on the macOS test VM (the `mac-dev` and `mac-test-vm` skills) | The maintainer's Mac, the test VM |
 
 ### Prior art
 

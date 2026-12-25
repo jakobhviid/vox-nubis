@@ -30,7 +30,7 @@ Everything agreed for 2.0.0 is built; 2.0.0-beta.2 is out. Left:
   test VM (its build number, `20261225.1318`, compares lower than a new one). Then the stable 2.0.0 from the same
   build, with Sparkle from 1.2.0 to it.
   - **GitHub Pages from the `gh-pages` branch** (the maintainer: the `gh api` call that switches it), before the
-    first publish, or the feed stays the one `pages.yml` deployed.
+    first publish, or the page and the feed stay the ones the deleted `pages.yml` last deployed.
   - **The signed disk image from `ci/release.sh build`:** the Mac part stopped at the archive on 2026-12-25, as the
     provisioning profile installed on the maintainer's Mac predates the Communication Notifications and Time
     Sensitive capabilities. The portal's current profile has both; `mac/release-profile.py fetch` saved it as
@@ -423,8 +423,6 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 - (Mac) **A smoke test that signs the release in on the test VM,** as Verso's `vm.sh smoke`.
 - (Mac) **`SHA256SUMS`** holds Linux's files alone (the disk image is signed and notarized, its digest on the release).
-- (Linux) **Caches across tags:** a tag's run restores only caches saved on `main`, and the release workflow saves none
-  there, so the Flatpak's job and the `linux` job's cargo cache build from nothing on each tag.
 - (both) **Before Flathub or a package repository:** check Nextcloud's trademark guidelines for an app named "for
   Nextcloud Talk"; claim the crates' names (`talk-api` may be taken; `vox-nubis-*` names if so) and Flathub's
   `dev.hviid.VoxNubis`.
@@ -450,7 +448,6 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 - (lab) **Client Push in CI's stack** (`lab/nextcloud-server/ci.sh`), so `push_contract` and `updates_contract` run
   there too; and the calls layer (coturn, the HPB, the browser peer) in CI's weekly run, if call tests are to run there.
 - (lab) **An HTTPS account in the lab,** for the checks that need one (below).
-- (lab) **A `workflow_dispatch` dry run** of the release workflow (it is on `main` since 1.2.0).
 
 ### Vox Nubis for AI agents (MCP), both apps, after 2.0.0
 

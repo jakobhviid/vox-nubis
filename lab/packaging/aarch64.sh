@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # The aarch64 tarball and Flatpak, built and run on Erebus without an ARM machine: a Fedora 44 VM (ARM_VM, default
 # ind-vox-arm-1) with podman and qemu-user's binfmt, where an arm64 container builds as the release workflow's job on
-# GitHub's ubuntu-24.04-arm runner does (the same fedora:44 image and packages, the same scripts). Emulated, so slow
+# GitHub's ubuntu-24.04-arm runner did before 2.0.0's builds (the same fedora:44 image and packages, the same scripts). Emulated, so slow
 # (a build from nothing takes about an hour, one where only Vox Nubis's crates changed half an hour); the build is
-# kept in the VM, so the next one builds only what changed. The release workflow builds both natively; this is for checking a change to them before a tag.
+# kept in the VM, so the next one builds only what changed. No release carries aarch64 since then (ROADMAP.md, "On ARM"); this builds one where a need shows.
 #
 #   lab/packaging/aarch64.sh tarball OUT_DIR     the tarball of this checkout's files (committed or not) into
 #                                                OUT_DIR/vox-nubis-aarch64.tar.gz, numbered as ci/version.sh numbers
@@ -28,7 +28,7 @@ VM=${ARM_VM:-ind-vox-arm-1}
 . "$here/../warm.sh"
 vm() { inc exec --project "$P" "$VM" -- "$@" </dev/null; }
 
-# The release workflow's packages for the tarball (.github/workflows/release.yml, the linux job), gh and appstream
+# The packages the release workflow's linux job installed for the tarball before 2.0.0's builds, gh and appstream
 # aside: this builds the tarball alone.
 packages="git gcc gcc-c++ cmake cargo rust gtk4-devel libadwaita-devel libvpx-devel nasm gstreamer1-devel
   gstreamer1-plugins-base-devel python3 binutils tar gzip findutils meson ninja-build clang which"

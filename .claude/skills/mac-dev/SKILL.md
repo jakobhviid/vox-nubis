@@ -24,8 +24,8 @@ The Mac is a personal laptop the maintainer carries and uses every day, not a la
   read-only: never import a certificate or key. Provisioning profiles are ours: copied into
   `~/Library/Developer/Xcode/UserData/Provisioning Profiles` and named by UUID (the `release` skill).
 - **Do on Linux what Linux can do:** Rust builds and tests (the bridge's too), docs. The Mac is for the bridge's Mac
-  build, Xcode builds, `check.py`, and running the app. CI's `macos` job builds the Swift side unsigned, with GitHub's
-  newest Xcode, which is older than the Mac's, so a change to `mac/` is built and checked on the Mac.
+  build, Xcode builds, `check.py`, and running the app. No CI builds the Swift side, so a change to `mac/` is built
+  and checked on the Mac.
 - **It may be asleep or away:** start with a short SSH command, and never assume it is there.
 - **Test with Vox Nubis Dev, never a release build:** the Debug build has an identity of its own
   (`dev.hviid.VoxNubis.Dev`, its container, settings and Keychain items), so it leaves an installed Vox Nubis alone.
