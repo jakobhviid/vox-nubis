@@ -891,7 +891,9 @@ Its header's subtitle says one state: Joining, Waiting for Others, Connecting, t
 while the HPB is taken up again), Could not join or Ended; the status line under the tiles says why, and what happens
 in the call. While the call is recorded, the header's start shows a red dot and "Recording" in a pill tinted the
 destructive colour ("Recording Soon" while it starts; "Recording Failed", with a warning sign for the dot, when it
-stopped on an error); the latest line of live transcription sits centred above the status line.
+stopped on an error), with a tooltip saying it in a sentence; a screen reader hears each change wherever the focus is
+("This call is being recorded", "The recording of this call stopped"; joining a recorded call says so too), in the
+core's words (`call_basics::Recording`, as the Mac's title bar has them); the latest line of live transcription sits centred above the status line.
 
 **Before joining**, when one starts or joins a call (not when answering one that rings, as the caller is waiting),
 a sheet over the call window (`AdwDialog`, "Join Call" with the conversation's name; the window says "Not

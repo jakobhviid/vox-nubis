@@ -41,7 +41,9 @@ final class CallModel {
     private(set) var mutedNoticeShown = false
     private(set) var connectedAt: Date?
     private(set) var reconnecting = false
-    private(set) var recording = false
+    /// The server's recording of the call (`vox_core::call_basics::Recording`): the title bar's mark, the mini
+    /// window's dot, and what VoiceOver hears as it changes.
+    private(set) var recording = CallRecording.off
     private(set) var forceMuted = false
     /// macOS's voice processing runs: the system cancels the echo.
     private(set) var voiceProcessing = false
@@ -275,7 +277,7 @@ final class CallModel {
         mutedNoticeShown = false
         connectedAt = nil
         reconnecting = false
-        recording = false
+        recording = .off
         forceMuted = false
         stage = .idle
         closeWindow()
@@ -399,8 +401,11 @@ final class CallModel {
             reconnecting = true
         case .reconnected:
             reconnecting = false
-        case .recording(let on):
-            recording = on
+        case .recording(let recording):
+            // Being recorded is a privacy matter: VoiceOver hears each change, wherever its cursor is, at high
+            // priority, so the sheet closing and the focus moving as one joins a recorded call do not talk over it.
+            if let said = recordingAnnouncement(before: self.recording, now: recording) { VoiceOver.say(said, priority: .high) }
+            self.recording = recording
         case .ended(let words, let ending):
             audio.attach(nil)
             audio.stop()
@@ -451,7 +456,8 @@ final class CallModel {
             let count = people.count + 1
             let line = tr(one: "{length} · {count} person", other: "{length} · {count} people", count: count, ["length": length],
                           comment: "The call window's subtitle: how long the call has run (12:34) and how many are in it, oneself included.")
-            return recording ? tr("{line} · Recording", ["line": line], comment: "The call window's subtitle while the call is recorded. {line} is how long it has run and how many are in it.") : line
+            // The recording has its own mark in the title bar (`RecordingBadge`), so the subtitle stays one state.
+            return line
         }
     }
 

@@ -41,7 +41,7 @@ use std::time::Duration;
 use vox_call::audio::{EchoCancellation, Processing};
 use vox_call::call::{Call, CallEvent, CallOptions, Participant, Receive};
 use vox_call::controller::PeerKey;
-use vox_core::call_basics::{self, HandToast, MutedNotice, PushToTalk, RaisedHands};
+use vox_core::call_basics::{self, HandToast, MutedNotice, PushToTalk, Recording, RaisedHands};
 use vox_core::call_layout::{self, Arrangement, LayoutChoice, LayoutState, StripPlacement, StripSide, TileKind};
 use vox_core::calls::Generation;
 use vox_core::talk_api::conversations::Conversation;
@@ -294,8 +294,8 @@ pub struct CallWindow {
     saved_size: std::cell::Cell<Option<SavedSize>>,
     lower: gtk::Box,
     compact_button: gtk::Button,
-    /// The call is recorded, for the Compact View's badge.
-    recording_on: std::cell::Cell<bool>,
+    /// The call's recording as the header shows it, for the Compact View's badge and what a screen reader hears.
+    recording_state: std::cell::Cell<Recording>,
     /// The call's conversation's unread messages, for the Compact View's badge.
     unread: std::cell::Cell<u32>,
     /// How the call ended, once it did, for the Compact View's line.
@@ -476,18 +476,6 @@ enum Problem {
     Camera(&'static str),
 }
 
-/// What the header says of the call's recording (`talk_api::signaling::recording`), if anything.
-fn recording_label(status: u8) -> Option<(&'static str, &'static str)> {
-    use vox_core::talk_api::signaling::recording;
-    match status {
-        // Translators: the mark in a call's header while the server records the call, and its tooltip.
-        recording::VIDEO | recording::AUDIO => Some((tr("Recording"), tr("This call is being recorded"))),
-        recording::STARTING_VIDEO | recording::STARTING_AUDIO => Some((tr("Recording Soon"), tr("The recording of this call is starting"))),
-        recording::FAILED => Some((tr("Recording Failed"), tr("The recording of this call stopped with an error"))),
-        _ => None,
-    }
-}
-
 /// Whether joining the conversation's call asks the person to agree to being recorded first.
 pub fn needs_consent(session: &Session, conversation: &Conversation) -> bool {
     vox_core::calls::needs_consent(&session.talk(), conversation)
@@ -623,7 +611,7 @@ impl CallWindow {
             lower: gtk::Box::new(gtk::Orientation::Vertical, 0),
             // Translators: the header button that makes a call's window small, with one tile, to keep it in view.
             compact_button: gtk::Button::builder().icon_name("view-restore-symbolic").tooltip_text(tr("Compact View")).build(),
-            recording_on: std::cell::Cell::new(false),
+            recording_state: std::cell::Cell::new(Recording::Off),
             unread: std::cell::Cell::new(0),
             ending: RefCell::new(None),
             heard: RefCell::new(Heard::default()),
@@ -2251,7 +2239,7 @@ impl CallWindow {
 
     /// The Compact View's badges and line, as the call is now; a change a screen reader should hear is announced.
     fn show_compact_state(&self) {
-        let badges = Badges { muted: self.mute_button.is_active(), hands: self.hands.borrow().order().len(), recording: self.recording_on.get(), unread: self.unread.get() };
+        let badges = Badges { muted: self.mute_button.is_active(), hands: self.hands.borrow().order().len(), recording: self.recording_state.get().badge(), unread: self.unread.get() };
         // The line only where it says a state: the stage's name is on its tile already.
         let line = mini_call::line(&self.phase(), self.shared.borrow().as_deref(), Some(""), "", false);
         self.compact.show_state(&badges, Some(&line));
@@ -2608,14 +2596,19 @@ impl CallWindow {
                 self.show_compact_state();
             }
             CallEvent::Recording { status } => {
-                self.recording.set_visible(recording_label(status).is_some());
-                self.recording_on.set(recording_label(status).is_some() && status != vox_core::talk_api::signaling::recording::FAILED);
+                let now = Recording::from_status(status);
+                let before = self.recording_state.replace(now);
+                self.recording.set_visible(now != Recording::Off);
                 self.show_compact_state();
-                if let Some((label, tooltip)) = recording_label(status) {
+                if now != Recording::Off {
                     // A dot while it records or is about to; a warning once it failed, which records nothing.
-                    self.recording_icon.set_icon_name(Some(if status == vox_core::talk_api::signaling::recording::FAILED { "dialog-warning-symbolic" } else { "media-record-symbolic" }));
-                    self.recording_text.set_label(label);
-                    self.recording.set_tooltip_text(Some(tooltip));
+                    self.recording_icon.set_icon_name(Some(if now == Recording::Failed { "dialog-warning-symbolic" } else { "media-record-symbolic" }));
+                    self.recording_text.set_label(now.label());
+                    self.recording.set_tooltip_text(Some(now.tooltip()));
+                }
+                // Being recorded is a privacy matter: a screen reader hears each change, wherever the focus is.
+                if let Some(said) = Recording::announcement(before, now) {
+                    self.window.upcast_ref::<gtk::Widget>().announce(said, gtk::AccessibleAnnouncementPriority::High);
                 }
             }
             CallEvent::LiveTranscription(on) => {

@@ -214,7 +214,8 @@ Still open:
 - **The App Icon choice and the Preferences window** not checked with Orca, nor over a system package's entry
   (`vox_linux::app_icon` tests it with files only).
 - Accessibility: the window with Orca heard, not only its accessibility tree read (the rows, messages, chips and
-  badges have names since the December 2026 UX round), and touch: long press and the hover actions on a touch screen
+  badges have names since the December 2026 UX round; the call's recording changes are announced, heard only with
+  VoiceOver on the Mac), and touch: long press and the hover actions on a touch screen
   (the lab VM has no touch input).
 - **More than one account, merged** (the maintainer's direction, 2026-12-22; they have ideas on how, to be discussed
   before it is designed): several accounts signed in at once, their conversations in one list rather than a switcher
@@ -997,8 +998,7 @@ list") and in M2 and M4, for the maintainer to decide.
    the 30, 21 were checked; five were fixed on the way (who reacted in a reaction's tooltip, ⌘⌫ in Go To, the call
    window's full screen and Escape, "No camera connected", a sensitive conversation's row showing its last message),
    with two Danish texts and the fn key in Keyboard Shortcuts. Forwarding a read-only voice message is refused.
-   Still open, 9 rows:
-   - **Recording consent and recording state:** need the HPB lab (Talk refuses recording on the internal signaling).
+   Still open, 7 rows:
    - **Switching devices mid-call, USB cameras, Continuity Camera, background blur, Video Effects… and Mic Mode…:**
      the test VM has one audio device and no camera, and shows nothing for the system's effects; on real hardware.
    - **Swipes on a row:** the actions were checked through accessibility; the VM's List ignores a synthetic swipe.
@@ -1714,7 +1714,7 @@ server before the next:
     Join and its Join with Video; the sheet's camera preview; a missing camera said in the sheet. Still open:
     - **Not checked on the test VM:** Show Mini Window from More; the window hidden rather than closed; Answer with
       Video on the ring's notification and the ring in the background; the call commands from Go To; Video Effects…;
-      switching cameras, Continuity Camera and a real camera (the VM has none); full screen; the recording's state.
+      switching cameras, Continuity Camera and a real camera (the VM has none); full screen.
       After a Decline, a call started again at once does not ring until the list has seen the first end (the core's
       rule; it rang after about 50 s).
     - **The lab's large test cameras lag:** a peer's 1920x1080 camera over TURN on TCP, through the tunnel and the SSH
@@ -2471,8 +2471,8 @@ internal signaling, through the HPB's Janus, and through TURN alone (`lab/nextcl
 Still open:
 - The call window's transcription state: built and checked through the call stack against Talk's web client, not
   looked at in the GNOME VM, as the lab has no live transcription app (`live_transcription` on AppAPI). The
-  recording's states, its consent and reconnecting were looked at there, through the HPB with a stand-in recording
-  server (a failed recording's warning sign in place of the dot only in code: its label was seen).
+  recording's states (the failed one's warning sign too), its consent and reconnecting were looked at there, through
+  the HPB with a stand-in recording server.
 - Network changes for real: ICE restarts were checked with a connection cut on our side only; not yet a real
   interface change (Wi-Fi to cable) or the other side's network changing.
 - Live transcription against a real transcription service: the lab has none, so the switch and the lines are built

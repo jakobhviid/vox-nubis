@@ -499,7 +499,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   sent them ("You" for one's own) and fade within four seconds, at most twelve at once (with animations off they
   show still for three). F11 makes the window full screen, without its header; F11 or Escape leaves it. The
   tooltips of Mute, the camera and Raise Hand say what a press does (Unmute, Turn Camera On, Lower Hand). The header says "Recording" while the call is recorded ("Recording Soon" while it starts, "Recording
-  Failed"), and the window says "Reconnecting…" while the HPB connection is taken up again. Where the server has live
+  Failed"), and a screen reader hears each change ("This call is being recorded", "The recording of this call
+  stopped"), and the window says "Reconnecting…" while the HPB connection is taken up again. Where the server has live
   transcription, Live Transcription turns it on for oneself and shows its latest line above the controls. Share Screen asks GNOME which screen or window to share (the ScreenCast
   portal's own chooser) and sends it scaled to 720 pixels high in its own shape; pressing it again, or leaving, stops
   it. While it is shared the window goes to its Compact View by itself; Stop, or GNOME's own stop in the top bar, ends

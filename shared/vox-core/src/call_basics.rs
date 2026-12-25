@@ -13,6 +13,8 @@
 //!   or for hands that were up before joining; hands raised close together share one toast.
 //! - **Push to talk** ([`PushToTalk`]): a held key unmutes, and letting go mutes again.
 //! - **Sharing** ([`Shared::title`]): what the call says while this client shares.
+//! - **The recording** ([`Recording`]): how the call window shows the server's recording of the call, and what a
+//!   screen reader hears as it starts, stops or fails.
 //! - **The controls over video** ([`controls_hide`]): they hide a while after the pointer last moved, only over video
 //!   and while nothing holds them up.
 //!
@@ -358,6 +360,81 @@ impl Shared {
     }
 }
 
+/// The server's recording of the call, as the call window shows it (`talk_api::signaling::recording`): a mark in
+/// its title bar or header while it starts, runs or failed, and nothing otherwise. Recording is a privacy matter, so
+/// both apps show every state and a screen reader hears each change.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Recording {
+    #[default]
+    Off,
+    /// A moderator started it and the recording server has not said it runs yet.
+    Starting,
+    /// The server records the call, its video or its audio alone.
+    On,
+    /// The recording server reported an error: nothing is recorded.
+    Failed,
+}
+
+impl Recording {
+    /// The state a recording status from Talk (the conversation's `callRecording`, the signaling's `recording`
+    /// message) stands for; an unknown one shows as recording, the side a privacy mark errs on.
+    pub fn from_status(status: u8) -> Self {
+        use talk_api::signaling::recording;
+        match status {
+            recording::NONE => Recording::Off,
+            recording::STARTING_VIDEO | recording::STARTING_AUDIO => Recording::Starting,
+            recording::FAILED => Recording::Failed,
+            _ => Recording::On,
+        }
+    }
+
+    /// The small call window's and the compact view's badge: while it records or is about to, not once it failed.
+    pub fn badge(self) -> bool {
+        matches!(self, Recording::Starting | Recording::On)
+    }
+
+    /// The mark's words: "Recording", "Recording Soon", "Recording Failed"; empty while off.
+    pub fn label(self) -> &'static str {
+        match self {
+            Recording::Off => "",
+            // Translators: the mark in a call's header while the server records the call, and its tooltip.
+            Recording::On => tr("Recording"),
+            // Translators: the mark in a call's header while the call's recording is starting.
+            Recording::Starting => tr("Recording Soon"),
+            // Translators: the mark in a call's header once the call's recording failed; it records nothing.
+            Recording::Failed => tr("Recording Failed"),
+        }
+    }
+
+    /// The mark's tooltip, which a screen reader also hears as the state changes; empty while off.
+    pub fn tooltip(self) -> &'static str {
+        match self {
+            Recording::Off => "",
+            // Translators: the tooltip of the mark in a call's header while the server records the call, also said
+            // by a screen reader when a recording starts.
+            Recording::On => tr("This call is being recorded"),
+            // Translators: the tooltip of the mark in a call's header while its recording starts, also said by a
+            // screen reader.
+            Recording::Starting => tr("The recording of this call is starting"),
+            // Translators: the tooltip of the mark in a call's header once its recording failed, also said by a
+            // screen reader.
+            Recording::Failed => tr("The recording of this call stopped with an error"),
+        }
+    }
+
+    /// What a screen reader hears as the recording goes from `before` to `now`: the new state's tooltip, or that it
+    /// stopped. Joining a call that is recorded counts as a change from off, so it is said then too.
+    pub fn announcement(before: Recording, now: Recording) -> Option<&'static str> {
+        match (before, now) {
+            _ if before == now => None,
+            (Recording::Failed, Recording::Off) => None,
+            // Translators: said by a screen reader when the server stops recording the call.
+            (_, Recording::Off) => Some(tr("The recording of this call stopped")),
+            _ => Some(now.tooltip()),
+        }
+    }
+}
+
 /// What holds a call's controls up over video, as FaceTime's do and the Mac's call window and Linux's call window
 /// have them (docs/mac-design.md, "The call window"; DESIGN.md, "The call window").
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -393,6 +470,23 @@ pub fn controls_float(video: bool, pages: bool, strip_below: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_recording_shows_every_state_and_each_change_is_said() {
+        use talk_api::signaling::recording;
+        let states = [recording::NONE, recording::VIDEO, recording::AUDIO, recording::STARTING_VIDEO, recording::STARTING_AUDIO, recording::FAILED, 9].map(Recording::from_status);
+        assert_eq!(states, [Recording::Off, Recording::On, Recording::On, Recording::Starting, Recording::Starting, Recording::Failed, Recording::On]);
+        assert_eq!(states.map(Recording::label), ["", "Recording", "Recording", "Recording Soon", "Recording Soon", "Recording Failed", "Recording"]);
+        assert_eq!(states.map(Recording::badge), [false, true, true, true, true, false, true], "no badge once it failed");
+        let said = |before, now| Recording::announcement(before, now);
+        assert_eq!(said(Recording::Off, Recording::Starting), Some("The recording of this call is starting"));
+        assert_eq!(said(Recording::Starting, Recording::On), Some("This call is being recorded"));
+        assert_eq!(said(Recording::Off, Recording::On), Some("This call is being recorded"), "joining a recorded call");
+        assert_eq!(said(Recording::On, Recording::Off), Some("The recording of this call stopped"));
+        assert_eq!(said(Recording::Starting, Recording::Failed), Some("The recording of this call stopped with an error"));
+        assert_eq!(said(Recording::Failed, Recording::Off), None, "a failed one already said it stopped");
+        assert_eq!(said(Recording::On, Recording::On), None);
+    }
 
     #[test]
     fn the_controls_float_over_video_unless_the_pages_or_the_strip_are_under_them() {

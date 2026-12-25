@@ -97,8 +97,13 @@ struct CallWindowView: View {
         .animation(.easeOut(duration: 0.2), value: model.mutedNoticeShown)
     }
 
-    /// The title bar's trailing end: the layout, and the Chat button with its unread badge.
+    /// The title bar: the recording's mark in its centre, the status place (as Xcode's activity), while the server
+    /// records the call or tries to; at its trailing end the layout, and the Chat button with its unread badge.
     @ToolbarContentBuilder private var titleBar: some ToolbarContent {
+        if model.stage == .inCall, model.recording != .off {
+            ToolbarItem(placement: .status) { RecordingBadge(recording: model.recording) }
+                .sharedBackgroundVisibility(.hidden)
+        }
         ToolbarItem(placement: .primaryAction) {
             Picker(tr("Layout", comment: "The call window's choice between Grid and Speaker View."), selection: Binding(get: { model.layout }, set: { model.setLayout($0) })) {
                 Label(tr("Grid", comment: "A call's layout: everyone in tiles of one size."), systemImage: "square.grid.2x2").tag(CallLayout.grid)
@@ -603,5 +608,34 @@ private struct BeforeJoiningSheet: View {
         }
         .padding(20)
         .frame(width: 440)
+    }
+}
+
+/// The call window's mark while the server records the call (docs/mac-design.md, "The call window"): a red dot and
+/// "Recording" in a capsule tinted red, "Recording Soon" while it starts, and "Recording Failed" with a warning sign for
+/// the dot once it failed, as Linux's header has it. The words and the tooltip are the core's
+/// (`call_basics::Recording`); VoiceOver reads its words, and hears its changes from `CallModel`.
+struct RecordingBadge: View {
+    let recording: CallRecording
+
+    var body: some View {
+        let mark = recordingMark(recording: recording)
+        HStack(spacing: 6) {
+            // The words say it all to VoiceOver: the dot and the sign are left out.
+            Group {
+                if recording == .failed {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+                } else {
+                    Circle().fill(.red).frame(width: 8, height: 8)
+                }
+            }
+            .accessibilityHidden(true)
+            Text(mark.label).foregroundStyle(recording == .failed ? Color.primary : Color.red)
+        }
+        .font(.callout.weight(.semibold))
+        .padding(.leading, 8).padding(.trailing, 10).padding(.vertical, 4)
+        .background(Color.red.opacity(0.18), in: .capsule)
+        .fixedSize()
+        .help(mark.tooltip)
     }
 }

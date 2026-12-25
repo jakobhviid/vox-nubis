@@ -52,6 +52,11 @@ struct CallChecks {
         expect(callBarWords(people: nil) == "Call in progress", "the call bar before its count: \(callBarWords(people: nil))")
         expect(callBarWords(people: 1) == "Call in progress · 1 person", "one person: \(callBarWords(people: 1))")
         expect(callBarWords(people: 4) == "Call in progress · 4 people", "four people: \(callBarWords(people: 4))")
+        // The recording's mark and what VoiceOver hears of it, the core's words.
+        expect(recordingMark(recording: .starting) == RecordingMark(label: "Recording Soon", tooltip: "The recording of this call is starting", badge: true), "a recording starting: \(recordingMark(recording: .starting))")
+        expect(recordingMark(recording: .failed).badge == false, "no dot once a recording failed")
+        expect(recordingAnnouncement(before: .off, now: .on) == "This call is being recorded", "joining a recorded call is said")
+        expect(recordingAnnouncement(before: .on, now: .off) == "The recording of this call stopped", "a recording's end is said")
 
         // The ring: in order across its end, and what does not fit is dropped.
         let ring = SampleRing(capacity: 1_000)

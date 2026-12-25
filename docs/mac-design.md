@@ -1177,7 +1177,9 @@ call bar, the toolbar's capsule, "You are muted" and push to talk are as below; 
 - **The layouts** are the core's, but the grid shows its first page only, one's own tile in a corner stays at the
   bottom right, and a tile has no context menu (Pin for Me, Open in New Window); a shared screen shows fitted on the
   stage, with no window of its own and no zoom.
-- **"Recording"** is in the subtitle ("1:05 · 3 people · Recording"), not in red at the title's start.
+- **The recording's mark** is as designed below. Checked on the test VM against the HPB lab with a stand-in
+  recording server, in English and Danish, light and dark: the consent sheet and its Cancel, Soon, Recording, Failed
+  and stopped, the mini window's dot, the tooltips, and with VoiceOver each change said.
 - **The mini window** is as designed below, except: Stage Manager's strip is not detected (no API says the strip
   shows the call window), so the panel shows there too; `.canJoinAllApplications` is not added. Checked on the test
   VM: minimised, closed, hidden (⌘H) and covered (after the second) show it, unhidden and Back to Call take it away;
@@ -1202,7 +1204,14 @@ as FaceTime's is: a call's pictures read best on dark (`call-grid.png`, `call-sp
 
 - **The title bar** is the window's top, transparent over the dark stage: the conversation's name and a subtitle with
   one state (Joining, Waiting for Others, Connecting, the call's length and the count of people, Reconnecting, Could not
-  join, Ended); "Recording" in red at the title's start while recorded. At its trailing end: the layout (Grid, Speaker
+  join, Ended). While the server records the call, the recording's mark in the title bar's centre, the toolbar's status place
+  (as Xcode's activity view, clear of the title and the trailing buttons): a red dot and "Recording"
+  in a capsule tinted red ("Recording Soon" while it starts; "Recording Failed", with a yellow warning sign for the
+  dot, once it failed), its tooltip saying it in a sentence ("This call is being recorded"), the words and the
+  states the core's (`call_basics::Recording`), as Linux's header has them. VoiceOver reads its words, and hears each
+  change wherever its cursor is ("The recording of this call is starting", "This call is being recorded", "The
+  recording of this call stopped"; joining a recorded call says so too). Being recorded is a privacy matter, so the
+  mark stays for as long as the state holds rather than passing as a notice would. At its trailing end: the layout (Grid, Speaker
   View, a segmented control), People (an inspector of who is in the call, with their microphones and hands) and Chat
   (the conversation's timeline and composer in the same inspector, so a full-screen call can still read and write;
   Show Chat or Hide Chat, ⇧⌘C, from any window of the app).
@@ -1293,7 +1302,7 @@ notifications.
 (after 1.5 s of speech, held at least 3 s; in silence the last speaker stays), else their picture.
 
 **Always shown:** one's own state. A muted badge; a red "Sharing Your Screen" (or "Sharing Keynote"); "Reconnecting…";
-the call's length and the recording dot; raised hands with their count; an unread badge for the call's chat, whose
+the call's length and the recording dot (while it records or starts, not once it failed); raised hands with their count; an unread badge for the call's chat, whose
 click brings back the call window with its Chat inspector open. The line's words and the badges'
 spoken label are the core's (`mini_line`, `mini_badges_label`).
 
@@ -1347,7 +1356,7 @@ Linux says "Archived" in its header's subtitle instead. Sending a message there 
   (`vox_core::arrivals`: "Ben Ortiz: The room is booked for ten.", "2 new messages from Cy Lund and Ben Ortiz"):
   for the conversation shown, in the main window or the call's Chat inspector, while the app is active and that
   window key; never one's own. Also said: the microphone turned off or on in a call ("Muted", "Unmuted"), the "You
-  are muted" notice, the composer's bar as a reply or an edit starts ("Replying to Ben Ortiz: …"), and files joining
+  are muted" notice, the call's recording starting, running, failing or stopping, the composer's bar as a reply or an edit starts ("Replying to Ben Ortiz: …"), and files joining
   the composer's shelf ("1 file to send…"). The ringing panel is read as it appears ("Call in MVO Plans", "Cy Lund
   started a call."), each button once. The call's tiles are named ("Carol Weber, speaking, camera on", "muted"); the Chat
   button's value is its count ("1 unread message").

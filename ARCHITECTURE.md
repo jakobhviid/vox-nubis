@@ -895,7 +895,12 @@ HPB's `recording` room messages after, and shows it; starting and stopping stays
 server asks for consent (`config => call => recording-consent` 1, or 2 and the conversation's `recordingConsent`
 1), the app asks the person before joining (a line in its sheet before joining, whose button is Agree and Join) and
 the join says so (`recordingConsent`); Talk refuses a join without
-it (400, *verified*). **Live transcription is per participant:** each turns it on for themselves
+it (400 `consent`, *verified*). Both apps show the state alike, from `vox_core::call_basics::Recording` (the bridge
+passes it to Swift as `CallRecording`, not a bool): a mark in the call window's header or title bar for each of
+Recording Soon, Recording and Recording Failed, a dot on the Compact View or the mini window while it records or
+starts, and an announcement for screen readers at each change, joining a recorded call included. No toast says that a
+recording started: the mark stays in view for as long as the state holds, where a toast passes, and the Mac has no
+toasts (docs/mac-design.md, "Where the Mac differs"). **Live transcription is per participant:** each turns it on for themselves
 (`/live-transcription/{token}`), and Talk's transcription service then sends that session `transcript` messages
 over the HPB, so there is no call-wide state to show. The app offers the switch where the server has it
 (`config => call => live-transcription`) and shows the lines it gets.

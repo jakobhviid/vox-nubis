@@ -33,7 +33,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 3 | 9 |
+| Of the built, unchecked | 3 | 7 |
 
 Of the 283 rows, 152 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 27 are **not yet** (a step brings it), 99 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
@@ -411,7 +411,7 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 | Audio and video calls | Built | Built | |
 | Mesh, HPB, TURN, ICE restarts | Built | Built [8] | |
 | Sheet before joining | Built | Built [11] | |
-| Recording consent | Built | Built (unchecked) [16] | |
+| Recording consent | Built | Built [16] | |
 | Ringing: dialog or panel | Built (dialog) [10] | Built (panel) | panel on purpose |
 | A ring stops as the call ends or is answered elsewhere | Built [14] | Built [14] | |
 | Call bar in a conversation, Join | Built | Built | |
@@ -434,7 +434,7 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 | Call keys | Built (M, V, R) | Built (⇧⌘M, ⇧⌘O, ⇧⌘E, ⇧⌘Y, ⌥⌘1, ⌥⌘2, ⇧⌘C, ⇧⌘H, ⇧⌘0) | ⇧⌘ on purpose |
 | Full screen | Built (F11) | Built (the window's own) | |
 | End Call for Everyone (groups) | Built | Built | |
-| Recording state shown | Built | Built (unchecked) [16] | |
+| Recording state shown | Built | Built [16] | |
 | Live transcription | Built (unchecked) [2] | Not built | not yet (step 12) |
 | Calls follow breakout rooms | Built [3] | Not built | not yet (step 12) |
 | Echo cancellation, noise suppression | Built [4] | Built [4] | system's on purpose |
@@ -502,9 +502,15 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
    (`call_basics::controls_float`); there they sit under the stage. Beside a strip at the side, Linux centres the pill
    and its toasts on the stage alone, so they never cover the strip (the eighth Linux sweep); the Mac's call window
    should do the same when its strip comes (step 12).
-16. Talk offers recording only with the HPB and a recording server; the lab the Mac's test VM uses has the internal
-   signaling, so the Mac's consent line and recording state are not checked (Linux's were, on the HPB lab with a
-   stand-in recording server).
+16. Both show the core's states (`call_basics::Recording`): a mark in the call window's header (Linux, at its start)
+   or title bar (the Mac, in its centre, the toolbar's status place) with "Recording Soon", "Recording" or "Recording
+   Failed" and a tooltip, a dot on the Compact View or the mini window while it records or starts, and an
+   announcement for screen readers at each change, joining a recorded call included. Neither shows a toast when a
+   recording starts mid-call: the mark stays for as long as the state holds, and the Mac has no toasts (its
+   differences, 2). Where the server asks for consent, the sheet before joining says so and its button is Agree and
+   Join; Talk refuses a join without it. Checked on both against the HPB lab with a stand-in recording server; on the
+   Mac in English and Danish, light and dark, with VoiceOver hearing each change. Orca's announcements on Linux are
+   unchecked.
 
 ## Notifications
 

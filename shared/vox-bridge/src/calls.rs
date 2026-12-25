@@ -28,7 +28,7 @@ use talk_api::Client;
 use vox_call::audio::{EchoCancellation, Processing};
 use vox_call::call::{Call, CallEvent, CallOptions, Participant};
 use vox_call::controller::{Mode, PeerKey};
-use vox_core::call_basics::{self, Entry, MutedNotice, PushToTalk, RaisedHands, Shared};
+use vox_core::call_basics::{self, Entry, MutedNotice, PushToTalk, RaisedHands, Recording, Shared};
 use vox_core::call_layout::{Arrangement, LayoutChoice, LayoutState, StripPlacement, StripSide, Tile, TileKind};
 use vox_core::calls::{self as core_calls, Buttons, Generation, Phase, Start};
 use vox_core::driver::AccountDriver;
@@ -213,8 +213,8 @@ pub enum CallUpdate {
     /// The HPB connection dropped; media goes on while it is taken up again.
     Reconnecting,
     Reconnected,
-    /// The call is recorded, or no longer.
-    Recording { on: bool },
+    /// The server's recording of the call changed (on joining too): starting, on, failed or off.
+    Recording { recording: CallRecording },
     /// The call is over without this client leaving: why, in words, and its kind for the mini window's line
     /// (`mini_call::mini_line`).
     Ended { words: String, ending: CallEnding },
@@ -222,6 +222,60 @@ pub enum CallUpdate {
     OwnHand { position: u32, words: String },
     /// A participant's shared screen came (its first picture) or went: its tile's key and its name ("Bob's screen").
     Screen { key: String, name: String, shown: bool },
+}
+
+/// The server's recording of the call, as the call window shows it (`vox_core::call_basics::Recording`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Enum)]
+pub enum CallRecording {
+    #[default]
+    Off,
+    Starting,
+    On,
+    Failed,
+}
+
+impl From<Recording> for CallRecording {
+    fn from(recording: Recording) -> Self {
+        match recording {
+            Recording::Off => CallRecording::Off,
+            Recording::Starting => CallRecording::Starting,
+            Recording::On => CallRecording::On,
+            Recording::Failed => CallRecording::Failed,
+        }
+    }
+}
+
+impl From<CallRecording> for Recording {
+    fn from(recording: CallRecording) -> Self {
+        match recording {
+            CallRecording::Off => Recording::Off,
+            CallRecording::Starting => Recording::Starting,
+            CallRecording::On => Recording::On,
+            CallRecording::Failed => Recording::Failed,
+        }
+    }
+}
+
+/// The recording's mark in the call window: its words ("Recording", "Recording Soon", "Recording Failed"; empty while
+/// off) and its tooltip.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RecordingMark {
+    pub label: String,
+    pub tooltip: String,
+    /// The mini window's badge shows: while it records or is about to.
+    pub badge: bool,
+}
+
+#[uniffi::export]
+pub fn recording_mark(recording: CallRecording) -> RecordingMark {
+    let recording = Recording::from(recording);
+    RecordingMark { label: recording.label().to_string(), tooltip: recording.tooltip().to_string(), badge: recording.badge() }
+}
+
+/// What VoiceOver hears as the recording changes, if anything (`call_basics::Recording::announcement`).
+#[uniffi::export]
+pub fn recording_announcement(before: CallRecording, now: CallRecording) -> Option<String> {
+    Recording::announcement(before.into(), now.into()).map(str::to_string)
 }
 
 /// How a call ended without this client leaving (`vox_core::mini_call::Ending`).
@@ -599,7 +653,7 @@ impl Running {
                 log::info!("call: the HPB connection is back, resumed {resumed}");
                 self.listener.event(CallUpdate::Reconnected);
             }
-            CallEvent::Recording { status } => self.listener.event(CallUpdate::Recording { on: status != 0 }),
+            CallEvent::Recording { status } => self.listener.event(CallUpdate::Recording { recording: Recording::from_status(status).into() }),
             CallEvent::Warning(warning) => log::warn!("call: {}", vox_core::failure::redact(&warning)),
             CallEvent::Ended { reason } => {
                 log::info!("call: ended without leaving: {}", vox_core::failure::redact(&reason));
@@ -1366,5 +1420,16 @@ mod tests {
     fn the_call_bar_counts_people() {
         assert_eq!(call_bar_words(None), "Call in progress");
         assert_eq!(call_bar_words(Some(3)), "Call in progress · 3 people");
+    }
+
+    #[test]
+    fn the_recording_reaches_swift_as_its_state() {
+        use vox_core::talk_api::signaling::recording;
+        assert_eq!(CallRecording::from(Recording::from_status(recording::STARTING_AUDIO)), CallRecording::Starting);
+        let failed = recording_mark(CallRecording::Failed);
+        assert_eq!((failed.label.as_str(), failed.badge), ("Recording Failed", false));
+        assert_eq!(recording_mark(CallRecording::Off).label, "");
+        assert_eq!(recording_announcement(CallRecording::On, CallRecording::Off).as_deref(), Some("The recording of this call stopped"));
+        assert_eq!(recording_announcement(CallRecording::On, CallRecording::On), None);
     }
 }

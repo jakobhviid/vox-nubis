@@ -419,8 +419,9 @@ private struct MiniCallPanel: View {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 pill {
                     HStack(spacing: 4) {
-                        if model.recording {
-                            Circle().fill(.red).frame(width: 8, height: 8).accessibilityLabel(tr("Recording", comment: "What VoiceOver calls the red dot while the call is recorded."))
+                        let mark = recordingMark(recording: model.recording)
+                        if mark.badge {
+                            Circle().fill(.red).frame(width: 8, height: 8).help(mark.tooltip).accessibilityLabel(mark.label)
                         }
                         Text(callLength(seconds: UInt64(max(0, context.date.timeIntervalSince(connectedAt))))).monospacedDigit()
                     }
