@@ -69,8 +69,13 @@ struct GoToCard: View {
                 .font(.title2)
                 .focused($fieldFocused)
                 .onSubmit { model.activate() }
-                .onKeyPress(keys: [.upArrow, .downArrow, .pageUp, .pageDown, .tab, .rightArrow, .leftArrow, .delete, .return, .escape],
+                .onKeyPress(keys: [.upArrow, .downArrow, .pageUp, .pageDown, .tab, .rightArrow, .leftArrow, .return, .escape],
                             phases: [.down, .repeat]) { press in key(press) }
+                .modifier(DeleteKeys(forgetArmed: fieldFocused && model.text.isEmpty && model.mode == .main && model.aside == nil
+                                         && model.selectedRow.map { !$0.id.isEmpty } == true,
+                                     atStartArmed: fieldFocused && caretAtStart && model.mode == .messages,
+                                     forget: { model.forgetSelected() },
+                                     backspace: { model.backspaceAtStart() }))
                 .accessibilityLabel(palettePlaceholder(messages: model.mode == .messages))
         }
         .padding(.horizontal, 16)
@@ -104,9 +109,6 @@ struct GoToCard: View {
             guard caretAtEnd, model.showActions() else { return .ignored }
         case .leftArrow:
             guard model.aside != nil, model.leaveAside() else { return .ignored }
-        case .delete:
-            if press.modifiers.contains(.command) { model.forgetSelected(); return .handled }
-            return (caretAtStart && model.backspaceAtStart()) ? .handled : .ignored
         case .return:
             guard press.modifiers.contains(.command) else { return .ignored }
             model.activate(inNewWindow: true)
@@ -162,6 +164,54 @@ struct GoToCard: View {
                 if let index { scroll.scrollTo(index) }
             }
         }
+    }
+}
+
+/// Delete (backspace) in Go To's field, which never reaches `onKeyPress` (the field's editor takes it first, as New
+/// Conversation's To: field found), watched for in the app's events while the card shows: ⌘⌫ on a row of the empty list
+/// forgets it (docs/palette.md, "Forgetting one row"), and Delete at the start of message mode's text takes its filter
+/// off, then leaves message mode. Anywhere else, Delete and ⌘⌫ edit the text as they always do.
+private struct DeleteKeys: ViewModifier {
+    let forgetArmed: Bool
+    let atStartArmed: Bool
+    let forget: () -> Void
+    let backspace: () -> Bool
+    @State private var watch = Watch()
+
+    /// The monitor's view of the field, kept current from the view.
+    final class Watch {
+        var forgetArmed = false
+        var atStartArmed = false
+        var forget: () -> Void = {}
+        var backspace: () -> Bool = { false }
+        var monitor: Any?
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: [forgetArmed, atStartArmed], initial: true) {
+                watch.forgetArmed = forgetArmed
+                watch.atStartArmed = atStartArmed
+                watch.forget = forget
+                watch.backspace = backspace
+            }
+            .onAppear {
+                let watch = watch
+                watch.monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                    guard event.keyCode == 51 else { return event } // Delete (backspace)
+                    let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+                    if modifiers == .command && watch.forgetArmed {
+                        watch.forget()
+                        return nil
+                    }
+                    if modifiers.isEmpty && watch.atStartArmed && watch.backspace() { return nil }
+                    return event
+                }
+            }
+            .onDisappear {
+                if let monitor = watch.monitor { NSEvent.removeMonitor(monitor) }
+                watch.monitor = nil
+            }
     }
 }
 

@@ -360,7 +360,7 @@ The rows behind each are marked **gap** in the tables below.
 | A row's actions (→, Tab) | Built | Partly [3] | not yet (steps 8, 12) |
 | Commands | Built | Built [4] | |
 | Settings found by name | Built | Not built [5] | not yet (M3, "Parity follow-ups on the Mac") |
-| Forget a row (Ctrl+Delete, ⌘⌫) | Built | Built (unchecked) | |
+| Forget a row (Ctrl+Delete, ⌘⌫) | Built | Built | |
 | Forget What Go To Has Learned | Built | Built [5] | |
 | Learned order kept on the device | Built | Built | |
 | Open in a new window (⌘Return) | N/A | Built | on purpose |

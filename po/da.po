@@ -1658,7 +1658,7 @@ msgstr "Skjul beskedernes tekst i notifikationer og på listen"
 #: linux/vox-nubis/src/window.rs:3512
 #: shared/vox-bridge/src/palette.rs:606
 #: mac/VoxNubis/Views/ConversationRowView.swift:63
-#: mac/VoxNubis/Views/GoToCard.swift:265
+#: mac/VoxNubis/Views/GoToCard.swift:315
 #: mac/VoxNubis/Views/Sidebar.swift:87
 msgid "Archived"
 msgstr "Arkiveret"
@@ -7827,7 +7827,7 @@ msgid "Add a note (optional)"
 msgstr "Tilføj en note (valgfrit)"
 
 #. Go To, a VoiceOver action on a conversation or person: show what can be done with it.
-#: mac/VoxNubis/Views/GoToCard.swift:149
+#: mac/VoxNubis/Views/GoToCard.swift:151
 msgid "Show Actions"
 msgstr "Vis handlinger"
 
