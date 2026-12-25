@@ -40,7 +40,7 @@ msgstr ""
 #: linux/vox-nubis/src/prejoin.rs:135
 #: shared/vox-core/src/settings_rows.rs:546
 #: mac/VoxNubis/Views/CallWindow.swift:406
-#: mac/VoxNubis/Views/CallWindow.swift:552
+#: mac/VoxNubis/Views/CallWindow.swift:561
 msgid "Camera"
 msgstr ""
 
@@ -101,7 +101,7 @@ msgstr ""
 #. The sign-in page's button, which opens the server's sign-in page in the browser.
 #: linux/vox-linux/src/tray.rs:190
 #: mac/VoxNubis/Views/SettingsAccounts.swift:73
-#: mac/VoxNubis/Views/SignInView.swift:107
+#: mac/VoxNubis/Views/SignInView.swift:112
 msgid "Sign In…"
 msgstr "サインイン…"
 
@@ -291,7 +291,7 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:1338
 #: linux/vox-nubis/src/details.rs:1994
 #: linux/vox-nubis/src/details.rs:2039
-#: linux/vox-nubis/src/forward_dialog.rs:18
+#: linux/vox-nubis/src/forward_dialog.rs:20
 #: linux/vox-nubis/src/message.rs:2130
 #: linux/vox-nubis/src/poll_dialog.rs:386
 #: linux/vox-nubis/src/preferences.rs:1000
@@ -306,7 +306,7 @@ msgstr ""
 #: mac/VoxNubis/Views/BreakoutRooms.swift:56
 #: mac/VoxNubis/Views/BreakoutRooms.swift:62
 #: mac/VoxNubis/Views/CallWindow.swift:68
-#: mac/VoxNubis/Views/CallWindow.swift:587
+#: mac/VoxNubis/Views/CallWindow.swift:596
 #: mac/VoxNubis/Views/CertificateSheet.swift:60
 #: mac/VoxNubis/Views/Composer.swift:189
 #: mac/VoxNubis/Views/ComposerTextView.swift:299
@@ -314,7 +314,7 @@ msgstr ""
 #: mac/VoxNubis/Views/DetailsSheets.swift:167
 #: mac/VoxNubis/Views/DetailsSheets.swift:217
 #: mac/VoxNubis/Views/DetailsSheets.swift:249
-#: mac/VoxNubis/Views/ForwardSheet.swift:59
+#: mac/VoxNubis/Views/ForwardSheet.swift:77
 #: mac/VoxNubis/Views/MainWindow.swift:412
 #: mac/VoxNubis/Views/NewConversation.swift:90
 #: mac/VoxNubis/Views/NewConversation.swift:473
@@ -323,7 +323,7 @@ msgstr ""
 #: mac/VoxNubis/Views/ScheduledMessages.swift:195
 #: mac/VoxNubis/Views/SettingsAccounts.swift:89
 #: mac/VoxNubis/Views/SettingsWindow.swift:357
-#: mac/VoxNubis/Views/SignInView.swift:125
+#: mac/VoxNubis/Views/SignInView.swift:130
 #: mac/VoxNubis/Views/ThreadPane.swift:450
 #: mac/VoxNubis/Views/TimelineTable.swift:848
 msgid "Cancel"
@@ -374,7 +374,7 @@ msgstr "名称変更"
 #: mac/VoxNubis/Views/BreakoutRooms.swift:148
 #: mac/VoxNubis/Views/BreakoutRooms.swift:152
 #: mac/VoxNubis/Views/CallBar.swift:30
-#: mac/VoxNubis/Views/CallWindow.swift:589
+#: mac/VoxNubis/Views/CallWindow.swift:598
 #: mac/VoxNubis/Views/NewConversation.swift:450
 #: mac/VoxNubis/Views/NewConversation.swift:454
 msgid "Join"
@@ -645,8 +645,8 @@ msgstr ""
 #: shared/vox-core/src/labels.rs:63
 #: shared/vox-core/src/reactions.rs:59
 #: mac/VoxNubis/App/CallModel.swift:598
-#: mac/VoxNubis/Views/CallWindow.swift:490
-#: mac/VoxNubis/Views/CallWindow.swift:494
+#: mac/VoxNubis/Views/CallWindow.swift:499
+#: mac/VoxNubis/Views/CallWindow.swift:503
 #: mac/VoxNubis/Views/ThreadPane.swift:385
 msgid "You"
 msgstr ""
@@ -749,9 +749,9 @@ msgstr ""
 #: mac/VoxNubis/Views/CallWindow.swift:371
 #: mac/VoxNubis/Views/CallWindow.swift:377
 #: mac/VoxNubis/Views/CallWindow.swift:407
-#: mac/VoxNubis/Views/CallWindow.swift:554
-#: mac/VoxNubis/Views/CallWindow.swift:559
-#: mac/VoxNubis/Views/CallWindow.swift:575
+#: mac/VoxNubis/Views/CallWindow.swift:563
+#: mac/VoxNubis/Views/CallWindow.swift:568
+#: mac/VoxNubis/Views/CallWindow.swift:584
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:114
 msgid "System Default"
 msgstr ""
@@ -761,7 +761,7 @@ msgstr ""
 #: linux/vox-nubis/src/prejoin.rs:133
 #: shared/vox-core/src/settings_rows.rs:522
 #: mac/VoxNubis/Views/CallWindow.swift:370
-#: mac/VoxNubis/Views/CallWindow.swift:558
+#: mac/VoxNubis/Views/CallWindow.swift:567
 msgid "Microphone"
 msgstr ""
 
@@ -770,7 +770,7 @@ msgstr ""
 #: linux/vox-nubis/src/prejoin.rs:134
 #: shared/vox-core/src/settings_rows.rs:534
 #: mac/VoxNubis/Views/CallWindow.swift:376
-#: mac/VoxNubis/Views/CallWindow.swift:574
+#: mac/VoxNubis/Views/CallWindow.swift:583
 msgid "Speakers"
 msgstr ""
 
@@ -2362,58 +2362,58 @@ msgid "Reset to Default"
 msgstr ""
 
 #. The title of the sheet that forwards a message to other conversations.
-#: linux/vox-nubis/src/forward_dialog.rs:17
-#: mac/VoxNubis/Views/ForwardSheet.swift:22
+#: linux/vox-nubis/src/forward_dialog.rs:19
+#: mac/VoxNubis/Views/ForwardSheet.swift:31
 msgid "Forward Message"
 msgstr ""
 
 #. the button that forwards a message to the conversations chosen.
 #. The button that forwards the message to the chosen conversation.
 #. The small toolbar beside a message under the pointer, and the message menu's item.
-#: linux/vox-nubis/src/forward_dialog.rs:20
-#: linux/vox-nubis/src/forward_dialog.rs:65
-#: mac/VoxNubis/Views/ForwardSheet.swift:61
+#: linux/vox-nubis/src/forward_dialog.rs:22
+#: linux/vox-nubis/src/forward_dialog.rs:75
+#: mac/VoxNubis/Views/ForwardSheet.swift:79
 #: mac/VoxNubis/Views/TimelineRows.swift:983
 #: mac/VoxNubis/Views/TimelineRows.swift:1041
 msgid "Forward"
 msgstr ""
 
 #. Forward Message: the field that narrows the conversations shown.
-#: linux/vox-nubis/src/forward_dialog.rs:27
-#: mac/VoxNubis/Views/ForwardSheet.swift:30
+#: linux/vox-nubis/src/forward_dialog.rs:36
+#: mac/VoxNubis/Views/ForwardSheet.swift:48
 msgid "Search conversations"
 msgstr ""
 
 #. What VoiceOver calls the list of conversations to forward to.
 #. The sidebar's search: the heading over the conversations found.
-#: linux/vox-nubis/src/forward_dialog.rs:29
+#: linux/vox-nubis/src/forward_dialog.rs:38
 #: linux/vox-nubis/src/preferences.rs:860
 #: linux/vox-nubis/src/shortcuts.rs:61
 #: linux/vox-nubis/src/window.rs:212
 #: linux/vox-nubis/src/window.rs:534
 #: linux/vox-nubis/src/window.rs:565
-#: mac/VoxNubis/Views/ForwardSheet.swift:45
+#: mac/VoxNubis/Views/ForwardSheet.swift:63
 #: mac/VoxNubis/Views/Sidebar.swift:158
 msgid "Conversations"
 msgstr ""
 
 #. Go To's list, over "Search messages for", when nothing matches what is typed.
 #. Forward sheet, when no conversation matches the search.
-#: linux/vox-nubis/src/forward_dialog.rs:30
+#: linux/vox-nubis/src/forward_dialog.rs:39
 #: linux/vox-nubis/src/palette.rs:1874
-#: mac/VoxNubis/Views/ForwardSheet.swift:48
+#: mac/VoxNubis/Views/ForwardSheet.swift:66
 msgid "No Conversations Found"
 msgstr ""
 
 #. the field for a note sent with a forwarded message, before it; it may stay empty.
-#: linux/vox-nubis/src/forward_dialog.rs:36
+#: linux/vox-nubis/src/forward_dialog.rs:45
 msgid "Note (Optional)"
 msgstr ""
 
 #. the Forward button once several conversations are chosen: {count} of them.
 #. The Forward button once several conversations are chosen: {count} of them.
-#: linux/vox-nubis/src/forward_dialog.rs:63
-#: mac/VoxNubis/Views/ForwardSheet.swift:61
+#: linux/vox-nubis/src/forward_dialog.rs:73
+#: mac/VoxNubis/Views/ForwardSheet.swift:79
 msgid "Forward to {count}"
 msgid_plural "Forward to {count}"
 msgstr[0] ""
@@ -3192,7 +3192,7 @@ msgstr ""
 #: linux/vox-nubis/src/people_picker.rs:75
 #: mac/VoxNubis/Views/DetailsInspector.swift:380
 #: mac/VoxNubis/Views/DetailsSheets.swift:334
-#: mac/VoxNubis/Views/ForwardSheet.swift:30
+#: mac/VoxNubis/Views/ForwardSheet.swift:48
 #: mac/VoxNubis/Views/MainWindow.swift:54
 #: mac/VoxNubis/Views/NewConversation.swift:435
 msgid "Search"
@@ -4197,14 +4197,14 @@ msgstr ""
 #. A day's heading in the timeline.
 #: linux/vox-nubis/src/util.rs:335
 #: shared/vox-core/src/user_status.rs:122
-#: mac/VoxNubis/App/TimelineModel.swift:586
+#: mac/VoxNubis/App/TimelineModel.swift:591
 msgid "Today"
 msgstr ""
 
 #. A day's heading in the timeline, and a conversation's time in the list.
 #. A conversation's time in the list, for yesterday.
 #: linux/vox-nubis/src/util.rs:339
-#: mac/VoxNubis/App/TimelineModel.swift:587
+#: mac/VoxNubis/App/TimelineModel.swift:592
 #: mac/VoxNubis/Views/ConversationRowView.swift:85
 msgid "Yesterday"
 msgstr ""
@@ -4497,7 +4497,7 @@ msgstr "サインイン"
 
 #. The sign-in page, while the server's page is open in the browser.
 #: linux/vox-nubis/src/window.rs:2988
-#: mac/VoxNubis/Views/SignInView.swift:121
+#: mac/VoxNubis/Views/SignInView.swift:126
 msgid "Finish signing in in your browser."
 msgstr ""
 
@@ -4514,13 +4514,13 @@ msgstr ""
 #. the sign-in page's heading. {app} is Vox Nubis.
 #. The sign-in page's heading. {app} is Vox Nubis.
 #: linux/vox-nubis/src/window.rs:3019
-#: mac/VoxNubis/Views/SignInView.swift:18
+#: mac/VoxNubis/Views/SignInView.swift:20
 msgid "Welcome to {app}"
 msgstr ""
 
 #. Under the sign-in page's heading.
 #: linux/vox-nubis/src/window.rs:3020
-#: mac/VoxNubis/Views/SignInView.swift:20
+#: mac/VoxNubis/Views/SignInView.swift:22
 msgid "Sign in to your Nextcloud to talk."
 msgstr ""
 
@@ -4561,7 +4561,7 @@ msgstr ""
 #. Under the conversation's name in its toolbar, while its call runs.
 #: linux/vox-nubis/src/window.rs:3531
 #: linux/vox-nubis/src/window.rs:3668
-#: shared/vox-core/src/conversations.rs:257
+#: shared/vox-core/src/conversations.rs:259
 #: mac/VoxNubis/Views/MainWindow.swift:281
 msgid "A call is on"
 msgstr ""
@@ -7243,34 +7243,34 @@ msgid "“{name}” could not be copied."
 msgstr ""
 
 #. Said once Remind Me is set. {when} is the date and time of the reminder.
-#: mac/VoxNubis/App/TimelineModel.swift:347
+#: mac/VoxNubis/App/TimelineModel.swift:352
 msgid "Reminder set for {when}"
 msgstr ""
 
 #. The Edit menu's Undo item's name after Mark Unread from Here: Undo Mark Unread.
-#: mac/VoxNubis/App/TimelineModel.swift:367
-#: mac/VoxNubis/App/TimelineModel.swift:375
+#: mac/VoxNubis/App/TimelineModel.swift:372
+#: mac/VoxNubis/App/TimelineModel.swift:380
 msgid "Mark Unread"
 msgstr ""
 
 #. The time line between messages, as Messages words it. {time} is the time of day (15.09).
-#: mac/VoxNubis/App/TimelineModel.swift:567
+#: mac/VoxNubis/App/TimelineModel.swift:572
 msgid "Today {time}"
 msgstr ""
 
 #. The time line between messages, as Messages words it. {time} is the time of day (15.09).
-#: mac/VoxNubis/App/TimelineModel.swift:568
+#: mac/VoxNubis/App/TimelineModel.swift:573
 msgid "Yesterday {time}"
 msgstr ""
 
 #. The time line between messages within a week. {weekday} is the day's name from the system (Tuesday), {time} the time of day.
-#: mac/VoxNubis/App/TimelineModel.swift:570
+#: mac/VoxNubis/App/TimelineModel.swift:575
 msgid "{weekday} {time}"
 msgstr ""
 
 #. The time line between messages before this week. {date} is the date from the system (Sun 6 Dec), {time} the time of day.
-#: mac/VoxNubis/App/TimelineModel.swift:572
-#: mac/VoxNubis/App/TimelineModel.swift:574
+#: mac/VoxNubis/App/TimelineModel.swift:577
+#: mac/VoxNubis/App/TimelineModel.swift:579
 msgid "{date} at {time}"
 msgstr ""
 
@@ -7487,52 +7487,57 @@ msgid "Cameras and Video Effects"
 msgstr ""
 
 #. What VoiceOver adds after a call tile's name while that person's microphone is off.
-#: mac/VoxNubis/Views/CallWindow.swift:477
+#: mac/VoxNubis/Views/CallWindow.swift:485
 msgid "muted"
 msgstr ""
 
 #. What VoiceOver adds after a call tile's name while that person speaks.
-#: mac/VoxNubis/Views/CallWindow.swift:478
+#: mac/VoxNubis/Views/CallWindow.swift:486
 msgid "speaking"
 msgstr ""
 
+#. What VoiceOver adds after a call tile's name while that person's camera is on.
+#: mac/VoxNubis/Views/CallWindow.swift:487
+msgid "camera on"
+msgstr ""
+
 #. The title of the sheet before joining a call, with the camera and microphone.
-#: mac/VoxNubis/Views/CallWindow.swift:534
+#: mac/VoxNubis/Views/CallWindow.swift:543
 msgid "Join the Call"
 msgstr ""
 
 #. The join sheet's preview while the camera is off.
-#: mac/VoxNubis/Views/CallWindow.swift:544
+#: mac/VoxNubis/Views/CallWindow.swift:553
 msgid "Camera Off"
 msgstr ""
 
 #. What VoiceOver calls the camera's picture in Settings, Audio and Video.
-#: mac/VoxNubis/Views/CallWindow.swift:550
+#: mac/VoxNubis/Views/CallWindow.swift:559
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:70
 msgid "Camera Preview"
 msgstr ""
 
 #. The join sheet's choice of camera.
-#: mac/VoxNubis/Views/CallWindow.swift:553
+#: mac/VoxNubis/Views/CallWindow.swift:562
 msgid "Camera Device"
 msgstr ""
 
 #. Settings, Audio and Video: the microphone's level meter, and its name for VoiceOver.
-#: mac/VoxNubis/Views/CallWindow.swift:563
-#: mac/VoxNubis/Views/CallWindow.swift:571
+#: mac/VoxNubis/Views/CallWindow.swift:572
+#: mac/VoxNubis/Views/CallWindow.swift:580
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:25
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:31
 msgid "Input Level"
 msgstr ""
 
 #. Settings, Audio and Video, when the microphone is not allowed: where macOS allows it, as its System Settings names the places.
-#: mac/VoxNubis/Views/CallWindow.swift:565
+#: mac/VoxNubis/Views/CallWindow.swift:574
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:130
 msgid "Not allowed: System Settings, Privacy & Security, Microphone"
 msgstr ""
 
 #. The join sheet's switch: join the call with the microphone off.
-#: mac/VoxNubis/Views/CallWindow.swift:579
+#: mac/VoxNubis/Views/CallWindow.swift:588
 msgid "Join Muted"
 msgstr ""
 
@@ -7806,12 +7811,12 @@ msgid "Nobody found."
 msgstr ""
 
 #. Forward Message: the name of the field for a note sent with the message.
-#: mac/VoxNubis/Views/ForwardSheet.swift:51
+#: mac/VoxNubis/Views/ForwardSheet.swift:69
 msgid "Note"
 msgstr ""
 
 #. Forward Message: the note field's placeholder.
-#: mac/VoxNubis/Views/ForwardSheet.swift:51
+#: mac/VoxNubis/Views/ForwardSheet.swift:69
 msgid "Add a note (optional)"
 msgstr ""
 
@@ -8294,42 +8299,42 @@ msgid "{title}, {time}: {text}"
 msgstr ""
 
 #. The sign-in page: the field for the Nextcloud server's address.
-#: mac/VoxNubis/Views/SignInView.swift:29
+#: mac/VoxNubis/Views/SignInView.swift:31
 msgid "Server Address"
 msgstr ""
 
 #. The sign-in page, under the address field while it is empty.
-#: mac/VoxNubis/Views/SignInView.swift:70
+#: mac/VoxNubis/Views/SignInView.swift:75
 msgid "Type your Nextcloud's address."
 msgstr ""
 
 #. The sign-in page, while the typed server is asked whether it is a Nextcloud.
-#: mac/VoxNubis/Views/SignInView.swift:80
+#: mac/VoxNubis/Views/SignInView.swift:85
 msgid "Checking the server…"
 msgstr ""
 
 #. The sign-in page, once the typed server answered: Nextcloud 31.0.0 at https://cloud.example.com/.
-#: mac/VoxNubis/Views/SignInView.swift:84
+#: mac/VoxNubis/Views/SignInView.swift:89
 msgid "{product} {version} at {address}"
 msgstr ""
 
 #. The sign-in page, when the typed server is in maintenance. {product} {version} is Nextcloud 31.0.0.
-#: mac/VoxNubis/Views/SignInView.swift:88
+#: mac/VoxNubis/Views/SignInView.swift:93
 msgid "{product} {version} is not ready: it is in maintenance."
 msgstr ""
 
 #. The sign-in page, when the typed server is not set up yet. {product} {version} is Nextcloud 31.0.0.
-#: mac/VoxNubis/Views/SignInView.swift:89
+#: mac/VoxNubis/Views/SignInView.swift:94
 msgid "{product} {version} is not ready: it is not set up yet."
 msgstr ""
 
 #. The sign-in page, while the sign-in starts.
-#: mac/VoxNubis/Views/SignInView.swift:115
+#: mac/VoxNubis/Views/SignInView.swift:120
 msgid "Connecting to the server…"
 msgstr ""
 
 #. The sign-in page: opens the server's sign-in page in the browser again.
-#: mac/VoxNubis/Views/SignInView.swift:124
+#: mac/VoxNubis/Views/SignInView.swift:129
 msgid "Open the Page Again"
 msgstr ""
 

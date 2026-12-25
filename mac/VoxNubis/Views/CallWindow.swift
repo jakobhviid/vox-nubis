@@ -424,13 +424,15 @@ private struct CamerasMenu: View {
 }
 
 /// A tile's frame: dark, rounded, the picture centred, the name in a pill at the foot, a raised hand with its number
-/// at the top, a blue ring while speaking.
+/// at the top, a blue ring while speaking. VoiceOver reads it as one line: "Carol Weber, speaking, camera on".
 private struct TileFrame<Picture: View>: View {
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.colorSchemeContrast) private var contrast
     let name: String
     let muted: Bool
     let speaking: Bool
+    /// The person's camera is on (their picture may still be on its way).
+    var cameraOn = false
     /// The raised hand's words ("Hand 2 of 3"), empty while lowered.
     var hand = ""
     /// The hand's place in the order, from 1.
@@ -473,11 +475,18 @@ private struct TileFrame<Picture: View>: View {
             .animation(.easeOut(duration: 0.15), value: speaking)
             .contentShape(RoundedRectangle(cornerRadius: 14))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(([name]
-                + (muted ? [tr("muted", comment: "What VoiceOver adds after a call tile's name while that person's microphone is off.")] : [])
-                + (speaking ? [tr("speaking", comment: "What VoiceOver adds after a call tile's name while that person speaks.")] : [])
-                + (hand.isEmpty ? [] : [hand])).joined(separator: ", "))
+            .accessibilityLabel(spoken)
             .accessibilityAddTraits(.isButton)
+    }
+
+    /// What VoiceOver reads for the tile: its name, then each state that holds.
+    private var spoken: String {
+        var words = [name]
+        if muted { words.append(tr("muted", comment: "What VoiceOver adds after a call tile's name while that person's microphone is off.")) }
+        if speaking { words.append(tr("speaking", comment: "What VoiceOver adds after a call tile's name while that person speaks.")) }
+        if cameraOn { words.append(tr("camera on", comment: "What VoiceOver adds after a call tile's name while that person's camera is on.")) }
+        if !hand.isEmpty { words.append(hand) }
+        return words.joined(separator: ", ")
     }
 }
 
@@ -487,7 +496,7 @@ private struct OwnTile: View {
 
     var body: some View {
         let me = AppModel.shared.account.details
-        TileFrame(name: tr("You", comment: "One's own tile's name in a call."), muted: model.muted, speaking: model.ownSpeaking && !model.muted, hand: model.ownHandWords, handNumber: model.ownHand) {
+        TileFrame(name: tr("You", comment: "One's own tile's name in a call."), muted: model.muted, speaking: model.ownSpeaking && !model.muted, cameraOn: model.cameraOn, hand: model.ownHandWords, handNumber: model.ownHand) {
             if model.cameraOn && model.pictured.contains(VideoTiles.own) {
                 VideoTile(key: VideoTiles.own, mirrored: !LaunchArguments.current.testCamera)
             } else {
@@ -508,7 +517,7 @@ private struct PersonTile: View {
     @State private var drawn: Pictures.Drawn?
 
     var body: some View {
-        TileFrame(name: person.name, muted: !person.microphoneOn, speaking: speaking && person.microphoneOn, hand: person.handWords, handNumber: person.hand) {
+        TileFrame(name: person.name, muted: !person.microphoneOn, speaking: speaking && person.microphoneOn, cameraOn: person.cameraOn, hand: person.handWords, handNumber: person.hand) {
             if video {
                 VideoTile(key: person.sessionId)
             } else {

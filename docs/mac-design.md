@@ -1302,7 +1302,7 @@ with the call's length brings the call window forward.
   window key; never one's own. Also said: the microphone turned off or on in a call ("Muted", "Unmuted"), the "You
   are muted" notice, the composer's bar as a reply or an edit starts ("Replying to Ben Ortiz: …"), and files joining
   the composer's shelf ("1 file to send…"). The ringing panel is read as it appears ("Call in MVO Plans", "Cy Lund
-  started a call."), each button once. The call's tiles are named ("Carol Weber, speaking", "muted"); the Chat
+  started a call."), each button once. The call's tiles are named ("Carol Weber, speaking, camera on", "muted"); the Chat
   button's value is its count ("1 unread message").
 - **Full Keyboard Access and the keyboard alone:** Tab moves between the sidebar, the timeline, the composer and the
   inspector; in the timeline the arrows move message to message and Tab goes through a message's links and buttons,

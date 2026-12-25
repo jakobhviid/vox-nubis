@@ -1749,8 +1749,9 @@ server before the next:
     - **Fixed for 1.2.1: long previews in the sidebar's rows** were read whole before "3 unread messages", and a
       preview ending in a full stop read "them.,". The core's row label (both apps) says the preview cut on a word
       after about 80 characters, with "…", and without its closing stop (`spoken_preview`, tested in the core).
-    - **Call tiles:** the design's "camera on" is not in a tile's label; the stage's changes ("Carol Weber is sharing
-      her screen") and the mini window's line beyond mute (a share, the end) are not said or not checked.
+    - **Call tiles:** fixed for 1.2.1, a tile's label says "camera on" while the person's camera is on ("Carol Weber,
+      speaking, camera on"). Open: the stage's changes ("Carol Weber is sharing her screen") and the mini window's
+      line beyond mute (a share, the end) are not said or not checked.
     - **Not driven on the VM:** VO-Command-Space (the actions menu; the VM's synthetic keys open the Character Viewer
       instead), so a message's actions were read from the accessibility tree; Reduce Motion's fades were not filmed.
     - **Fixed for 1.2.1: Go To choosing a conversation** left the focus at the window; the conversation opens with the
