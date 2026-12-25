@@ -389,6 +389,12 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### Notifications and running in the background
 
+- (both) **A mention in a conversation not yet in the list is titled with the server's subject** ("Ben mentioned you
+  in a conversation") rather than the conversation's name: the notification comes before the list has the
+  conversation. Seen as `driver_contract`'s `the_driver_connects_follows_the_list_and_posts_a_mention` failing at its
+  title check on develop 117a4ea (2026-12-25, lab users of the store stage 0 round). Fix: fetch that conversation
+  (`GET /room/{token}`) before posting when the list lacks it, a second at most, then post with its name; the test
+  then passes. Store stage 5's targeted refresh would do the same.
 - (both) **Push notifications while the app is closed:** Nextcloud's hosted push proxy cannot serve us (APNs takes
   only pushes signed with the app's own key), so it needs our own proxy (the iPhone entry under "Parked on purpose"
   has the protocol). Until then the apps listen to Client Push, or poll, while they run.
@@ -452,6 +458,10 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### Core, the API and the lab
 
+- (lab) **`push_contract`'s two host checks fail on the lab** (2026-12-25): the lab env's Client Push host differs from
+  the one the server's capabilities announce (the lab answers with its tunnel name). Read-only tests; make the env
+  take the host from the capabilities, or the tests compare the path alone. `sending_does_not_take_the_server_away`
+  (`driver_contract`) failed once and passed on the rerun: watch it.
 - (both) **Talk's API not used yet:** federation invitations, calendar meetings. (Starting and stopping a recording is
   left to the web client on purpose; bots, Matterbridge, CSV imports and presets are parked.)
 - (both) **Conversation summaries** (`chat-summary-api`, through Nextcloud's task processing): the lab has no AI
