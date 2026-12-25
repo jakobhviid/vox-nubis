@@ -37,6 +37,8 @@ struct TranslationChecks {
         expect(palettePlaceholder(messages: true), danish ? "Søg i beskeder" : "Search messages", "the core's text")
         expect(paletteMoreResults(count: 2), danish ? "2 resultater mere" : "2 more results", "the core's plural")
         expect(paletteMoreResults(count: 1), danish ? "1 resultat mere" : "1 more result", "the core's plural's one")
+        expect(String(product().notice.prefix(24)), danish ? "Vox Nubis er et uafhængi" : "Vox Nubis is an independ",
+               "the core's notice, as the sign-in page shows it")
 
         if failures > 0 {
             print("\(failures) failed")

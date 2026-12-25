@@ -63,7 +63,7 @@ pub struct Product {
     pub app_id: String,
     /// This build's version (`VOX_NUBIS_VERSION`, which `mac/build-rust.sh` sets from `ci/version.sh`).
     pub version: String,
-    /// The non-affiliation notice, word for word.
+    /// The non-affiliation notice, word for word, in the Mac's language.
     pub notice: String,
     /// What the app calls itself to the server, which Nextcloud names its app password after.
     pub user_agent: String,
@@ -158,7 +158,7 @@ pub fn product() -> Product {
         full_name: product::FULL_NAME.into(),
         app_id: product::APP_ID.into(),
         version: product::VERSION.into(),
-        notice: product::NOTICE.into(),
+        notice: vox_core::i18n::tr(product::NOTICE).into(),
         user_agent: product::user_agent(PLATFORM),
         issues: concat!(env!("CARGO_PKG_REPOSITORY"), "/issues").into(),
     }
