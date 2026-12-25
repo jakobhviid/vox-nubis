@@ -179,8 +179,10 @@ its own window) opens a conversation in a window of its own: its timeline, compo
 
 ### Full screen, tiling and Stage Manager
 
-- **Full screen** (⌃⌘F, the green button) is the system's: the main window with its sidebar; the call window in a
-  Space of its own, its controls hiding with the pointer (below, "Calls").
+- **Full screen** (View > Enter Full Screen, Globe-F, the green button) is the system's: the main window with its
+  sidebar; the call window in a Space of its own, its controls hiding with the pointer (below, "Calls"). The call's
+  scene is a principal window to the window manager: SwiftUI makes a second `Window` scene an associated one, whose
+  green button only zooms.
 - **Tiling** (Window > Move & Resize, dragging to the screen's edges, macOS 15 and later) and Split View need nothing
   but sensible minimum sizes: the main window 480 by 480 points, a conversation window 360 by 400, the call window 360
   by 300.
@@ -792,7 +794,7 @@ ringing call, the focused message) are dimmed otherwise, never hidden, so their 
 | **File** | New Conversation… (⌘N) · New Group… (⇧⌘N) · Join Open Conversation… · Open in New Window · Attach Files… (⇧⌘A) · Save to Downloads · Save As… (⇧⌘S, the focused message's first file) · Close (⌘W) |
 | **Edit** | Undo (⌘Z) · Redo (⇧⌘Z) · Cut, Copy, Paste (⌘X, ⌘C, ⌘V) · Delete · Select All (⌘A) · Copy Link to Message (⌥⌘C) · Find (Search All Conversations ⌥⌘F, Find in Conversation… ⌘F, Find Next ⌘G, Find Previous ⇧⌘G, Use Selection for Find ⌘E) · the system's AutoFill, Start Dictation, Emoji & Symbols |
 | **Format** | Bold (⌘B) · Italic (⌘I) · Strikethrough (⇧⌘X) · Code · Code Block · Quote (⌘') · Bulleted List · Numbered List · Link… (all on the composer's selection, as Talk's Markdown) |
-| **View** | Go to Sidebar (⌃1) · Go to Messages (⌃2) · Go to Message Field (⌃3; ⌘L too) · Go to Details (⌃4) · Show Sidebar (⌃⌘S) · Show Details (⌥⌘I) · Sort Conversations By (Latest Activity, Oldest Activity, Name, Unread First, Manual) · Show Archived · Show Accounts (All, or one; with more than one account) · Threads · Jump to New Messages (⇧⌘J) · Jump to Newest (⌘J) · Make Text Bigger (⌘+, ⌘= too) · Make Text Normal Size (⌥⌘0) · Make Text Smaller (⌘−) · Enter Full Screen (⌃⌘F) |
+| **View** | Go to Sidebar (⌃1) · Go to Messages (⌃2) · Go to Message Field (⌃3; ⌘L too) · Go to Details (⌃4) · Show Sidebar (⌃⌘S) · Show Details (⌥⌘I) · Sort Conversations By (Latest Activity, Oldest Activity, Name, Unread First, Manual) · Show Archived · Show Accounts (All, or one; with more than one account) · Threads · Jump to New Messages (⇧⌘J) · Jump to Newest (⌘J) · Make Text Bigger (⌘+, ⌘= too) · Make Text Normal Size (⌥⌘0) · Make Text Smaller (⌘−) · Enter Full Screen (Globe-F, the system's) |
 | **Conversation** | Next Conversation (⌃Tab) · Previous Conversation (⌃⇧Tab) · Next Unread (⌥⌘↓) · Previous Unread (⌥⌘↑) · Go To… (⌘K) · Search Messages (⇧⌘K) · Favorites (the first nine, ⌘1 to ⌘9) · Mark as Read or Unread (⇧⌘U) · Add to Favorites or Remove from Favorites · Notifications (All Messages, Mentions Only, Off) · Scheduled Messages… · Breakout Rooms… · Copy Link · Open in Browser · Archive (⌃⌘A) · Leave Conversation… · Delete Conversation… |
 | **Message** | Reply (⌘R) · Reply Privately · Reply in Thread (⇧⌘R) · Forward… (⇧⌘F) · Add Reaction… (⌘T) · Edit · Pin for Everyone (⌥⌘P) · Mark Unread from Here (⌥⇧⌘U) · Remind Me · Quick Look (⌘Y) · Open With · Share… · Send Later · New Poll… · New Thread… · Retry · Discard · Delete… (⌘⌫) |
 | **Call** | Start Audio Call or Join Call · Start Video Call or Join with Video · Answer (⇧⌘↩) · Answer with Video (⌥⇧⌘↩) · Decline (⇧⌘D) · Mute (⇧⌘M) · Turn Camera On or Off (⇧⌘O) · Share Screen… (⇧⌘E) · Raise Hand (⇧⌘Y) · Push to Talk (hold ⌥Space) · Reactions · Live Transcription · Layout (Grid ⌥⌘1, Speaker View ⌥⌘2) · Microphone, Speakers, Camera (devices as radio items) · Video Effects… · Leave Call (⇧⌘H) · End Call for Everyone… |
@@ -870,7 +872,7 @@ Why these keys:
 | Ctrl+O (attach) | ⇧⌘A | ⌘O means Open on the Mac; ⇧⌘A is Mail's Attach |
 | Ctrl+. (emoji) | ⌃⌘Space, Globe-E | ⌘. is Cancel on the Mac; the Character Viewer has its own keys |
 | F9 (details) | ⌥⌘I | the Mac's inspector key (Pages, Keynote); F-keys are media keys on Mac keyboards |
-| F11 (full screen) | ⌃⌘F | the Mac's full screen key; F11 shows the desktop |
+| F11 (full screen) | Globe-F | the Mac's full screen key, as the View menu shows it; F11 shows the desktop |
 | Shift+F10, Menu (a menu) | Control-click, VO-Shift-M, Full Keyboard Access's menu key | the Mac's ways to open a context menu |
 | M, V, R in a call | ⇧⌘M, ⇧⌘O, ⇧⌘Y, and ⌥Space held to talk | a bare letter is no command on the Mac; Teams' keys work from any window of the app |
 
@@ -1161,7 +1163,7 @@ as FaceTime's is: a call's pictures read best on dark (`call-grid.png`, `call-sp
   them in turn.
 - **The controls hide** after three seconds without the pointer moving over a call with video, as FaceTime's do, and
   come back with the pointer or a key; not while the keyboard or VoiceOver is in them, nor with a menu open.
-- **Full screen** (⌃⌘F, the green button; Escape leaves it) gives the call a Space of its own.
+- **Full screen** (Globe-F, the green button; Escape leaves it) gives the call a Space of its own.
 - **Before joining, a sheet** on the call window when starting or joining (not when answering, where the caller waits):
   the camera's preview, the microphone's level, the devices, Join Muted and the camera on or off, with Join as the
   default. The recording's consent, where the server asks it, is a line in the same sheet ("This call may be

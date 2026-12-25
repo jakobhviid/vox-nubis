@@ -44,6 +44,9 @@ struct VoxNubisApp: App {
         .defaultSize(width: 880, height: 620)
         .windowResizability(.contentMinSize)
         .restorationBehavior(.disabled)
+        // A principal window, as FaceTime's: SwiftUI makes a second Window scene an associated one (auxiliary to the
+        // window manager), whose green button zooms and which cannot have full screen.
+        .windowManagerRole(.principal)
 
         // Help > Keyboard Shortcuts: the menu bar's keys, read from the menus.
         Window(tr("Keyboard Shortcuts", comment: "A Help menu item and the window it opens, which lists the menus' keys."), id: "shortcuts") {

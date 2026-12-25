@@ -64,6 +64,11 @@ struct CallWindowView: View {
             return .handled
         }
         .onChange(of: focused) { _, isFocused in if !isFocused { model.talk(false) } }
+        // Escape leaves full screen, as in FaceTime and a video player.
+        .onExitCommand {
+            guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("call") == true }), window.styleMask.contains(.fullScreen) else { return }
+            window.toggleFullScreen(nil)
+        }
         .sheet(isPresented: Binding(get: { model.stage == .beforeJoining }, set: { shown in if !shown && model.stage == .beforeJoining { model.hangUp() } })) {
             BeforeJoiningSheet(model: model)
         }
