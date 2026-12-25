@@ -11,12 +11,73 @@ import VoxCore
 /// Before joining, the sheet: the camera's preview and switch, the microphone's level and devices, Join Muted, the
 /// recording's line, Join.
 ///
+/// The title bar's Chat button opens the Chat inspector at the window's trailing side: the call's conversation, its
+/// timeline and composer, a second view of the conversation the main window may show too (`CallChat`).
+///
 /// Closing it during the call leaves the mini window (`MiniWindow`); before joining, it is Cancel.
 struct CallWindowView: View {
     @State private var model = CallModel.shared
     @FocusState private var focused: Bool
 
     var body: some View {
+        stageAndControls
+            // The chat beside the call, in the inspector's place: the stage and its controls keep the rest of the
+            // window, centred on it.
+            .inspector(isPresented: Binding(get: { model.chatShown }, set: { model.chatShown = $0 })) {
+                // Made only while it shows: SwiftUI keeps a hidden inspector's content, whose timeline would read
+                // what arrives unseen, and its conversation stays open for nothing. Made again each time it stops
+                // showing: the window closed into the mini window keeps its views, and a timeline opened again would
+                // keep the rows it had.
+                if let token = model.token, model.chatShown {
+                    CallChat(token: token)
+                        .id(model.chatHidings)
+                        .inspectorColumnWidth(min: 300, ideal: 340, max: 480)
+                }
+            }
+            .preferredColorScheme(.dark)
+            .toolbar { titleBar }
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            .focusable()
+            .focusEffectDisabled()
+            .focused($focused)
+            .onAppear { focused = true }
+            // Push to talk: ⌥Space held unmutes a muted microphone, letting go mutes it again (`vox_core::call_basics`;
+            // docs/mac-design.md, "Calls"). ⌥Space types a no-break space, so both characters count.
+            .onKeyPress(phases: [.down, .up]) { press in
+                guard press.key == .space || press.characters == "\u{00A0}" else { return .ignored }
+                if press.phase == .down {
+                    guard press.modifiers.contains(.option) else { return .ignored }
+                    model.talk(true)
+                } else {
+                    model.talk(false)
+                }
+                return .handled
+            }
+            .onChange(of: focused) { _, isFocused in if !isFocused { model.talk(false) } }
+            // Escape leaves full screen, as in FaceTime and a video player.
+            .onExitCommand {
+                guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("call") == true }), window.styleMask.contains(.fullScreen) else { return }
+                window.toggleFullScreen(nil)
+            }
+            .sheet(isPresented: Binding(get: { model.stage == .beforeJoining }, set: { shown in if !shown && model.stage == .beforeJoining { model.hangUp() } })) {
+                BeforeJoiningSheet(model: model)
+            }
+            .confirmationDialog(tr("End the call for everyone?", comment: "The question before a moderator ends the call for everyone."), isPresented: $model.askingEnd) {
+                Button(tr("End Call for Everyone", comment: "A moderator's way to end a call, for every participant."), role: .destructive) { model.endForEveryone() }
+                Button(tr("Cancel", comment: "The button that closes a question without doing anything."), role: .cancel) {}
+            } message: {
+                Text(tr("Everyone in “{name}” leaves the call.", ["name": model.plan?.name ?? ""], comment: "Below the question before a moderator ends the call for everyone. {name} is the conversation's name."))
+            }
+            .onAppear { CallWindowWatch.shared.windowOpen = true }
+            .onDisappear { model.windowClosed() }
+            .background(WindowAccessor { window in
+                window.identifier = NSUserInterfaceItemIdentifier("call")
+                window.tabbingMode = .disallowed
+            })
+    }
+
+    /// The stage with its glass bar of controls at the foot and the notices over it.
+    private var stageAndControls: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             stage
                 .navigationTitle(model.plan?.name ?? tr("Call", context: "window", comment: "The call window's title in the Window menu."))
@@ -33,57 +94,21 @@ struct CallWindowView: View {
             .padding(.bottom, 84)
         }
         .animation(.easeOut(duration: 0.2), value: model.mutedNoticeShown)
-        .preferredColorScheme(.dark)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Picker(tr("Layout", comment: "The call window's choice between Grid and Speaker View."), selection: Binding(get: { model.layout }, set: { model.setLayout($0) })) {
-                    Label(tr("Grid", comment: "A call's layout: everyone in tiles of one size."), systemImage: "square.grid.2x2").tag(CallLayout.grid)
-                    Label(tr("Speaker View", comment: "A call's layout: the one who speaks, large."), systemImage: "rectangle.inset.topleft.filled").tag(CallLayout.speaker)
-                }
-                .pickerStyle(.segmented)
-                .labelStyle(.iconOnly)
-                .disabled(model.stage != .inCall)
-                .help(tr("Grid (⌥⌘1) or Speaker View (⌥⌘2)", comment: "The tooltip of the call window's layout choice, with its keys."))
+    }
+
+    /// The title bar's trailing end: the layout, and the Chat button with its unread badge.
+    @ToolbarContentBuilder private var titleBar: some ToolbarContent {
+        ToolbarItem(placement: .primaryAction) {
+            Picker(tr("Layout", comment: "The call window's choice between Grid and Speaker View."), selection: Binding(get: { model.layout }, set: { model.setLayout($0) })) {
+                Label(tr("Grid", comment: "A call's layout: everyone in tiles of one size."), systemImage: "square.grid.2x2").tag(CallLayout.grid)
+                Label(tr("Speaker View", comment: "A call's layout: the one who speaks, large."), systemImage: "rectangle.inset.topleft.filled").tag(CallLayout.speaker)
             }
+            .pickerStyle(.segmented)
+            .labelStyle(.iconOnly)
+            .disabled(model.stage != .inCall)
+            .help(tr("Grid (⌥⌘1) or Speaker View (⌥⌘2)", comment: "The tooltip of the call window's layout choice, with its keys."))
         }
-        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        .focusable()
-        .focusEffectDisabled()
-        .focused($focused)
-        .onAppear { focused = true }
-        // Push to talk: ⌥Space held unmutes a muted microphone, letting go mutes it again (`vox_core::call_basics`;
-        // docs/mac-design.md, "Calls"). ⌥Space types a no-break space, so both characters count.
-        .onKeyPress(phases: [.down, .up]) { press in
-            guard press.key == .space || press.characters == "\u{00A0}" else { return .ignored }
-            if press.phase == .down {
-                guard press.modifiers.contains(.option) else { return .ignored }
-                model.talk(true)
-            } else {
-                model.talk(false)
-            }
-            return .handled
-        }
-        .onChange(of: focused) { _, isFocused in if !isFocused { model.talk(false) } }
-        // Escape leaves full screen, as in FaceTime and a video player.
-        .onExitCommand {
-            guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("call") == true }), window.styleMask.contains(.fullScreen) else { return }
-            window.toggleFullScreen(nil)
-        }
-        .sheet(isPresented: Binding(get: { model.stage == .beforeJoining }, set: { shown in if !shown && model.stage == .beforeJoining { model.hangUp() } })) {
-            BeforeJoiningSheet(model: model)
-        }
-        .confirmationDialog(tr("End the call for everyone?", comment: "The question before a moderator ends the call for everyone."), isPresented: $model.askingEnd) {
-            Button(tr("End Call for Everyone", comment: "A moderator's way to end a call, for every participant."), role: .destructive) { model.endForEveryone() }
-            Button(tr("Cancel", comment: "The button that closes a question without doing anything."), role: .cancel) {}
-        } message: {
-            Text(tr("Everyone in “{name}” leaves the call.", ["name": model.plan?.name ?? ""], comment: "Below the question before a moderator ends the call for everyone. {name} is the conversation's name."))
-        }
-        .onAppear { CallWindowWatch.shared.windowOpen = true }
-        .onDisappear { model.windowClosed() }
-        .background(WindowAccessor { window in
-            window.identifier = NSUserInterfaceItemIdentifier("call")
-            window.tabbingMode = .disallowed
-        })
+        ToolbarItem(placement: .primaryAction) { chatButton }
     }
 
     @ViewBuilder private var stage: some View {
@@ -157,6 +182,37 @@ struct CallWindowView: View {
             }
         }
         .onTapGesture { model.click(key) }
+    }
+
+    /// The title bar's Chat button: shows or hides the Chat inspector; while it is hidden, the conversation's unread
+    /// messages on its badge, as the sidebar counts them.
+    private var chatButton: some View {
+        let unread = model.chatUnread
+        return Button {
+            model.setChatShown(!model.chatShown)
+        } label: {
+            Label {
+                Text(tr("Chat", context: "call", comment: "The call window's title bar button that shows or hides the call's conversation beside the call."))
+            } icon: {
+                // The count in an accent pill beside the symbol, "99+" above 99: inside the button, as the title bar's
+                // glass cuts off what lies over its edge.
+                HStack(spacing: 4) {
+                    Image(systemName: model.chatShown ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right")
+                    if unread > 0 {
+                        Text(unread > 99 ? "99+" : "\(unread)")
+                            .font(.caption2.bold()).monospacedDigit().foregroundStyle(.white)
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(Capsule().fill(Color.accentColor))
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+        }
+        .disabled(model.token == nil)
+        .help(model.chatShown ? tr("Hide Chat (⇧⌘C)", comment: "The tooltip of the call window's Chat button while the chat shows beside the call, with its key.")
+                              : tr("Show Chat (⇧⌘C)", comment: "The tooltip of the call window's Chat button while the chat is hidden, with its key."))
+        .accessibilityLabel(MenuCommand.title(model.chatShown ? "hide-chat" : "show-chat"))
+        .accessibilityValue(unread > 0 ? miniUnreadLabel(count: unread) : "")
     }
 
     /// The foot's glass bar.
@@ -267,6 +323,38 @@ struct CallWindowView: View {
         .glassEffect(.regular, in: .capsule)
         .transition(.move(edge: .bottom).combined(with: .opacity))
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The call window's Chat inspector (docs/mac-design.md, "The call window"): the call's conversation as the main window
+/// shows it, its timeline and composer (`ConversationPane`), so a full-screen call can still read and write. Its
+/// timeline is a second view of the conversation where the main window shows it too (ARCHITECTURE.md, "One
+/// conversation in two places"): one timeline and outbox, the draft following from one composer to the other, the
+/// "New Messages" line in the same place. Opened as the inspector shows and closed as it goes; opened at the newest.
+private struct CallChat: View {
+    let token: String
+
+    var body: some View {
+        if let row = AppModel.shared.account.list.row(token) {
+            CallChatPane(row: row)
+        } else {
+            ProgressView()
+        }
+    }
+}
+
+private struct CallChatPane: View {
+    let row: ConversationRow
+    @State private var timeline: TimelineModel
+
+    init(row: ConversationRow) {
+        self.row = row
+        let isGroup = row.kind != .oneToOne && row.kind != .formerOneToOne && row.kind != .noteToSelf
+        _timeline = State(initialValue: TimelineModel(token: row.token, name: row.name, isGroup: isGroup, account: AppModel.shared.account.account, besideCall: true))
+    }
+
+    var body: some View {
+        ConversationPane(model: timeline, here: row.here)
     }
 }
 

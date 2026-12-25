@@ -74,6 +74,16 @@ final class CallModel {
     private(set) var canEndForEveryone = false
     /// End Call for Everyone… being asked about in the call's window.
     var askingEnd = false
+    /// The call window's Chat inspector is open (docs/mac-design.md, "The call window"): kept for the length of the
+    /// call, so the window closed into the mini window comes back with it.
+    var chatShown = false {
+        didSet { if chatShown != oldValue { followChatShown() } }
+    }
+    /// The account's driver was told the conversation shows beside the call (`Account.setBeside`).
+    @ObservationIgnored private var besideTold = false
+    /// Counts the times the chat stopped showing beside the call: the inspector's content is made again with each, so
+    /// the window back from the mini window opens the conversation afresh, not on the rows its timeline had before.
+    private(set) var chatHidings = 0
     /// The stage's size in the window, for the layout (the strip at the side or below, the grid's lines).
     var stageSize = CGSize(width: 760, height: 420) {
         didSet { if stageSize != oldValue { rearrange() } }
@@ -254,6 +264,8 @@ final class CallModel {
         miniKey = nil
         miniEnding = nil
         CallWindowWatch.shared.reset()
+        chatShown = false
+        followChatShown()
         token = nil
         plan = nil
         people = []
@@ -629,18 +641,42 @@ final class CallModel {
         return MiniHeard(muted: muted, sharing: sharing, ended: ended, reconnecting: reconnecting)
     }
 
-    /// The unread badge: the call's chat, in the main window (where a call's chat lives is undecided, ROADMAP.md, M4).
+    /// The unread badge: the call window comes back with its Chat inspector open.
     func openCallChat() {
-        guard let token else { return }
-        AppModel.shared.account.list.open(token)
-        if let openWindow = Notifier.shared.openWindow { Background.shared.showMain(openWindow) } else { NSApp.activate() }
+        setChatShown(true)
     }
 
     /// The call as Go To's commands see it, while in it.
     var paletteCall: PaletteCall? {
         guard stage == .inCall else { return nil }
         return PaletteCall(muted: muted, cameraOn: cameraOn, handRaised: ownHand > 0, canShareScreen: sharing == nil,
-                           speakerView: layout == .speaker, moderator: canEndForEveryone, chatShown: false)
+                           speakerView: layout == .speaker, moderator: canEndForEveryone, chatShown: chatShown)
+    }
+
+    // MARK: The Chat inspector
+
+    /// Show Chat or Hide Chat (the title bar's Chat button, ⇧⌘C, Go To, the mini window's unread badge): showing it
+    /// brings the call window forward where it is not in view (closed into the mini window, minimised, hidden).
+    func setChatShown(_ shown: Bool) {
+        guard token != nil else { return }
+        chatShown = shown
+        if shown && !CallWindowWatch.shared.callWindowInView { showWindow() }
+        Log.call.info("call: the chat \(shown ? "shows" : "hides", privacy: .public)")
+    }
+
+    /// The call's conversation's unread messages, for the Chat button's badge while the inspector is closed.
+    var chatUnread: UInt32 { chatShown ? 0 : miniUnread }
+
+    /// No notification alerts about the call's conversation while the inspector shows it in a call window in view (not
+    /// closed, minimised, hidden, or covered long enough for the mini window), and showing it takes its notifications
+    /// off the screen (`Account.setBeside`; ARCHITECTURE.md, "One conversation in two places").
+    func followChatShown() {
+        let shows = chatShown && token != nil && CallWindowWatch.shared.callWindowInView
+        guard shows != besideTold else { return }
+        besideTold = shows
+        if !shows { chatHidings += 1 }
+        account.setBeside(token: shows ? token : nil)
+        Log.call.info("call: the chat \(shows ? "shows beside the call" : "no longer shows beside the call", privacy: .public)")
     }
 
     // MARK: The window

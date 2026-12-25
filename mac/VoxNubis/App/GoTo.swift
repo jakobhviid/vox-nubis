@@ -131,6 +131,8 @@ struct WindowCommands {
         case "grid-view": CallModel.shared.setLayout(.grid)
         case "speaker-view": CallModel.shared.setLayout(.speaker)
         case "show-call": CallModel.shared.showCall()
+        case "show-chat": CallModel.shared.setChatShown(true)
+        case "hide-chat": CallModel.shared.setChatShown(false)
         case "leave-call": CallModel.shared.hangUp()
         case "end-call-for-everyone": CallModel.shared.askEndForEveryone()
         default: Log.app.error("go to: no way to run \(name, privacy: .public)")
@@ -627,14 +629,26 @@ final class GoToModel {
 
 extension TimelineModel {
     private static var open: [String: WeakTimeline] = [:]
+    /// The call window's Chat inspector's timeline, while it is open: not found by `find`, closed at Quit.
+    private static var besideCallOpen = WeakTimeline()
 
-    /// The open timeline of a conversation, in whatever window it shows.
+    /// The open timeline of a conversation, in the main window or a window of its own (not the call window's Chat
+    /// inspector, a second view of it).
     static func find(_ token: String) -> TimelineModel? {
         open[token]?.model
     }
 
-    func registerOpen() { Self.open[token] = WeakTimeline(model: self) }
-    func unregisterOpen() { if Self.open[token]?.model === self { Self.open[token] = nil } }
+    func registerOpen() {
+        if besideCall { Self.besideCallOpen = WeakTimeline(model: self) } else { Self.open[token] = WeakTimeline(model: self) }
+    }
+
+    func unregisterOpen() {
+        if besideCall {
+            if Self.besideCallOpen.model === self { Self.besideCallOpen = WeakTimeline() }
+        } else if Self.open[token]?.model === self {
+            Self.open[token] = nil
+        }
+    }
 
     /// The app quits: every open timeline tells where its view is now, while its window still shows as it was left,
     /// keeps its draft, and closes, waiting (two seconds at most, the bridge's) for each conversation to leave and
@@ -642,7 +656,7 @@ extension TimelineModel {
     /// without the messages around it, and Talk lists the person in the conversation until the session expires.
     static func quitting() async {
         var closing: [Conversation] = []
-        for model in open.values.compactMap(\.model) {
+        for model in open.values.compactMap(\.model) + [besideCallOpen.model].compactMap({ $0 }) {
             model.table?.quitting()
             model.composer.saveDraft()
             if let conversation = model.conversation { closing.append(conversation) }

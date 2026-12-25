@@ -89,10 +89,17 @@ final class TimelineModel {
     @ObservationIgnored private var events: Task<Void, Never>?
     @ObservationIgnored private var asked: Set<Int64> = []
 
-    init(token: String, name: String, isGroup: Bool, account: Account) {
+    /// The call window's Chat inspector's timeline, beside the call (ARCHITECTURE.md, "One conversation in two
+    /// places"): a second view of the conversation where the main window shows it too, opened at the newest, keeping no
+    /// reading place, and not the one the menus and Go To find for the conversation (`find`), which is the main
+    /// window's.
+    let besideCall: Bool
+
+    init(token: String, name: String, isGroup: Bool, account: Account, besideCall: Bool = false) {
         self.token = token
         self.isGroup = isGroup
         self.account = account
+        self.besideCall = besideCall
         composer = ComposerModel(name: name)
         composer.timeline = self
         finding.timeline = self
@@ -104,6 +111,8 @@ final class TimelineModel {
     /// Opens it: the cached newest messages come at once, then the server's.
     func open(shown: Bool) {
         guard conversation == nil else { return }
+        // The bridge tells the rows from none: a model opened again would keep the ones it had under them.
+        if !rows.isEmpty { Log.app.error("timeline: opened again holding \(self.rows.count, privacy: .public) rows") }
         let (stream, continuation) = AsyncStream<TimelineEvent>.makeStream()
         events = Task { [weak self] in
             for await event in stream {
@@ -111,8 +120,11 @@ final class TimelineModel {
             }
         }
         do {
-            conversation = try account.openConversation(token: token, listener: TimelineListenerBox(continuation), files: OutgoingFiles.shared, shown: shown)
-            Log.app.info("timeline: opened a conversation")
+            let listener = TimelineListenerBox(continuation)
+            conversation = besideCall
+                ? try account.openConversationBesideCall(token: token, listener: listener, files: OutgoingFiles.shared, shown: shown)
+                : try account.openConversation(token: token, listener: listener, files: OutgoingFiles.shared, shown: shown)
+            Log.app.info("timeline: opened a conversation\(self.besideCall ? " beside the call" : "", privacy: .public)")
             registerOpen()
             opening = conversation?.opening()
             composer.restoreDraft()
@@ -431,6 +443,8 @@ final class TimelineModel {
     /// The view was left (another conversation opened, the window closed, the app quit): where it was, for opening it
     /// there again, in this session or after a new start (`vox_core::reading_place`).
     func leaveReadingPlace(atNewest: Bool, onScreen: [OnScreen]) {
+        // Beside a call the chat is read as it goes: the main window's place stays.
+        guard !besideCall else { return }
         account.leaveReadingPlace(token: token, atNewest: atNewest, onScreen: onScreen)
     }
 

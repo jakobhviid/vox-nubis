@@ -473,7 +473,7 @@ struct MessageCommands: Commands {
 // MARK: Call
 
 /// The Call menu and Window > Show Call, with the table's titles and keys: start or join (with video), mute, the camera,
-/// sharing the screen, the hand, the layout, leave, end for everyone, show.
+/// sharing the screen, the hand, the layout, the Chat inspector, leave, end for everyone, show.
 struct CallCommands: Commands {
     @FocusedValue(\.windowCommands) private var window
     private var calls: CallModel { CallModel.shared }
@@ -511,6 +511,10 @@ struct CallCommands: Commands {
                 .disabled(calls.stage != .inCall)
             Toggle(MenuCommand.title("speaker-view"), isOn: Binding(get: { calls.layout == .speaker }, set: { if $0 { calls.setLayout(.speaker) } }))
                 .menuKey("speaker-view")
+                .disabled(calls.stage != .inCall)
+            // The call window's Chat inspector, from any window: the call window comes forward to show it.
+            Button(MenuCommand.title(calls.chatShown ? "hide-chat" : "show-chat")) { calls.setChatShown(!calls.chatShown) }
+                .menuKey("show-chat")
                 .disabled(calls.stage != .inCall)
             Divider()
             Button(MenuCommand.title("leave-call")) { calls.hangUp() }

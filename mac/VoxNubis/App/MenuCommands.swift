@@ -24,7 +24,7 @@ enum MenuCommand {
         "new-conversation", "new-group", "join-open-conversation", "scheduled-messages",
         "threads", "breakout-rooms", "new-poll", "new-thread",
         "start-call", "join-call", "start-video-call", "join-with-video", "mute", "unmute", "camera-on", "camera-off",
-        "share-screen", "raise-hand", "lower-hand", "grid-view", "speaker-view", "show-call", "leave-call",
+        "share-screen", "raise-hand", "lower-hand", "grid-view", "speaker-view", "show-call", "show-chat", "hide-chat", "leave-call",
         "end-call-for-everyone",
     ]
 
@@ -33,7 +33,7 @@ enum MenuCommand {
 
     /// The table's commands the Mac does not run yet, with the step of ROADMAP.md, M3, that brings them: Go To does not
     /// offer them, and their menu items come with them.
-    static let notBuilt: [String: String] = ["show-chat": "the call window's Chat inspector", "hide-chat": "the call window's Chat inspector"]
+    static let notBuilt: [String: String] = [:]
 
     /// A command's title on the Mac, translated.
     static func title(_ name: String) -> String { table[name]?.title ?? name }

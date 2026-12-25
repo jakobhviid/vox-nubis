@@ -232,8 +232,19 @@ final class CallWindowWatch {
         return .shown
     }
 
+    /// The call window shows where the person can see it: open, not minimised or hidden, on this Space, and not covered
+    /// long enough for the mini window to take its place. The Chat inspector counts as shown only then.
+    var callWindowInView: Bool {
+        switch view {
+        case .shown: true
+        case .covered: !MiniWindow.shared.isShown
+        default: false
+        }
+    }
+
     /// Asks the rule again; while it waits on a covered window, again until it decides.
     func update() {
+        defer { CallModel.shared.followChatShown() }
         let model = CallModel.shared
         guard model.active || model.miniEnding != nil else {
             apply(rule.reset())
@@ -268,6 +279,8 @@ final class CallWindowWatch {
         case false?: MiniWindow.shared.hide()
         case nil: break
         }
+        // The mini window taking the call window's place closes the chat beside the call, and giving it back opens it.
+        if change != nil { CallModel.shared.followChatShown() }
     }
 }
 
