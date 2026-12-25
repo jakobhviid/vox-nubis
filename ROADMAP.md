@@ -244,8 +244,6 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
   tile's size, Reply on a message's notification (below, the maintainer's), the composer's paging keys, the mention
   popover's transition. Go through the review again before a stable release.
 - (Linux) **A run's picture menu** opened with the Menu key in a window 800 pixels tall is squeezed and scrolls.
-- (Linux) **Kinoite has no spell checker** for the tarball and the cask (no libspelling, no Danish dictionary): say so
-  in the install docs, or point Kinoite users to the Flatpak, which brings its own.
 - (Mac) **Quick Look** holds the clicked message's files, not the conversation's; a drag out gives the downloaded
   file, not a file promise.
 - (Mac) **The Edit menu** lacks the system's Spelling and Grammar, Substitutions, Transformations and Speech: SwiftUI's

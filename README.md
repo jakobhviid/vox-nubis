@@ -85,7 +85,8 @@ running with an icon in the top bar where GNOME has the AppIndicator extension: 
 install `gnome-shell-extension-appindicator` and turn it on in Extensions. Spell checking in the message field uses
 the system's libspelling and dictionaries where they are installed (Fedora and Arch: `libspelling`, Ubuntu:
 `libspelling-1-2`, with a hunspell dictionary for each language, such as `hunspell-da`); GNOME Text Editor needs
-the same, so GNOME desktops usually have them.
+the same, so GNOME desktops usually have them. Fedora Kinoite has neither, so there the message field has no spell
+checking: layer them (`rpm-ostree install libspelling hunspell-da`), or use the Flatpak, which brings its own.
 
 **The Flatpak** runs on older systems too, on any Linux with Flatpak. Each release after 0.1.0-beta.5 has it beside
 the tarball, named alike (`vox-nubis-2.0.0-202612251530-x86_64.flatpak`); install it with GNOME's runtime from Flathub,
