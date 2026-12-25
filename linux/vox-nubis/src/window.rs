@@ -1071,8 +1071,8 @@ impl Window {
         }
     }
 
-    /// On Quit: the call hung up, and its leave, for the shutdown to wait on briefly: Talk told directly, and the
-    /// call's own leave (the call, the HPB's session, the conversation) seen through.
+    /// On Quit: the call hung up, and its leave, for the shutdown to wait on briefly: the call's own leave (the call,
+    /// the HPB's session, the conversation) seen through, Talk told once.
     fn hang_up_for_quit(self: &Rc<Self>) -> Option<impl std::future::Future<Output = ()>> {
         let (generation, phase) = self.driver.calls(|controls| controls.current().map(|(_, generation, phase)| (generation, phase)))?;
         self.driver.calls(|controls| controls.hang_up(generation));
@@ -1082,9 +1082,9 @@ impl Window {
         if !phase.tells_server() {
             return None;
         }
-        call.leave(false);
+        let answer = call.leave_answered();
         Some(async move {
-            let _ = tokio::join!(client.leave_call(&token, false), call.ended());
+            let _ = tokio::join!(AccountDriver::leave_through_call(&client, &token, answer), call.ended());
             drop(call);
         })
     }
@@ -1130,13 +1130,13 @@ impl Window {
         self.driver.leaving(generation, &token, client.clone(), call.over_hpb());
         let session = call.nextcloud_session();
         self.driver.calls(|controls| controls.left_behind(generation, session));
-        // The call leaves on its own as well (closing its connections and its session); this confirms it with a
-        // deadline even when the call's task is busy.
-        call.leave(false);
+        // The call's own leave tells Talk, then closes its connections and its session; its answer, within a
+        // deadline, confirms it. Only the one leave goes, as Talk posts "left the call" for each.
+        let answer = call.leave_answered();
         self.leaving_calls.borrow_mut().push(call.clone());
         let left = call.clone();
         tasks::run(async move {
-            let outcome = AccountDriver::leave_call(&client, &token).await;
+            let outcome = AccountDriver::leave_through_call(&client, &token, answer).await;
             drop(call);
             outcome
         }, glib::clone!(

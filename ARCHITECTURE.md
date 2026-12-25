@@ -1434,28 +1434,32 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   counts, so a notification event refreshes the list). A refresh already on its way when an event comes is followed
   by another a second later, as it may have left before the change. `GNetworkMonitor` says when the network is down
   or back. Signing out, or the server refusing the sign-in, ends the task at its next fetch.
-- **The call controls follow this client's own call** (`vox_core::calls::CallControls`, pure and unit-tested), not
-  the conversation list: the list's `hasCall` comes every 10 seconds and says whether anyone is in a call, not
-  whether this client is, nor how far its joining has come. The header's buttons, the call window and an incoming
-  call's Join all go through one state, with one call at a time (starting another conversation's call hangs this one
-  up, as two calls would fight over the microphone and the speakers). Every call has a generation, and what arrives
-  later (the join's answer, its failure, its end, its window closing) names its generation, so an answer that comes
-  after the person hung up or started again is stale: a join that comes through then is left at once. Hanging up is
-  local first (the media stops and the window closes at once), then the server is told with a deadline over the
-  call's own Nextcloud session, kept until the server confirms; an unconfirmed leave is told again at each refresh of
-  the list while that conversation still has a call, and forgotten once it has none. Meanwhile the leave keeps the
-  session's id (`Call::nextcloud_session`, the HPB's newest), and the call bar's count leaves that session out
-  (`CallControls::sessions_left_behind`, `vox_core::calls::people_in_call_but`). The person hears of it once, in
-  plain words by what failed (unreachable, no answer, refused; `vox_core::calls::LeaveFailure`), the request's error
-  going to the log, and not at all when the call was over the HPB and the server could not be reached or did not
-  answer: the HPB takes the session out of the call itself once its connection ends, by the call's goodbye or 30
-  seconds after it is lost (nextcloud-spreed-signaling tells Talk the session left), so the next try finds it gone.
-  Talk's internal signaling sends no message when a moderator ends the call for everyone, but the long poll waiting
-  then answers within about two seconds, its `usersInRoom` with every session's call flags cleared (*verified* in the
-  lab, Talk 25): `vox-call` ends the call there once this session, seen in the call before, is listed out of it with
-  nobody else in it (`Controller::ended_for_everyone`); the HPB says it in an event of its own. The list also ends a
-  call the signaling did not: one asked for after the call came up that shows no call in its conversation. No
-  Flatpak impact.
+- **The call controls follow this client's own call** (`vox_core::calls::CallControls`, pure and unit-tested), not the
+  conversation list: the list's `hasCall` comes every 10 seconds and says whether anyone is in a call, not whether this
+  client is, nor how far its joining has come. The header's buttons, the call window and an incoming call's Join all go
+  through one state, with one call at a time (starting another conversation's call hangs this one up, as two calls would
+  fight over the microphone and the speakers). Every call has a generation, and what arrives later (the join's answer,
+  its failure, its end, its window closing) names its generation, so an answer that comes after the person hung up or
+  started again is stale: a join that comes through then is left at once. Hanging up is local first (the media stops and
+  the window closes at once), then the server is told with a deadline over the call's own Nextcloud session, kept until
+  the server confirms. One leave goes, the call's own (`Call::leave_answered`: `DELETE call`, then the HPB's goodbye and
+  the conversation's session), whose answer the app waits for (`AccountDriver::leave_through_call`), on Quit too: Talk
+  posts "left the call" for every leave that finds the session still in the call (it does not check that the change is
+  one), so a second leave sent beside it would show the line twice (*verified* in the lab, Talk 25). A call that had
+  ended already answers nothing, and the server is then told directly, after its session went. An unconfirmed leave is
+  told again at each refresh of the list while that conversation still has a call, and forgotten once it has none.
+  Meanwhile the leave keeps the session's id (`Call::nextcloud_session`, the HPB's newest), and the call bar's count
+  leaves that session out (`CallControls::sessions_left_behind`, `vox_core::calls::people_in_call_but`). The person
+  hears of it once, in plain words by what failed (unreachable, no answer, refused; `vox_core::calls::LeaveFailure`),
+  the request's error going to the log, and not at all when the call was over the HPB and the server could not be
+  reached or did not answer: the HPB takes the session out of the call itself once its connection ends, by the call's
+  goodbye or 30 seconds after it is lost (nextcloud-spreed-signaling tells Talk the session left), so the next try finds
+  it gone. Talk's internal signaling sends no message when a moderator ends the call for everyone, but the long poll
+  waiting then answers within about two seconds, its `usersInRoom` with every session's call flags cleared (*verified*
+  in the lab, Talk 25): `vox-call` ends the call there once this session, seen in the call before, is listed out of it
+  with nobody else in it (`Controller::ended_for_everyone`); the HPB says it in an event of its own. The list also ends
+  a call the signaling did not: one asked for after the call came up that shows no call in its conversation. No Flatpak
+  impact.
   - **Not chosen: the buttons from the list alone,** as they were: they showed a snapshot (Start while in the call,
     a failed join counted as in it until its window closed) and offered no way to leave from the conversation.
   - **Not chosen: waiting for the server before closing,** which would leave the person in a call they asked to

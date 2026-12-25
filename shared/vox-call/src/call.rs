@@ -39,7 +39,7 @@ use std::time::{Duration, Instant};
 use talk_api::hpb::{self, HpbEvent, HpbReceiver, HpbSender, HpbSession};
 use talk_api::signaling::{flags, IceServer, InternalSignal, PeerMessage, Signal, SignalingSession, SignalingSettings, StatusMessage, ROOM_VIDEO};
 use talk_api::Client;
-use tokio::sync::{mpsc, Mutex, RwLock};
+use tokio::sync::{mpsc, oneshot, Mutex, RwLock};
 
 #[derive(Debug, thiserror::Error)]
 pub enum CallError {
@@ -190,7 +190,8 @@ impl Participant {
 }
 
 enum Command {
-    Leave { end_for_everyone: bool },
+    /// `answer` hears Talk's answer to the leave (`DELETE call`), before the call lets its sessions go.
+    Leave { end_for_everyone: bool, answer: Option<oneshot::Sender<talk_api::Result<()>>> },
     Receive(PeerKey, Receive),
     ScreenShare(bool),
     Broadcast(Box<dyn Fn(&str) -> PeerMessage + Send>),
@@ -742,7 +743,17 @@ impl Call {
 
     /// Leaves the call (and its conversation session); as a moderator, `end_for_everyone` ends it for all.
     pub fn leave(&self, end_for_everyone: bool) {
-        let _ = self.commands.send(Command::Leave { end_for_everyone });
+        let _ = self.commands.send(Command::Leave { end_for_everyone, answer: None });
+    }
+
+    /// Leaves the call as [`Call::leave`] does, and answers with Talk's answer to the leave, for the app to confirm
+    /// it. The call's leave is the only one to send: Talk posts "left the call" for each leave that finds the session
+    /// still in the call, so a second sent beside it posts it twice. Closed unanswered when the call had ended
+    /// already, or ends before it asked.
+    pub fn leave_answered(&self) -> oneshot::Receiver<talk_api::Result<()>> {
+        let (answer, answered) = oneshot::channel();
+        let _ = self.commands.send(Command::Leave { end_for_everyone: false, answer: Some(answer) });
+        answered
     }
 
     /// Resolves once the call's task has ended: after [`Call::leave`], once the server was told and the HPB's session
@@ -945,8 +956,11 @@ impl Driver {
         let reason = loop {
             tokio::select! {
                 command = commands.recv() => match command {
-                    Some(Command::Leave { end_for_everyone }) => {
-                        let _ = self.client.leave_call(&self.token, end_for_everyone).await;
+                    Some(Command::Leave { end_for_everyone, answer }) => {
+                        let left = self.client.leave_call(&self.token, end_for_everyone).await;
+                        if let Some(answer) = answer {
+                            let _ = answer.send(left);
+                        }
                         break "left".to_string();
                     }
                     Some(Command::Receive(key, receive)) => {

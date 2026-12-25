@@ -1027,6 +1027,18 @@ impl AccountDriver {
         leave_outcome(tokio::time::timeout(LEAVE_DEADLINE, client.leave_call(token, false)).await)
     }
 
+    /// Talk's answer to the call's own leave (`vox_call::call::Call::leave_answered`), within [`LEAVE_DEADLINE`]: the
+    /// one leave sent, as a second beside it would have Talk post "left the call" twice. A call that had ended
+    /// already answers nothing; its leave of the conversation took the session out, and the server is told directly,
+    /// which it answers as confirmed. Give the outcome to [`AccountDriver::leave_answered`].
+    pub async fn leave_through_call(client: &Client, token: &str, answer: tokio::sync::oneshot::Receiver<talk_api::Result<()>>) -> Result<(), LeaveFailure> {
+        match tokio::time::timeout(LEAVE_DEADLINE, answer).await {
+            Ok(Ok(answer)) => leave_outcome(Ok(answer)),
+            Ok(Err(_)) => Self::leave_call(client, token).await,
+            Err(elapsed) => leave_outcome(Err(elapsed)),
+        }
+    }
+
     /// A leave was answered: confirmed, or tried again at each refresh while the call is on. What to tell the person,
     /// at most once per leave. The list follows at once, for the call as the server has it now.
     pub fn leave_answered(&self, generation: Generation, outcome: Result<(), LeaveFailure>) -> Option<&'static str> {
@@ -1195,6 +1207,43 @@ mod tests {
         assert_eq!(leave_outcome(Ok(Ok(()))), Ok(()));
         assert_eq!(leave_outcome(status(404)), Ok(()));
         assert_eq!(leave_outcome(status(500)), Err(LeaveFailure::Refused));
+    }
+
+    /// A server that answers every request 404 and counts them.
+    async fn counting_server() -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/", listener.local_addr().unwrap());
+        let count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = count.clone();
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let mut request = [0u8; 4096];
+                let _ = socket.read(&mut request).await;
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let _ = socket.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+            }
+        });
+        (address, count)
+    }
+
+    #[tokio::test]
+    async fn the_calls_own_leave_is_the_one_sent_and_an_ended_call_is_told_directly() {
+        let (server, asked) = counting_server().await;
+        let client = Client::new(&server, "test").unwrap().signed_in(talk_api::Credentials { login_name: "alice".into(), app_password: "none".into() });
+        let answered = |answer: talk_api::Result<()>| {
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            sender.send(answer).unwrap();
+            receiver
+        };
+        assert_eq!(AccountDriver::leave_through_call(&client, "room", answered(Ok(()))).await, Ok(()));
+        let refused = talk_api::Error::Status { what: "a test", status: 500, message: None };
+        assert_eq!(AccountDriver::leave_through_call(&client, "room", answered(Err(refused))).await, Err(LeaveFailure::Refused));
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 0, "the call's answer stands for the leave");
+        let (sender, ended) = tokio::sync::oneshot::channel::<talk_api::Result<()>>();
+        drop(sender);
+        assert_eq!(AccountDriver::leave_through_call(&client, "room", ended).await, Ok(()), "404: the session is gone");
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     struct Recorder(Mutex<Vec<String>>);

@@ -762,6 +762,12 @@ Built (`fix/linux-sweep-8`), each checked in the GNOME VM against the lab with a
   At the Side in a 900-wide window and maximized (Automatic), a raised hand's toast, hidden and back 40 s on, then
   Below (under the stage). Not checked: a window just wide enough for the strip at the side (the fallback), right to
   left.
+- **"You left the call" shows once after SIGTERM** (ARCHITECTURE.md, "The call controls follow this client's own
+  call"): a leave sent beside the call's own raced it, and Talk posts the line for every leave that finds the session
+  still in the call. One leave goes, the call's (`Call::leave_answered`), its answer confirming it
+  (`AccountDriver::leave_through_call`), on Quit too; the bridge does the same, so **the Mac needs a build**. Checked:
+  SIGTERM in a call three times and a Leave once, one line each, where the build before showed two at one SIGTERM.
+  Not checked: the Mac, the HPB (its goodbye tells Talk too, after the leave).
 
 ### Drag and drop (GNOME)
 
@@ -2297,8 +2303,6 @@ Compact View, over the stage in a narrow window, Space and the single keys in it
 - Mark Unread and its Undo in one view, seen in the other, are checked by the contract test only.
 - The controls with Live Transcription's button may be wider than the stage beside the panel in a window just over
   880 points; the lab has no transcription service.
-- After the app was stopped by a signal during a call, the timeline showed "You left the call" twice; a Leave Call
-  shows it once. Not looked into.
 The options as they were weighed:
 1. **A call window with the chat in a side panel** (Teams, Zoom; Talk's own clients show the chat beside the call):
    a Chat button (Linux: in the controls at their end, beside People; the Mac: the title bar, the inspector's place),

@@ -755,10 +755,11 @@ fn leave_on_server(driver: &AccountDriver, listener: &Arc<dyn AccountListener>, 
     driver.leaving(generation, &token, client.clone(), call.over_hpb());
     let session = call.nextcloud_session();
     driver.calls(|controls| controls.left_behind(generation, session));
-    call.leave(false);
+    // The call's own leave is the one sent (Talk posts "left the call" for each); its answer confirms it.
+    let answer = call.leave_answered();
     let (driver, listener) = (driver.clone(), listener.clone());
     runtime().spawn(async move {
-        let outcome = AccountDriver::leave_call(&client, &token).await;
+        let outcome = AccountDriver::leave_through_call(&client, &token, answer).await;
         drop(call);
         log::info!("call: the leave was answered, confirmed {}", outcome.is_ok());
         if let Some(notice) = driver.leave_answered(generation, outcome) {
@@ -1255,8 +1256,8 @@ impl Account {
         });
     }
 
-    /// Quitting during a call: hung up, and the server told directly, waiting a few seconds at most for its answer
-    /// and the call's own leave (the HPB's session, the conversation).
+    /// Quitting during a call: hung up, and Talk told once, by the call's own leave, waiting a few seconds at most for
+    /// its answer and the rest of that leave (the HPB's session, the conversation).
     pub async fn hang_up_for_quit(&self) {
         let current = self.driver.calls(|controls| controls.current().map(|(_, generation, phase)| (generation, phase)));
         let Some((generation, phase)) = current else { return };
@@ -1266,10 +1267,10 @@ impl Account {
         if !phase.tells_server() {
             return;
         }
-        running.call.leave(false);
+        let answer = running.call.leave_answered();
         let (call, client, token) = (running.call.clone(), running.client.clone(), running.token.clone());
         let _ = cancellable(None, async move {
-            let _ = tokio::time::timeout(Duration::from_secs(3), async { tokio::join!(client.leave_call(&token, false), call.ended()) }).await;
+            let _ = tokio::time::timeout(Duration::from_secs(3), async { tokio::join!(AccountDriver::leave_through_call(&client, &token, answer), call.ended()) }).await;
             log::info!("call: left on quitting");
             Ok(())
         })
