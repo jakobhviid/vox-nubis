@@ -460,7 +460,8 @@ linux_tarball() {
     _ "$metainfo")
   (cd "$work" && in_build_environment linux/packaging/vox-nubis-tarball.sh "$out")
   mv "$out/vox-nubis-x86_64.tar.gz" "$out/$(tarball_of "$version" "$build")"
-  rm -rf "$source"
+  # The tree the script packed stays out of the build's files.
+  rm -rf "$out/vox-nubis" "$source"
   (cd "$work" && VOX_NUBIS_METAINFO=$work/$metainfo in_build_environment linux/packaging/flatpak/source-archive.sh "$source")
 }
 
