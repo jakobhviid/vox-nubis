@@ -370,14 +370,16 @@ pub struct ControlsHeld {
     pub screen_reader: bool,
     /// The controls say something besides their buttons: live transcription's line, a status line, what is shared.
     pub saying: bool,
+    /// The pointer rests on the controls (Linux's floating pill over video), not moving.
+    pub pointer_on: bool,
 }
 
 /// Whether the call's controls hide, [`crate::mini_call::CONTROLS_HIDE_MS`] after the pointer last moved, a key was
 /// pressed or the window came forward (each shows them again): only while someone's video or a shared screen shows,
 /// and nothing holds them up.
 pub fn controls_hide(video: bool, held: ControlsHeld) -> bool {
-    let ControlsHeld { menu_open, keyboard_inside, screen_reader, saying } = held;
-    video && !(menu_open || keyboard_inside || screen_reader || saying)
+    let ControlsHeld { menu_open, keyboard_inside, screen_reader, saying, pointer_on } = held;
+    video && !(menu_open || keyboard_inside || screen_reader || saying || pointer_on)
 }
 
 #[cfg(test)]
@@ -393,6 +395,7 @@ mod tests {
             ControlsHeld { keyboard_inside: true, ..Default::default() },
             ControlsHeld { screen_reader: true, ..Default::default() },
             ControlsHeld { saying: true, ..Default::default() },
+            ControlsHeld { pointer_on: true, ..Default::default() },
         ] {
             assert!(!controls_hide(true, held), "{held:?}");
         }

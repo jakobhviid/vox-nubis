@@ -305,16 +305,21 @@ pub struct CallWindow {
     /// The global mute key, bound while the call runs.
     mute_shortcut: RefCell<Option<vox_linux::shortcuts::MuteShortcut>>,
     /// The controls over video (`call_basics::controls_hide`; DESIGN.md, "The call window"): while someone's video
-    /// shows in the full view, the stage reaches under the controls' bar, which hides a while after the pointer last
-    /// moved. Whether it is over video now, its timer, whether the focus is in it, whether the keyboard was used
-    /// since the last click (GTK's own focus ring fades after a while, so it cannot tell), its menus, and the corner
-    /// tile's distance from the stage's foot (lifted by the bar while it shows).
+    /// shows in the full view, the controls float over the stage's foot in a pill, which hides a while after the
+    /// pointer last moved. Whether it is over video now, its timer, whether the focus is in it, whether the keyboard
+    /// was used since the last click (GTK's own focus ring fades after a while, so it cannot tell), its menus, and the
+    /// corner tile's distance from the stage's foot (lifted over the pill while it covers the tile).
     controls_over: std::cell::Cell<bool>,
     controls_timer: RefCell<Option<glib::SourceId>>,
     controls_focus: std::cell::Cell<bool>,
     keyboard_used: std::cell::Cell<bool>,
     controls_menus: RefCell<Vec<gtk::MenuButton>>,
     corner_bottom: std::cell::Cell<i32>,
+    /// The row of controls, and over video the floating pill that holds the lower part instead of the view's bottom
+    /// bar, with whether the pointer rests on it (which holds it up).
+    controls_row: gtk::Box,
+    controls_float: gtk::Revealer,
+    pointer_on_controls: std::cell::Cell<bool>,
     /// This window, for timers started where only a reference is at hand (the layout's `arrange`).
     me: RefCell<std::rc::Weak<CallWindow>>,
 }
@@ -414,6 +419,9 @@ fn paired(button: &gtk::Widget, menu: &gtk::MenuButton, class: &str) -> gtk::Box
 
 /// How far a tile's name sits from its foot, and from what covers the foot when it is lifted.
 const NAME_MARGIN: i32 = 8;
+
+/// How far the controls' pill over video floats from the stage's foot and sides.
+const PILL_MARGIN: i32 = 16;
 
 /// What the status line says when the camera did not start; it goes once the camera's pictures come.
 const NO_CAMERA_FOUND: &str = to_translate("No camera found");
@@ -612,6 +620,17 @@ impl CallWindow {
             keyboard_used: std::cell::Cell::new(false),
             controls_menus: RefCell::new(Vec::new()),
             corner_bottom: std::cell::Cell::new(CORNER_MARGIN_Y as i32),
+            controls_row: gtk::Box::builder().spacing(12).halign(gtk::Align::Center).margin_top(12).margin_bottom(12).build(),
+            controls_float: gtk::Revealer::builder()
+                .transition_type(gtk::RevealerTransitionType::Crossfade)
+                .transition_duration(200)
+                .halign(gtk::Align::Center)
+                .valign(gtk::Align::End)
+                .margin_start(PILL_MARGIN)
+                .margin_end(PILL_MARGIN)
+                .margin_bottom(PILL_MARGIN)
+                .build(),
+            pointer_on_controls: std::cell::Cell::new(false),
             me: RefCell::new(std::rc::Weak::new()),
         });
         *this.me.borrow_mut() = Rc::downgrade(&this);
@@ -1023,7 +1042,7 @@ impl CallWindow {
             leave.clone().upcast()
         };
         self.list_devices();
-        let controls = gtk::Box::builder().spacing(12).halign(gtk::Align::Center).margin_top(12).margin_bottom(12).build();
+        let controls = self.controls_row.clone();
         for control in [microphone_pair.upcast_ref::<gtk::Widget>(), camera_pair.upcast_ref(), share.upcast_ref(), self.stop_sharing.upcast_ref(), hand.upcast_ref(), react.upcast_ref(), transcription.upcast_ref(), &leave_control] {
             control.set_height_request(48);
             controls.append(control);
@@ -1082,6 +1101,9 @@ impl CallWindow {
         ));
         stage.add_overlay(&watcher);
         stage.set_measure_overlay(&watcher, false);
+        // Over video the controls float over the stage's foot in a dark pill (`follow_video`), under the toasts.
+        stage.add_overlay(&self.controls_float);
+        stage.set_measure_overlay(&self.controls_float, false);
         // "You are muted" sits over the stage's foot, above the controls: the toasts are an overlay of their own, as
         // small as the toast showing, so they can be lifted over the controls' bar while it covers the stage's foot
         // (`lift_over_controls`) and take no click elsewhere.
@@ -1095,7 +1117,7 @@ impl CallWindow {
         self.drag_corner();
         column.append(&stage);
         // What the Compact View hides: the caption, the status line, what is shared and the controls. The view's
-        // bottom bar, so the stage can reach under it while video shows (`follow_video`).
+        // bottom bar, under the stage; over video it moves into the floating pill (`follow_video`).
         self.lower.append(&self.caption);
         self.lower.append(&self.status);
         self.lower.append(&self.sharing_label);
@@ -2681,7 +2703,7 @@ impl CallWindow {
         self.layout_switch.set_visible(!compact && tiles.iter().filter(|tile| tile.kind == TileKind::Person).count() >= 2);
         self.ask_layers(&arrangement);
         *self.arranged.borrow_mut() = Some(arrangement);
-        self.lift_names_soon();
+        self.lift_soon();
     }
 
     /// Through the HPB, each of the others' tiles asks for the video layer it needs now, when that changed.
@@ -2853,7 +2875,7 @@ impl CallWindow {
     /// laid out, as nothing may move while it is).
     fn stage_resized(self: &Rc<Self>, width: f64, height: f64) {
         self.stage_size.set((width, height));
-        self.lift_names_soon();
+        self.lift_soon();
         let Some(side) = self.strip_side.get() else { return };
         if call_layout::strip_side(self.layout.borrow().strip, width, height) != side {
             self.strip_side.set(None);
@@ -3236,34 +3258,78 @@ impl CallWindow {
         self.tiles.borrow().values().any(|tile| tile.picture.is_visible() && tile.frame.parent().is_some())
     }
 
-    /// The stage reaches under the controls while video shows in the full view, with no pages to turn (the pager
-    /// would sit under them), and the controls hide a while after; otherwise they stay below the stage, shown.
+    /// While video shows in the full view, with no pages to turn (the pager would sit under them), the controls float
+    /// over the stage's foot in a dark pill, GNOME's on-screen display (`.osd`, in both styles, as the Mac's are glass),
+    /// and hide a while after; otherwise they sit in the view's bottom bar under the stage, shown.
     fn follow_video(&self) {
         let over = !self.compact_on.get() && !self.closed.get() && !self.pager.is_visible() && self.video_on_stage();
         if over == self.controls_over.replace(over) {
             return;
         }
-        self.view.set_extend_content_to_bottom_edge(over);
         if over {
-            self.lower.add_css_class("call-controls-over");
-            self.show_controls();
+            self.view.remove(&self.lower);
+            self.controls_float.set_child(Some(&self.lower));
         } else {
-            self.lower.remove_css_class("call-controls-over");
             if let Some(source) = self.controls_timer.take() {
                 source.remove();
             }
-            self.view.set_reveal_bottom_bars(true);
+            self.controls_float.set_reveal_child(false);
+            self.controls_float.set_child(None::<&gtk::Widget>);
+            self.view.add_bottom_bar(&self.lower);
+            self.pointer_on_controls.set(false);
         }
+        self.dress_controls();
+        self.show_controls();
         self.lift_over_controls();
+    }
+
+    /// The controls' looks where they are: over video the row is a pill, and each line above it (live
+    /// transcription's, the status line, what is shared) a small pill of its own, shown only while it says something;
+    /// under the stage, plain.
+    fn dress_controls(&self) {
+        let over = self.controls_over.get();
+        let row = &self.controls_row;
+        for class in ["osd", "call-controls-pill"] {
+            if over {
+                row.add_css_class(class);
+            } else {
+                row.remove_css_class(class);
+            }
+        }
+        let margin = if over { 0 } else { 12 };
+        row.set_margin_top(margin);
+        row.set_margin_bottom(margin);
+        self.lower.set_spacing(if over { 6 } else { 0 });
+        for line in [&self.caption, &self.status, &self.sharing_label] {
+            for class in ["osd", "call-controls-line"] {
+                if over {
+                    line.add_css_class(class);
+                } else {
+                    line.remove_css_class(class);
+                }
+            }
+            line.set_halign(if over { gtk::Align::Center } else { gtk::Align::Fill });
+        }
+        self.dress_status();
+    }
+
+    /// The status line, which empties rather than hides, shows over video only while it says something, so no empty
+    /// pill floats there.
+    fn dress_status(&self) {
+        let shown = !self.controls_over.get() || !self.status.label().is_empty();
+        if self.status.is_visible() != shown {
+            self.status.set_visible(shown);
+        }
     }
 
     /// The pointer moved, a key was pressed, the window came forward or the controls began to say something: they
     /// show, and over video hide again a while after.
     fn show_controls(&self) {
-        self.view.set_reveal_bottom_bars(true);
         if !self.controls_over.get() {
+            self.view.set_reveal_bottom_bars(true);
             return;
         }
+        self.controls_float.set_reveal_child(true);
         if let Some(source) = self.controls_timer.take() {
             source.remove();
         }
@@ -3285,6 +3351,7 @@ impl CallWindow {
             keyboard_inside: self.controls_focus.get() && self.keyboard_used.get(),
             screen_reader: false,
             saying: [&self.caption, &self.status, &self.sharing_label].iter().any(|label| label.is_visible() && !label.label().is_empty()),
+            pointer_on: self.pointer_on_controls.get(),
         };
         if !call_basics::controls_hide(self.controls_over.get(), held) {
             return;
@@ -3296,28 +3363,41 @@ impl CallWindow {
             if screen_reader || this.controls_timer.borrow().is_some() || !this.controls_over.get() {
                 return;
             }
-            this.view.set_reveal_bottom_bars(false);
+            this.controls_float.set_reveal_child(false);
         });
     }
 
-    /// The toasts, a corner tile at the stage's foot and the names the bar would cover sit above the controls' bar
-    /// while it covers the stage, so none hides under it; they follow it as it slides.
+    /// The toasts, a corner tile at the stage's foot the pill would cover, and the names it would cover sit above the
+    /// pill while it shows over video, so none hides under it.
     fn lift_over_controls(&self) {
-        let lift = if self.controls_over.get() { self.view.bottom_bar_height() } else { 0 };
+        let covered = self.covered();
+        let lift = covered.map_or(0, |pill| (self.stage_overlay.height() as f32 - pill.y()).ceil() as i32);
         self.toasts.set_margin_bottom(lift);
         let bottom = self.corner_bottom.get();
-        self.corner.set_margin_bottom(if self.corner.valign() == gtk::Align::End { bottom + lift } else { 0 });
+        let corner_covered = covered.is_some_and(|pill| {
+            self.corner.compute_bounds(&self.stage_overlay).is_none_or(|corner| corner.x() < pill.x() + pill.width() && corner.x() + corner.width() > pill.x())
+        });
+        self.corner.set_margin_bottom(match (self.corner.valign() == gtk::Align::End, corner_covered) {
+            (false, _) => 0,
+            (true, true) => bottom + lift,
+            (true, false) => bottom,
+        });
         self.lift_names();
     }
 
-    /// What the controls cover of the stage while they show over video, in the stage's coordinates.
+    /// What the pill covers of the stage while it shows over video, in the stage's coordinates: centred at the foot,
+    /// [`PILL_MARGIN`] from it, as wide as its widest line. Measured rather than read from its allocation, so it holds
+    /// before the pill is laid out.
     fn covered(&self) -> Option<gtk::graphene::Rect> {
-        if !self.controls_over.get() {
+        if !self.controls_over.get() || !self.controls_float.reveals_child() || !self.lower.is_visible() {
             return None;
         }
-        let lift = self.view.bottom_bar_height();
-        let (width, height) = (self.stage_overlay.width(), self.stage_overlay.height());
-        (lift > 0).then(|| gtk::graphene::Rect::new(0.0, (height - lift) as f32, width as f32, lift as f32))
+        let (stage_width, stage_height) = (self.stage_overlay.width(), self.stage_overlay.height());
+        let (_, natural_width, _, _) = self.lower.measure(gtk::Orientation::Horizontal, -1);
+        let width = natural_width.min((stage_width - 2 * PILL_MARGIN).max(0));
+        let (_, height, _, _) = self.lower.measure(gtk::Orientation::Vertical, width);
+        let (x, y) = ((stage_width - width) / 2, stage_height - PILL_MARGIN - height);
+        Some(gtk::graphene::Rect::new(x as f32, y as f32, width as f32, height as f32))
     }
 
     /// A tile's name at its foot sits above the controls while they cover it, and back at the foot when they go: only
@@ -3326,14 +3406,22 @@ impl CallWindow {
         let covered = self.covered();
         let tiles = self.tiles.borrow();
         let cornered = self.own_tile.frame.parent().as_ref() == Some(self.corner.upcast_ref());
+        // Back in its corner, one's own name goes back to its foot (the corner itself is lifted).
+        if cornered && self.own_tile.label.margin_bottom() != NAME_MARGIN {
+            self.own_tile.label.set_margin_bottom(NAME_MARGIN);
+        }
         let shown = tiles.values().chain((!cornered).then_some(&self.own_tile));
         for tile in shown {
             let margin = covered.and_then(|covered| {
                 let frame = tile.frame.compute_bounds(&self.stage_overlay)?;
-                let (left, right) = (frame.x() + NAME_MARGIN as f32, frame.x() + NAME_MARGIN as f32 + tile.label.width() as f32);
+                // The label's border box (its pill), as `width` leaves out its padding.
+                let label = tile.label.compute_bounds(&self.stage_overlay)?;
+                let (left, right) = (label.x(), label.x() + label.width());
                 let beside = right <= covered.x() || left >= covered.x() + covered.width();
                 let foot = frame.y() + frame.height();
-                (!beside && foot > covered.y()).then(|| (foot - covered.y()).ceil() as i32 + NAME_MARGIN)
+                // Never out of its own tile (a short tile in the strip under the stage).
+                let highest = (frame.height() - label.height()) as i32 - NAME_MARGIN;
+                (!beside && foot > covered.y()).then(|| ((foot - covered.y()).ceil() as i32 + NAME_MARGIN).min(highest))
             });
             let margin = margin.unwrap_or(NAME_MARGIN).max(NAME_MARGIN);
             if tile.label.margin_bottom() != margin {
@@ -3342,19 +3430,35 @@ impl CallWindow {
         }
     }
 
-    /// The names follow once the tiles have their new places (an arrangement or the stage's size changed).
-    fn lift_names_soon(&self) {
+    /// The names, the corner tile and the toasts follow once the tiles have their new places (an arrangement or the
+    /// stage's size changed): after the next frame is drawn, as an idle can run before the layout.
+    fn lift_soon(&self) {
         let weak = self.me.borrow().clone();
-        glib::idle_add_local_once(move || {
+        let Some(clock) = self.window.frame_clock() else {
+            glib::idle_add_local_once(move || {
+                if let Some(this) = weak.upgrade() {
+                    this.lift_over_controls();
+                }
+            });
+            return;
+        };
+        let handler: Rc<RefCell<Option<glib::SignalHandlerId>>> = Rc::default();
+        let once = handler.clone();
+        let id = clock.connect_after_paint(move |clock| {
+            if let Some(id) = once.take() {
+                clock.disconnect(id);
+            }
             if let Some(this) = weak.upgrade() {
-                this.lift_names();
+                this.lift_over_controls();
             }
         });
+        *handler.borrow_mut() = Some(id);
+        self.stage_overlay.queue_draw();
     }
 
     /// The controls stay while the keyboard is in them or one of their menus is open, and show when they begin to
-    /// say something (live transcription's line, a status line, what is shared); the toasts and the corner tile
-    /// follow the bar's height.
+    /// say something (live transcription's line, a status line, what is shared), or while the pointer rests on them;
+    /// the toasts, the corner tile and the names follow the pill as it shows and hides.
     fn wire_controls_over(self: &Rc<Self>, controls: &gtk::Box) {
         let focus = gtk::EventControllerFocus::new();
         focus.connect_enter(glib::clone!(
@@ -3409,7 +3513,28 @@ impl CallWindow {
             label.connect_label_notify(said.clone());
             label.connect_visible_notify(said);
         }
-        self.view.connect_bottom_bar_height_notify(glib::clone!(
+        self.status.connect_label_notify(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.dress_status()
+        ));
+        // The pointer resting on the pill holds it up; leaving it starts the wait again.
+        let pointer = gtk::EventControllerMotion::new();
+        pointer.connect_enter(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _, _| this.pointer_on_controls.set(true)
+        ));
+        pointer.connect_leave(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                this.pointer_on_controls.set(false);
+                this.show_controls();
+            }
+        ));
+        self.lower.add_controller(pointer);
+        self.controls_float.connect_reveal_child_notify(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |_| this.lift_over_controls()

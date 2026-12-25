@@ -623,8 +623,14 @@ menubutton.call-hang-up > button {
   min-width: 0;
 }
 
-/* The call window's controls over video (the stage reaches under them): the window's colour, a little see-through,
-   so the bar reads over any picture. */
-.call-controls-over {
-  background-color: alpha(@window_bg_color, 0.88);
+/* The call window's controls over video: a dark pill floating over the stage's foot, GNOME's on-screen display
+   (`.osd`, dark in both styles, as the Mac's are glass), and each line above it a small pill of its own. */
+.call-controls-pill {
+  border-radius: 999px;
+  padding: 8px;
+}
+
+.call-controls-line {
+  border-radius: 12px;
+  padding: 4px 12px;
 }

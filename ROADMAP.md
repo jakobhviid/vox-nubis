@@ -695,7 +695,7 @@ Built (`fix/linux-sweep-6`; `docs/parity.md`'s Linux gaps):
   (the lab VM runs with animations off, so only the reduced-motion case was seen), Orca started by hand rather than
   by GNOME's switch (not seen as a screen reader), the Flatpak (whether its sandbox reaches `org.a11y.Bus`; without
   it the controls hide), KDE Plasma, a shared screen and live transcription's line over video. A tile's name at the
-  foot, covered while the bar showed, is lifted since the seventh Linux sweep.
+  foot, covered while the bar showed, is lifted since the seventh Linux sweep, and the bar is a floating pill since.
 
 ### The seventh Linux sweep (GNOME)
 
@@ -730,6 +730,19 @@ Built (`feat/linux-sweep-7`):
   back to the tile's foot when the bar hides. Checked in the GNOME VM with a browser peer's camera: the name above the
   bar, at the foot once the bar went, the same 40 seconds on. Not checked: the grid's pages (the bar sits under the
   stage there) and a shared screen.
+- **The controls over video float in a dark pill** (DESIGN.md, "The call window"; `docs/parity.md`, Calls, note 15),
+  GNOME's on-screen display (`.osd`) in both styles in place of sweep 6's pale strip: centred over the stage's foot,
+  no fade across the window, Leave still red, its lines (live transcription's, the status line, what is shared) small
+  pills of their own. Hiding is sweep 6's, plus the pointer resting on the pill holding it up
+  (`call_basics::ControlsHeld::pointer_on`, a core change); it fades rather than slides. The toasts, the corner tile and
+  the names lift only where the pill would cover them, a name never out of its tile. Checked in the GNOME VM with a
+  browser peer's camera: light, dark and high contrast, hidden, the pointer resting on it for 40 seconds, the video
+  going (the controls back under the stage) and coming back. Left open from it:
+  - **The strip under the stage is covered by the pill** (a tile clicked onto the stage, or a shared screen with the
+    strip below): the strip's tiles sit where the pill floats, as they sat under sweep 6's strip. Recommend: while the
+    strip is below, keep the controls under the stage (no pill), as with the grid's pages.
+  - Not checked: a line in the pill (live transcription, a status line, what is shared; the lab had none to show),
+    the fade itself (the VM runs with animations off), KDE Plasma's Breeze, and the Flatpak.
 
 ### Drag and drop (GNOME)
 

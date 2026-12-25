@@ -426,7 +426,7 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 | Closing the call window hangs up | Built | N/A [6] | on purpose |
 | Quitting during a call | Built (leaves it) | Built (asks first) | on purpose |
 | Chat inside the call window | Not built | Not built | unclear [12] |
-| Controls hide over video | Built | Not built | not yet (step 12) |
+| Controls hide over video | Built [15] | Not built | not yet (step 12) |
 | Background blur, video effects | Not built | Built (the system's, unchecked) [7] | on purpose |
 | End-to-end encrypted calls | Not built | Not built | (M4) |
 | Dial-out to a phone | Not built | Not built | (parked) |
@@ -468,6 +468,10 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 14. The core's driver waits on the ringing conversation's chat and asks `notification-state` as soon as a message
    about the call comes, with the 5 s check behind it: in the Linux VM a ring stopped 0.2 to 0.6 s after the caller
    hung up. The Mac has it through the bridge once built; not checked there.
+15. The same feature in each platform's material: over video the controls float over the stage's foot, on Linux in a
+   dark pill of GNOME's on-screen display (libadwaita's `.osd`, in both styles), on the Mac in its glass bar; both
+   hide by `vox_core::call_basics::controls_hide`, which on Linux also holds them while the pointer rests on the pill.
+   Linux's tile names and corner tile lift where the pill would cover them (the seventh Linux sweep).
 
 ## Notifications
 
