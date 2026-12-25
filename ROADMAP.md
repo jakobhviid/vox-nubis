@@ -29,9 +29,14 @@ Everything agreed for 2.0.0 is built. Left:
 - (Mac) **An important conversation breaking through a Focus:** the Time Sensitive entitlement ships since
   2.0.0-beta.1, not yet seen on the test VM.
 
-## 3.0.0: one state for each account, in the core
+## 3.0.0: one state for each account in the core, and more than one account
 
-The only item for 3.0.0 (agreed with the maintainer on 2026-12-25), after 2.0.0. Why: many of the bugs fixed in the
+3.0.0 is these two (agreed with the maintainer on 2026-12-25), after 2.0.0: the store first, then more than one
+account on it.
+
+### One state for each account, in the core
+
+Why: many of the bugs fixed in the
 2.0.0 rounds were state that went stale or was fought over, because state is derived in several places (the core,
 the bridge, the Mac's Swift models such as `ThreadCounts` and `TimelineModel`, Linux's widgets) and changes arrive by
 several routes (the person's actions, the list's poll, Client Push, signaling) with no one place deciding what is
@@ -57,9 +62,9 @@ hover bar on two rows.
   one read marker (today in memory for one run).
 - **Out of scope:** Talk's own limits (one read marker, no version per conversation, polling where Client Push does
   not run), and decisions of what Vox Nubis may change on the server (the review's B2).
-- **Design requirements, decided with the store though built after or beside it:**
-  - *More than one account, merged* (below, "Accounts and sign-in"): the store keyed by account, with the merged list
-    a view over them, so accounts need no second rebuild; what was decided is in that item.
+- **Design requirements, decided with the store:**
+  - *More than one account* (below, the second part of 3.0.0): the store keyed by account, with the merged list a
+    view over them.
   - *One persistence layer:* the core's state on disk is in separate places today (the outbox, a conversation's
     cached runs, reading places, the settings file); the store persists through one (SQLite or files, decided in the
     design), for a start from what is kept, reading and searching offline, and the outbox as the intents' queue.
@@ -74,7 +79,52 @@ hover bar on two rows.
      stages much easier to verify.
   3. The store, designed with the requirements above, built in its stages.
   4. MCP's Read and Act on the store's intents (agents as one more writer, through the same path as the person).
-  5. More than one account in the apps.
+  5. More than one account (below), on the store.
+
+### More than one account
+
+Decided with the maintainer on 2026-12-25. Several accounts signed in at once, mostly one person on several servers
+(work and private), their conversations in one list. One is signed in at a time today.
+- **Which account: a label.** Nothing while there is one account. With two or more, each account has a short label,
+  as iPhone's dual SIM labels conversations ("Work", "P"): plain text in the secondary colour beside the row's time
+  ("Work · 12:57"), the least added to a row and no new shape around the picture. A label may be empty, so the
+  account one mostly lives in can go unmarked and only the others show; when a second account is added both are
+  labelled. Its first text is the server's own name from its theming, shortened, or the user's name where both
+  accounts are on one server; changeable. A colour is optional: given to an account, its label becomes a small tinted
+  pill; colours offered are chosen automatically from a set that tells apart well, and changeable; none is forced.
+  The label shows in the row, the conversation's header, the composer's placeholder ("Message Design review as
+  Work"), notifications (as their subtitle), Go To and search, the desktop search providers and the call window.
+  Being text, screen readers have it.
+- **One list, a filter per account;** on the Mac, Focus filters (Work Focus hides Private), which take the Dock's
+  count and the banners with them, as Apple's Focus filters do. Linux has no Focus: the filter by hand.
+- **Starting something:** New Conversation (and Go To's new ones) takes the filter's account where one is on, else the
+  last used, with a small "As: Work" choice in the sheet.
+- **Two of one's accounts in one conversation** (federation): one row, not two. Two would notify each message
+  twice, count it unread twice, and reading one copy would not read the other. Talk tells enough to pair them (the
+  federated copy carries the host's server and token): one row shows the conversation from the account one chooses,
+  which is also whom one sends as; notifications and unread counted once; the other copy kept quietly; messages from
+  one's other identity drawn as one's own (trailing side, with its label). To probe before the design: the federation
+  fields across Talk versions, on two lab servers.
+- **One status for all:** set once, it goes to every account. An account may have a lasting override in its settings
+  (Always Away, say); no managing of each account's status in the main interface, and a status set elsewhere is not
+  fought: the next one set in Vox Nubis goes to all again. An account whose server has statuses off takes no part.
+  Being in a call on any account shows every account in a call (a setting, on by default, as it tells work contacts
+  "busy" during a private call and nothing more); the earlier status comes back after only if nothing changed it
+  meanwhile.
+- **One call at a time across accounts, and call waiting,** as Teams and FaceTime: a call from another conversation
+  (any account) rings softer during a call, offering End & Answer, Hold & Answer and Decline. Talk has no hold:
+  holding keeps the first call connected with the microphone and camera off and its sound muted (the others see one
+  muted), receiving no video (with the HPB unsubscribed; peer to peer, muted locally); the call window says "On hold:
+  Design review" with Resume. One account needs call waiting too: designed once, above the accounts.
+- **Settings unified as far as they can be:** the app's value is the preference; changed in Vox Nubis it goes to every
+  account. An account added gets the app's values then (the person's action), with a notice listing what changed and
+  Undo. A value changed elsewhere is not fought. What cannot be one: a path on one server (the attachments folder),
+  and what a server lacks (an older Talk without threads or archiving): the interface asks per conversation what it
+  can do, so it shows less there rather than splitting. Notification levels and bells stay per conversation.
+- **What the store holds for it:** everything keyed by account, the merged list a view over them; the set of one's
+  identities across accounts (whose message is one's own) and the pairs of one conversation seen from two accounts;
+  status and settings as app-wide intents that reach each account and answer for each; one call manager above the
+  accounts; capabilities per conversation.
 
 ## To build
 
@@ -253,40 +303,6 @@ hover bar on two rows.
 
 ### Accounts and sign-in
 
-- (both) **More than one account, merged** (decided with the maintainer on 2026-12-25; built after 3.0.0's store,
-  which is keyed by account for it): several accounts signed in at once, mostly one person on several servers (work
-  and private), their conversations in one list. One is signed in at a time today.
-  - **Which account:** nothing while there is one account. With two or more, each account has a colour, given
-    automatically from a set that tells apart well and changeable in its settings, and a short label (iPhone's dual
-    SIM labels conversations so: "W", "Work"), made from the account's name and changeable. A thin ring in the
-    account's colour around a conversation's picture, and the label beside the row's time; both in Go To, search, the
-    desktop search providers, notifications (the label as their subtitle), the conversation's header and the call
-    window; the composer's placeholder names the account ("Message Design review as Work"). Screen readers say the
-    account; colour is never the only sign. To settle in the design: the ring beside the presence dot and the
-    favourites grid's selection ring.
-  - **One list, a filter per account;** on the Mac, Focus filters (Work hides Private, say). Linux has no Focus: the
-    filter by hand.
-  - **Two of one's accounts in one conversation** (federation): two conversations, each with its account's ring. In
-    either, messages from one's other account are drawn as one's own (on the trailing side, with that account's
-    ring); the details say "You are also in this conversation as Private". Sending as either from one merged
-    conversation is possible (both timelines are in reach) but fragile (the two reach it differently, ids may differ):
-    later, if it matters.
-  - **One status for all:** set once, it goes to every account; being in a call on any account shows every account in
-    a call, put back after. An account may have a lasting override in its settings (Always Away, say); no managing
-    of each account's status in the main interface, and a status set elsewhere is not fought: the next one set in Vox
-    Nubis goes to all again.
-  - **One call at a time across accounts, and call waiting,** as Teams and FaceTime: a call from another conversation
-    (any account) rings softer during a call, offering End & Answer, Hold & Answer and Decline. Talk has no hold:
-    holding keeps the first call connected with the microphone and camera off and its sound muted (the others see
-    one muted). One account needs call waiting too; designed once, above the accounts.
-  - **Settings unified as far as they can be:** the app's value is the preference; changed in Vox Nubis it goes to
-    every account, and an account added gets the app's values then (the person's action, with a word that it did).
-    A value changed elsewhere is not fought. What cannot be one: a path on one server (the attachments folder),
-    and what a server lacks (an older Talk without threads or archiving): the interface asks per conversation what
-    it can do, so it shows less there rather than splitting. Notification levels and bells stay per conversation.
-  - **For the store:** everything keyed by account, the merged list a view over them; the set of one's identities
-    across accounts (whose message is one's own); status and settings as app-wide intents that reach each account
-    and answer for each; one call manager above the accounts; capabilities per conversation.
 - (both) **Leaving a session an earlier run left in a call,** on the next start, would need the call's Nextcloud
   session cookie kept across runs, a secret where the credential is kept (recommended: not, while the driver's guard
   holds; ARCHITECTURE.md, "The account's driver").
