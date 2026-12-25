@@ -27,7 +27,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 251 | 251 |
+| Built | 253 | 253 |
 | Partly | 1 | 11 |
 | Not built | 17 | 24 |
 | N/A | 35 | 18 |
@@ -35,7 +35,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 9 |
 
-Of the 304 rows, 169 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+Of the 306 rows, 171 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 29 are **not yet** (a step brings it), 101 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
@@ -273,6 +273,7 @@ The rows behind each are marked **gap** in the tables below.
 | A call on, in the row | Built | Built | |
 | Notifications-off mark in the row | Built | Built | |
 | Row menu | Built | Built [1] | |
+| A row's change shows at once, back and said where refused [16] | Built | Built | |
 | Swipes on a row | N/A | Built (unchecked) [14] | on purpose |
 | Arrow keys open after a rest | N/A [2] | Built | on purpose |
 | Archived | Built (the filter) [15] | Built (the filter) [15] | |
@@ -280,6 +281,7 @@ The rows behind each are marked **gap** in the tables below.
 | Archive's Undo | Built (toast) | Built (⌘Z) | on purpose |
 | An open archived conversation says so | Built (the subtitle) | Built (a bar) [15] | on purpose |
 | Sending a message unarchives | Built | Built | |
+| Someone writing in an open archived conversation brings it back at once [16] | Built | Built | |
 | Leave, with Archive Instead | Built | Built | |
 | Next and previous conversation, unread | Built (Alt+↑, Alt+↓) | Built (⌃Tab, ⌥⌘↓) [13] | on purpose (keys) |
 | Favourites by number (⌘1 to ⌘9) | N/A | Built | on purpose (Alt and a number are the areas on Linux) |
@@ -368,7 +370,8 @@ The rows behind each are marked **gap** in the tables below.
 14. The Mac's swipe actions (Read or Unread, Archive with its Undo) were checked on the test VM through each row's
    accessibility actions; the gesture itself needs a trackpad, which the VM has not (its scroll events do not reach a
    list's swipes).
-15. One filter on both, the core's rule (`vox_core::list_filter`; SPEC.md, "The conversation list's filter"): a
+15. One filter on both, the core's rule (`vox_core::store::views` on `vox_core::list_filter`; SPEC.md, "The
+   conversation list's filter"): a
    button at the sidebar's top whose menu has Show (All Conversations, Unread, Mentions, Favorites, Archived where the
    server archives) and Sort By; the list titled with Show All while it narrows, each filter's empty state, Archived's
    badge on the button, the row one opened kept in Unread and Mentions once read, remembered across launches except
@@ -376,6 +379,10 @@ The rows behind each are marked **gap** in the tables below.
    filled as a toggle that is on, the Mac Messages' glass button with its symbols, filled, and View > Show. An open
    archived conversation has a bar under the toolbar with Unarchive on the Mac, as its title's second line holds only a
    status and a call; Linux says "Archived" in the header's subtitle.
+16. Both through the store (ARCHITECTURE.md, "The store"; store stage 1): each row action is an intent the core runs,
+   shown at once (Leave and Mark as Unread once answered), the row put back where the server refuses, said in a toast
+   on Linux and at the sidebar's top on the Mac, and only that conversation fetched again. A message from someone else
+   in an open archived conversation, or a notice that changes a conversation, has the core fetch it at once.
 
 ## Search and Go To
 

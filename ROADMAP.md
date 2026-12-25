@@ -72,21 +72,29 @@ a crate of its own; per account a data and a cache file; `settings.json` stays; 
 memory up to 10 minutes; attendee changes shown at once; the feed as a wake and a take; no HPB room list events in
 3.0; sensitive conversations cached but out of search and agents; Linux's cached list built in stage 2 for both apps;
 the non-person writes as listed; rings from the call notification, Decline local; a federated pair's row chosen per
-pair; messages of a conversation unopened for 90 days dropped from the cache). Stage 0, the groundwork, is in
-(ARCHITECTURE.md, "The store"); stage 1, the list and archive state, is next, beside MCP's interface tools (the order
-below). Where this section and the design differ,
+pair; messages of a conversation unopened for 90 days dropped from the cache). Stages 0 (the groundwork) and 1 (the
+list and archive state) are in (ARCHITECTURE.md, "The store"); stage 2, one persistence layer, is next. Where this section and the design differ,
 the design is the later word: Client Push names no conversation (only the notifications list's diff does), and the 30
 s list poll stays with Client Push too.
-- **Bugs the design found in the code, fixed by its stage 1** (read, not reproduced): F1, a favourite applied before
-  its request can flicker back (`AccountDriver::set_favorite` and Linux's, against `hold_change`, which holds from
-  the call, not from the change's end); F2, a held conversation drops the open row's read mark and thread count after
-  a setting change, Mark Unread's answer or a fetch after a refusal; F5, a refused change is undone with a full
-  list. Details in `docs/store.md`, 1.3.
-- **Left open by stage 0, for the stages that follow:**
+- **Left open by stages 0 and 1, for the stages that follow:**
   - *A ticket can be made anywhere* (`IntentTicket::person`): the type makes each write say why, it does not prove
-    who may write. Stage 1, with `act`, makes the intent runner the one place the list's writes get theirs, and
-    `mac/check.py` gains its check for `act(` inside `onChange`, `didSet`, `.task` and observers (Linux's stays a
-    review item).
+    who may write. The intent runner is the one place the list's writes get theirs, and `mac/check.py`'s `intents`
+    finds `act(` and the list's actions inside `onChange`, `didSet`, `.task` and observers; Linux's stays a review
+    item. The conversation's own settings (read-only, the lobby, the name) and the participants' changes are not
+    intents yet: they go in as the server answers them (`AccountDriver::answer`), held against older lists; the
+    design names only attendee-level changes for stage 1.
+  - *Offline, an intent fails at once* (D5 says pending, in memory, up to 10 minutes): stage 1 keeps 2.0's behaviour,
+    the words and the row back, as its lab row checks; the pending offline queue comes with the outbox in stage 4a,
+    where sending joins the intents.
+  - *An intent's outcome goes to its caller* (`act_and_wait`), not yet into the feed (`docs/store.md`, 7.1, intents
+    and outcomes): each app words a refusal as before. The feed's outcome list comes when the Mac's other models move
+    onto the feed (stage 4a).
+  - *Tags:* the list's view has a tag filter and `SetTags` is an intent, with no UI (the Show menu is fixed at its
+    five choices); a tag picker is a design question for later.
+  - *Targeted refresh's budget* (four rooms in a burst, then a list) and the quarter-second coalescing are stage 5's;
+    stage 1 fetches each stale conversation alone, one at a time each.
+  - *Linux reads the list's view on each change* (`views::rows`) and keeps its widgets per row; the feed's diffs are
+    the Mac's. Linux could take them too when its sidebar moves to a `GListModel`.
   - *`observing_never_writes` covers the account's driver,* not yet the open conversation's (`ConversationDriver`:
     chat pages, typing and signaling events), whose output moves into the store in stage 4a; add its events there.
     The HPB's WebSocket messages carry no ticket (signaling, not `talk_api` writes).
@@ -109,8 +117,8 @@ hover bar on two rows.
   once.
 - **Every change as a typed intent** (archive, mark read, send, a setting): applied at once to a layer of changes
   waiting for the server, then sent; the server's answer replaces it, a failure undoes it and says so. A server answer
-  overrides a waiting field only when it was fetched after the intent finished: `AccountList::hold_change`, which
-  holds a whole conversation against older lists, made per field and for every kind of state.
+  overrides a waiting field only when it was fetched after the intent finished: per field, for the list's attendee
+  fields since stage 1, and for every kind of state as the stages go on.
 - **Targeted refresh on events:** a message, a Client Push notice or a signaling change marks that one conversation
   stale, and the core fetches it then, rather than at the next 30 s poll (Talk's own rules, such as unarchiving on a
   new message, then show at once).
@@ -219,8 +227,7 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
   rows that were on screen (the wheel lets go of `edge_hold` at the edge). Look with a real wheel and touchpad before
   changing it.
 - (Linux) **The timeline's pins and read logic** stay in its view; the Mac's come from `ConversationDriver`. Moving
-  Linux's onto it is a change of its own, with its checks. So are Linux's row actions (favourite, archive, read,
-  notifications, leave), which the Mac takes from `AccountDriver`.
+  Linux's onto it is a change of its own, with its checks.
 - (Linux) **The video player:** zero copy (dmabuf) for VA-API decoders; the window does not take a portrait video's
   shape; an MP3 without a Xing header shows an estimated length that settles as it plays.
 - (Linux) **The December 2026 UX review's 18 open items** (`docs/ux-review-2026-12.md`, each with its state; all polish
@@ -279,10 +286,6 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 - (both) **A one-to-one's details show the person** (status, status message, profile), not "Participants · 2". Design
   review 3.4.
 - (Linux) **The newest shared pictures and the first avatars** on the details' first page. Design review 3.5.
-- (both) **An archived conversation a new message brings back:** the message shows in the open conversation at once,
-  but the app keeps it archived (the header's "Archived ·", Unarchive Conversation, off the Conversations list) until
-  the list's next refresh, up to about 30 s, as Talk unarchives it on the server (Unarchive on New Messages, All Messages). Expect it as the message
-  arrives, or refresh the list then. Seen with 2.0.0's internal build in the GNOME VM.
 - (both) **A person's status in Go To** is as last told (their conversations' participants, the server's search), not
   followed live.
 - (Mac) **Go To's settings rows:** the Mac's Settings rows (the core's `settings_rows`) and Privacy's Forget What Go

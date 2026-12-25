@@ -946,6 +946,37 @@ user, as the analysis did.
   favourite (the words, the row back); Unarchive on New Messages at All Messages, the conversation archived and open,
   another user writing (the row back in Conversations within about a second, the header's "Archived ·" gone).
 - **Risk:** high: the most used part of both apps. **Back out:** revert the merge; nothing on disk changes.
+- **As built** (what the design left open, decided as its reasoning points):
+  - *An intent's outcome goes to its caller* (`AccountDriver::act_and_wait`), which words a refusal with
+    `failure::say` as before; the feed carries the rows, not yet the intents and outcomes of 7.1, which wait for the
+    Mac's other models to move onto the feed (4a).
+  - *Offline, an intent fails at once,* as in 2.0 and as the lab row (the words, the row back) expects; D5's pending
+    queue joins the outbox in 4a.
+  - *`Origin::Consequence`'s `of` is optional:* Unarchive after writing is an intent of the consequence, with no
+    intent to point at until sending is one (4a).
+  - *Writes outside the intents* (the conversation's own settings, a conversation made or found by a link, a
+    breakout room, a notification's reply read) go in through `AccountDriver::answer`: a server snapshot as of the
+    clock's now, held against lists that left before it, never over a pending field or the open row's read mark. It
+    replaces `hold_change`.
+  - *The conversation's driver saying it changed* (a refusal there, `ConversationEvent::Changed`) marks it stale
+    rather than applying the conversation it carries, so the fetch is on the clock; its `Gone` (a 404 in the chat)
+    does too, and the fetch's 404 takes it out.
+  - *Mark Unread and moving the marker answered without the conversation* (no `federation-v1`) mark it stale, not the
+    whole list.
+  - *What a timeline's messages mark,* looked at once each per conversation (`Refresh::arrived`): a changing system
+    message newer than the list's last message (an older one the list has, so opening fetches nothing, as both apps'
+    `settings_seen` started at the list's last message), and, archived, someone else's message newer than the list's.
+    Looked at before the row follows the timeline, so the list's own last message is the one compared.
+  - *The tag filter* is in the view (`ListView::tag`) and `SetTags` is an intent, with no UI: the Show menu stays
+    its five choices (ROADMAP.md).
+  - *Linux reads the view, the Mac takes the diffs:* Linux's `render_list` takes `views::rows` on each change and
+    keeps its widgets per row as before; the Mac applies `ListFeed`'s per-section changes (rows new or changed, and
+    the order), keeping its rows still under the pointer as before.
+  - *`Here` per conversation:* `allowed::ConversationCapabilities`, the account's capabilities until a federated conversation has
+    its own, made per conversation (`Session::capabilities`, `AccountDriver::here`), so a federated conversation's own server's can
+    come in without changing a caller.
+  - *`mac/check.py`'s `intents`* reads the app's sources: no `act(` or list action inside `onChange`, `didSet`,
+    `willSet`, `.task`, `.onReceive` or an observer.
 
 ### Stage 2: one persistence layer
 

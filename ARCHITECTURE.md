@@ -306,27 +306,64 @@ tells the driver.
 
 One state for each account in the core, which both apps draw from, with every change the person makes as a typed
 intent: 3.0.0's first part, designed in `docs/store.md` (its decisions D1 to D14 taken as it recommends) and built in
-the stages its section 11 lists. Stage 0 is in: groundwork that changes nothing a person sees. It lives in
-`vox_core::store`, pure, like the rest of the core's rules; the account's driver runs it.
+the stages its section 11 lists. Stages 0 and 1 are in: groundwork that changes nothing a person sees, then the
+conversation list and archive state. It lives in `vox_core::store`, pure, like the rest of the core's rules; the
+account's driver runs it.
 
 - **Keys carry the account** (`store::keys`): `AccountKey` (`Account::key`), `ConversationKey { account, token }`,
   and the message, thread and ring keys on it. Every new type takes a key, never a bare token, with one account as
   with several: a token is unique on its server, not across servers.
 - **The request clock** (`store::clock::Clock`) is how two answers about one thing are told apart, as Talk gives a
   conversation no version and the list no ETag. It ticks as each request leaves, and each answer is taken with the
-  reading its request left at. The list's request counter is this clock (`AccountList`'s `Request::sent`); room
-  fetches and intents tick it once they move into the store.
+  reading its request left at. The list's request counter is this clock (`AccountList`'s `Request::sent`), and a
+  conversation fetched alone and an intent's request tick it too (`AccountList::tick`).
 - **Pending fields** (`store::pending`): a field an intent changed shows the intent's value over the server's. A
   server value replaces it only when the fetch that brought it left after the intent finished (its answer applied,
   a reading of the clock, not a tick); one fetched earlier, or while the intent waited or was on its way, is kept
   underneath and shows once the pending value goes. The intent's own answer, where it carries the field, is the
-  server's word as of then. This is `AccountList::hold_change` made per field: a held conversation keeps an old
-  unread count and last message along with the one field changed, which stage 1 ends.
+  server's word as of then. The list holds them per conversation and field (`pending::Attendee`, by
+  `intents::AttendeeField`): what was done here over a row stays while every other field follows the server, so no
+  conversation is held whole, with an old unread count or last message (docs/store.md, F1 and F2).
 - **Intents** (`store::intents`): an `Intent` is an `Action` on a key with an `Origin`, in an `IntentState`
-  (awaiting the person's confirmation, waiting, on its way, done, failed). Stage 0 has the list's actions (favourite,
-  archive, the notifications, Mark Read, Mark Unread, moving the read marker, Leave), with their lane, how a newer one
-  coalesces with an older one not yet sent, and the action that undoes each, a new intent of the person's rather than
-  a rollback. Nothing runs them yet.
+  (awaiting the person's confirmation, waiting, on its way, done, failed). Every attendee-level change on a
+  conversation is one: favourite, archive, important, sensitive, the notifications, call notifications, tags, Mark
+  Read, Mark Unread, moving the read marker, Leave, Delete, and a new one-to-one. Each has its lane (the
+  conversation's state; the account's for a new one-to-one), how a newer one coalesces with an older one not yet sent,
+  and the action that undoes each, a new intent of the person's (`Gesture::Undo`) rather than a rollback.
+- **The driver runs them** (`AccountDriver::act`, `act_and_wait`): an intent is queued (`intents::Queue`), what it
+  changes shows at once, and it is sent in its lane's turn with its ticket (`Intent::ticket`). A newer one replaces
+  one still waiting in its lane (two archives before the first left send only the last); Mark Read merges with Mark
+  Read but never across moving the marker, a barrier. Leave, Delete, a new one-to-one and Mark Unread wait for the
+  server's answer to show (D6). The answer ends the pending fields, the server's word as of then; a refusal drops
+  them, so the server's value shows again, fetches that conversation alone, never the list (F5), and gives its error
+  to the caller, which says it in the core's words (`failure::say`) as before. A 401 signs out. Offline an intent
+  fails at once, as before stage 1; keeping it pending until the network is back (D5) waits for the outbox in stage
+  4a. Unarchiving after the person wrote is an intent too, of `Origin::Consequence` (its `of` none until the send is
+  an intent itself).
+- **Worked out, never patched** (`AccountList::worked_out`): a row shows the last server snapshot of its
+  conversation, the open timeline's newest message over it, the pending fields, the open conversation's read mark
+  and its threads' floor, worked out again as any of them changes. A write outside the intents that answers with the
+  conversation (a setting of the conversation's own, a conversation made or found by a link, a breakout room, a
+  notification's reply read) goes in as a server snapshot as of now (`AccountDriver::answer`), held against lists
+  that left before it, never over a pending field.
+- **Targeted refresh** (`store::refresh`), the smallest part of D8: a conversation is marked stale, and the driver
+  fetches it alone (`GET /room/{token}`), one fetch per conversation at a time and another after it if marked again
+  meanwhile; a 404 takes it out of the list, a 401 signs out. What marks it: a refusal, the conversation's driver
+  saying it changed (`AccountDriver::stale`), and messages new in the open timeline (`AccountDriver::timeline_held`,
+  looked at once each): a system message newer than the list's last message that changes the conversation, or,
+  while the list has it archived, a message from someone else newer than the list's (Talk may have unarchived it).
+  One's own messages never do. This ends the archived lag and both apps' own fetch on a changing system message.
+  The budget per burst and the quarter-second coalescing are stage 5's.
+- **The list's view and its feed** (`store::views`, `store::feed`): the filters (All Conversations, Unread,
+  Mentions, Favorites, Archived, and a tag), the orders, the search and the selected row Unread and Mentions keep once
+  read, as a `ListView` over the list (`views::rows`, on `sidebar` and `list_filter`). A `ListFeed` diffs what the
+  view gives against what it delivered last: rows removed, inserted, moved (the fewest, by the longest run kept in
+  order) and changed, per section, with the badge. It wakes its listener once and waits for a take; many changes
+  between make one diff. The Mac takes the diffs through the bridge's `ListFeed`; Linux reads `views::rows` on each
+  `ListUpdated` and keeps its widgets per row, as before.
+- **What may be done, per conversation** (`allowed::ConversationCapabilities`): `Here` and the palette's context
+  take the capabilities that apply in that conversation (`Session::capabilities`, `AccountDriver::here` by its key),
+  the account's today, a federated conversation's own server's once it has its own.
 - **The disk is a trait** (`store::disk::Disk`), so the portable core never touches a file format: per account a
   shelf that must survive and one that may go (D3), written in batches, whole or not at all. `MemoryDisk` serves the
   tests and a run whose files could not be opened; SQLite implements it in a crate of its own in stage 2 (D1, D2).
@@ -360,8 +397,9 @@ event never causes a write.
 | Unarchive on New Messages given at connect | `protocol(UnarchiveDefault)` | Decided with the maintainer (the review's B2); told once, with the way to the setting |
 
 - **Tested** by the replay harness (`driver::replay`): `observing_never_writes` feeds the account's driver what it
-  observes (lists, conversations fetched again, notifications, Client Push's events, the open conversation's newest
-  messages, the window, the network, the heartbeat's timer) with no intent, in a fixed trace and seeded random ones,
+  observes (lists, conversations fetched again and marked stale, notifications, Client Push's events, the open
+  conversation's newest messages and changing system messages, a conversation archived or made read-only on another
+  device, the list's feed taking its diffs, the window, the network, the heartbeat's timer) with no intent, in a fixed trace and seeded random ones,
   while the server's state moves as other devices would move it, against a server that notes every request and a
   client that notes every ticket: nothing writes but the protocol's (the heartbeat, the Unarchive default), which the
   test names, each with its ticket. It runs again in every stage, with every new kind of event.
@@ -803,12 +841,14 @@ debounces, and may drop or send an event for nothing), so connecting and losing 
 - **A conversation that went** (deleted elsewhere, or the account removed from it) is not in an incremental list
   (`modifiedSince` lists what changed, not what is gone), so the full list every 5 minutes is what drops it. Two
   cheaper signs bring that sooner: the open conversation's chat answers `404` for a conversation that is not there,
-  so the long poll or a load fetches the list whole at once (and the view says why it closes); and the window coming
+  so the long poll or a load has the store fetch it alone at once, whose `404` takes it out (and the view says why
+  it closes); and the window coming
   back into use fetches it whole when the last full list is a minute old or more (`AccountList::coming_back`,
   `ConversationList::due_on_return`), so a conversation gone while the person was away leaves as they look.
 - **A setting changed elsewhere** in the open conversation (read-only, the lobby, the name and the rest Talk leaves a
-  notice for) is read from that notice, which the chat's long poll brings within a second: the conversation is
-  fetched once then (`ConversationView::follow_settings`), rather than waiting for the list's next timer.
+  notice for) is read from that notice, which the chat's long poll brings within a second: the store fetches the
+  conversation once then ("The store", targeted refresh), rather than waiting for the list's next timer. So does
+  someone else's message in an archived conversation that is open, which Talk may have unarchived.
 - **A ring's end** is heard two ways while the ring is read off the list. Client Push does tell it, as a
   `notify_notification` when the account's call notification is processed (it joined on any device) and a
   `notify_activity` at the call's end, but those name no conversation, and Vox does not ring from notifications yet.
@@ -1561,11 +1601,13 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
 - **A conversation's details live in a panel beside it** (`details.rs`, DESIGN.md, "The conversation details"):
   its participants, shared items and settings, in one `AdwNavigationView` inside an `AdwOverlaySplitView` that the
   conversation's view owns, so the view's actions (the picture viewer, a poll) and the conversation list's refresh
-  reach it the way they reach the timeline. Each setting is sent as it changes, and the conversation the server
-  answers with (or fetches after it, where the answer is not one) goes into the window's list at once
-  (`Window::apply_conversation`), as the list is where every other part of the window learns of a change. A list
-  asked for before that change is applied with the conversation changed here kept, so a refresh already on its
-  way does not undo it; a refresh asked for while one runs follows it. The same holds for every change made in the
+  reach it the way they reach the timeline. One's own settings in the conversation (notifications, calls,
+  important, sensitive) and Delete are intents (`Window::act`, "The store"), shown at once; the conversation's own
+  settings are sent as they change, and the conversation the server answers with goes into the window's list at once
+  (`Window::apply_conversation`, `AccountDriver::answer`), or the store fetches it alone where the answer is not one,
+  as the list is where every other part of the window learns of a change. A list asked for before that change is
+  applied with the change kept, so a refresh already on its way does not undo it; a refresh asked for while one runs
+  follows it. The same holds for every change made in the
   window: a conversation made here stays in the list (and open), one left or deleted here stays out of it, and one
   marked read or unread keeps that count. Within the panel, the participants and the call bar's count show only
   the answer last asked for, and so do the account's status and the capabilities, so an answer that left before a
@@ -2441,16 +2483,21 @@ list is in the core and shared with Linux, so the Mac renders and asks.
   Messages and Mail show one list at a time; Talk web combines its filters. The search's text goes through Go To's engine (`quickpick`, "The palette's
   engine"), and while it is typed the sidebar shows the bridge's `Palette` rows for it ("Go To on the Mac"), so the
   field, the Mac's Go To and Linux's Go To find the same conversations in the same order for the same text. It also holds the order shown while the pointer is over the list
-  (`sidebar::held_order`). `Account::conversations` hands Swift `ConversationSections` of `ConversationRow` records:
+  (`sidebar::held_order`). The bridge's `ListFeed` (`Account::list_feed`) hands Swift the core's list view as changes
+  of `ConversationRow` records:
   the name, kind, preview or draft (`conversations::RowPreview`, drafts read from the account's files), the unread
   count and mention, the badge's colour, the call, favourite, archived, notifications, whether leaving is allowed,
   the other person's status in a one-to-one, and the link. VoiceOver's words are Linux's (`row_label`).
-- **Snapshot and changes.** The app asks for the sections again when `ListUpdated` comes, or when its own order,
-  filter or pointer changes; the call is a read of the driver's list in memory, so no diffing crosses the bridge.
-- **Row actions in the driver.** Favourite, archive, mark read and unread, the notifications level, leave and
-  starting a one-to-one are `AccountDriver` methods (`set_favorite`, `set_archived`, `mark_read`, `mark_unread`,
-  `set_notification_level`, `leave`, `one_to_one`): each puts its result in the list at once and holds it against
-  lists asked for before, and the bridge's async calls wrap them and tell `ListUpdated`. Unarchiving after the person
+- **A feed of changes.** The feed wakes Swift (`ListListener::changed`, at most one outstanding) whenever the list
+  changes; Swift takes its changes on the main actor (`ListFeed::take`: per section the rows new or changed, those
+  gone and moved, and the order) and applies them to the rows it shows (`ListSections`). The order, the search, what
+  shows, the selection and Count Every Unread go to the core's view (`ListFeed::set_view`), followed by a take. The
+  row Unread and Mentions keep while selected is the core's rule, given the selection; the app keeps no copy of it.
+- **Row actions as intents.** Favourite, archive, mark read and unread, the notifications level, leave, delete and
+  the details' own settings (calls, important, sensitive) go through `Account::act` (`ListAction`, with the
+  `ListGesture` that asked), and starting a one-to-one through `Account::one_to_one`: intents the driver runs ("The
+  store"), each shown at once and its refusal said at the sidebar's top. Linux's window calls the same
+  (`AccountDriver::act_and_wait`), so neither app has its own copy. Unarchiving after the person
   writes is the driver's too, from what the session's client posts: `talk_api::Client::on_writing` gives a client a
   watcher, which every clone carries and which each request that posts into a conversation (a message, a rich
   object, a file shared or attached, a poll) or schedules one tells once the server took it (`talk_api::Writing`);
@@ -2461,7 +2508,7 @@ list is in the core and shared with Linux, so the Mac renders and asks.
   client, nor, in a sensitive conversation whose list has no last message, from one found as it opens. An unconfirmed
   message whose echo arrives tells the watcher then (`ChatSession::told_echoes`). The alternative that lost was
   reading the open timeline's newest message (it unarchived a sensitive conversation as it opened, and on another
-  client's message). Linux's window still has its own copies of these (ROADMAP.md, M3, step 4).
+  client's message).
 - **Opening in passing.** `Passing` is the core's rule for a selection the arrow keys move (open once it rests for
   300 ms); the app tells a key's move from a click with a local key monitor. `set_open` tells the driver which
   conversation is open.
@@ -2503,12 +2550,13 @@ The open conversation crosses the bridge as `vox_bridge::timeline::Conversation`
   at_foot)` (the read marker follows `timeline::ReadMarker`, as on Linux, and the rows on screen mark their threads
   seen, `threads::Seen`), `saw_thread` (the thread pane open in the key window), Mark Unread from Here and its undo (`MarkedUnread` tells the
   marker it was at; `undo_mark_unread` puts the line and the server's marker back while the conversation is open, and
-  `Account::move_read_marker` does it for a closed one), a reminder (`set_reminder`), what may be done to a message
+  `Account::act` with `ListAction::MoveReadMarker` does it for a closed one), a reminder (`set_reminder`), what may be done to a message
   (`actions`), the quick reactions, and async reads:
   who reacted (`vox_core::reactions`), a file's preview, a link card's picture, a person's picture, and a file
   downloaded into the app's cache for Quick Look, Save to Downloads and drags.
 - **The list follows.** As the timeline takes messages and read marks, the bridge moves the list's row
-  (`timeline_newest`, `read`) and tells the account's listener `ListUpdated`, as Linux's window does.
+  (`timeline_held`, `read`) and the list tells its listeners, as Linux's window does; a message that changes the
+  conversation has the store fetch it ("The store", targeted refresh).
 
 On the Swift side (`mac/VoxNubis/App/TimelineModel.swift`, `mac/VoxNubis/Views/Timeline*.swift`,
 `ConversationPane.swift`):

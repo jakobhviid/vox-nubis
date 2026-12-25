@@ -276,8 +276,12 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   A conversation whose notifications are off (Talk's level Never) shows a crossed-out bell after its name, and a
   screen reader ends its row with "Notifications off"; a level changed here shows at once, one changed elsewhere
   with the list's next refresh.
-  Each shows its result in the row at once, from the server's answer (a favourite before it, put back with a toast
-  if refused), and a later list does not undo it. The open conversation's row follows its timeline: its last message
+  Read, favourite, the level and archive show in the row at once; leave and Mark as Unread (whose count is the
+  server's) once the server answered. A refusal puts the row back as the server has it, with a toast saying why
+  (the Mac: the line at the sidebar's top), and that conversation is fetched again on its own; offline, it fails at
+  once the same way. Two changes before the first reached the server send only the last. A later list does not undo
+  a change, nor does a list asked for before it put back anything else of the row (its unread count, its last
+  message). The open conversation's row follows its timeline: its last message
   is the newest the timeline has (a pin's or an unpin's notice too, which Talk keeps out of the list's), not the
   last list's. A conversation marked sensitive shows no last message, open or not, as Talk leaves it out of the list.
 - **Archived conversations** (`docs/ux-archived-2026-12.md`): archiving tidies the list and changes nothing else;
@@ -313,7 +317,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   back when someone writes in it?", with All Messages and Keep Off). Either answer is kept as a choice made in
   Preferences; closed without one, the setting stays Off and is not asked about again. So a second install (another
   computer, Vox Nubis Dev beside the release, a reinstall) on an account that archives asks rather than overriding an
-  Off chosen elsewhere; once settled, Off or Mentions Only chosen anywhere stays for that install.
+  Off chosen elsewhere; once settled, Off or Mentions Only chosen anywhere stays for that install. While an archived
+  conversation is open, a message from someone else arriving in its timeline has the conversation fetched at once,
+  so where Talk unarchived it the row is back in Conversations and the header's "Archived ·" gone within about a
+  second, not at the list's next refresh.
   On the Mac, which has no toasts, an archive says nothing, as Mail's does, and Edit > Undo Archive
   (⌘Z) takes it back; the open archived conversation has a bar under the toolbar with Unarchive (docs/mac-design.md,
   "The sidebar").
@@ -396,8 +403,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   and Delete Conversation (where it is the account's to delete), each asked first; and at the first page's foot,
   for everyone, Archive Conversation (or Unarchive Conversation) beside Leave Conversation (where Talk allows it,
   asked first), with a member's Copy Link above them while guests may join. A setting changes on the server as it is turned, and the panel, the header and the list
-  show it at once: from the server's answer, which is the conversation for settings, else from the conversation
-  fetched again (the important and sensitive switches); refused, a toast says why and the list puts it back. A list
+  show it at once: one's own settings (the notifications, calls, important, sensitive) as soon as they are turned,
+  the conversation's from the server's answer, which is the conversation for settings, else from the conversation
+  fetched again; refused, a toast says why, the setting shows the server's value again, and that conversation is
+  fetched again on its own, not the whole list. A list
   asked for before a change made here and answered after it does not undo it: the conversation stays as the change
   left it until a list asked for later (`Window::apply_conversation`). A setting changed elsewhere shows in the open
   conversation as soon as its notice arrives in the timeline (read-only, the lobby, the name, the description,
