@@ -2891,6 +2891,38 @@ ARCHITECTURE.md says why these). How a translation is made, and the terms, are i
   `translations` check runs under `-AppleLanguages (da)` and `(en)`: Swift's texts, a context, a value, the plurals,
   and the core's texts and plurals through the bridge.
 
+### Restarting for an update
+
+An update replaces the files while the old version runs on, for days where the computer is seldom restarted (SPEC.md,
+"A new version installed"). The rule is the core's, `vox_core::update_restart`, a pure state machine the apps feed:
+asked to restart, at once where no call is going, else as the call ends; back with the window where it was shown, in
+the background otherwise. The app owns the restart, not the installer, so a call is never cut and the mode is the
+app's to keep.
+
+- **Linux** (`linux/vox-nubis/src/restart.rs`): a stateful GApplication action, `app.restart-for-update`, which GLib
+  exports on the bus at `/dev/hviid/VoxNubis` (`org.gtk.Actions`), takes the program to start. The cask's postflight
+  runs `{{HOMEBREW_PREFIX}}/bin/vox-nubis --restart-for-update`, which ends before the toolkit starts: no owner of
+  `dev.hviid.VoxNubis` on the session bus, nothing; else it activates the action with its own launcher's path
+  (`VOX_NUBIS_PROGRAM`, the prefix's link, now the new version's) and reads the action's state for what to say. The
+  app starts that program with `--replacing PID` (and `--background` where its window was hidden), in a session of
+  its own, and quits as Quit does (the call and the open conversation left within `QUIT_DEADLINE`); the new process
+  waits for that PID to end before it registers on the bus, as it would otherwise only hand its start to the old one.
+  A call waits through `Window::refresh_call_buttons`, called at each change of the call. A running version without
+  the action (2.0.0-beta.2 and earlier) gets its `quit` action, then `StartServiceByName` makes the bus start the new
+  one from the D-Bus service file the cask installs (`--search-provider`, hidden), and `org.gtk.Application.Activate`
+  opens its window where Run in Background is off. **Homebrew's sandbox:** cask steps run under Landlock, with an
+  empty home and the environment's names prefixed `HOMEBREW_`; the step asks for `network_access` so the bus's socket
+  is reachable, and finds the bus from `HOMEBREW_DBUS_SESSION_BUS_ADDRESS` or `/run/user/UID/bus`. Nothing started
+  from the step would leave the sandbox, which is why the running app, or the bus, starts the new version.
+- **The Mac** (`UpdateRestart` in `Updates.swift`, the rule through the bridge's `UpdateRestartRule`): Sparkle, with
+  automatic downloads, installs an update only when the app quits; its delegate's
+  `updater(_:willInstallUpdateOnQuit:immediateInstallationBlock:)` takes it on and calls the block, which installs and
+  relaunches, at once or as the call ends (`CallModel.stage`). Sparkle relaunches the app as a click would, so a
+  restart that comes back in the background leaves a mark first (`updates.restartQuietlyAt`), which the launch reads
+  within two minutes and clears, and starts as a login does (`Background.startQuietly`). The cask's `uninstall quit:`
+  makes Homebrew's upgrade (`--greedy`) quit the app with a quit Apple Event and open it again (`open -b`); a quit
+  Apple Event with no reason and no window shown leaves the same mark, so it comes back in the background too.
+
 ### Releases
 
 **The model, which another project can follow** (Verso and Cera are to move to it; this repository is the worked

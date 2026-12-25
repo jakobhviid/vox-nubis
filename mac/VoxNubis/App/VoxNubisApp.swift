@@ -79,6 +79,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Restarted for an update where it ran with no window (`UpdateRestart`): back in the background.
+        if UpdateRestart.launchesQuietly() {
+            Log.app.info("launched: restarted for an update, in the background")
+            Background.shared.startQuietly()
+        }
         Launch.finished(notification)
         Updates.start(feed: LaunchArguments.current.updateFeed)
         AppModel.shared.updatesOn = Updates.enabled
@@ -123,6 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// quitting leaves the call, telling the server, before the app ends.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
+            UpdateRestart.quitting()
             guard CallModel.shared.active else {
                 // Each conversation's place told before the windows go, and its cache written with the messages
                 // around it, so it opens there at the next launch.

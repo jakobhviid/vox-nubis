@@ -57,6 +57,9 @@ glibc_new_enough() {
 
 # libadwaita new enough: it has a function 1.8 added, whose name is a string in the library's table of symbols.
 if glibc_new_enough && [ -n "$library" ] && LC_ALL=C grep -q adw_shortcuts_dialog_new "$library" 2>/dev/null; then
+    # This launcher's path as it was started, links kept (Homebrew's bin/vox-nubis): what a restart for an update
+    # starts, which by then is the new version's.
+    case $0 in /*) VOX_NUBIS_PROGRAM=$0 && export VOX_NUBIS_PROGRAM ;; esac
     exec "$window" "$@"
 fi
 

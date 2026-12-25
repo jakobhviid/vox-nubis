@@ -947,6 +947,26 @@ holds a status code, a URL, a library's words or an "Error:".
   connecting fails, or the app is waiting to try again, it fails at once, with the banner's reason. A sign-in the
   server ended takes the conversation list with it, as Sign Out does.
 
+### A new version installed
+
+An update replaces the app's files while it runs, and computers are seldom restarted now, so the running app restarts
+as the new version on its own (`vox_core::update_restart`; ARCHITECTURE.md, "Restarting for an update"):
+- At once where no call is going (the sheet before joining, joining or in it); during a call, as the call ends,
+  however it ends. A call is never cut by an update.
+- Back as it was: with its window where its window was shown, the open conversation opened again as at any start; in
+  the background, as a login starts it, where its window was hidden.
+- Not running, it is not started.
+- **Linux, from Homebrew:** the cask's postflight runs the new `vox-nubis --restart-for-update`, which asks a running
+  Vox Nubis over D-Bus and says in Homebrew's output what it did: "Vox Nubis is restarting as the new version.", or
+  "Vox Nubis restarts as the new version once the call ends.". A running version from before 2.0.0's builds, which
+  cannot be asked, is quit and started again ("Vox Nubis was restarted as the new version."), with its window where
+  Run in Background is off. The Flatpak is updated by Flatpak, which restarts nothing.
+- **The Mac, from Sparkle:** an update downloaded on its own (Sparkle's "Automatically download and install updates")
+  installs and relaunches as soon as it is ready, by the same rules, rather than at the next quit. An update the
+  person installs from Sparkle's window relaunches at once, as Sparkle does. **From Homebrew** (`brew upgrade
+  --greedy`, as Sparkle updates it): Homebrew quits a running Vox Nubis and opens it again, in the background where it
+  ran with no window.
+
 ### Breakout rooms
 
 - Only users who are not moderators are placed in a room; moderators are in every room, and guests, groups and teams

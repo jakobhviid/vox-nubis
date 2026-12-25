@@ -113,6 +113,89 @@ final class UpdateDelegate: NSObject, SPUUpdaterDelegate {
     func allowedChannels(for updater: SPUUpdater) -> Set<String> {
         UpdateChannel.chosen == true ? ["beta"] : []
     }
+
+    /// An update downloaded on its own is ready, and Sparkle would install it when the app quits, which may be days
+    /// away: the app restarts as it now, or as the call ends (`UpdateRestart`). True: the app takes it on; never
+    /// restarted, Sparkle still installs it at the quit.
+    func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
+                 immediateInstallationBlock immediateInstallHandler: @escaping () -> Void) -> Bool {
+        MainActor.assumeIsolated {
+            UpdateRestart.ready(version: AppVersion.shown(version: item.displayVersionString, build: item.versionString),
+                                install: immediateInstallHandler)
+        }
+        return true
+    }
+}
+
+/// Restarting as the newer version once an update is ready (SPEC.md, "Updates"; ARCHITECTURE.md, "Restarting for an
+/// update"; the core's rules, `vox_core::update_restart`, through the bridge): at once where no call is going, else as
+/// the call ends; back with its window where its window was shown, in the background otherwise. Sparkle relaunches the
+/// app as a click would, so a restart that comes back in the background leaves a mark the launch reads
+/// (`launchesQuietly`). Homebrew's upgrade of the cask (`--greedy`, as Sparkle updates it) quits the app and opens it
+/// again, and the same mark keeps its mode there: a quit asked by another app with no window shown leaves it too.
+@MainActor
+enum UpdateRestart {
+    private static let rule = UpdateRestartRule()
+    private static var install: (() -> Void)?
+    /// When a restart that comes back in the background quit the app.
+    static let quietKey = "updates.restartQuietlyAt"
+    /// How long the mark holds: Sparkle's relaunch and Homebrew's reopening come within seconds.
+    private static let quietFor: TimeInterval = 120
+
+    /// Sparkle has an update ready to install (`version`, for the log): restart now, or after the call.
+    static func ready(version: String, install: @escaping () -> Void) {
+        self.install = install
+        guard let mode = rule.asked(inCall: CallModel.shared.active, windowShown: windowShown) else {
+            Log.app.info("updates: \(version, privacy: .public) is ready; restarting after the call")
+            return
+        }
+        Log.app.info("updates: \(version, privacy: .public) is ready; restarting now")
+        restart(mode)
+    }
+
+    /// The call started, changed or ended (`CallModel.stage`): a restart that waited for it goes now, a moment after,
+    /// so the call's leave is sent first.
+    static func callChanged() {
+        guard rule.isWaiting(), let mode = rule.callChanged(inCall: CallModel.shared.active, windowShown: windowShown) else { return }
+        Log.app.info("updates: the call ended; restarting for the update")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { restart(mode) }
+    }
+
+    private static var windowShown: Bool {
+        NSApp.windows.contains { Background.counts($0) && $0.isVisible }
+    }
+
+    private static func restart(_ mode: RestartMode) {
+        guard let install else { return }
+        self.install = nil
+        if mode == .background { markQuiet() }
+        Log.app.info("updates: installing and relaunching, \(mode == .background ? "in the background" : "with the window", privacy: .public)")
+        install()
+    }
+
+    private static func markQuiet() {
+        UserDefaults.standard.set(Date(), forKey: quietKey)
+    }
+
+    /// The app is quitting: asked by another app (Homebrew's upgrade, with a quit Apple Event) with no window shown,
+    /// it leaves the mark, so the copy Homebrew opens again starts in the background as this one ran.
+    static func quitting() {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent,
+              event.eventClass == AEEventClass(kCoreEventClass), event.eventID == AEEventID(kAEQuitApplication),
+              // No reason given ('why?', keyAEQuitReason): not a logout's, a restart's or a shutdown's.
+              event.attributeDescriptor(forKeyword: AEKeyword(0x7768_793F)) == nil,
+              !windowShown else { return }
+        Log.app.info("updates: quit by another app with no window shown; the next launch starts in the background")
+        markQuiet()
+    }
+
+    /// At launch: whether this launch is a restart that comes back in the background (the mark, fresh), which it
+    /// clears.
+    static func launchesQuietly() -> Bool {
+        guard let at = UserDefaults.standard.object(forKey: quietKey) as? Date else { return false }
+        UserDefaults.standard.removeObject(forKey: quietKey)
+        return Date().timeIntervalSince(at) < quietFor
+    }
 }
 
 /// Sparkle's window, which names the running copy by its whole version (`VersionDisplay`). The protocol's other

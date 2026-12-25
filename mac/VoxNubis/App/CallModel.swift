@@ -30,7 +30,10 @@ final class CallModel {
         case ended(String)
     }
 
-    private(set) var stage = Stage.idle
+    private(set) var stage = Stage.idle {
+        // A restart for an update may wait for the call to end (`UpdateRestart`).
+        didSet { if stage != oldValue { UpdateRestart.callChanged() } }
+    }
     private(set) var token: String?
     private(set) var generation: UInt64 = 0
     private(set) var plan: CallPlan?

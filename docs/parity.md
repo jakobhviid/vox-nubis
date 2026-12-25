@@ -27,7 +27,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 240 | 240 |
+| Built | 241 | 241 |
 | Partly | 1 | 11 |
 | Not built | 14 | 21 |
 | N/A | 35 | 18 |
@@ -35,7 +35,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 8 |
 
-Of the 290 rows, 160 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+Of the 291 rows, 161 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 26 are **not yet** (a step brings it), 99 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
@@ -796,6 +796,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Signed, notarized disk image | N/A | Built [3] | on purpose |
 | In-app updates | N/A | Built [2] | on purpose |
 | Get Beta Versions, a setting | N/A | Built [2] | on purpose |
+| Restarts as the new version after an update, after the call | Built [4] | Built [4] | |
 | Release notes per platform | Built | Built | |
 | Sandboxed | Built (Flatpak) | Built | |
 | About with the non-affiliation notice | Built | Built | |
@@ -810,6 +811,10 @@ Both take what notifies from the core (`vox_core::notifications`).
    stable cask, or a release's Flatpak.
 3. Since 1.2.0-beta.1: the beta cask's `on_macos` part, and the disk image judged "Notarized Developer ID" on the
    test VM; the stable cask's comes with the first stable release with the Mac. Apple silicon alone.
+4. The running app restarts as the new version once an update is installed, at once or as the call ends, with its
+   window or in the background as it ran (SPEC.md, "A new version installed"): on Linux asked by the Homebrew cask's
+   postflight over D-Bus, on the Mac when Sparkle has an update ready, or by Homebrew's upgrade quitting and opening
+   it. The Flatpak restarts nothing, as Flatpak updates it.
 
 ## The desktop's own integration
 

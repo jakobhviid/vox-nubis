@@ -225,6 +225,7 @@ impl Window {
         this.build();
         this.add_actions(app);
         crate::search_provider::attach(&this);
+        crate::restart::attach(&this);
         // Times follow the desktop's clock format, redrawn where they show when it changes.
         let weak = Rc::downgrade(&this);
         util::follow_clock_format(move || {
@@ -1191,6 +1192,13 @@ impl Window {
             view.update_call_buttons();
         }
         self.update_tray();
+        crate::restart::call_changed(self);
+    }
+
+    /// Whether this client is in a call, joining one or before joining: what a restart for an update waits for
+    /// (`crate::restart`).
+    pub fn in_any_call(&self) -> bool {
+        self.driver.calls(|controls| controls.current().is_some())
     }
 
     /// What a conversation's call buttons show.

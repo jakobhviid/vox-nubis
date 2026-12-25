@@ -26,6 +26,7 @@ mod player;
 mod poll_dialog;
 mod prejoin;
 mod preferences;
+mod restart;
 mod ring_notification;
 mod scheduled_dialog;
 mod search_provider;
@@ -63,6 +64,8 @@ fn main() -> glib::ExitCode {
     app.add_main_option("background", glib::Char::from(0), glib::OptionFlags::NONE, glib::OptionArg::None, "Start with the window hidden, for notifications and calls", None);
     app.add_main_option("search-provider", glib::Char::from(0), glib::OptionFlags::NONE, glib::OptionArg::None, "Start with the window hidden, for the desktop's search", None);
     app.add_main_option("version", glib::Char::from(0), glib::OptionFlags::NONE, glib::OptionArg::None, "Print the version and exit", None);
+    app.add_main_option("restart-for-update", glib::Char::from(0), glib::OptionFlags::NONE, glib::OptionArg::None, "Ask a running Vox Nubis to restart as this version, after its call where one is going, and exit", None);
+    app.add_main_option("replacing", glib::Char::from(0), glib::OptionFlags::HIDDEN, glib::OptionArg::Int, "Wait for the version this one replaces to end", Some("PID"));
     app.connect_handle_local_options(glib::clone!(
         #[strong]
         start_hidden,
@@ -71,6 +74,13 @@ fn main() -> glib::ExitCode {
             if options.contains("version") {
                 println!("{} {}", product::NAME, product::version_line());
                 return std::ops::ControlFlow::Break(glib::ExitCode::SUCCESS);
+            }
+            // From Homebrew's postflight, after an update (`restart`): no display needed either.
+            if options.contains("restart-for-update") {
+                return std::ops::ControlFlow::Break(restart::ask_running(&program()));
+            }
+            if let Ok(Some(pid)) = options.lookup::<i32>("replacing") {
+                restart::wait_for(pid);
             }
             start_hidden.set(options.contains("background") || options.contains("search-provider"));
             if options.contains("search-provider") {
@@ -101,6 +111,7 @@ fn main() -> glib::ExitCode {
             move |_, _| app.quit()
         ));
         app.add_action(&quit);
+        restart::install(app.upcast_ref());
         quit_on_signals(app.upcast_ref());
     });
     app.connect_activate(move |app| {
@@ -130,6 +141,16 @@ fn main() -> glib::ExitCode {
         unsafe { libc::_exit(i32::from(code)) };
     }
     code
+}
+
+/// The program as it was started: the launcher's own path where the launcher ran it (`VOX_NUBIS_PROGRAM`, Homebrew's
+/// `bin/vox-nubis`, which an update points at the new version), else this binary's.
+fn program() -> String {
+    std::env::var("VOX_NUBIS_PROGRAM")
+        .ok()
+        .filter(|program| program.starts_with('/'))
+        .or_else(|| std::env::current_exe().ok().map(|path| path.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| "vox-nubis".into())
 }
 
 /// Stopped by the system (SIGTERM, as a session's end or a service manager sends it), from a terminal (SIGINT) or by a

@@ -42,6 +42,7 @@
 //! - [`user_status`]: statuses as shown: cleared messages dropped, predefined ones filled in, their clear times.
 //! - [`sounds`]: when a message sound or a call's ring plays: always, never, or unless do not disturb.
 //! - [`updates`]: when to fetch the conversation list and the notifications: on Client Push's events, or on a timer.
+//! - [`update_restart`]: restarting as the newer version once an update is installed: at once, or after the call.
 //! - [`driver`]: the account while it runs, on all of the above: what every platform's app renders from.
 //! - [`account_list`]: the list as this client keeps it, with what was done here and not yet in a list.
 //! - [`sidebar`]: the list in the sidebar's sections, the search by name, Go to Conversation's matches, and rows that
@@ -111,6 +112,7 @@ pub mod text;
 pub mod threads;
 pub mod timeline;
 pub mod typing;
+pub mod update_restart;
 pub mod updates;
 mod views;
 pub mod user_status;
