@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 240 | 238 |
-| Partly | 1 | 12 |
+| Built | 240 | 239 |
+| Partly | 1 | 11 |
 | Not built | 14 | 21 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 8 | 12 |
+| Of the built, unchecked | 3 | 8 |
 
-Of the 289 rows, 159 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-27 are **not yet** (a step brings it), 98 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
+Of the 289 rows, 160 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+26 are **not yet** (a step brings it), 98 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
 ### The gaps, with a recommendation
@@ -417,9 +417,9 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 | Recording consent | Built | Built [16] | |
 | Ringing: dialog or panel | Built (dialog) [10] | Built (panel) | panel on purpose |
 | A ring stops as the call ends or is answered elsewhere | Built [14] | Built [14] | |
-| No ring for a call the account started, is in elsewhere, silent, or a file's | Built (unchecked) [14] | Built (unchecked) [14] | |
+| No ring for a call the account started, is in elsewhere, silent, or a file's | Built [14] | Built [14] | |
 | Call bar in a conversation, Join | Built | Built | |
-| Call bar: in the call on another device, Join Here | Built (unchecked) | Built (unchecked) | |
+| Call bar: in the call on another device, Join Here | Built [14] | Built [14] | |
 | Tiles with names, who speaks | Built | Built | |
 | The call's length shown | Built (the window's subtitle) | Built (the toolbar, the window) | |
 | Mute, camera, device menus | Built | Built | |
@@ -499,8 +499,13 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
    another device, silent, a file's conversation), so neither app rings for the account's own call, nor posts a
    missed call for it. While a call rings, the core's driver asks `notification-state` every 2 s and waits on the
    ringing conversation's chat, asking at once when a message about the call comes: in the Linux VM a ring stopped
-   0.2 to 0.6 s after the caller hung up. On the Mac's test VM a ring stopped within 0.1 s of the caller hanging up (and became a missed call),
-   and within 1.3 s of the account joining the call from elsewhere.
+   0.2 to 0.6 s after the caller hung up. On the Mac's test VM a ring stopped within 0.1 s of the caller hanging up
+   (and became a missed call), and within 0.3 s of the account joining the call from elsewhere (Linux: within 1.2 s).
+   Checked on both against the lab, with the same account on another device: a call started there, or started and
+   ended within seconds, neither rang nor left a missed call; a silent call did not ring; the call bar said "You're
+   in this call on another device" with Join Here, and "with 1 other" once the caller was in it. Declining stays on
+   the device: the server still rang the account's other devices. A file conversation's call is checked by the
+   core's tests alone.
 15. The same feature in each platform's material: over video the controls float over the stage's foot, on Linux in a
    dark pill of GNOME's on-screen display (libadwaita's `.osd`, in both styles), on the Mac in its glass bar; both
    hide by `vox_core::call_basics::controls_hide`, which on Linux also holds them while the pointer rests on the pill.
@@ -527,11 +532,11 @@ Both take what notifies from the core (`vox_core::notifications`).
 |---|---|---|---|
 | A message's notification | Built | Built | |
 | A picture on it | Built [1] | Not built [1] | not yet (step 11's open items) |
-| Important: urgent, time-sensitive | Built | Partly [5] | not yet (step 11's open items) |
+| Important: urgent, time-sensitive | Built | Built [5] | |
 | Sensitive: no text | Built | Built | |
-| A reaction worded as a reaction | Built (unchecked) | Built (unchecked) | |
+| A reaction worded as a reaction | Built | Built | |
 | Withdrawn when read elsewhere | Built | Built | |
-| Looking or not, for Talk's notifications elsewhere (hidden at once, unfocused a minute) | Built (unchecked) | Built (unchecked) | |
+| Looking or not, for Talk's notifications elsewhere (hidden at once, unfocused a minute) | Built [10] | Built [10] | |
 | Reply in the notification | Not built [2] | Built | unclear on Linux |
 | Mark as Read in the notification | Built | Built | |
 | A click opens it at the message | Built [9] | Built [9] | |
@@ -541,7 +546,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | A message's sound | Built (a setting) | Built [3] | on purpose |
 | The ring's sound: a ringtone | Built [4] | Built [4] | on purpose (the default) |
 | Do Not Disturb or a Focus | Built (the status) | Built (the Focus) | |
-| An important conversation's ring through Do Not Disturb | Built (unchecked) | Built (unchecked) | |
+| An important conversation's ring through Do Not Disturb | Built | Built (unchecked) [5] | |
 | Messages and rings at once (Client Push) | Built | Built [8] | |
 | A notification while not running | Not built | Not built | (M1: push proxy) |
 
@@ -556,8 +561,12 @@ Both take what notifies from the core (`vox_core::notifications`).
    among the system's ringtones. Both offer the app's four own tones and one sound file of one's own, and fall back
    (Linux to the sound theme's, the Mac to Driftwood) when the chosen one is gone or will not play (SPEC.md, "Sounds").
    The Mac rings with the tone with the panel or without it; its notification is silent.
-5. Time-sensitive needs its entitlement, which the app's entitlements do not have: an important conversation's
-   notification, and a ring's, is active.
+5. An important conversation's notification, and a ring's, is time-sensitive (the app's entitlement). On the test
+   VM, with Do Not Disturb's Time Sensitive Notifications switch on, an important conversation's message broke
+   through and another's stayed quiet. Its ring rang aloud there, but the VM could not tell the app a Focus was on
+   (sharing the Focus status needs an Apple account), so that the Focus silences another conversation's ring is
+   unchecked on the Mac. On Linux, with the Do Not Disturb status, an important conversation's ring played and
+   another's was silent.
 6. The Mac's missed call has Call Back, which opens the conversation and the call's sheet.
 7. Linux's ring has Answer, With Video and Decline; the Mac's panel and notification Answer, Answer with Video and
    Decline (Join, Join with Video and Dismiss on a group's).
@@ -574,6 +583,11 @@ Both take what notifies from the core (`vox_core::notifications`).
    connected with its list (the core's `AccountDriver::ready_session`). The Mac opens a conversation from its row,
    which comes with the list; the bridge's requests made while connecting (a conversation's details, its Shared tab)
    wait the same way. Checked on Linux in the GNOME VM; the Mac's needs a build and a check on the test VM.
+10. The session's active state follows the core's `attention::Attention` on both. Checked against the lab with the
+   conversation open: while the window had the focus, and 20 s after it lost it, the server sent the account no
+   notification of a new message; 70 s after, and 5 s after the window was minimised (Linux) or the app hidden
+   (Mac), it did. macOS's "click the wallpaper to show the desktop" moves windows aside but leaves them visible to
+   the app, so there the minute applies.
 
 ## Settings
 

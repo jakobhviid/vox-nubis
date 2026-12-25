@@ -546,7 +546,7 @@ Built, not yet seen where it matters.
   conversation's row, the menu bar item and the Dock (`sidebar::row_unread`, `background`); Forward to several
   (`forward::send_each`); one "You left the call" after a Quit during a call (`leave_through_call`); the sidebar's
   selection in a breakout room; the network coming back with Client Push on; a session left in a call not stopping the
-  next ring; a ring 1.3 s after a call started naming its caller; the Shared tab asked while the account connects.
+  next ring; the Shared tab asked while the account connects.
 - The problem bar cleared by `TimelineEvent::ProblemOver` once the server answers; a file waiting offline sent once the
   connection is back (its security-scoped bookmark opened again at each try); a cut that answers nothing (packets
   dropped: each try waits the 10 s connect timeout).
@@ -554,8 +554,16 @@ Built, not yet seen where it matters.
 - Drops on a row: several files at once, a picture or a link from Safari, a drop while signed out.
 - Background: the closed main window's view told it is not shown, so Talk notifies (`ConversationList.mainWindowShown`);
   the login item helper quitting when the app runs; the login item from a released build.
-- Notifications: a ring silenced by a Focus, the Reply notice for a reply that could not go, a sensitive
-  conversation's notification, a guest sender.
+- Notifications: a ring silenced by a Focus (the VM shares no Focus status with apps without an Apple account, so
+  this wants the maintainer's Mac), the Reply notice for a reply that could not go, a sensitive conversation's
+  notification, a guest sender.
+- The ring's panel answering a click: on the VM its Decline took no click sent by `cliclick` (three tries, with and
+  without moving the pointer there first, the app in front or not), and `vm.sh press` does not reach the panel, so a
+  decline from the panel is unseen there (the core's decline is the same as Linux's, checked there). The call bar's
+  "You're in this call on another device" is cut short at the window's default width ("You're in this call on
+  anoth…"); recommend letting the bar's words wrap to a second line, or a shorter text there.
+- The same account in both apps at once, a call ringing in both and declined in one (checked with curl as the second
+  device: declining leaves the server ringing the others).
 - Calls: Show Mini Window from More; the window hidden rather than closed; Answer with Video on the ring's notification
   and the ring in the background; the call commands from Go To; full screen, another Space and a window covered long
   enough for the mini window; resizing the mini window from its edges, Show When the Call Is Hidden off, its place
@@ -770,16 +778,10 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
   without a driver: likely the lab's provider).
 - (both) Two names finding a named group work only with members the app has seen; whether that is enough is seen in
   use.
+- (Mac) A call ringing while the app was hidden (⌘H) brought its main window back, behind the app in front (once, on
+  the test VM; the panel is ordered front with `orderFrontRegardless`, which may unhide the app).
 
 ## Waiting for the maintainer
-
-- **An important conversation through a Focus, on the test VM.** Checked on 2026-12-25: the signed Dev build carries
-  the Time Sensitive entitlement (in its signature and its profile), System Settings lists Vox Nubis Dev with Time
-  Sensitive, and an important conversation's message is posted `timeSensitive` (an ordinary one `active`, the log
-  says). With Do Not Disturb on, neither showed a banner: the VM's Do Not Disturb has its own Time Sensitive
-  Notifications switch off (Allowed Apps), so macOS delivers them quietly. Whether that switch is macOS's default or
-  the VM's was not found out. To see one break through, the switch is turned on in the VM (a Focus setting, left to
-  the maintainer to allow), or it is seen on the maintainer's Mac. Recommend allowing it on the VM: it is throwaway.
 
 - **File the KDE bug on the notification portal.** Vox Nubis does not meet it for a ringing call, but its other
   notifications go through the portal, and every GTK app in a Flatpak meets it with an urgent one. The report, as
