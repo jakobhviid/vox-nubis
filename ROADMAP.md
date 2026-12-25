@@ -1019,7 +1019,10 @@ list") and in M2 and M4, for the maintainer to decide.
    on for `dev.hviid.VoxNubis` in the developer portal and regenerated its Developer ID profile; `mac/release-profile.py
    fetch` saved it on the build Mac (it grants both), and it is the `MAC_APP_PROFILE` secret. Both entitlements are in
    `Config/VoxNubis.entitlements`; a signed Vox Nubis Dev build took them through automatic provisioning and ran.
-   Checked on the test VM with the release: below, step 15.
+   Checked with 2.0.0-beta.1 on the test VM: the export took the new profile (an entitlement it lacked would have
+   stopped it), the installed app's signature carries both, and a lab user's message to a signed-in account arrived
+   as a communication notification (the sender's picture with the app's icon as its badge, in Notification Center).
+   Not checked: an important conversation breaking through a Focus.
 5. **Built: accessibility, VoiceOver** (step 14, `feat/mac-voiceover`, 2026-12-25): below, step 14, with what is open.
 
 **Released: 1.2.0** (2026-12-25, from `9e6cf8b`, 1.2.0-beta.5's commit), with items 1, 2, 3 and 5; item 4 goes to
