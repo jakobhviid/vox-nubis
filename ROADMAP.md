@@ -30,6 +30,23 @@ Everything agreed for 2.0.0 is built; 2.0.0-beta.2 is out. Left:
 ## 2.1: the Mac's group calls first
 
 Agreed with the maintainer on 2026-12-25, after 2.0.0, in this order:
+- (lab) **Releases built locally, uploaded to GitHub** (decided 2026-12-25, first after 2.0.0, as every later release
+  gains from it). GitHub's release workflow takes about 27 minutes (beta.2: the Mac 25, of which the build, signing
+  and notarization 18 and Sparkle's signing 7; Linux 13 per architecture and the Flatpaks 10, in parallel); built here
+  with warm caches it should take 10 to 15, most of it Apple's notarization.
+  - `ci/release.sh beta|stable` builds from a fresh worktree of the tag (never the working tree) and records the
+    toolchains' versions; Linux x86_64's tarball and Flatpak in the Fedora 44 toolbox (the tarball is built here
+    already for `internal` and the layout check, `linux/packaging/vox-nubis-tarball.sh`).
+  - The Mac's signed build, notarization and Sparkle signature on the Mac mini once it is set up as the build machine
+    (the Developer ID key, the notarization key and Sparkle's key in its keychain, never on the maintainer's laptop,
+    whose mac-dev rules allow Dev builds alone); the files copied back. Until then the Mac's job stays on GitHub,
+    started by the script and waited for.
+  - Linux aarch64 (tarball and Flatpak): in an ARM Fedora VM on the Mac mini; until then on GitHub, alongside. The
+    Linux cask needs both architectures, so it waits for them; the release itself does not.
+  - The draft, the uploads, the casks, the appcast and the page (today `release.yml`'s `draft`, `publish` and
+    `pages` jobs) move into the script, run with `gh`. `release.yml` stays as a fallback started by hand.
+  - Done when beta and stable releases come out of the script with the same files, digests list, casks and appcast as
+    the workflow's, checked by `lab/packaging/matrix.sh` and Sparkle on the test VM.
 - (Mac) **The rest of calls on the Mac** (step 12): reactions in a call; the raised hand's toast (the core's
   `HandToast`); the grid's pages (the bridge hands the page and the count; the window shows the first page); a share in
   a window of its own with zoom; calls following breakout rooms; live transcription; the controls hiding over video
