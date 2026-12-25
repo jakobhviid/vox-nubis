@@ -2910,10 +2910,16 @@ app's to keep.
   it), and quits as Quit does (the call and the open conversation left within `QUIT_DEADLINE`); the new process
   waits for that PID to end before it registers on the bus, as it would otherwise only hand its start to the old one.
   A call waits through `Window::refresh_call_buttons`, called at each change of the call. A running version without
-  the action (2.0.0-beta.2 and earlier) gets its `quit` action, then `StartServiceByName` makes the bus start the new
-  one from the D-Bus service file the cask installs (`--search-provider`, hidden; `ReloadConfig` first, as dbus-broker
-  may not know a file put in a folder it was not watching), and `org.gtk.Application.Activate`
-  opens its window where Run in Background is off. **Homebrew's sandbox:** cask steps run under Landlock, with an
+  the action (2.0.0-beta.2 and earlier) cannot say whether its window is shown, so its mode comes from how it was
+  started: the step first asks the bus for the PID owning `dev.hviid.VoxNubis` (`GetConnectionUnixProcessID`) and reads
+  its `/proc/PID/cmdline`, where `--background` (a login) or `--search-provider` (the desktop's search) means hidden.
+  Then the old one gets its `quit` action, `StartServiceByName` makes the bus start the new one from the D-Bus service
+  file the cask installs (`--search-provider`, hidden; `ReloadConfig` first, as dbus-broker may not know a file put in
+  a folder it was not watching), and `org.gtk.Application.Activate` opens its window unless the old one was started
+  hidden, and where the command line cannot be read: an extra window does less harm than one that seems to have quit.
+  Run in Background does not decide it: it is on by default, so it says nothing about the window, and on stock GNOME,
+  without AppIndicator, an app back hidden looks as if it quit. A window opened later in a process started hidden
+  (from the app grid, after a login start) is not seen this way, and comes back hidden. **Homebrew's sandbox:** cask steps run under Landlock, with an
   empty home and the environment's names prefixed `HOMEBREW_`; the step asks for `network_access` so the bus's socket
   is reachable, and finds the bus from `HOMEBREW_DBUS_SESSION_BUS_ADDRESS` or `/run/user/UID/bus`. Nothing started
   from the step would leave the sandbox, which is why the running app, or the bus, starts the new version.

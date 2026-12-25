@@ -959,8 +959,10 @@ as the new version on its own (`vox_core::update_restart`; ARCHITECTURE.md, "Res
 - **Linux, from Homebrew:** the cask's postflight runs the new `vox-nubis --restart-for-update`, which asks a running
   Vox Nubis over D-Bus and says in Homebrew's output what it did: "Vox Nubis is restarting as the new version.", or
   "Vox Nubis restarts as the new version once the call ends.". A running version from before 2.0.0's builds, which
-  cannot be asked, is quit and started again ("Vox Nubis was restarted as the new version."), with its window where
-  Run in Background is off. The Flatpak is updated by Flatpak, which restarts nothing.
+  cannot be asked, is quit and started again ("Vox Nubis was restarted as the new version."), in the background where
+  it was started hidden (at login, `--background`, or by the desktop's search, `--search-provider`), else with its
+  window, and with its window where how it was started cannot be read. The Flatpak is updated by Flatpak, which
+  restarts nothing.
 - **The Mac, from Sparkle:** an update downloaded on its own (Sparkle's "Automatically download and install updates")
   installs and relaunches as soon as it is ready, by the same rules, rather than at the next quit. An update the
   person installs from Sparkle's window relaunches at once, as Sparkle does. **From Homebrew** (`brew upgrade
