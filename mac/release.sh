@@ -213,6 +213,18 @@ echo "$app_name $(info VoxFullVersion) (build $(info CFBundleVersion)), arm64"
 
 if [ "$signed" = yes ]; then
   codesign --verify --deep --strict --verbose=2 "$app"
+  # The sandbox's temporary exceptions as signed: each AI agent's file, its backup and its new text, exactly as the
+  # entitlements file lists them (SECURITY.md, "The Mac's entitlements"; mcp_clients.rs holds that list to the core's).
+  python3 - "$app" Config/VoxNubis.entitlements <<'EOF'
+import plistlib, subprocess, sys
+key = 'com.apple.security.temporary-exception.files.home-relative-path.read-write'
+signed = plistlib.loads(subprocess.run(['codesign', '-d', '--entitlements', '-', '--xml', sys.argv[1]], capture_output=True, check=True).stdout)
+with open(sys.argv[2], 'rb') as listed:
+    wanted = plistlib.load(listed)[key]
+if signed.get(key) != wanted:
+    sys.exit(f'the app is signed with {len(signed.get(key, []))} home-relative paths, not the {len(wanted)} in {sys.argv[2]}')
+print(f'the app may change {len(wanted)} files of AI agents, as listed')
+EOF
   # The hardened runtime on the app and the helper, which notarization demands; the app's profile inside it, and the
   # helper's inside the helper where one was named.
   for code in "$app" "$app/$helper"; do

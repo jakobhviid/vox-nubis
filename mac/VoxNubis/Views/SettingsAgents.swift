@@ -5,13 +5,17 @@ import VoxCore
 // MARK: AI Agents
 
 /// AI Agents (docs/mac-design.md, "Settings"; AgentServer): whether AI agents the person runs on this Mac may use Vox
-/// Nubis, off by default; once on, what they may do (Allow Using the Window, off by default), how to connect one, and
-/// what each agent did in this run. Read and Act, the groups still to come, are not shown until they are built: the
+/// Nubis, off by default; once on, what they may do (Allow Using the Window, off by default), the agents on this Mac
+/// with Add and Remove for each, how to connect one by hand, and what each agent did in this run. Read and Act, the groups still to come, are not shown until they are built: the
 /// HIG leaves out what cannot be used.
 struct AgentsSettings: View {
     private let settings = SettingsModel.shared
     private let server = AgentServer.shared
     @State private var copied = false
+    /// The agents found on this Mac (`mcpClients`), read as the tab shows and after each change.
+    @State private var clients: [McpClient] = []
+    /// Why the last change to an agent's settings did not happen.
+    @State private var clientProblem: String?
 
     /// How many agents, and how many of an agent's calls, the tab lists: the newest. The tab does not scroll.
     private static let agentsShown = 6
@@ -31,6 +35,7 @@ struct AgentsSettings: View {
                                   line: tr("Open conversations and Settings, see the list as the sidebar shows it, take pictures of Vox Nubis's windows and read its log.", comment: "Settings, AI Agents, under Allow Using the Window."),
                                   isOn: Binding(get: { settings.app.aiAgentsInterface }, set: { on in settings.change { $0.aiAgentsInterface = on } }))
                 }
+                agentsOnThisMac
                 Section {
                     LabeledContent {
                         Button(copied ? tr("Copied", comment: "The Copy button in Settings, AI Agents, once it has copied the command.") : tr("Copy", comment: "A button that copies the command beside it, in Settings, AI Agents.")) {
@@ -53,6 +58,80 @@ struct AgentsSettings: View {
                 }
                 activity
             }
+        }
+    }
+
+    /// Agents on This Mac: each AI agent found here, whether it has Vox Nubis, with Add, Update or Remove. The core finds
+    /// and changes the files (`vox_core::mcp::clients`) under the real home folder, which the sandbox's temporary
+    /// exceptions open for those files alone (the entitlements).
+    @ViewBuilder private var agentsOnThisMac: some View {
+        Section {
+            if clients.isEmpty {
+                Text(tr("No agent Vox Nubis knows is on this Mac", comment: "Settings, AI Agents, under Agents on This Mac, when none of the AI agents Vox Nubis knows is on this Mac."))
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(clients, id: \.key) { client in
+                LabeledContent {
+                    HStack {
+                        switch client.state {
+                        case "not-added":
+                            Button(tr("Add", comment: "A button in Settings, AI Agents, that adds Vox Nubis to an AI agent's settings.")) { change(client, add: true) }
+                        case "added":
+                            Button(tr("Remove", comment: "A button in Settings, AI Agents, that takes Vox Nubis out of an AI agent's settings.")) { change(client, add: false) }
+                        case "old-path":
+                            Button(tr("Update", comment: "A button in Settings, AI Agents, that puts this Vox Nubis in place of an old path in an AI agent's settings.")) { change(client, add: true) }
+                            Button(tr("Remove", comment: "A button in Settings, AI Agents, that takes Vox Nubis out of an AI agent's settings.")) { change(client, add: false) }
+                        default:
+                            EmptyView()
+                        }
+                    }
+                } label: {
+                    Text(client.name)
+                    Text(Self.state(client)).help(client.path)
+                }
+            }
+            if let clientProblem {
+                Text(clientProblem).foregroundStyle(.red)
+            }
+        } header: {
+            Text(tr("Agents on This Mac", comment: "A heading in Settings, AI Agents, over the AI agents found on this Mac (Claude Code, Codex...), each with Add or Remove."))
+        } footer: {
+            Text(tr("Vox Nubis adds itself to an agent's own settings, or takes itself out, and changes nothing else there. A copy of the file is kept beside it first. An agent reads its settings when it starts.", comment: "Settings, AI Agents, under Agents on This Mac."))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .task { await readClients() }
+    }
+
+    private static func state(_ client: McpClient) -> String {
+        switch client.state {
+        case "not-added": tr("Not added", comment: "Under an AI agent's name in Settings, AI Agents: Vox Nubis is not in its settings.")
+        case "added": tr("Added", comment: "Under an AI agent's name in Settings, AI Agents: Vox Nubis is in its settings.")
+        case "old-path": tr("Added with an old path: {command}", ["command": client.detail], comment: "Under an AI agent's name in Settings, AI Agents: Vox Nubis is in its settings with a program that is not this one (Vox Nubis moved); {command} is the command written there.")
+        default: tr("Its settings cannot be read: {error}", ["error": client.detail], comment: "Under an AI agent's name in Settings, AI Agents, when its settings file cannot be read; {error} says why, in English.")
+        }
+    }
+
+    /// The person's own home folder: the sandbox's `HOME` is the app's container.
+    private static var realHome: String {
+        if let entry = getpwuid(getuid()), let folder = entry.pointee.pw_dir { return String(cString: folder) }
+        return NSHomeDirectory()
+    }
+
+    private static var program: String {
+        Bundle.main.executableURL?.path ?? "/Applications/Vox Nubis.app/Contents/MacOS/Vox Nubis"
+    }
+
+    private func readClients() async {
+        let (home, program) = (Self.realHome, Self.program)
+        clients = await Task.detached { mcpClients(home: home, program: program) }.value
+    }
+
+    private func change(_ client: McpClient, add: Bool) {
+        let (home, program, key, name) = (Self.realHome, Self.program, client.key, client.name)
+        Task {
+            let failure = await Task.detached { mcpClientChange(key: key, home: home, program: program, add: add) }.value
+            clientProblem = failure.map { tr("{name}'s settings were not changed: {error}", ["name": name, "error": $0], comment: "Settings, AI Agents, when an AI agent's settings could not be changed; {name} is the agent's, {error} says why, in English.") }
+            await readClients()
         }
     }
 
@@ -117,9 +196,8 @@ struct AgentsSettings: View {
         Date(timeIntervalSince1970: TimeInterval(seconds)).formatted(date: .omitted, time: .shortened)
     }
 
-    /// The command that adds Vox Nubis to Claude Code: the app's own binary, with --mcp.
+    /// The command that adds Vox Nubis to Claude Code for the person: the app's own binary, with --mcp.
     private var command: String {
-        let program = Bundle.main.executableURL?.path ?? "/Applications/Vox Nubis.app/Contents/MacOS/Vox Nubis"
-        return "claude mcp add vox-nubis -- '\(program)' --mcp"
+        "claude mcp add -s user vox-nubis -- '\(Self.program)' --mcp"
     }
 }

@@ -2858,6 +2858,7 @@ entitlements (`mac/Config/VoxNubis.entitlements`):
 | `application-groups` (`<team>.dev.hviid.VoxNubis`) | The container the share extension will share with the app |
 | `keychain-access-groups` (`<team>.dev.hviid.VoxNubis`) | The app password in the data-protection Keychain; needs a provisioning profile |
 | `temporary-exception.mach-lookup.global-name` (`<id>-spks`, `<id>-spki`) | Sparkle's installer (below) |
+| `temporary-exception.files.home-relative-path.read-write` (24 files) | Add and Remove per client: each AI agent's settings file, its backup and its new text, files and never their folders ("Adding Vox Nubis to an agent"; SECURITY.md, "The Mac's entitlements") |
 
 The app's home is its container (`~/Library/Containers/dev.hviid.VoxNubis[.Dev]`). The Keychain's access group
 brought a provisioning profile (Vox Nubis Dev's, above; a release's Developer ID one, "Releases"), and the
@@ -3091,6 +3092,19 @@ built; Act and meetings are the ROADMAP's.
     Codex, Gemini CLI, VS Code's `code --add-mcp`) or the settings to paste (Claude Desktop, opencode, Cursor), the
     command to remove it where the client has one, and Add or Remove through the file chooser, whose portal lends Vox
     Nubis the one file chosen; that file's backup goes to Vox Nubis's own data folder (`agent-backups/`).
+  - **The Mac app writes them inside its sandbox,** through a temporary exception for exactly those files, each with
+    its `.vox-nubis-backup` and `.vox-nubis-new` beside it (24 paths relative to the home folder, none a folder:
+    `.codex/` and `.claude/` keep keys and histories). Developer ID allows temporary exceptions; the App Store would
+    not, which Vox Nubis does not use. The list is the core's (`clients::entitlement_paths`), and a test reads
+    `mac/Config/VoxNubis.entitlements` and fails where they differ; `mac/release.sh` compares the signed app's list
+    with the file and prints how many files it may change (`mac/check.py` checks the built app's Info.plist and
+    bundle, not its signature). The home is the real one (`getpwuid`), as the sandbox's `HOME` is its container. A
+    folder needs no exception to be found, so Cursor's `.cursor/` shows the row before its `mcp.json` exists, and
+    the exception lets the app make the file in it. A file the app makes or renames there carries macOS's
+    `com.apple.quarantine` mark, as all a sandboxed app makes does; nothing that reads a settings file minds it. The
+    program given is the app's `Contents/MacOS/Vox Nubis`, refused while macOS runs the app translocated (opened from
+    Downloads, not moved: `AppTranslocation/`, a path gone at the next start): Add then says why under the list and
+    changes nothing.
   - **No install links or bundles:** Cursor's install link, VS Code's `vscode:mcp/install` and Claude Desktop's
     `.mcpb` hand the entry to the client, which asks the person itself. Add does that on the Mac and the tarball with
     the backup and the old-path check, and the Flatpak has the commands and the file chooser; a link would be a third

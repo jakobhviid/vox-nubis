@@ -988,15 +988,21 @@ Accounts, Notifications, Audio and Video, Appearance, Privacy, AI Agents.
 - **Privacy:** Share Read Status and Share When You Are Typing, under the line that they are the account's settings in
   Talk, the same on every device. Hidden where the server has neither, and while signed out.
 - **AI Agents** (`sparkles`): Let AI Agents Use Vox Nubis ("An AI agent you run on this Mac, Claude Code for one, can
-  read your conversations through MCP: their messages, threads, participants and shared files, without marking
-  anything read. Sensitive conversations stay hidden from it."), alone while off. On: Allow, with **Allow
-  Using the Window** (off); Connect an Agent, the Claude Code command in a monospaced, selectable line with Copy (which
-  says Copied for a moment), and under it that any agent starts the same program with `--mcp`; Activity, Connected Now
-  (None or the count) and a disclosure group per agent, its name and when it came, whether it left and how many calls,
-  opening to its calls, each the tool's name over its time, Failed or Refused at the end where it was. The six newest
-  agents and each one's twelve newest calls, to keep a Settings pane short (Linux lists all the core keeps). Reading
-  comes with the main switch, so it has no switch of its own; Act's is not shown until it does something (SPEC.md,
-  "Vox Nubis for AI agents").
+  read your conversations through MCP: their messages, threads, participants and shared files, without marking anything
+  read. Sensitive conversations stay hidden from it."), alone while off. On: Allow, with **Allow Using the Window**
+  (off); **Agents on This Mac** ("Vox Nubis adds itself to an agent's own settings, or takes itself out, and changes
+  nothing else there. A copy of the file is kept beside it first. An agent reads its settings when it starts."), a row
+  per agent found, its name over Not added, Added, "Added with an old path: <command>" or why its file cannot be read,
+  with Add, Remove, or Update and Remove at its end, "No agent Vox Nubis knows is on this Mac" where none is, and in red
+  under the list why a change failed (no toast: Settings has none; the row's state says it). Read off the main thread as
+  the pane shows and after each change; the files through the core, under the real home folder (SECURITY.md, "The Mac's
+  entitlements"); Connect an Agent, the Claude Code command in a monospaced, selectable line with Copy (which says
+  Copied for a moment), and under it that any agent starts the same program with `--mcp`; Activity, Connected Now (None
+  or the count) and a disclosure group per agent, its name and when it came, whether it left and how many calls, opening
+  to its calls, each the tool's name over its time, Failed or Refused at the end where it was. The six newest agents and
+  each one's twelve newest calls, to keep a Settings pane short (Linux lists all the core keeps). Reading comes with the
+  main switch, so it has no switch of its own; Act's is not shown until it does something (SPEC.md, "Vox Nubis for AI
+  agents").
 
 **App Icon,** as Verso's Mac does it (`AppIconChoice`): one look for light mode and one for dark mode, a row each
 (Light Mode, Dark Mode). A row shows the designs side by side at 48 points, **Grey** first and **Sky**, as drawn by the

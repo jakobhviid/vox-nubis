@@ -274,3 +274,14 @@ fn a_program_reached_through_a_link_is_the_same_program() {
     assert_eq!(clients::state_of_text(ClientId::Gemini, &linked, &ours), Ok(State::Added));
     fs::remove_dir_all(&home).unwrap();
 }
+
+/// The Mac app's entitlements name exactly the files the core changes, each with its backup and new text.
+#[test]
+fn the_mac_apps_entitlements_name_each_clients_files() {
+    let plist = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../mac/Config/VoxNubis.entitlements")).unwrap();
+    let key = "<key>com.apple.security.temporary-exception.files.home-relative-path.read-write</key>";
+    let after = &plist[plist.find(key).expect("the entitlement is there") + key.len()..];
+    let array = &after[..after.find("</array>").unwrap()];
+    let listed: Vec<String> = array.split("<string>").skip(1).map(|item| item[..item.find("</string>").unwrap()].replace("&amp;", "&")).collect();
+    assert_eq!(listed, clients::entitlement_paths());
+}

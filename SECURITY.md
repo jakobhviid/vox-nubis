@@ -74,6 +74,32 @@ Beyond what you do in it, Vox Nubis writes to your account on the server:
   (`<file>.vox-nubis-backup`, with the file's permissions), and the new text is written beside it and renamed over it.
   Nothing is changed without a click, and the Flatpak changes none of them but a file you choose in the file chooser,
   whose backup goes to its own data folder.
+- **On the Mac,** a file the sandboxed app writes there carries the `com.apple.quarantine` mark macOS gives what a
+  sandboxed app creates; it keeps no agent from reading its settings.
+
+## The Mac's entitlements
+
+The Mac app is sandboxed (`mac/Config/VoxNubis.entitlements`): the network, the camera and microphone, the files you
+pick, Downloads, its App Group and its Keychain group, a temporary exception for Sparkle's installer services (which a
+sandboxed app reaches by name) and one more for Add and Remove per client,
+`com.apple.security.temporary-exception.files.home-relative-path.read-write`, which a Developer ID app may carry (the
+App Store would refuse it). It names files, never folders, relative to your home folder, three for each agent's
+settings file: the file, its backup (`.vox-nubis-backup`) and the new text renamed over it (`.vox-nubis-new`):
+
+| File | Whose |
+|---|---|
+| `~/.claude.json` | Claude Code's settings, `mcpServers` for every project |
+| `~/Library/Application Support/Claude/claude_desktop_config.json` | Claude Desktop's |
+| `~/.codex/config.toml` | Codex's (the CLI, the app and the IDE extension share it) |
+| `~/.config/opencode/opencode.json`, `~/.config/opencode/opencode.jsonc` | opencode's, under either name |
+| `~/.gemini/settings.json` | Gemini CLI's |
+| `~/.cursor/mcp.json` | Cursor's |
+| `~/Library/Application Support/Code/User/mcp.json` | VS Code's, its default profile |
+
+The folders around them hold the agents' keys and histories (`~/.codex/auth.json`, `~/.claude/`), which the app has
+no reason to see, so none is named. The core's list and the entitlements file are held to each other by a test
+(`shared/vox-core/tests/mcp_clients.rs`), and a release's signed entitlements are compared with the file
+(`mac/release.sh`).
 
 ## Where it connects
 

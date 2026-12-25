@@ -46,5 +46,36 @@
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER)-spks</string>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER)-spki</string>
 	</array>
+	<!-- Add and Remove per client on the AI Agents tab (SECURITY.md, "The Mac's entitlements"): each AI agent's own
+	     configuration file, the backup written beside it first and the new text renamed over it, relative to the
+	     home folder; files only, never their folders, which hold the agents' keys. Developer ID allows temporary
+	     exceptions; mcp_clients.rs holds this list to the core's (vox_core::mcp::clients::entitlement_paths). -->
+	<key>com.apple.security.temporary-exception.files.home-relative-path.read-write</key>
+	<array>
+		<string>/.claude.json</string>
+		<string>/.claude.json.vox-nubis-backup</string>
+		<string>/.claude.json.vox-nubis-new</string>
+		<string>/Library/Application Support/Claude/claude_desktop_config.json</string>
+		<string>/Library/Application Support/Claude/claude_desktop_config.json.vox-nubis-backup</string>
+		<string>/Library/Application Support/Claude/claude_desktop_config.json.vox-nubis-new</string>
+		<string>/.codex/config.toml</string>
+		<string>/.codex/config.toml.vox-nubis-backup</string>
+		<string>/.codex/config.toml.vox-nubis-new</string>
+		<string>/.config/opencode/opencode.json</string>
+		<string>/.config/opencode/opencode.json.vox-nubis-backup</string>
+		<string>/.config/opencode/opencode.json.vox-nubis-new</string>
+		<string>/.config/opencode/opencode.jsonc</string>
+		<string>/.config/opencode/opencode.jsonc.vox-nubis-backup</string>
+		<string>/.config/opencode/opencode.jsonc.vox-nubis-new</string>
+		<string>/.gemini/settings.json</string>
+		<string>/.gemini/settings.json.vox-nubis-backup</string>
+		<string>/.gemini/settings.json.vox-nubis-new</string>
+		<string>/.cursor/mcp.json</string>
+		<string>/.cursor/mcp.json.vox-nubis-backup</string>
+		<string>/.cursor/mcp.json.vox-nubis-new</string>
+		<string>/Library/Application Support/Code/User/mcp.json</string>
+		<string>/Library/Application Support/Code/User/mcp.json.vox-nubis-backup</string>
+		<string>/Library/Application Support/Code/User/mcp.json.vox-nubis-new</string>
+	</array>
 </dict>
 </plist>

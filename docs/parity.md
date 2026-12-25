@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 254 | 253 |
+| Built | 254 | 254 |
 | Partly | 1 | 11 |
-| Not built | 16 | 24 |
+| Not built | 16 | 23 |
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 9 |
 
-Of the 306 rows, 171 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-29 are **not yet** (a step brings it), 101 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
+Of the 306 rows, 172 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+28 are **not yet** (a step brings it), 101 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
 ### The gaps, with a recommendation
@@ -883,7 +883,7 @@ holds the protocol, the tools' table and their answers, so both offer the same t
 | Titles, messages and names marked as untrusted content | Built | Built | |
 | Read: every conversation, a conversation's messages, search, threads, participants, shared items, without moving a read marker | Built | Built (unchecked) | |
 | Act: send, react, mark read, set status, each send confirmed | Not built | Not built | not yet (ROADMAP.md, "Vox Nubis for AI agents") |
-| Add and Remove per client, the agents found with their state | Built [4] | Not built | not yet (ROADMAP.md, "Vox Nubis for AI agents") |
+| Add and Remove per client, the agents found with their state | Built [4] | Built [4] | |
 | Meetings: a call's transcript, questions answered | Not built | Not built | not yet (ROADMAP.md, "Vox Nubis for AI agents") |
 
 1. In the Flatpak the bridge starts no window (it would end with the bridge's sandbox) and asks for Vox Nubis to be
@@ -895,4 +895,6 @@ holds the protocol, the tools' table and their answers, so both offer the same t
    since AI agents were switched on, as it has no log of its own to read back. The app's own lines differ: each app
    logs what its own code does.
 4. In the Flatpak, which cannot reach the agents' files, a menu per agent instead: its own command or the settings to
-   copy, and Add or Remove through a file chosen in the file chooser (not checked in the Flatpak).
+   copy, and Add or Remove through a file chosen in the file chooser (not checked in the Flatpak). The Mac app,
+   sandboxed, changes them through temporary exceptions for exactly those files (SECURITY.md, "The Mac's
+   entitlements"); its changes show in the row's state, and why one failed under the list, where Linux has toasts.

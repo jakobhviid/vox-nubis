@@ -7,7 +7,7 @@
 use std::sync::Mutex;
 
 use serde_json::Value;
-use vox_core::mcp::{self, activity, views, Allowed, Connection, Handled, Request};
+use vox_core::mcp::{self, activity, clients, views, Allowed, Connection, Handled, Request};
 
 use crate::account::Account;
 
@@ -90,6 +90,57 @@ pub fn mcp_is_read(tool: String) -> bool {
 #[uniffi::export]
 pub fn mcp_serving() {
     mcp::serving();
+}
+
+/// An AI agent found on this Mac, as Agents on This Mac lists it (`vox_core::mcp::clients`): its key and name, its
+/// file, and `state`: `not-added`, `added`, `old-path` (with the command written there in `detail`) or `unreadable`
+/// (with why in `detail`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct McpClient {
+    pub key: String,
+    pub name: String,
+    pub path: String,
+    pub state: String,
+    pub detail: String,
+}
+
+/// The agents found under `home`, the person's real home folder (the sandbox's `HOME` is the app's container), each
+/// with its state for `program`, the app's own binary.
+#[uniffi::export]
+pub fn mcp_clients(home: String, program: String) -> Vec<McpClient> {
+    let ours = clients::Program::new(program, &["--mcp"]);
+    clients::found(std::path::Path::new(&home), clients::Platform::Mac, &ours)
+        .into_iter()
+        .map(|found| {
+            let (state, detail) = match found.state {
+                Ok(clients::State::NotAdded) => ("not-added", String::new()),
+                Ok(clients::State::Added) => ("added", String::new()),
+                Ok(clients::State::OldPath { command }) => ("old-path", command),
+                Err(error) => ("unreadable", error.to_string()),
+            };
+            McpClient { key: found.client.key().to_owned(), name: found.client.name().to_owned(), path: found.path.display().to_string(), state: state.to_owned(), detail }
+        })
+        .collect()
+}
+
+/// Adds Vox Nubis (`program`, the app's own binary) to the agent `key`'s file under `home`, or (`add` false) removes
+/// it, after a backup beside the file. Why it could not, in English, or none.
+#[uniffi::export]
+pub fn mcp_client_change(key: String, home: String, program: String, add: bool) -> Option<String> {
+    let client = clients::ClientId::from_key(&key)?;
+    let path = clients::config_path(client, std::path::Path::new(&home), clients::Platform::Mac);
+    let ours = clients::Program::new(program, &["--mcp"]);
+    let done = if add { clients::refuse_temporary(&ours).and_then(|()| clients::add(client, &path, &ours, None)) } else { clients::remove(client, &path, None) };
+    match done {
+        Ok(()) => {
+            log::info!("AI agents: Vox Nubis {} {}'s settings", if add { "added to" } else { "removed from" }, client.name());
+            None
+        }
+        Err(error) => {
+            log::warn!("AI agents: {}'s settings not changed: {error}", client.name());
+            Some(error.to_string())
+        }
+    }
 }
 
 /// How a call ended, as the AI Agents page shows it.
@@ -253,6 +304,24 @@ impl Account {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_macs_agents_are_found_under_the_real_home_and_changed_there() {
+        let home = std::env::temp_dir().join(format!("vox-bridge-clients-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("Library/Application Support/Claude")).unwrap();
+        let (home_text, program) = (home.to_string_lossy().into_owned(), "/Applications/Vox Nubis.app/Contents/MacOS/Vox Nubis".to_owned());
+        let listed = mcp_clients(home_text.clone(), program.clone());
+        assert_eq!(listed.iter().map(|client| (client.key.as_str(), client.state.as_str())).collect::<Vec<_>>(), [("claude-desktop", "not-added")]);
+        assert_eq!(mcp_client_change("claude-desktop".into(), home_text.clone(), program.clone(), true), None);
+        assert_eq!(mcp_clients(home_text.clone(), program.clone())[0].state, "added");
+        let moved = mcp_clients(home_text.clone(), "/Users/ann/Downloads/Vox Nubis.app/Contents/MacOS/Vox Nubis".into());
+        assert_eq!((moved[0].state.as_str(), moved[0].detail.as_str()), ("old-path", "'/Applications/Vox Nubis.app/Contents/MacOS/Vox Nubis' --mcp"));
+        assert!(mcp_client_change("claude-desktop".into(), home_text.clone(), "/private/var/folders/x/AppTranslocation/1/d/Vox Nubis.app/Contents/MacOS/Vox Nubis".into(), true).unwrap().contains("temporary"));
+        assert_eq!(mcp_client_change("claude-desktop".into(), home_text.clone(), program.clone(), false), None);
+        assert_eq!(mcp_clients(home_text, program)[0].state, "not-added");
+        std::fs::remove_dir_all(&home).unwrap();
+    }
 
     #[test]
     fn a_line_comes_back_as_a_reply_or_a_call_and_a_call_as_its_result() {

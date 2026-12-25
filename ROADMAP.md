@@ -462,7 +462,7 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 ### Vox Nubis for AI agents (MCP), both apps, after 2.0.0
 
 Decided by the maintainer (2026-12-25): Vox Nubis gets MCP. The server, the `--mcp` bridge, the AI Agents page with its
-activity list, the Interface group and Read are built on both apps, Add and Remove per client on Linux
+activity list, the Interface group, Read and Add and Remove per client are built on both apps
 (ARCHITECTURE.md, "Vox Nubis for AI agents"; SPEC.md, the same). Left:
 - **Read, what is left of it:**
   - *On the store:* Read asks Talk's API each time. Once the store keeps runs and threads (docs/store.md, stages 2
@@ -482,8 +482,6 @@ activity list, the Interface group and Read are built on both apps, Add and Remo
   account's; `get_settings` reads only.
 - **The page's switch for Act:** not shown until it does something (HIG on both); the page grows it then, under Allow.
   Read has none: it comes with the main switch.
-- **Add and Remove per client on the Mac:** the agents' files are outside its sandbox: temporary-exception entitlements
-  for each file (Developer ID allows them), and the tab's section, as Linux's page has it.
 - **Add and Remove per client, later:** Zed, Windsurf and LM Studio; VS Code's other profiles, VS Code Insiders and
   VSCodium; Codex's `CODEX_HOME` (a desktop app does not see a shell's environment). Install links (Cursor's, VS
   Code's `vscode:mcp/install`) or a Claude Desktop `.mcpb`, if the Flatpak's commands and file chooser turn out to be
@@ -549,6 +547,10 @@ Built, not yet seen where it matters.
 - Drops on a row: several files at once, a picture or a link from Safari, a drop while signed out.
 - Background: the closed main window's view told it is not shown, so Talk notifies (`ConversationList.mainWindowShown`);
   the login item helper quitting when the app runs; the login item from a released build.
+- Agents on This Mac (checked with a Dev build on 2026-12-25 against fixture files only): a real client (Claude Code)
+  added with Add and started after; Add refused from a translocated copy (opened from Downloads, not moved); a
+  release signed with Developer ID and notarized with the 24 temporary exceptions (`mac/release.sh` checks the list,
+  not yet run for a release).
 - Notifications: a ring silenced by a Focus (the VM shares no Focus status with apps without an Apple account, so
   this wants the maintainer's Mac), the Reply notice for a reply that could not go, a sensitive conversation's
   notification, a guest sender.
