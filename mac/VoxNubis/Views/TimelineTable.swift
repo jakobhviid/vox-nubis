@@ -64,7 +64,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         table.dataSource = self
         table.delegate = self
         table.controller = self
-        table.setAccessibilityLabel("Messages")
+        table.setAccessibilityLabel(tr("Messages", context: "heading", comment: "What VoiceOver calls the conversation's list of messages."))
         let menu = NSMenu()
         menu.delegate = self
         table.menu = menu
@@ -666,13 +666,13 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         case .pending(let pending):
             // A message not sent yet (docs/mac-design.md, "The message menu"): Retry, Edit, Copy, Discard.
             var group: [NSMenuItem] = []
-            if case .failed = pending.state { group.append(Self.item("Retry") { [model] in model.retry(pending.referenceId) }) }
-            if pending.canTakeBack { group.append(Self.item("Edit") { [model] in model.takeBack(pending.referenceId) }) }
+            if case .failed = pending.state { group.append(Self.item(tr("Retry", comment: "A message not sent yet, its menu: sends it again.")) { [model] in model.retry(pending.referenceId) }) }
+            if pending.canTakeBack { group.append(Self.item(tr("Edit", comment: "A message's menu item: change the text of one's message.")) { [model] in model.takeBack(pending.referenceId) }) }
             var copy: [NSMenuItem] = []
-            if !pending.text.isEmpty { copy.append(Self.item("Copy", key: "c") { Self.copy(pending.text) }) }
+            if !pending.text.isEmpty { copy.append(Self.item(tr("Copy", comment: "A message's menu item: copies its text."), key: "c") { Self.copy(pending.text) }) }
             // While it is on its way its outcome is not known yet: nothing to discard.
             var last: [NSMenuItem] = []
-            if pending.canDiscard { last.append(Self.item("Discard") { [model] in model.discard(pending.referenceId) }) }
+            if pending.canDiscard { last.append(Self.item(tr("Discard", comment: "A message not sent yet, its menu: drops it.")) { [model] in model.discard(pending.referenceId) }) }
             groups = [group, copy, last]
         default:
             break
@@ -703,23 +703,23 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         let model = self.model
         var respond: [NSMenuItem] = []
         if offers.reply {
-            respond.append(Self.item("Reply", key: "r") { model.reply(to: message) })
+            respond.append(Self.item(tr("Reply", comment: "The Message menu's item, and a message's action: answer the message."), key: "r") { model.reply(to: message) })
         }
         if offers.replyPrivately {
-            respond.append(Self.item("Reply Privately") { model.replyPrivately(message) })
+            respond.append(Self.item(tr("Reply Privately", comment: "A Message menu item: answer the message's author in a conversation of your own.")) { model.replyPrivately(message) })
         }
         if offers.replyInThread {
-            respond.append(Self.item("Reply in Thread", key: "r", [.command, .shift]) { model.replyInThread(message) })
+            respond.append(Self.item(tr("Reply in Thread", comment: "A Message menu item: answer the message in its thread."), key: "r", [.command, .shift]) { model.replyInThread(message) })
         }
         if offers.forward {
-            respond.append(Self.item("Forward…", key: "f", [.command, .shift]) { model.forwarding = message })
+            respond.append(Self.item(tr("Forward…", comment: "A Message menu item: send the message on to another conversation."), key: "f", [.command, .shift]) { model.forwarding = message })
         }
         if let poll = message.pollId {
-            respond.append(Self.item("Open Poll") { model.openPoll(poll) })
+            respond.append(Self.item(tr("Open Poll", comment: "A poll message's menu item: opens the poll's sheet.")) { model.openPoll(poll) })
         }
         var react: [NSMenuItem] = []
         if offers.react {
-            react.append(Self.item("Add Reaction…", key: "t") { [weak self] in self?.showReactions(for: message.id) })
+            react.append(Self.item(tr("Add Reaction…", comment: "A Message menu item: give the message an emoji."), key: "t") { [weak self] in self?.showReactions(for: message.id) })
         }
         var fileGroup: [NSMenuItem] = []
         let several = files.count > 1
@@ -727,32 +727,32 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
             // The first file's items carry the Message menu's keys, which act on it.
             let first = index == 0
             if file.play != nil {
-                fileGroup.append(Self.item(several ? "Play “\(file.name)”" : "Play") { [weak self] in self?.play(file) })
+                fileGroup.append(Self.item(several ? tr("Play “{name}”", ["name": file.name], comment: "A message's menu item for one of its files. {name} is the file's name.") : tr("Play", comment: "A message's menu item: plays its video or sound file.")) { [weak self] in self?.play(file) })
             }
-            fileGroup.append(Self.item(several ? "Save “\(file.name)” to Downloads" : "Save to Downloads") { [weak self] in self?.saveToDownloads(file) })
-            fileGroup.append(Self.item(several ? "Save “\(file.name)” As…" : "Save As…", key: first ? "s" : "", [.command, .shift]) { [weak self] in self?.saveAs(file) })
-            fileGroup.append(Self.item(several ? "Quick Look “\(file.name)”" : "Quick Look", key: first ? "y" : "") { [weak self] in self?.quickLook(file, among: files) })
-            fileGroup.append(openWithItem(file, title: several ? "Open “\(file.name)” With" : "Open With"))
+            fileGroup.append(Self.item(several ? tr("Save “{name}” to Downloads", ["name": file.name], comment: "A message's menu item for one of its files. {name} is the file's name.") : tr("Save to Downloads", comment: "A File menu item: saves the focused message's file in the Downloads folder.")) { [weak self] in self?.saveToDownloads(file) })
+            fileGroup.append(Self.item(several ? tr("Save “{name}” As…", ["name": file.name], comment: "A message's menu item for one of its files. {name} is the file's name.") : tr("Save As…", comment: "A File menu item: saves the focused message's file where one chooses."), key: first ? "s" : "", [.command, .shift]) { [weak self] in self?.saveAs(file) })
+            fileGroup.append(Self.item(several ? tr("Quick Look “{name}”", ["name": file.name], comment: "A message's menu item for one of its files. {name} is the file's name.") : tr("Quick Look", comment: "A Message menu item, as Finder names it: a preview of the message's file."), key: first ? "y" : "") { [weak self] in self?.quickLook(file, among: files) })
+            fileGroup.append(openWithItem(file, title: several ? tr("Open “{name}” With", ["name": file.name], comment: "A message's menu item for one of its files: a submenu of apps. {name} is the file's name.") : tr("Open With", comment: "A Message menu submenu, as Finder names it: the apps that open the message's file.")))
         }
         fileGroup.append(shareItem(message, files: files))
         var copyGroup: [NSMenuItem] = []
-        copyGroup.append(Self.item("Copy", key: "c") { Self.copy(selection?.isEmpty == false ? selection! : message.plain) })
+        copyGroup.append(Self.item(tr("Copy", comment: "A message's menu item: copies its text."), key: "c") { Self.copy(selection?.isEmpty == false ? selection! : message.plain) })
         if let link = model.messageLink(message.id) {
-            copyGroup.append(Self.item("Copy Link to Message", key: "c", [.command, .option]) { Self.copy(link) })
-            copyGroup.append(Self.item("Open in Browser") { if let url = URL(string: link) { NSWorkspace.shared.open(url) } })
+            copyGroup.append(Self.item(tr("Copy Link to Message", comment: "An Edit menu item: copies the focused message's link."), key: "c", [.command, .option]) { Self.copy(link) })
+            copyGroup.append(Self.item(tr("Open in Browser", comment: "A message's menu item: opens the message in Talk's web app.")) { if let url = URL(string: link) { NSWorkspace.shared.open(url) } })
         }
         var changeGroup: [NSMenuItem] = []
         if offers.edit {
-            changeGroup.append(Self.item("Edit") { model.startEdit(message) })
+            changeGroup.append(Self.item(tr("Edit", comment: "A Message menu item: change the text of one's message.")) { model.startEdit(message) })
         }
         if offers.pin {
-            changeGroup.append(Self.item(message.pinned ? "Unpin" : "Pin for Everyone", key: "p", [.command, .option]) { model.pin(message.id, !message.pinned) })
+            changeGroup.append(Self.item(message.pinned ? tr("Unpin", comment: "A Message menu item: the message no longer kept at the top of the conversation.") : tr("Pin for Everyone", comment: "A Message menu item: keep the message at the top of the conversation for every participant."), key: "p", [.command, .option]) { model.pin(message.id, !message.pinned) })
         }
         if offers.markUnread {
-            changeGroup.append(Self.item("Mark Unread from Here", key: "u", [.command, .option, .shift]) { model.markUnread(from: message.id) })
+            changeGroup.append(Self.item(tr("Mark Unread from Here", comment: "A Message menu item: this message and those after it count as unread again."), key: "u", [.command, .option, .shift]) { model.markUnread(from: message.id) })
         }
         if offers.remind {
-            let remind = NSMenuItem(title: "Remind Me", action: nil, keyEquivalent: "")
+            let remind = NSMenuItem(title: tr("Remind Me", comment: "A Message menu submenu: when a notification brings the message back."), action: nil, keyEquivalent: "")
             let submenu = NSMenu()
             for (title, date) in RemindMe.choices() {
                 submenu.addItem(Self.item(title) { model.remind(message.id, at: date()) })
@@ -762,7 +762,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         }
         var last: [NSMenuItem] = []
         if offers.delete {
-            last.append(Self.item("Delete…", key: "\u{8}") { [weak self] in self?.confirmDelete(message) })
+            last.append(Self.item(tr("Delete…", comment: "A Message menu item: deletes the message, after asking."), key: "\u{8}") { [weak self] in self?.confirmDelete(message) })
         }
         // The exact time first, as a line that is not a command (Messages shows a message's time on hover only).
         let time = NSMenuItem(title: TimelineFormat.full(message.timestamp), action: nil, keyEquivalent: "")
@@ -780,7 +780,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
             submenu.addItem(entry)
         }
         if submenu.items.isEmpty {
-            submenu.addItem(NSMenuItem(title: "No Apps", action: nil, keyEquivalent: ""))
+            submenu.addItem(NSMenuItem(title: tr("No Apps", comment: "The dimmed item of Open With when no app opens the file."), action: nil, keyEquivalent: ""))
             submenu.items.first?.isEnabled = false
         }
         item.submenu = submenu
@@ -813,7 +813,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     /// Share…: the system's share picker at the message, with its files or its text, as the Message menu's Share…
     /// (the system's own menu item points its picker at the window's top once the menu has gone).
     private func shareItem(_ message: MessageView, files: [FileView]) -> NSMenuItem {
-        Self.item("Share…") { [weak self] in self?.share(message, files: files) }
+        Self.item(tr("Share…", comment: "A Message menu item, as macOS names it: shares the message's text or files with another app.")) { [weak self] in self?.share(message, files: files) }
     }
 
     static func copy(_ text: String) {
@@ -823,10 +823,10 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
 
     func confirmDelete(_ message: MessageView) {
         let alert = NSAlert()
-        alert.messageText = "Delete this message?"
-        alert.informativeText = "It is deleted for everyone in the conversation."
-        alert.addButton(withTitle: "Delete").hasDestructiveAction = true
-        alert.addButton(withTitle: "Cancel")
+        alert.messageText = tr("Delete this message?", comment: "The question before a message is deleted.")
+        alert.informativeText = tr("It is deleted for everyone in the conversation.", comment: "Below the question before a message is deleted.")
+        alert.addButton(withTitle: tr("Delete", comment: "The button that deletes, in its question.")).hasDestructiveAction = true
+        alert.addButton(withTitle: tr("Cancel", comment: "The button that closes a question without doing anything."))
         guard let window = table.window else { return }
         alert.beginSheetModal(for: window) { [model] response in
             if response == .alertFirstButtonReturn { model.delete(message.id) }

@@ -42,8 +42,8 @@ struct Composer: View {
             .buttonBorderShape(.circle)
             .background(ViewGrabber { composer.emojiButton = $0 })
             .padding(.bottom, 3)
-            .help("Emoji & Symbols (⌃⌘Space)")
-            .accessibilityLabel("Emoji & Symbols")
+            .help(tr("Emoji & Symbols (⌃⌘Space)", comment: "The tooltip of the composer's emoji button, as macOS names its character viewer, with its key."))
+            .accessibilityLabel(tr("Emoji & Symbols", comment: "What VoiceOver calls the composer's emoji button, as macOS names its character viewer."))
         }
         .padding(.horizontal, 12).padding(.bottom, 10).padding(.top, 4)
         .overlay(alignment: .topLeading) { mentionList }
@@ -68,28 +68,28 @@ struct Composer: View {
             Group {
                 // Where the server takes files from the person here (`Here.attach`); else not offered.
                 if here.attach {
-                    Button("Photos…", systemImage: "photo.on.rectangle") { composer.photosPicking = true }
+                    Button(tr("Photos…", comment: "The composer's + menu: sends pictures from the Photos library."), systemImage: "photo.on.rectangle") { composer.photosPicking = true }
                     // ⇧⌘A is File > Attach Files…, Mail's key (`ComposerCommands`).
-                    Button("Files…", systemImage: "doc") { composer.chooseFiles() }
+                    Button(tr("Files…", comment: "The composer's + menu: sends files chosen in a panel."), systemImage: "doc") { composer.chooseFiles() }
                     // Only while the pasteboard holds an image; it waits on the shelf, as ⌘V puts it.
                     if ClipboardImage.shared.available {
-                        Button("Paste from Clipboard", systemImage: "doc.on.clipboard") { composer.pasteImage() }
+                        Button(tr("Paste from Clipboard", comment: "The composer's + menu: sends the picture on the clipboard."), systemImage: "doc.on.clipboard") { composer.pasteImage() }
                     }
                 }
                 // Where polls may be made (not in a one-to-one, `Here.polls`), as Linux's Add menu.
                 if here.polls {
-                    Button("Poll…", systemImage: "chart.bar.xaxis") { composer.timeline?.creatingPoll = true }
+                    Button(tr("Poll…", comment: "The composer's + menu: makes a poll."), systemImage: "chart.bar.xaxis") { composer.timeline?.creatingPoll = true }
                 }
                 // A thread started with a title, where Talk allows it (`Here.startThread`).
                 if here.startThread {
-                    Button("New Thread…", systemImage: "bubble.left.and.text.bubble.right") { composer.timeline?.startingThread = true }
+                    Button(tr("New Thread…", comment: "The composer's + menu: starts a thread."), systemImage: "bubble.left.and.text.bubble.right") { composer.timeline?.startingThread = true }
                 }
                 if here.attach || here.polls || here.startThread { Divider() }
-                Menu("Send Later", systemImage: "clock") {
-                    Button("In an Hour") { composer.sendLater(at: Later.inAnHour()) }
+                Menu(tr("Send Later", comment: "A Message menu submenu: the composer's message sent at a later time."), systemImage: "clock") {
+                    Button(tr("In an Hour", comment: "An item of Remind Me and Send Later: an hour from now.")) { composer.sendLater(at: Later.inAnHour()) }
                     Button(Later.words.tomorrow) { composer.sendLater(at: Later.tomorrowMorning()) }
                     Divider()
-                    Button("Custom…") { composer.choosingTime = true }
+                    Button(tr("Custom…", comment: "An item of Send Later: choose the date and time.")) { composer.choosingTime = true }
                 }
                 .disabled(!composer.canSendLater)
             }
@@ -104,8 +104,8 @@ struct Composer: View {
         .fixedSize()
         .padding(.bottom, 3)
         .onHover { if $0 { ClipboardImage.shared.check() } }
-        .help(here.attach ? "Attach or Send Later" : "Send Later")
-        .accessibilityLabel(here.attach ? "Attach" : "Send Later")
+        .help(here.attach ? tr("Attach or Send Later", comment: "The tooltip of the composer's + menu.") : tr("Send Later", comment: "A Message menu submenu: the composer's message sent at a later time."))
+        .accessibilityLabel(here.attach ? tr("Attach", comment: "What VoiceOver calls the composer's + menu.") : tr("Send Later", comment: "A Message menu submenu: the composer's message sent at a later time."))
     }
 
     // MARK: The field
@@ -119,8 +119,8 @@ struct Composer: View {
                     Spacer(minLength: 0)
                     Button { composer.endContext() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                         .buttonStyle(.plain)
-                        .help(composer.isEditing ? "Cancel the Edit (Escape)" : "Cancel the Reply (Escape)")
-                        .accessibilityLabel(composer.isEditing ? "Cancel the Edit" : "Cancel the Reply")
+                        .help(composer.isEditing ? tr("Cancel the Edit (Escape)", comment: "The tooltip of the cross over the composer while a message is edited, with its key.") : tr("Cancel the Reply (Escape)", comment: "The tooltip of the cross over the composer while replying, with its key."))
+                        .accessibilityLabel(composer.isEditing ? tr("Cancel the Edit", comment: "What VoiceOver calls the cross over the composer while a message is edited.") : tr("Cancel the Reply", comment: "What VoiceOver calls the cross over the composer while replying."))
                 }
                 .font(.callout)
                 .padding(.top, 4)
@@ -136,8 +136,8 @@ struct Composer: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.bottom, 4)
-                    .help(composer.isEditing ? "Save the Edit (Return)" : "Send (Return)")
-                    .accessibilityLabel(composer.isEditing ? "Save the Edit" : "Send")
+                    .help(composer.isEditing ? tr("Save the Edit (Return)", comment: "The tooltip of the send button while a message is edited, with its key.") : tr("Send (Return)", comment: "The tooltip of the send button, with its key."))
+                    .accessibilityLabel(composer.isEditing ? tr("Save the Edit", comment: "What VoiceOver calls the send button while a message is edited.") : tr("Send", comment: "What VoiceOver calls the send button."))
                 }
             }
         }
@@ -168,12 +168,12 @@ struct Composer: View {
 
     private var laterSheet: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Send Later").font(.headline).frame(maxWidth: .infinity)
-            DatePicker("Send at", selection: $laterDate, in: Date()..., displayedComponents: [.date, .hourAndMinute])
+            Text(tr("Send Later", comment: "A Message menu submenu: the composer's message sent at a later time.")).font(.headline).frame(maxWidth: .infinity)
+            DatePicker(tr("Send at", comment: "What VoiceOver calls the date picker of a scheduled message."), selection: $laterDate, in: Date()..., displayedComponents: [.date, .hourAndMinute])
                 .datePickerStyle(.graphical)
                 .labelsHidden()
             // The same time as fields, to be typed: the clock alone is hard to set to the minute.
-            DatePicker("Send at", selection: $laterDate, in: Date()..., displayedComponents: [.date, .hourAndMinute])
+            DatePicker(tr("Send at", comment: "What VoiceOver calls the date picker of a scheduled message."), selection: $laterDate, in: Date()..., displayedComponents: [.date, .hourAndMinute])
                 .datePickerStyle(.stepperField)
                 .labelsHidden()
                 .frame(maxWidth: .infinity)
@@ -186,9 +186,9 @@ struct Composer: View {
                 .frame(maxWidth: .infinity)
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel) { composer.choosingTime = false }
+                Button(tr("Cancel", comment: "The button that closes a sheet without doing anything."), role: .cancel) { composer.choosingTime = false }
                     .keyboardShortcut(.cancelAction)
-                Button("Send Later") {
+                Button(tr("Send Later", context: "button", comment: "The button of Send Later's sheet that schedules the message.")) {
                     composer.choosingTime = false
                     composer.sendLater(at: laterDate)
                 }
@@ -244,8 +244,8 @@ struct Shelf: View {
                                 }
                                 .buttonStyle(.plain)
                                 .offset(x: 5, y: -5)
-                                .help("Remove “\(item.name)”")
-                                .accessibilityLabel("Remove \(item.name)")
+                                .help(tr("Remove “{name}”", ["name": item.name], comment: "The tooltip of the cross on a file waiting in the composer. {name} is the file's name."))
+                                .accessibilityLabel(tr("Remove {name}", ["name": item.name], comment: "What VoiceOver calls the cross on a file waiting in the composer. {name} is the file's name."))
                             }
                         Text(item.name).font(.caption2).lineLimit(1).truncationMode(.middle).frame(maxWidth: 64)
                             .foregroundStyle(.secondary)
@@ -256,7 +256,7 @@ struct Shelf: View {
             }
             .padding(.top, 8).padding(.trailing, 6)
         }
-        .accessibilityLabel(composer.shelf.count == 1 ? "1 file to send. Return sends it, Escape removes it." : "\(composer.shelf.count) files to send. Return sends them, Escape removes them.")
+        .accessibilityLabel(tr(one: "{count} file to send. Return sends it, Escape removes it.", other: "{count} files to send. Return sends them, Escape removes them.", count: composer.shelf.count, comment: "What VoiceOver calls the files waiting in the composer."))
     }
 }
 
@@ -328,7 +328,7 @@ struct MentionList: View {
         .frame(width: 260)
         .glassEffect(.regular, in: .rect(cornerRadius: 12))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("People to mention")
+        .accessibilityLabel(tr("People to mention", comment: "What VoiceOver calls the list of people that shows after @ in the composer."))
     }
 }
 

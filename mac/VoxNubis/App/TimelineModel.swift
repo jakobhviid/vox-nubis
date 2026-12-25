@@ -310,7 +310,7 @@ final class TimelineModel {
         Task {
             do {
                 try await conversation.setReminder(id: message, at: Later.seconds(date))
-                notice = "Reminder set for \(date.formatted(date: .abbreviated, time: .shortened))"
+                notice = tr("Reminder set for {when}", ["when": date.formatted(date: .abbreviated, time: .shortened)], comment: "Said once Remind Me is set. {when} is the date and time of the reminder.")
                 Log.app.info("timeline: reminder set")
             } catch {
                 problem = error.saying(.remind)
@@ -330,7 +330,7 @@ final class TimelineModel {
         let token = self.token, from = markUnreadFrom
         let account = self.account
         let manager = table?.table.window?.undoManager ?? UndoAction.manager
-        UndoAction.register(manager, name: "Mark Unread") {
+        UndoAction.register(manager, name: tr("Mark Unread", comment: "The Edit menu's Undo item's name after Mark Unread from Here: Undo Mark Unread.")) {
             if let open = TimelineModel.find(token), open.conversation?.undoMarkUnread() == true {
                 Log.app.info("timeline: undid Mark Unread from Here")
             } else {
@@ -338,7 +338,7 @@ final class TimelineModel {
                 Log.app.info("timeline: undid Mark Unread from Here, closed")
             }
             if let from {
-                UndoAction.register(manager, name: "Mark Unread") { TimelineModel.find(token)?.markUnread(from: from) }
+                UndoAction.register(manager, name: tr("Mark Unread", comment: "The Edit menu's Undo item's name after Mark Unread from Here: Undo Mark Unread.")) { TimelineModel.find(token)?.markUnread(from: from) }
             }
         }
     }
@@ -528,14 +528,14 @@ enum TimelineFormat {
         let calendar = Calendar.current
         let day = date(timestamp)
         let time = clock(timestamp)
-        if calendar.isDateInToday(day) { return "Today \(time)" }
-        if calendar.isDateInYesterday(day) { return "Yesterday \(time)" }
+        if calendar.isDateInToday(day) { return tr("Today {time}", ["time": time], comment: "The time line between messages, as Messages words it. {time} is the time of day (15.09).") }
+        if calendar.isDateInYesterday(day) { return tr("Yesterday {time}", ["time": time], comment: "The time line between messages, as Messages words it. {time} is the time of day (15.09).") }
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: day), to: calendar.startOfDay(for: now)).day ?? 0
-        if days < 7 && days > 0 { return "\(day.formatted(.dateTime.weekday(.wide))) \(time)" }
+        if days < 7 && days > 0 { return tr("{weekday} {time}", ["weekday": day.formatted(.dateTime.weekday(.wide)), "time": time], comment: "The time line between messages within a week. {weekday} is the day's name from the system (Tuesday), {time} the time of day.") }
         if calendar.isDate(day, equalTo: now, toGranularity: .year) {
-            return "\(day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))) at \(time)"
+            return tr("{date} at {time}", ["date": day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)), "time": time], comment: "The time line between messages before this week. {date} is the date from the system (Sun 6 Dec), {time} the time of day.")
         }
-        return "\(day.formatted(.dateTime.day().month(.abbreviated).year())) at \(time)"
+        return tr("{date} at {time}", ["date": day.formatted(.dateTime.day().month(.abbreviated).year()), "time": time], comment: "The time line between messages before this week. {date} is the date from the system (Sun 6 Dec), {time} the time of day.")
     }
 
     /// The exact time, for the tooltip and the message menu: "Tuesday 24 December 2026 at 15.09".
@@ -547,8 +547,8 @@ enum TimelineFormat {
     static func day(_ timestamp: Int64, now: Date = Date()) -> String {
         let calendar = Calendar.current
         let day = date(timestamp)
-        if calendar.isDateInToday(day) { return "Today" }
-        if calendar.isDateInYesterday(day) { return "Yesterday" }
+        if calendar.isDateInToday(day) { return tr("Today", comment: "A day's heading in the timeline.") }
+        if calendar.isDateInYesterday(day) { return tr("Yesterday", comment: "A day's heading in the timeline, and a conversation's time in the list.") }
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: day), to: calendar.startOfDay(for: now)).day ?? 0
         if days < 7 && days > 0 { return day.formatted(.dateTime.weekday(.wide)) }
         if calendar.isDate(day, equalTo: now, toGranularity: .year) {

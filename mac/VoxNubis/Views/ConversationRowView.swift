@@ -58,12 +58,14 @@ struct ConversationRowView: View {
         }
         .help(UnreadMark.help(row))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(rowLabel(row: row, time: time) + (row.notifications == .off ? ". Notifications off" : "") + (showArchived ? ". Archived" : ""))
+        .accessibilityLabel(rowLabel(row: row, time: time)
+            + (row.notifications == .off ? ". " + tr("Notifications off", comment: "What VoiceOver says at the end of a conversation's row when its notifications are off.") : "")
+            + (showArchived ? ". " + tr("Archived", comment: "What VoiceOver says at the end of an archived conversation's row.") : ""))
     }
 
     @ViewBuilder private var preview: some View {
         if row.draft {
-            Text("\(Text("Draft:").foregroundStyle(selected ? Color.primary : Color.accentColor)) \(row.preview)")
+            Text("\(Text(tr("Draft:", comment: "The mark before a conversation's typed and unsent message, in the list.")).foregroundStyle(selected ? Color.primary : Color.accentColor)) \(row.preview)")
         } else if row.lastIsCall {
             Text("\(Image(systemName: "phone")) \(row.preview)")
         } else if row.preview.isEmpty {
@@ -80,7 +82,7 @@ struct ConversationRowView: View {
         let date = Date(timeIntervalSince1970: TimeInterval(seconds))
         let calendar = Calendar.current
         if calendar.isDateInToday(date) { return date.formatted(date: .omitted, time: .shortened) }
-        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        if calendar.isDateInYesterday(date) { return tr("Yesterday", comment: "A conversation's time in the list, for yesterday.") }
         if let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: .now)).day,
            days < 7 {
             return date.formatted(.dateTime.weekday(.wide))

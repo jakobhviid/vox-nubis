@@ -60,7 +60,7 @@ struct TimelineRowView: View {
             case .gap:
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
-                    Text("Loading messages…").font(.caption).foregroundStyle(.secondary)
+                    Text(tr("Loading messages…", comment: "The top of the timeline while older messages load.")).font(.caption).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 10)
             case .thread(let thread):
@@ -93,7 +93,7 @@ struct NewMessagesLine: View {
     var body: some View {
         HStack(spacing: 8) {
             Rectangle().fill(Color.accentColor).frame(height: 1)
-            Text("New Messages").font(.caption.bold()).foregroundStyle(Color.accentColor).fixedSize()
+            Text(tr("New Messages", comment: "The line over the first unread message in the timeline.")).font(.caption.bold()).foregroundStyle(Color.accentColor).fixedSize()
             Rectangle().fill(Color.accentColor).frame(height: 1)
         }
         .padding(.vertical, 6)
@@ -120,7 +120,7 @@ struct SystemLines: View {
                 HStack(spacing: 6) {
                     Text("\(shown.text) · \(TimelineFormat.clock(shown.timestamp))")
                     if !more.isEmpty {
-                        Button("\(more.count) more") {
+                        Button(tr(one: "{count} more", other: "{count} more", count: more.count, comment: "A button after a line of the timeline's system messages that shows the others folded under it.")) {
                             context.model.toggleFold(id)
                             if let index = context.model.rows.firstIndex(where: { $0.id == id }) { context.table.rowChanged(index) }
                         }
@@ -280,7 +280,7 @@ struct MessageRow: View {
     private var accessibleLabel: String {
         guard message.own, !message.deleted else { return message.label }
         let read = context.model.lastCommonRead.map { message.id <= $0 } ?? false
-        return message.label + (read ? ". Read by everyone" : ". Sent")
+        return message.label + ". " + (read ? tr("Read by everyone", comment: "The mark at the foot of one's own message: the server has it (Sent), or everyone in the conversation read it.") : tr("Sent", comment: "What VoiceOver says at the end of one's own message that the server has, not read by everyone yet."))
     }
 }
 
@@ -332,7 +332,7 @@ struct OwnStateLine: View {
     let state: RowContext.OwnState
 
     var body: some View {
-        Text(state == .read ? "Read" : "Delivered")
+        Text(state == .read ? tr("Read", context: "mark", comment: "The mark under one's own last message once everyone read it.") : tr("Delivered", comment: "The mark under one's own last message once the server has it."))
             .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.trailing, 6).padding(.top, 3)
@@ -357,17 +357,17 @@ struct Bubble: View {
                         Rectangle().fill(Color(nsColor: look.link)).frame(width: 3)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(elsewhere?.authorLine ?? reply.author).font(.system(size: 12, weight: .semibold))
-                            Text(reply.deleted ? "Message deleted" : reply.text).font(.system(size: 12)).lineLimit(1)
+                            Text(reply.deleted ? tr("Message deleted", comment: "In place of a deleted message.") : reply.text).font(.system(size: 12)).lineLimit(1)
                                 .foregroundStyle(look.text.opacity(0.75))
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
                 .buttonStyle(.plain)
-                .help(elsewhere == nil ? "Go to the message" : "Go to the message in \u{201C}\(elsewhere?.authorLine ?? "")\u{201D}")
+                .help(elsewhere == nil ? tr("Go to the message", comment: "The tooltip of a reply's quote of the message it answers.") : tr("Go to the message in “{name}”", ["name": elsewhere?.authorLine ?? ""], comment: "The tooltip of a private reply's quote of a message in another conversation. {name} is who wrote it and where (Ben in Plans)."))
             }
             if message.deleted {
-                Text("Message deleted").italic().foregroundStyle(.secondary)
+                Text(tr("Message deleted", comment: "In place of a deleted message.")).italic().foregroundStyle(.secondary)
             } else if hasText {
                 let find = context.model.finding
                 SelectableText(text: FindMarks.marked(MessageText.attributed(parts: message.parts, markdown: message.markdown,
@@ -418,7 +418,7 @@ struct Foot: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            if message.edited { Text("Edited") }
+            if message.edited { Text(tr("Edited", comment: "A message changed after it was sent.")) }
             if message.pinned { Image(systemName: "pin.fill").imageScale(.small) }
         }
         .font(.system(size: 11)).foregroundStyle(colour)
@@ -498,7 +498,7 @@ struct ReactionChip: View {
             }
         }
         .help(who.isEmpty ? reaction.label : who)
-        .accessibilityLabel(who.isEmpty ? reaction.label : "\(reaction.label): \(who)")
+        .accessibilityLabel(who.isEmpty ? reaction.label : tr("{reaction}: {names}", ["reaction": reaction.label, "names": who], comment: "What VoiceOver says of a reaction on a message once who gave it is known. {reaction} is the emoji and its count, {names} who reacted."))
         .onHover { inside in
             guard inside, who.isEmpty, let conversation = context.model.conversation else { return }
             Task { who = (try? await conversation.whoReacted(id: message, emoji: reaction.emoji)) ?? "" }
@@ -548,7 +548,7 @@ struct PictureTile: View {
         .onTapGesture { context.table.open(file, among: files) }
         .onDrag { context.table.dragProvider(file) }
         .help(file.name)
-        .accessibilityLabel(file.video ? "Video \(file.name)" : "Picture \(file.name)")
+        .accessibilityLabel(file.video ? tr("Video {name}", ["name": file.name], comment: "What a screen reader says for a file in a message; {name} is the file's name.") : tr("Picture {name}", ["name": file.name], comment: "What a screen reader says for a file in a message; {name} is the file's name."))
         .task(id: "\(file.id):\(context.model.conversation != nil)") {
             let scale = NSScreen.main?.backingScaleFactor ?? 2
             let pixels = UInt32(max(size.width, size.height) * scale)
@@ -614,9 +614,9 @@ struct FileCard: View {
 
     static func label(_ file: FileView) -> String {
         switch file.play {
-        case .video?: file.playsHere ? "Video \(file.name)" : "Video \(file.name), \(playsElsewhere)"
-        case .sound?: file.playsHere ? "Sound file \(file.name)" : "Sound file \(file.name), \(playsElsewhere)"
-        case nil: "File \(file.name)"
+        case .video?: file.playsHere ? tr("Video {name}", ["name": file.name], comment: "What a screen reader says for a file in a message; {name} is the file's name.") : tr("Video {name}, {note}", ["name": file.name, "note": playsElsewhere], comment: "What VoiceOver says for a video that plays in another app. {name} is the file's name, {note} says where it plays.")
+        case .sound?: file.playsHere ? tr("Sound file {name}", ["name": file.name], comment: "What VoiceOver calls the player of a sound file. {name} is the file's name.") : tr("Sound file {name}, {note}", ["name": file.name, "note": playsElsewhere], comment: "What VoiceOver says for a sound file that plays in another app. {name} is the file's name, {note} says where it plays.")
+        case nil: tr("File {name}", ["name": file.name], comment: "What a screen reader says for a file in a message; {name} is the file's name.")
         }
     }
 
@@ -770,9 +770,9 @@ struct PendingRow: View {
                     HStack(spacing: 8) {
                         if failed != nil {
                             Text(pending.stateText).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                            Button("Retry") { context.model.retry(pending.referenceId) }
+                            Button(tr("Retry", comment: "A message not sent yet, its menu: sends it again.")) { context.model.retry(pending.referenceId) }
                         }
-                        if pending.canDiscard { Button("Discard") { context.model.discard(pending.referenceId) } }
+                        if pending.canDiscard { Button(tr("Discard", comment: "A message not sent yet, its menu: drops it.")) { context.model.discard(pending.referenceId) } }
                     }
                     .controlSize(.small)
                 }
@@ -782,8 +782,8 @@ struct PendingRow: View {
         .padding(.top, 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(pending.label)
-        .accessibilityAction(named: "Retry") { if failed != nil { context.model.retry(pending.referenceId) } }
-        .accessibilityAction(named: "Discard") { if pending.canDiscard { context.model.discard(pending.referenceId) } }
+        .accessibilityAction(named: tr("Retry", comment: "A message not sent yet, its menu: sends it again.")) { if failed != nil { context.model.retry(pending.referenceId) } }
+        .accessibilityAction(named: tr("Discard", comment: "A message not sent yet, its menu: drops it.")) { if pending.canDiscard { context.model.discard(pending.referenceId) } }
     }
 }
 
@@ -800,7 +800,7 @@ struct PollCard: View {
             HStack(spacing: 10) {
                 Image(systemName: "chart.bar.xaxis").font(.title3).foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(question.isEmpty ? "Poll" : question).font(.body.bold()).multilineTextAlignment(.leading)
+                    Text(question.isEmpty ? tr("Poll", comment: "A poll in the timeline without a question.") : question).font(.body.bold()).multilineTextAlignment(.leading)
                     if let line { Text(line).font(.caption).foregroundStyle(.secondary) }
                 }
                 Spacer(minLength: 0)
@@ -812,7 +812,7 @@ struct PollCard: View {
         }
         .buttonStyle(.plain)
         .disabled(pollId == nil)
-        .help("Open the Poll")
+        .help(tr("Open the Poll", comment: "The tooltip of a poll in the timeline."))
         .accessibilityLabel([question, line].compactMap { $0 }.joined(separator: ", "))
     }
 }
@@ -829,21 +829,21 @@ struct ThreadSummary: View {
             Button { context.model.openThread(thread.root, !thread.open) } label: {
                 HStack(spacing: 6) {
                     Image(systemName: thread.open ? "chevron.down" : "chevron.right").imageScale(.small)
-                    Text(thread.replies == 1 ? "1 reply" : "\(thread.replies) replies").bold().foregroundStyle(Color.accentColor)
+                    Text(tr(one: "{count} reply", other: "{count} replies", count: Int(thread.replies), comment: "Under a thread's first message in the timeline: how many replies it has.")).bold().foregroundStyle(Color.accentColor)
                     if let author = thread.lastAuthor, let time = thread.lastTime {
-                        Text("Last reply from \(author), \(TimelineFormat.clock(time))").foregroundStyle(.secondary)
+                        Text(tr("Last reply from {author}, {time}", ["author": author, "time": TimelineFormat.clock(time)], comment: "Under a thread in the timeline: {author} wrote the newest reply, {time} is when (a clock time or a date).")).foregroundStyle(.secondary)
                     }
                     if thread.open && thread.notShown > 0 {
-                        Text("\(thread.notShown) more in the thread").foregroundStyle(.secondary)
+                        Text(tr(one: "{count} more in the thread", other: "{count} more in the thread", count: Int(thread.notShown), comment: "Under a thread opened in the timeline: the replies not shown there.")).foregroundStyle(.secondary)
                     }
                 }
                 .font(.callout)
             }
             .buttonStyle(.plain)
             // The whole thread with its own field, beside the timeline (docs/mac-design.md, "Threads").
-            Button("All Replies") { context.model.showThread(thread.root, title: thread.title) }
+            Button(tr("All Replies", comment: "Under a thread in the timeline: opens the whole thread beside the conversation.")) { context.model.showThread(thread.root, title: thread.title) }
                 .buttonStyle(.link).font(.callout)
-                .help("Open the thread beside the conversation")
+                .help(tr("Open the thread beside the conversation", comment: "The tooltip of All Replies."))
             if !thread.own { Spacer(minLength: 60) }
         }
         .padding(.leading, thread.own ? 0 : (context.isGroup ? 48 : 10))
@@ -853,7 +853,7 @@ struct ThreadSummary: View {
         .accessibilityLabel(thread.label)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { context.model.openThread(thread.root, !thread.open) }
-        .accessibilityAction(named: "All Replies") { context.model.showThread(thread.root, title: thread.title) }
+        .accessibilityAction(named: tr("All Replies", comment: "Under a thread in the timeline: opens the whole thread beside the conversation.")) { context.model.showThread(thread.root, title: thread.title) }
     }
 }
 
@@ -967,18 +967,18 @@ struct HoverBar: View {
                 .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
                 .padding(.horizontal, 6)
             if offers.react {
-                button("Add Reaction", key: "⌘T", symbol: "face.smiling") { context.table.showReactions(for: message.id) }
+                button(tr("Add Reaction", comment: "The small toolbar beside a message under the pointer, and the message menu's item."), key: "⌘T", symbol: "face.smiling") { context.table.showReactions(for: message.id) }
             }
             if offers.reply {
-                button("Reply", key: "⌘R", symbol: "arrowshape.turn.up.left") { context.model.reply(to: message) }
+                button(tr("Reply", comment: "The small toolbar beside a message under the pointer, and the message menu's item."), key: "⌘R", symbol: "arrowshape.turn.up.left") { context.model.reply(to: message) }
             }
             if offers.forward {
-                button("Forward", key: "⇧⌘F", symbol: "arrowshape.turn.up.right") { context.model.forwarding = message }
+                button(tr("Forward", comment: "The small toolbar beside a message under the pointer, and the message menu's item."), key: "⇧⌘F", symbol: "arrowshape.turn.up.right") { context.model.forwarding = message }
             }
             if offers.replyInThread {
-                button("Reply in Thread", key: "⇧⌘R", symbol: "bubble.left.and.text.bubble.right") { context.model.replyInThread(message) }
+                button(tr("Reply in Thread", comment: "The small toolbar beside a message under the pointer, and the message menu's item."), key: "⇧⌘R", symbol: "bubble.left.and.text.bubble.right") { context.model.replyInThread(message) }
             }
-            button("More", key: nil, symbol: "ellipsis") { context.table.showMenu(forMessage: message.id) }
+            button(tr("More", comment: "The small toolbar beside a message under the pointer; More opens the message's menu."), key: nil, symbol: "ellipsis") { context.table.showMenu(forMessage: message.id) }
         }
         .padding(2)
         .glassEffect(.regular, in: .capsule)
@@ -1022,32 +1022,32 @@ extension View {
         let offers = context.model.offers(for: message)
         return accessibilityActions {
             if offers.react {
-                Button("Add Reaction") { context.table.showReactions(for: message.id) }
+                Button(tr("Add Reaction", comment: "The small toolbar beside a message under the pointer, and the message menu's item.")) { context.table.showReactions(for: message.id) }
             }
             if offers.reply {
-                Button("Reply") { context.model.reply(to: message) }
+                Button(tr("Reply", comment: "The small toolbar beside a message under the pointer, and the message menu's item.")) { context.model.reply(to: message) }
             }
             if offers.replyPrivately {
-                Button("Reply Privately") { context.model.replyPrivately(message) }
+                Button(tr("Reply Privately", comment: "A Message menu item: answer the message's author in a conversation of your own.")) { context.model.replyPrivately(message) }
             }
             if offers.forward {
-                Button("Forward") { context.model.forwarding = message }
+                Button(tr("Forward", comment: "The small toolbar beside a message under the pointer, and the message menu's item.")) { context.model.forwarding = message }
             }
             if offers.replyInThread {
-                Button("Reply in Thread") { context.model.replyInThread(message) }
+                Button(tr("Reply in Thread", comment: "The small toolbar beside a message under the pointer, and the message menu's item.")) { context.model.replyInThread(message) }
             }
             if let poll = message.pollId {
-                Button("Open Poll") { context.model.openPoll(poll) }
+                Button(tr("Open Poll", comment: "A poll message's menu item: opens the poll's sheet.")) { context.model.openPoll(poll) }
             }
             if offers.copy {
-                Button("Copy") { TimelineTable.copy(message.plain) }
-                Button("Copy Link to Message") { if let link = context.model.messageLink(message.id) { TimelineTable.copy(link) } }
+                Button(tr("Copy", comment: "A message's menu item: copies its text.")) { TimelineTable.copy(message.plain) }
+                Button(tr("Copy Link to Message", comment: "An Edit menu item: copies the focused message's link.")) { if let link = context.model.messageLink(message.id) { TimelineTable.copy(link) } }
             }
             if offers.edit {
-                Button("Edit") { context.model.startEdit(message) }
+                Button(tr("Edit", comment: "A Message menu item: change the text of one's message.")) { context.model.startEdit(message) }
             }
             if offers.delete {
-                Button("Delete…") { context.table.confirmDelete(message) }
+                Button(tr("Delete…", comment: "A Message menu item: deletes the message, after asking.")) { context.table.confirmDelete(message) }
             }
         }
         .accessibilityAction(.showMenu) { context.table.showMenu(forMessage: message.id) }

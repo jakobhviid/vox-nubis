@@ -14,22 +14,22 @@ struct DetailsQuestions: ViewModifier {
             .alert(title, isPresented: Binding(get: { model.question != nil }, set: { if !$0 { model.question = nil } }), presenting: model.question) { question in
                 switch question {
                 case .clearHistory:
-                    Button("Clear", role: .destructive) { model.clearHistory() }
+                    Button(tr("Clear", comment: "The button that clears a conversation's history, in its question."), role: .destructive) { model.clearHistory() }
                 case .delete:
-                    Button("Delete", role: .destructive) { model.deleteConversation() }
+                    Button(tr("Delete", comment: "The button that deletes, in its question."), role: .destructive) { model.deleteConversation() }
                 case .remove(let person):
-                    Button("Remove", role: .destructive) { model.changePerson(person, .remove) }
+                    Button(tr("Remove", comment: "The button that removes a participant from the conversation, in its question."), role: .destructive) { model.changePerson(person, .remove) }
                 case .ban(let person):
-                    TextField("Note for moderators (optional)", text: $model.banNote)
-                    Button("Ban", role: .destructive) { model.changePerson(person, .ban(note: model.banNote)) }
+                    TextField(tr("Note for moderators (optional)", comment: "The field in the question before banning someone."), text: $model.banNote)
+                    Button(tr("Ban", comment: "The button that bans a participant, in its question."), role: .destructive) { model.changePerson(person, .ban(note: model.banNote)) }
                 }
-                Button("Cancel", role: .cancel) {}
+                Button(tr("Cancel", comment: "The button that closes a question without doing anything."), role: .cancel) {}
             } message: { question in
                 switch question {
-                case .clearHistory: Text("Every message is deleted for everyone. This cannot be undone.")
-                case .delete: Text("It is deleted for everyone, with its messages.")
-                case .remove: Text("They can come back only if someone adds them again, or it is open to join.")
-                case .ban: Text("They are removed and cannot join again until the ban is lifted.")
+                case .clearHistory: Text(tr("Every message is deleted for everyone. This cannot be undone.", comment: "Below the question before a conversation's history is cleared."))
+                case .delete: Text(tr("It is deleted for everyone, with its messages.", comment: "Below the question before a conversation is deleted."))
+                case .remove: Text(tr("They can come back only if someone adds them again, or it is open to join.", comment: "Below the question before a participant is removed."))
+                case .ban: Text(tr("They are removed and cannot join again until the ban is lifted.", comment: "Below the question before a participant is banned."))
                 }
             }
             .sheet(isPresented: $model.editing) {
@@ -65,10 +65,10 @@ struct DetailsQuestions: ViewModifier {
 
     private var title: String {
         switch model.question {
-        case .clearHistory: "Clear History?"
-        case .delete: "Delete “\(model.details?.name ?? "")”?"
-        case .remove(let person): "Remove \(person.name)?"
-        case .ban(let person): "Ban \(person.name)?"
+        case .clearHistory: tr("Clear History?", comment: "The question before a conversation's history is cleared.")
+        case .delete: tr("Delete “{name}”?", ["name": model.details?.name ?? ""], comment: "The question before a conversation is deleted. {name} is its name.")
+        case .remove(let person): tr("Remove {name}?", ["name": person.name], comment: "The question before a participant is removed. {name} is the person's name.")
+        case .ban(let person): tr("Ban {name}?", ["name": person.name], comment: "The question before a participant is banned. {name} is the person's name.")
         case nil: ""
         }
     }
@@ -103,10 +103,18 @@ private struct EmojiPictureSheet: View {
 
     /// The colours behind the emoji: macOS's accent colours, by their names in System Settings (light appearance's
     /// values, as the server draws one picture for both). Linux offers GNOME's.
-    static let colours: [(name: String, hex: String)] = [
-        ("Blue", "007aff"), ("Purple", "af52de"), ("Pink", "ff2d55"), ("Red", "ff3b30"), ("Orange", "ff9500"),
-        ("Yellow", "ffcc00"), ("Green", "28cd41"), ("Graphite", "8e8e93"),
-    ]
+    static var colours: [(name: String, hex: String)] {
+        [
+            (tr("Blue", comment: "A colour behind a conversation's emoji picture, as macOS names its accent colours in System Settings."), "007aff"),
+            (tr("Purple", comment: "A colour behind a conversation's emoji picture, as macOS names its accent colours in System Settings."), "af52de"),
+            (tr("Pink", comment: "A colour behind a conversation's emoji picture, as macOS names its accent colours in System Settings."), "ff2d55"),
+            (tr("Red", comment: "A colour behind a conversation's emoji picture, as macOS names its accent colours in System Settings."), "ff3b30"),
+            (tr("Orange", comment: "A colour behind a conversation's emoji picture, as macOS names its accent colours in System Settings."), "ff9500"),
+            (tr("Yellow", comment: "A colour behind a conversation's emoji picture, as macOS names its accent colours in System Settings."), "ffcc00"),
+            (tr("Green", comment: "A colour behind a conversation's emoji picture, as macOS names its accent colours in System Settings."), "28cd41"),
+            (tr("Graphite", comment: "A colour behind a conversation's emoji picture, as macOS names its accent colours in System Settings."), "8e8e93"),
+        ]
+    }
 
     var body: some View {
         Form {
@@ -125,8 +133,9 @@ private struct EmojiPictureSheet: View {
                 }
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity)
-                .help("Choose an Emoji")
-                .accessibilityLabel(emoji.map { "Emoji: \(EmojiSet.name($0))" } ?? "Choose an Emoji")
+                .help(tr("Choose an Emoji", comment: "The button before the status message field, its tooltip and its name for VoiceOver."))
+                .accessibilityLabel(emoji.map { tr("Emoji: {name}", ["name": EmojiSet.name($0)], comment: "What VoiceOver calls the status message's emoji button with an emoji chosen. {name} is the emoji's name.") }
+                                    ?? tr("Choose an Emoji", comment: "The button before the status message field, its tooltip and its name for VoiceOver."))
                 .popover(isPresented: $choosing, arrowEdge: .trailing) {
                     ReactionPicker(quick: []) { picked in
                         emoji = picked
@@ -134,14 +143,14 @@ private struct EmojiPictureSheet: View {
                     }
                 }
             } header: {
-                SheetTitle(text: "Choose Emoji")
+                SheetTitle(text: tr("Choose Emoji", comment: "The title of the sheet that makes a conversation's picture from an emoji."))
             } footer: {
-                Text("Choose an emoji, then the colour behind it.").foregroundStyle(.secondary)
+                Text(tr("Choose an emoji, then the colour behind it.", comment: "Choose Emoji: under the emoji.")).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
             }
-            Section("Background") {
+            Section(tr("Background", comment: "Choose Emoji: the colour behind the emoji.")) {
                 HStack(spacing: 10) {
-                    swatch(name: "Default", hex: nil)
+                    swatch(name: tr("Default", comment: "Choose Emoji: no colour of one's own behind the emoji; the server's."), hex: nil)
                     ForEach(Self.colours, id: \.hex) { choice in
                         swatch(name: choice.name, hex: choice.hex)
                     }
@@ -155,9 +164,9 @@ private struct EmojiPictureSheet: View {
         .fixedSize(horizontal: false, vertical: true)
         .onAppear { choosing = true }
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil, nil) } }
+            ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel", comment: "The button that closes a sheet without doing anything.")) { done(nil, nil) } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Set") { done(emoji, colour) }.disabled(emoji == nil)
+                Button(tr("Set", comment: "Choose Emoji: the button that sets the picture.")) { done(emoji, colour) }.disabled(emoji == nil)
             }
         }
     }
@@ -189,25 +198,25 @@ private struct EditSheet: View {
     var body: some View {
         Form {
             Section {
-                TextField("Name", text: $name)
+                TextField(tr("Name", comment: "Edit Conversation: the conversation's name."), text: $name)
             } header: {
-                SheetTitle(text: "Edit Conversation")
+                SheetTitle(text: tr("Edit Conversation", comment: "The title of the sheet that changes a conversation's name and description."))
             }
-            Section("Description") {
+            Section(tr("Description", comment: "Edit Conversation: the conversation's description, and its field's name.")) {
                 TextEditor(text: $description)
                     .font(.body)
                     .frame(minHeight: 90)
                     .scrollContentBackground(.hidden)
-                    .accessibilityLabel("Description")
+                    .accessibilityLabel(tr("Description", comment: "Edit Conversation: the conversation's description, and its field's name."))
             }
         }
         .formStyle(.grouped)
         .frame(width: 400)
         .fixedSize(horizontal: false, vertical: true)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil, nil) } }
+            ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel", comment: "The button that closes a sheet without doing anything.")) { done(nil, nil) } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") { done(name, description) }
+                Button(tr("Save", comment: "The button that keeps the changes made in a sheet.")) { done(name, description) }
                     .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
@@ -224,12 +233,12 @@ private struct PasswordSheet: View {
     var body: some View {
         Form {
             Section {
-                SecureField("Password", text: $password)
+                SecureField(tr("Password", comment: "The field for a conversation's password for guests."), text: $password)
                     .onSubmit { if !password.isEmpty { done(password) } }
             } header: {
-                SheetTitle(text: ask == .allowing ? "Allow Guests" : hasPassword ? "Change Password" : "Set Password")
+                SheetTitle(text: ask == .allowing ? tr("Allow Guests", comment: "The title of the sheet that asks for a password before guests are allowed.") : hasPassword ? tr("Change Password", comment: "The title of the sheet that changes the conversation's password for guests.") : tr("Set Password", comment: "The title of the sheet that sets a password for guests."))
             } footer: {
-                Text(ask == .allowing ? "This server asks for a password: guests type it to join." : "Guests type it to join.")
+                Text(ask == .allowing ? tr("This server asks for a password: guests type it to join.", comment: "Allow Guests, under its title.") : tr("Guests type it to join.", comment: "The password sheet, under its title."))
                     .foregroundStyle(.secondary)
             }
         }
@@ -237,9 +246,9 @@ private struct PasswordSheet: View {
         .frame(width: 360)
         .fixedSize(horizontal: false, vertical: true)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } }
+            ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel", comment: "The button that closes a sheet without doing anything.")) { done(nil) } }
             ToolbarItem(placement: .confirmationAction) {
-                Button(ask == .allowing ? "Allow" : "Set") { done(password) }.disabled(password.isEmpty)
+                Button(ask == .allowing ? tr("Allow", comment: "Allow Guests: the button that allows guests with the password.") : tr("Set", comment: "The password sheet's button that sets the password.")) { done(password) }.disabled(password.isEmpty)
             }
         }
     }
@@ -267,12 +276,12 @@ private struct PermissionsSheet: View {
                 }
             } header: {
                 VStack(spacing: 4) {
-                    SheetTitle(text: "Permissions")
+                    SheetTitle(text: tr("Permissions", comment: "The title of the sheet of what participants may do."))
                     Text(description).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
             }
             Section {
-                Button("Reset to Default") {
+                Button(tr("Reset to Default", comment: "Permissions: back to the server's defaults.")) {
                     apply(nil)
                     dismiss()
                 }
@@ -282,7 +291,7 @@ private struct PermissionsSheet: View {
         .frame(width: 360)
         .fixedSize(horizontal: false, vertical: true)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) { Button(tr("Done", comment: "The button that closes a sheet.")) { dismiss() } }
         }
         .onAppear {
             switch whose {
@@ -294,8 +303,8 @@ private struct PermissionsSheet: View {
 
     private var description: String {
         switch whose {
-        case .conversation: "What participants may do here, unless a moderator sets their own."
-        case .person(let person): "What \(person.name) may do here."
+        case .conversation: tr("What participants may do here, unless a moderator sets their own.", comment: "Permissions, for the whole conversation.")
+        case .person(let person): tr("What {name} may do here.", ["name": person.name], comment: "Permissions, for one participant. {name} is the person's name.")
         }
     }
 
@@ -321,8 +330,8 @@ struct AddPeopleSheet: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            SheetTitle(text: "Add People").padding(.top, 16)
-            TextField("Search", text: $term, prompt: Text("Name, group or email address"))
+            SheetTitle(text: tr("Add People", comment: "The title of the sheet that adds people to a conversation.")).padding(.top, 16)
+            TextField(tr("Search", comment: "The name of a search field for VoiceOver."), text: $term, prompt: Text(tr("Name, group or email address", comment: "New Conversation: the people field's placeholder.")))
                 .textFieldStyle(.roundedBorder)
                 .focused($fieldFocused)
                 .padding(.horizontal, 16)
@@ -335,16 +344,16 @@ struct AddPeopleSheet: View {
                         Text(candidate.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
-                    Button("Add") { add(candidate) }.controlSize(.small)
+                    Button(tr("Add", comment: "Add People: the button that adds the person.")) { add(candidate) }.controlSize(.small)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(candidate.presence.map { statusColourWords(colour: $0) } ?? "")
-                .accessibilityAction(named: "Add") { add(candidate) }
+                .accessibilityAction(named: tr("Add", comment: "Add People: the button that adds the person.")) { add(candidate) }
             }
             .listStyle(.inset)
             .overlay {
                 if found.isEmpty {
-                    Text(searching ? "Searching…" : term.trimmingCharacters(in: .whitespaces).isEmpty ? "Type a name to find someone." : "Nobody found.")
+                    Text(searching ? tr("Searching…", comment: "New Conversation, while the server is asked for people.") : term.trimmingCharacters(in: .whitespaces).isEmpty ? tr("Type a name to find someone.", comment: "Add People, before anything is typed.") : tr("Nobody found.", comment: "New Conversation, when the search finds nobody."))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -352,7 +361,7 @@ struct AddPeopleSheet: View {
         }
         .frame(width: 400, height: 460)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) { Button(tr("Done", comment: "The button that closes a sheet.")) { dismiss() } }
         }
         .task {
             fieldFocused = true
@@ -419,7 +428,7 @@ private struct ShowAllSheet: View {
                     if loading {
                         ProgressView().frame(maxWidth: .infinity)
                     } else if let older {
-                        Button("Load More") { Task { await load(before: older) } }.frame(maxWidth: .infinity)
+                        Button(tr("Load More", comment: "A list of shared items: loads the older ones.")) { Task { await load(before: older) } }.frame(maxWidth: .infinity)
                     }
                 }
                 .padding(16)
@@ -427,7 +436,7 @@ private struct ShowAllSheet: View {
         }
         .frame(width: 440, height: 520)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) { Button(tr("Done", comment: "The button that closes a sheet.")) { dismiss() } }
         }
         .task { await load(before: nil) }
     }

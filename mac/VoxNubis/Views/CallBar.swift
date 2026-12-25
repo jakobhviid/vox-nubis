@@ -26,12 +26,12 @@ struct CallBar: View {
                     Spacer()
                     // A menu button takes no tint on macOS, so the green Join is a plain button and joining with
                     // video sits in a small chevron menu beside it.
-                    Button("Join") { calls.begin(row.token, entry: .start) }
+                    Button(tr("Join", comment: "The button on the bar over a conversation whose call runs: join it.")) { calls.begin(row.token, entry: .start) }
                         .buttonStyle(.borderedProminent)
                         .tint(.green)
-                        .help("Join the call")
+                        .help(tr("Join the call", comment: "The tooltip of the call bar's Join button."))
                     Menu {
-                        Button("Join with Video") { calls.begin(row.token, entry: .start, video: true) }
+                        Button(tr("Join with Video", comment: "The call bar's menu item: join the call with the camera on.")) { calls.begin(row.token, entry: .start, video: true) }
                     } label: {
                         Image(systemName: "chevron.down")
                     }
@@ -39,8 +39,8 @@ struct CallBar: View {
                     .buttonStyle(.borderless)
                     .menuIndicator(.hidden)
                     .fixedSize()
-                    .accessibilityLabel("More Ways to Join")
-                    .help("Join with Video")
+                    .accessibilityLabel(tr("More Ways to Join", comment: "What VoiceOver calls the small menu beside the call bar's Join button."))
+                    .help(tr("Join with Video", comment: "The call bar's menu item: join the call with the camera on."))
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
@@ -81,10 +81,10 @@ struct CallButton: View {
 
     var body: some View {
         if video, let token, calls.token == token, calls.active {
-            Button(calls.cameraOn ? "Turn Camera Off" : "Turn Camera On", systemImage: calls.cameraOn ? "video.fill" : "video.slash") {
+            Button(calls.cameraOn ? tr("Turn Camera Off", comment: "The conversation's toolbar button during a call.") : tr("Turn Camera On", comment: "The conversation's toolbar button during a call."), systemImage: calls.cameraOn ? "video.fill" : "video.slash") {
                 Task { await calls.setCamera(!calls.cameraOn) }
             }
-            .help(calls.cameraOn ? "Turn Camera Off (⇧⌘O)" : "Turn Camera On (⇧⌘O)")
+            .help(calls.cameraOn ? tr("Turn Camera Off (⇧⌘O)", comment: "The tooltip of the toolbar's camera button during a call, with its key.") : tr("Turn Camera On (⇧⌘O)", comment: "The tooltip of the toolbar's camera button during a call, with its key."))
         } else if !video, let token, calls.token == token, calls.active {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 Button {
@@ -96,7 +96,7 @@ struct CallButton: View {
                 }
                 .tint(.green)
                 .buttonStyle(.borderedProminent)
-                .help("Show the Call")
+                .help(tr("Show the Call", comment: "The tooltip of the green toolbar button that shows the call window."))
             }
         } else {
             let buttons = token.map { AppModel.shared.account.account.callButtons(token: $0, canStart: call.usable) }
@@ -113,9 +113,9 @@ struct CallButton: View {
     private func inCallTitle(_ now: Date) -> String {
         guard let since = calls.connectedAt else {
             switch calls.stage {
-            case .beforeJoining: return "Not Joined"
-            case .joining: return "Joining"
-            default: return "In Call"
+            case .beforeJoining: return tr("Not Joined", comment: "The green toolbar button during a call, before one has joined it.")
+            case .joining: return tr("Joining", comment: "The green toolbar button while joining a call.")
+            default: return tr("In Call", comment: "The green toolbar button during a call, before it is connected.")
             }
         }
         let seconds = Int(now.timeIntervalSince(since))

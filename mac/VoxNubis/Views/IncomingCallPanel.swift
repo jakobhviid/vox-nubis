@@ -71,7 +71,7 @@ final class IncomingCallPanel {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
-        panel.title = "Incoming Call"
+        panel.title = tr("Incoming Call", comment: "The title of the panel that rings for a call.")
         return panel
     }
 
@@ -103,7 +103,7 @@ private struct IncomingCallView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(call.title).font(.headline).lineLimit(2)
                 if let body = call.body { Text(body).font(.callout).lineLimit(1) }
-                Text("Vox Nubis · Call").font(.caption).foregroundStyle(.secondary)
+                Text(tr("Vox Nubis · Call", comment: "The small line in the panel that rings for a call, as a notification names its app.")).font(.caption).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 10) {

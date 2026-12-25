@@ -92,51 +92,51 @@ struct GeneralSettings: View {
     var body: some View {
         Form {
             SettingsProblem(settings: settings)
-            Section("Background") {
-                SettingToggle(title: settings.title("start-at-login"), line: "Messages and calls reach this Mac only while \(model.product.name) runs.",
+            Section(tr("Background", comment: "Settings, General: the heading over what the app does while no window is open.")) {
+                SettingToggle(title: settings.title("start-at-login"), line: tr("Messages and calls reach this Mac only while {app} runs.", ["app": model.product.name], comment: "Below the question asked after the first sign-in, whether to open the app at login. {app} is Vox Nubis."),
                               isOn: Binding(get: { settings.opensAtLogin }, set: { settings.setOpenAtLogin($0) }))
                 if settings.loginItem == .requiresApproval {
                     LabeledContent {
-                        Button("Allow in Login Items Settings…") { LoginItem.openSystemSettings() }
+                        Button(tr("Allow in Login Items Settings…", comment: "Settings, General: opens macOS's Login Items settings, where the app may be allowed to open at login.")) { LoginItem.openSystemSettings() }
                     } label: {
-                        Text("macOS asks you to allow it")
-                        Text("System Settings, General, Login Items & Extensions")
+                        Text(tr("macOS asks you to allow it", comment: "Settings, General, when macOS waits for Open at Login to be allowed."))
+                        Text(tr("System Settings, General, Login Items & Extensions", comment: "Settings, General: where macOS allows an app to open at login, as its System Settings names the places."))
                     }
                 }
                 // Off only while the menu bar item shows, so a running app always has a place to click.
                 SettingToggle(title: settings.title("stay-in-dock"),
                               line: settings.app.showInMenuBar
-                                  ? "Off, \(model.product.name) leaves the Dock when its last window closes and stays in the menu bar."
-                                  : "On while the menu bar item is off, so \(model.product.name) can always be found.",
+                                  ? tr("Off, {app} leaves the Dock when its last window closes and stays in the menu bar.", ["app": model.product.name], comment: "Settings, General, under Stay in Dock. {app} is Vox Nubis.")
+                                  : tr("On while the menu bar item is off, so {app} can always be found.", ["app": model.product.name], comment: "Settings, General, under Stay in Dock while the menu bar item is off. {app} is Vox Nubis."),
                               isOn: Binding(get: { settings.app.stayInDock || !settings.app.showInMenuBar },
                                             set: { on in settings.change { $0.stayInDock = on } }))
                     .disabled(!settings.app.showInMenuBar)
             }
-            Section("Messages") {
+            Section(tr("Messages", comment: "Settings, General: the heading over the settings of messages.")) {
                 SettingToggle(title: settings.title("send-pictures-smaller"),
-                              line: "Large photos are resized and sent without their location and other details. A HEIC photo is sent as a JPEG.",
+                              line: tr("Large photos are resized and sent without their location and other details. A HEIC photo is sent as a JPEG.", comment: "Settings, General, under Send Pictures Smaller."),
                               isOn: Binding(get: { settings.app.sendSmallerPictures }, set: { on in settings.change { $0.sendSmallerPictures = on } }))
                 SettingToggle(title: settings.title("link-previews"),
-                              line: "Where the server has no preview, this Mac visits the link to make one, without your account.",
+                              line: tr("Where the server has no preview, this Mac visits the link to make one, without your account.", comment: "Settings, General, under the setting for link previews."),
                               isOn: Binding(get: { settings.app.lookUpLinkPreviews }, set: { on in settings.change { $0.lookUpLinkPreviews = on } }))
             }
-            Section("Archived Conversations") {
+            Section(tr("Archived Conversations", comment: "Settings, General: the heading over the settings of archived conversations.")) {
                 // Talk's own setting, where the server has it (Talk 25.0.6 and later), the same on every device.
                 if let unarchive = settings.talk?.unarchive {
                     Picker(selection: Binding(get: { unarchive }, set: { choice in
                         settings.showTalk { $0.unarchive = choice }
                         settings.setUnarchive(choice)
                     })) {
-                        Text("Off").tag(UnarchiveChoice.off)
-                        Text("Mentions Only").tag(UnarchiveChoice.mentionsOnly)
-                        Text("All Messages").tag(UnarchiveChoice.allMessages)
+                        Text(tr("Off", comment: "A conversation's notifications: for every message, only when one is mentioned, or none.")).tag(UnarchiveChoice.off)
+                        Text(tr("Mentions Only", comment: "A conversation's notifications: for every message, only when one is mentioned, or none.")).tag(UnarchiveChoice.mentionsOnly)
+                        Text(tr("All Messages", comment: "A conversation's notifications: for every message, only when one is mentioned, or none.")).tag(UnarchiveChoice.allMessages)
                     } label: {
                         Text(settings.title("unarchive-on-new-messages"))
-                        Text("Your setting in Talk, the same on every device.")
+                        Text(tr("Your setting in Talk, the same on every device.", comment: "Settings: under a setting the server keeps for the account."))
                     }
                 }
                 SettingToggle(title: settings.title("count-every-unread"),
-                              line: "The Archived badge counts them all, not only mentions, direct messages and calls.",
+                              line: tr("The Archived badge counts them all, not only mentions, direct messages and calls.", comment: "Settings, General, under the setting that counts every unread archived conversation."),
                               isOn: Binding(get: { settings.app.countEveryUnread }, set: { on in
                                   settings.change { $0.countEveryUnread = on }
                                   model.account.list.reload()
@@ -164,7 +164,7 @@ struct NotificationSettings: View {
             SettingsProblem(settings: settings)
             Section {
                 LabeledContent {
-                    Button("Open Notification Settings…") { settings.openNotificationSettings() }
+                    Button(tr("Open Notification Settings…", comment: "Settings, Notifications: opens macOS's notification settings for the app.")) { settings.openNotificationSettings() }
                 } label: {
                     Text(settings.title("show-notifications"))
                     Text(allowed)
@@ -172,18 +172,18 @@ struct NotificationSettings: View {
             }
             Section {
                 Picker(selection: Binding(get: { settings.app.ring }, set: { ring in settings.change { $0.ring = ring } })) {
-                    Text("Always").tag(Ring.always)
-                    Text("Unless a Focus or Do Not Disturb").tag(Ring.unlessFocus)
-                    Text("Never").tag(Ring.never)
+                    Text(tr("Always", comment: "Settings, Notifications, Ring: whether a call rings aloud.")).tag(Ring.always)
+                    Text(tr("Unless a Focus or Do Not Disturb", comment: "Settings, Notifications, Ring: rings unless a Focus is on, as macOS names Focus.")).tag(Ring.unlessFocus)
+                    Text(tr("Never", comment: "Settings, Notifications, Ring: whether a call rings aloud.")).tag(Ring.never)
                 } label: {
                     Text(settings.title("call-sound"))
-                    Text("When someone calls you.")
+                    Text(tr("When someone calls you.", comment: "Settings, Notifications, under Ring."))
                 }
                 LabeledContent {
                     HStack {
                         Picker(settings.title("ringtone"), selection: ringtone) {
                             if !system.isEmpty {
-                                Section("macOS") {
+                                Section(tr("macOS", comment: "Settings, Notifications: the heading over macOS's own ringtones. A name, usually kept.")) {
                                     ForEach(system, id: \.key) { tone in Text(named(tone)).tag(tone.key) }
                                 }
                             }
@@ -191,7 +191,7 @@ struct NotificationSettings: View {
                                 ForEach(own, id: \.key) { tone in Text(named(tone)).tag(tone.key) }
                             }
                             if let imported {
-                                Section("Your Sound") {
+                                Section(tr("Your Sound", comment: "Settings, Notifications: the heading over one's own ringtone.")) {
                                     Text(imported.name).tag("imported")
                                 }
                             }
@@ -204,8 +204,8 @@ struct NotificationSettings: View {
                             Image(systemName: preview.playing ? "stop.fill" : "play.fill")
                                 .frame(width: 14)
                         }
-                        .help(preview.playing ? "Stop" : "Play")
-                        .accessibilityLabel(preview.playing ? "Stop" : "Play")
+                        .help(preview.playing ? tr("Stop", comment: "The button that stops the ringtone playing in Settings.") : tr("Play", comment: "The button that plays the ringtone in Settings."))
+                        .accessibilityLabel(preview.playing ? tr("Stop", comment: "The button that stops the ringtone playing in Settings.") : tr("Play", comment: "The button that plays the ringtone in Settings."))
                     }
                 } label: {
                     Text(settings.title("ringtone"))
@@ -213,23 +213,23 @@ struct NotificationSettings: View {
                 LabeledContent {
                     HStack {
                         if imported != nil {
-                            Button("Remove") {
+                            Button(tr("Remove", comment: "Settings, Notifications: removes one's own ringtone.")) {
                                 preview.stop()
                                 Ringtones.removeImported()
                                 reload()
                             }
                         }
-                        Button("Choose a Sound…") {
+                        Button(tr("Choose a Sound…", comment: "Settings, Notifications: chooses a sound file as one's own ringtone.")) {
                             preview.stop()
                             Ringtones.choose { reload() }
                         }
                     }
                 } label: {
-                    Text("Sound File")
-                    Text(imported?.name ?? "A sound of your own, at most 30 seconds long.")
+                    Text(tr("Sound File", comment: "Settings, Notifications: the row of one's own ringtone."))
+                    Text(imported?.name ?? tr("A sound of your own, at most 30 seconds long.", comment: "Settings, Notifications: under Sound File, while there is none."))
                 }
                 SettingToggle(title: settings.title("ring-in-panel"),
-                              line: "A small window at the top of the screen with Answer and Decline. Off, a ringing call is a time-sensitive notification only.",
+                              line: tr("A small window at the top of the screen with Answer and Decline. Off, a ringing call is a time-sensitive notification only.", comment: "Settings, Notifications, under the setting that rings in a panel."),
                               isOn: Binding(get: { settings.app.ringInPanel }, set: { on in settings.change { $0.ringInPanel = on } }))
             }
         }
@@ -252,7 +252,7 @@ struct NotificationSettings: View {
 
     /// A tone's name, the default's marked as the system's pickers mark it.
     private func named(_ tone: RingtoneChoice) -> String {
-        tone.key == defaultKey ? "\(tone.name) (Default)" : tone.name
+        tone.key == defaultKey ? tr("{name} (Default)", ["name": tone.name], comment: "Settings, Notifications: the ringtone a choice of none plays. {name} is its name.") : tone.name
     }
 
     private func reload() {
@@ -264,10 +264,10 @@ struct NotificationSettings: View {
 
     private var allowed: String {
         switch settings.notifications {
-        case .authorized, .provisional, .ephemeral: "Allowed"
-        case .denied: "Turned off in System Settings"
-        case .notDetermined: "Not asked yet"
-        @unknown default: "Not known"
+        case .authorized, .provisional, .ephemeral: tr("Allowed", comment: "Settings, Notifications: whether macOS lets the app notify.")
+        case .denied: tr("Turned off in System Settings", comment: "Settings, Notifications: whether macOS lets the app notify.")
+        case .notDetermined: tr("Not asked yet", comment: "Settings, Notifications: whether macOS lets the app notify.")
+        @unknown default: tr("Not known", comment: "Settings, Notifications: whether macOS lets the app notify.")
         }
     }
 }
@@ -292,17 +292,17 @@ struct AppearanceSettings: View {
                     }
                 }
             } footer: {
-                Text("The Dock and the app switcher show it while Vox Nubis runs, in the light or dark appearance. Finder and Launchpad keep Grey.")
+                Text(tr("The Dock and the app switcher show it while Vox Nubis runs, in the light or dark appearance. Finder and Launchpad keep Grey.", comment: "Settings, Appearance, under App Icon. Grey is the icon's other look."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             .onChange(of: look) { AppIconChoice.apply() }
             Section(settings.group("top-bar-icon-colour") ?? "") {
                 SettingToggle(title: settings.title("show-in-top-bar"),
-                              line: "The cloud in the menu bar, with its badges and a menu of calls, status and more.",
+                              line: tr("The cloud in the menu bar, with its badges and a menu of calls, status and more.", comment: "Settings, Appearance, under Show in Menu Bar."),
                               isOn: Binding(get: { settings.app.showInMenuBar }, set: { on in settings.change { $0.showInMenuBar = on } }))
                 SettingToggle(title: settings.title("top-bar-icon-colour"),
-                              line: "The blue cloud, rather than the menu bar's black or white.",
+                              line: tr("The blue cloud, rather than the menu bar's black or white.", comment: "Settings, Appearance, under the menu bar icon's Show in Color."),
                               isOn: Binding(get: { settings.app.showInColor }, set: { on in settings.change { $0.showInColor = on } }))
                     .disabled(!settings.app.showInMenuBar)
             }
@@ -325,39 +325,39 @@ struct PrivacySettings: View {
             if let talk = settings.talk, talk.shareReadStatus != nil || talk.shareTyping != nil {
                 Section {
                     if let share = talk.shareReadStatus {
-                        SettingToggle(title: settings.title("share-read-status"), line: "And see when others have read your messages.",
+                        SettingToggle(title: settings.title("share-read-status"), line: tr("And see when others have read your messages.", comment: "Settings, Privacy, under Share Read Status: what sharing it gives in return."),
                                       isOn: Binding(get: { share }, set: { on in
                                           settings.showTalk { $0.shareReadStatus = on }
                                           settings.setShareReadStatus(on)
                                       }))
                     }
                     if let share = talk.shareTyping {
-                        SettingToggle(title: settings.title("share-typing"), line: "And see when others are typing.",
+                        SettingToggle(title: settings.title("share-typing"), line: tr("And see when others are typing.", comment: "Settings, Privacy, under the setting that shares one's typing: what sharing it gives in return."),
                                       isOn: Binding(get: { share }, set: { on in
                                           settings.showTalk { $0.shareTyping = on }
                                           settings.setShareTyping(on)
                                       }))
                     }
                 } header: {
-                    Text("Your account's settings in Talk, the same on every device.")
+                    Text(tr("Your account's settings in Talk, the same on every device.", comment: "Settings, Privacy: under the settings the server keeps for the account."))
                         .fontWeight(.regular).foregroundStyle(.secondary)
                 }
             }
             Section {
                 LabeledContent {
-                    Button("Forget…", role: .destructive) { confirmingForget = true }
+                    Button(tr("Forget…", comment: "Settings, Privacy: forgets the order Go To learned, after asking."), role: .destructive) { confirmingForget = true }
                 } label: {
                     Text(settings.title("forget-go-to"))
-                    Text("The order Go To learned from what you picked. Kept only on this Mac.")
+                    Text(tr("The order Go To learned from what you picked. Kept only on this Mac.", comment: "Settings, Privacy, under the setting that forgets what Go To learned."))
                 }
             }
         }
         // No default button: forgetting cannot be undone (HIG, "Alerts").
-        .alert("Forget What Go To Has Learned?", isPresented: $confirmingForget) {
-            Button("Cancel", role: .cancel) {}
-            Button("Forget", role: .destructive) { settings.forgetGoTo() }
+        .alert(tr("Forget What Go To Has Learned?", comment: "The question before Go To's learned order is forgotten."), isPresented: $confirmingForget) {
+            Button(tr("Cancel", comment: "The button that closes a question without doing anything."), role: .cancel) {}
+            Button(tr("Forget", comment: "The button that forgets Go To's learned order, in its question."), role: .destructive) { settings.forgetGoTo() }
         } message: {
-            Text("Go To shows the conversations as on its first run again. Nothing else is removed.")
+            Text(tr("Go To shows the conversations as on its first run again. Nothing else is removed.", comment: "Below the question before Go To's learned order is forgotten."))
         }
     }
 }

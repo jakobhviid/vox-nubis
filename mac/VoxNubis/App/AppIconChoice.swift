@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import VoxCore
 
 /// The app icon's look (Settings, Appearance, App Icon; docs/mac-design.md), as Verso's Mac app chooses its own: Grey,
 /// the bundle's icon and the default, or Sky, each in the system's light or dark appearance. macOS has no alternate
@@ -16,8 +17,8 @@ enum AppIconLook: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .grey: "Grey"
-        case .sky: "Sky"
+        case .grey: tr("Grey", comment: "Settings, Appearance, App Icon: the grey look of the app's icon.")
+        case .sky: tr("Sky", comment: "Settings, Appearance, App Icon: the sky-blue look of the app's icon.")
         }
     }
 }

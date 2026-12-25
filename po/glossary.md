@@ -101,6 +101,15 @@ in running text is lower case unless it names a place (`style/da.md`).
 | Desktop portal | The part of the desktop that lets a person pick an app or a file | Skrivebordsportal |
 | App | Any app, Vox Nubis included | App (plural `apps`; `appen`) |
 | Browser | The web browser | Browser |
+| System Settings, Privacy & Security, Login Items & Extensions | macOS's settings and the pages Vox Nubis points to | Systemindstillinger; Anonymitet & sikkerhed; Login-emner og udvidelser |
+| Menu bar, menu bar item | macOS's bar at the top of the screen, and Vox Nubis's cloud in it | Menulinje (`i menulinjen`); emne i menulinjen |
+| Dock, app switcher, Space | macOS's dock, Command-Tab's switcher, and Mission Control's desktops | Dock; appskifteren; skrivebord |
+| Keychain | Where the Mac keeps the sign-in | Nøglering (`i nøgleringen`) |
+| Focus, Control Center | macOS's Focus, and where its Mic Mode is chosen | Fokus; Kontrolcenter |
+| Downloads, Photos | The Downloads folder, and the Photos library | Overførsler; Fotos |
+| Quick Look, Open With, Share… | Finder's ways with a file | Kvikvis; Åbn med; Del… |
+| Done | The button that closes a sheet or the find bar | Udført |
+| Return, Space (keys) | Keys named in a tooltip | Retur; Mellemrum |
 
 ## The interface's verbs
 

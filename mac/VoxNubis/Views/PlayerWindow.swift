@@ -69,7 +69,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSTool
         playerView.allowsPictureInPicturePlayback = !sound
         playerView.showsFullScreenToggleButton = !sound
         playerView.showsSharingServiceButton = false
-        playerView.setAccessibilityLabel(sound ? "Sound file \(file.name)" : "Video \(file.name)")
+        playerView.setAccessibilityLabel(sound ? tr("Sound file {name}", ["name": file.name], comment: "What VoiceOver calls the player of a sound file. {name} is the file's name.") : tr("Video {name}", ["name": file.name], comment: "What VoiceOver calls the player of a video. {name} is the file's name."))
         window.contentView = NSHostingView(rootView: ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity))
         if let main = NSApp.keyWindow {
             window.setFrameTopLeftPoint(NSPoint(x: main.frame.midX - window.frame.width / 2, y: main.frame.maxY - 60))
@@ -238,14 +238,14 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSTool
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         switch identifier {
         case Self.saveToDownloadsItem:
-            return button(identifier, "Save to Downloads", symbol: "arrow.down.circle", action: #selector(saveToDownloads(_:)))
+            return button(identifier, tr("Save to Downloads", comment: "The player's toolbar button, and a File menu item: saves the file in the Downloads folder."), symbol: "arrow.down.circle", action: #selector(saveToDownloads(_:)))
         case Self.saveAsItem:
-            return button(identifier, "Save As…", symbol: "square.and.arrow.down", action: #selector(saveAs(_:)))
+            return button(identifier, tr("Save As…", comment: "The player's toolbar button, and a File menu item: saves the file where one chooses."), symbol: "square.and.arrow.down", action: #selector(saveAs(_:)))
         case Self.openWithItem:
             let item = NSMenuToolbarItem(itemIdentifier: identifier)
-            item.label = "Open With"
-            item.toolTip = "Open With"
-            item.image = NSImage(systemSymbolName: "arrow.up.forward.app", accessibilityDescription: "Open With")
+            item.label = tr("Open With", comment: "The player's toolbar menu, as Finder names it: the apps that open the file.")
+            item.toolTip = tr("Open With", comment: "The player's toolbar menu, as Finder names it: the apps that open the file.")
+            item.image = NSImage(systemSymbolName: "arrow.up.forward.app", accessibilityDescription: tr("Open With", comment: "The player's toolbar menu, as Finder names it: the apps that open the file."))
             item.showsIndicator = true
             item.menu = openWithMenu()
             return item
@@ -277,7 +277,7 @@ final class PlayerWindowController: NSWindowController, NSWindowDelegate, NSTool
             menu.addItem(entry)
         }
         if menu.items.isEmpty {
-            let none = NSMenuItem(title: "No Apps", action: nil, keyEquivalent: "")
+            let none = NSMenuItem(title: tr("No Apps", comment: "The dimmed item of Open With when no app opens the file."), action: nil, keyEquivalent: "")
             none.isEnabled = false
             menu.addItem(none)
         }
@@ -313,14 +313,14 @@ struct PlayerProblem: View {
             Text(words.title).font(.title3.bold())
             Text(words.text).multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 380)
             HStack {
-                Menu("Open With") {
+                Menu(tr("Open With", comment: "The player's toolbar menu, as Finder names it: the apps that open the file.")) {
                     ForEach(apps) { app in
                         Button { openWith(app.url) } label: { Label { Text(app.name) } icon: { Image(nsImage: app.icon) } }
                     }
-                    if apps.isEmpty { Button("No Apps") {}.disabled(true) }
+                    if apps.isEmpty { Button(tr("No Apps", comment: "The dimmed item of Open With when no app opens the file.")) {}.disabled(true) }
                 }
                 .fixedSize()
-                Button("Save As…", action: saveAs)
+                Button(tr("Save As…", comment: "The player's toolbar button, and a File menu item: saves the file where one chooses."), action: saveAs)
             }
             .padding(.top, 4)
         }

@@ -68,15 +68,15 @@ struct NewConversationSheet: View {
 
     private var picker: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SheetTitle(text: naming ? "New Group" : "New Conversation").padding(.top, 16)
+            SheetTitle(text: naming ? tr("New Group", comment: "The title of the sheet that starts a group conversation.") : tr("New Conversation", comment: "The title of the sheet that starts a conversation.")).padding(.top, 16)
             if naming {
-                TextField("Name", text: Binding(get: { name }, set: { name = $0; nameTyped = true }), prompt: Text("Group name"))
+                TextField(tr("Name", comment: "New Group: the name of the field for the group's name."), text: Binding(get: { name }, set: { name = $0; nameTyped = true }), prompt: Text(tr("Group name", comment: "New Group: the placeholder of the field for the group's name.")))
                     .textFieldStyle(.roundedBorder)
                     .focused($focus, equals: .name)
                     .onSubmit(primary)
                     .padding(.horizontal, 16)
             }
-            TokenField(label: naming ? "People:" : "To:", chosen: chosen, term: $term, focus: $focus,
+            TokenField(label: naming ? tr("People:", comment: "New Group: the label before the people chosen, as Mail's fields are labelled.") : tr("To:", comment: "New Conversation: the label before the person chosen, as Mail's To: field."), chosen: chosen, term: $term, focus: $focus,
                        remove: unchoose, removeLast: { if let last = chosen.last { unchoose(last) } },
                        move: { step in moveHighlight(step) }, submit: submitField)
                 .padding(.horizontal, 16)
@@ -87,7 +87,7 @@ struct NewConversationSheet: View {
         }
         .padding(.bottom, 8)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel", comment: "The button that closes a sheet without doing anything.")) { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button(primaryTitle, action: primary)
                     .disabled(!primaryEnabled)
@@ -111,14 +111,14 @@ struct NewConversationSheet: View {
             }
             .listStyle(.inset)
             .overlay {
-                if found.isEmpty { Text(searching ? "Searching…" : "Nobody found.").foregroundStyle(.secondary) }
+                if found.isEmpty { Text(searching ? tr("Searching…", comment: "New Conversation, while the server is asked for people.") : tr("Nobody found.", comment: "New Conversation, when the search finds nobody.")).foregroundStyle(.secondary) }
             }
         } else if chosen.isEmpty && !naming {
             List {
                 if account.listsOpenConversations() {
-                    otherWay("Join an Open Conversation…", detail: "Conversations anyone here may join", symbol: "person.3") { mode = .open }
+                    otherWay(tr("Join an Open Conversation…", comment: "New Conversation, before anything is typed: the way to the open conversations."), detail: tr("Conversations anyone here may join", comment: "New Conversation: under Join an Open Conversation…."), symbol: "person.3") { mode = .open }
                 }
-                otherWay("New Group…", detail: "Name it now, add people now or later", symbol: "square.and.pencil") {
+                otherWay(tr("New Group…", comment: "New Conversation, before anything is typed: the way to start a group."), detail: tr("Name it now, add people now or later", comment: "New Conversation: under New Group…."), symbol: "square.and.pencil") {
                     mode = .group
                     name = ""
                     focus = .name
@@ -203,8 +203,8 @@ struct NewConversationSheet: View {
     // MARK: Starting
 
     private var primaryTitle: String {
-        if naming { return "Create Group" }
-        return plan == .group ? "Next" : "Talk"
+        if naming { return tr("Create Group", comment: "New Group: the button that makes the group.") }
+        return plan == .group ? tr("Next", comment: "New Conversation with several people chosen: the button that goes on to name the group.") : tr("Talk", context: "verb", comment: "New Conversation: the button that opens the conversation with the person chosen.")
     }
 
     private var primaryEnabled: Bool {
@@ -262,14 +262,14 @@ struct TokenField: View {
                         Text(candidate.name).lineLimit(1)
                         Button { remove(candidate) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("Remove \(candidate.name)")
+                            .accessibilityLabel(tr("Remove {name}", ["name": candidate.name], comment: "What VoiceOver calls the small cross on a chosen person. {name} is the person's name."))
                     }
                     .padding(.horizontal, 7).padding(.vertical, 2)
                     .background(Capsule().fill(Color.accentColor.opacity(0.18)))
                     .accessibilityElement(children: .combine)
-                    .accessibilityAction(named: "Remove") { remove(candidate) }
+                    .accessibilityAction(named: tr("Remove", comment: "The VoiceOver action that takes a chosen person away.")) { remove(candidate) }
                 }
-                TextField(label, text: $term, prompt: Text(chosen.isEmpty ? "Name, group or email address" : ""))
+                TextField(label, text: $term, prompt: Text(chosen.isEmpty ? tr("Name, group or email address", comment: "New Conversation: the people field's placeholder.") : ""))
                     .textFieldStyle(.plain)
                     .labelsHidden()
                     .focused(focus, equals: .people)
@@ -431,8 +431,8 @@ struct OpenConversationsView: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            SheetTitle(text: "Open Conversations").padding(.top, 16)
-            TextField("Search", text: $term, prompt: Text("Search open conversations"))
+            SheetTitle(text: tr("Open Conversations", comment: "The title of the sheet that lists the conversations anyone on the server may join.")).padding(.top, 16)
+            TextField(tr("Search", comment: "The name of a search field for VoiceOver."), text: $term, prompt: Text(tr("Search open conversations", comment: "Open Conversations: the search field's placeholder.")))
                 .textFieldStyle(.roundedBorder)
                 .focused($fieldFocused)
                 .padding(.horizontal, 16)
@@ -447,21 +447,21 @@ struct OpenConversationsView: View {
                     if joining == open.token {
                         ProgressView().controlSize(.small)
                     } else {
-                        Button("Join") { join(open) }.controlSize(.small).disabled(joining != nil)
+                        Button(tr("Join", comment: "Open Conversations: the button that joins an open conversation.")) { join(open) }.controlSize(.small).disabled(joining != nil)
                     }
                 }
                 .accessibilityElement(children: .combine)
-                .accessibilityAction(named: "Join") { join(open) }
+                .accessibilityAction(named: tr("Join", comment: "Open Conversations: the button that joins an open conversation.")) { join(open) }
             }
             .listStyle(.inset)
             .overlay {
                 if let failure, found == nil || found?.isEmpty == true {
-                    ContentUnavailableView("Cannot List Them", systemImage: "exclamationmark.triangle", description: Text(failure))
+                    ContentUnavailableView(tr("Cannot List Them", comment: "Open Conversations, when the server's list could not be read."), systemImage: "exclamationmark.triangle", description: Text(failure))
                 } else if found == nil {
                     ProgressView()
                 } else if found?.isEmpty == true {
-                    ContentUnavailableView("No Open Conversations", systemImage: "person.3",
-                                           description: Text("None here is open to everyone, or none matches."))
+                    ContentUnavailableView(tr("No Open Conversations", comment: "Open Conversations, when there are none."), systemImage: "person.3",
+                                           description: Text(tr("None here is open to everyone, or none matches.", comment: "Open Conversations, under No Open Conversations.")))
                 }
             }
             if let joinFailure {
@@ -470,9 +470,9 @@ struct OpenConversationsView: View {
         }
         .padding(.bottom, 8)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel", comment: "The button that closes a sheet without doing anything.")) { dismiss() } }
             if let back {
-                ToolbarItem(placement: .navigation) { Button("Back", action: back) }
+                ToolbarItem(placement: .navigation) { Button(tr("Back", comment: "Open Conversations: back to New Conversation."), action: back) }
             }
         }
         .onAppear { fieldFocused = true }

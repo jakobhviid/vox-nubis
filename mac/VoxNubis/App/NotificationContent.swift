@@ -45,7 +45,7 @@ enum NotificationContent {
     /// The categories with their actions, in the person's language (the core's words). Reply runs without bringing
     /// the app forward (its text goes through the outbox), as do Mark as Read and Decline; Call Back opens the
     /// conversation.
-    static func categories(_ words: NotificationWords, decline: String, answer: String = "Answer", answerWithVideo: String = "Answer with Video") -> Set<UNNotificationCategory> {
+    static func categories(_ words: NotificationWords, decline: String, answer: String = tr("Answer", comment: "An incoming call's button, in its notification."), answerWithVideo: String = tr("Answer with Video", comment: "An incoming call's button, in its notification.")) -> Set<UNNotificationCategory> {
         let reply = UNTextInputNotificationAction(identifier: Action.reply, title: words.reply, options: [],
                                                   icon: UNNotificationActionIcon(systemImageName: "arrowshape.turn.up.left"),
                                                   textInputButtonTitle: words.send, textInputPlaceholder: words.replyPlaceholder)

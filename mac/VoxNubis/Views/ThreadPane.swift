@@ -23,7 +23,7 @@ struct ThreadsPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Threads").font(.headline).padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 6)
+            Text(tr("Threads", comment: "The heading of the pane that lists the conversation's threads.")).font(.headline).padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 6)
                 .accessibilityAddTraits(.isHeader)
             Group {
                 if let threads, !threads.isEmpty {
@@ -41,7 +41,7 @@ struct ThreadsPopover: View {
                             Button { open(thread) } label: {
                                 HStack(alignment: .firstTextBaseline) {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(thread.title.isEmpty ? "Thread" : thread.title).bold().lineLimit(2)
+                                        Text(thread.title.isEmpty ? tr("Thread", comment: "A thread without a title, in the threads pane.") : thread.title).bold().lineLimit(2)
                                         Text(detail(thread)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                     }
                                     Spacer(minLength: 4)
@@ -53,12 +53,12 @@ struct ThreadsPopover: View {
                             .accessibilityLabel("\(thread.title), \(detail(thread))")
                             .contextMenu {
                                 if thread.renamable {
-                                    Button("Rename…") { renaming = thread.id }
+                                    Button(tr("Rename…", comment: "A thread's menu item: changes its title.")) { renaming = thread.id }
                                 }
                             }
                             .accessibilityActions {
                                 if thread.renamable {
-                                    Button("Rename…") { renaming = thread.id }
+                                    Button(tr("Rename…", comment: "A thread's menu item: changes its title.")) { renaming = thread.id }
                                 }
                             }
                         }
@@ -66,8 +66,8 @@ struct ThreadsPopover: View {
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
                 } else if threads != nil {
-                    ContentUnavailableView("No Threads Yet", systemImage: "bubble.left.and.text.bubble.right",
-                                           description: Text(canStart ? "Start one with New Thread…" : "Threads started here show up here."))
+                    ContentUnavailableView(tr("No Threads Yet", comment: "The threads pane while the conversation has none."), systemImage: "bubble.left.and.text.bubble.right",
+                                           description: Text(canStart ? tr("Start one with New Thread…", comment: "Under No Threads Yet, where one may start a thread.") : tr("Threads started here show up here.", comment: "Under No Threads Yet, where one may not start a thread.")))
                 } else if let failure {
                     Text(failure).font(.callout).foregroundStyle(.secondary).padding(14)
                 } else {
@@ -77,7 +77,7 @@ struct ThreadsPopover: View {
             .frame(height: listHeight)
             if canStart {
                 Divider()
-                Button("New Thread…", systemImage: "plus") { start() }
+                Button(tr("New Thread…", comment: "The composer's + menu: starts a thread."), systemImage: "plus") { start() }
                     .buttonStyle(.borderless)
                     .padding(.horizontal, 14).padding(.vertical, 8)
             }
@@ -143,7 +143,7 @@ struct ThreadPane: View {
     @State private var renaming = false
     @FocusState private var fieldFocused: Bool
 
-    private var title: String { info?.title ?? (thread.title.isEmpty ? "Thread" : thread.title) }
+    private var title: String { info?.title ?? (thread.title.isEmpty ? tr("Thread", comment: "A thread without a title, in the threads pane.") : thread.title) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -164,7 +164,7 @@ struct ThreadPane: View {
                 Spacer(minLength: 0)
                 if info?.renamable == true && !renaming {
                     Menu {
-                        Button("Rename…") { renaming = true }
+                        Button(tr("Rename…", comment: "A thread's menu item: changes its title.")) { renaming = true }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
@@ -172,13 +172,13 @@ struct ThreadPane: View {
                     .buttonStyle(.borderless)
                     .menuIndicator(.hidden)
                     .fixedSize()
-                    .help("Thread Menu")
-                    .accessibilityLabel("Thread Menu")
+                    .help(tr("Thread Menu", comment: "The menu button in an open thread's header, its tooltip and its name for VoiceOver."))
+                    .accessibilityLabel(tr("Thread Menu", comment: "The menu button in an open thread's header, its tooltip and its name for VoiceOver."))
                 }
                 Button(action: close) { Image(systemName: "xmark") }
                     .buttonStyle(.borderless)
-                    .help("Close the Thread")
-                    .accessibilityLabel("Close the Thread")
+                    .help(tr("Close the Thread", comment: "The cross in an open thread's header, its tooltip and its name for VoiceOver."))
+                    .accessibilityLabel(tr("Close the Thread", comment: "The cross in an open thread's header, its tooltip and its name for VoiceOver."))
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
             Divider()
@@ -195,7 +195,7 @@ struct ThreadPane: View {
                 .overlay {
                     if messages == nil && failure == nil { ProgressView() }
                     if let failure, messages == nil {
-                        ContentUnavailableView("Cannot Show the Thread", systemImage: "exclamationmark.triangle", description: Text(failure))
+                        ContentUnavailableView(tr("Cannot Show the Thread", comment: "An open thread, when its messages could not be read."), systemImage: "exclamationmark.triangle", description: Text(failure))
                     }
                 }
                 .onChange(of: messages?.last?.id) { _, last in
@@ -225,7 +225,7 @@ struct ThreadPane: View {
             DispatchQueue.main.async { fieldFocused = true }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Thread \(title)")
+        .accessibilityLabel(tr("Thread {title}", ["title": title], comment: "What VoiceOver calls an open thread. {title} is its title."))
     }
 
     /// Its own field, as the composer's look: a glass capsule with the send arrow once there is text; Return sends,
@@ -235,7 +235,7 @@ struct ThreadPane: View {
             SilenceLine(text: silence)
         } else {
             HStack(alignment: .bottom, spacing: 6) {
-                TextField("Reply in Thread", text: $text, prompt: Text("Reply in Thread"), axis: .vertical)
+                TextField(tr("Reply in Thread", comment: "An open thread's field, empty, and its name."), text: $text, prompt: Text(tr("Reply in Thread", comment: "An open thread's field, empty, and its name.")), axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1...6)
                     .focused($fieldFocused)
@@ -247,8 +247,8 @@ struct ThreadPane: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(sending)
-                    .help("Send")
-                    .accessibilityLabel("Send")
+                    .help(tr("Send", comment: "What VoiceOver calls the send button."))
+                    .accessibilityLabel(tr("Send", comment: "What VoiceOver calls the send button."))
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 7)
@@ -321,7 +321,7 @@ struct ThreadRenameField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            TextField("Title", text: $text, prompt: Text("Title"))
+            TextField(tr("Title", comment: "A thread's title, the field that renames it and its name."), text: $text, prompt: Text(tr("Title", comment: "A thread's title, the field that renames it and its name.")))
                 .textFieldStyle(.roundedBorder)
                 .font(font)
                 .focused($focused)
@@ -329,7 +329,7 @@ struct ThreadRenameField: View {
                 .onSubmit { commit(ending: true) }
                 .onExitCommand { done() }
                 .onChange(of: text) { _, _ in failure = nil }
-                .accessibilityLabel("Title")
+                .accessibilityLabel(tr("Title", comment: "A thread's title, the field that renames it and its name."))
             if let words = failure ?? threadRenameRefusal(title: text) {
                 Text(words).font(.caption).foregroundStyle(failure == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
                     .lineLimit(3)
@@ -382,14 +382,14 @@ struct ThreadMessageRow: View {
         VStack(alignment: message.own ? .trailing : .leading, spacing: 2) {
             if !message.grouped {
                 HStack(spacing: 6) {
-                    Text(message.own ? "You" : message.author).font(.caption.bold())
+                    Text(message.own ? tr("You", comment: "One's own message's author, in a thread.") : message.author).font(.caption.bold())
                     Text(TimelineFormat.clock(message.timestamp)).font(.caption).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 4)
             }
             VStack(alignment: .leading, spacing: 4) {
                 if message.deleted {
-                    Text("Message deleted").italic().foregroundStyle(.secondary)
+                    Text(tr("Message deleted", comment: "In place of a deleted message.")).italic().foregroundStyle(.secondary)
                 } else {
                     if !message.plain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && message.files.isEmpty {
                         SelectableText(text: MessageText.attributed(parts: message.parts, markdown: message.markdown, style: look.style))
@@ -432,11 +432,11 @@ struct NewThreadSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetTitle(text: "New Thread").padding(.top, 16)
+            SheetTitle(text: tr("New Thread", comment: "The title of the sheet that starts a thread.")).padding(.top, 16)
             Form {
-                TextField("Title", text: $title, prompt: Text("What is it about?"))
+                TextField(tr("Title", comment: "A thread's title, the field that renames it and its name."), text: $title, prompt: Text(tr("What is it about?", comment: "New Thread: the title field's placeholder.")))
                     .focused($titleFocused)
-                TextField("Message", text: $text, prompt: Text("The first message"), axis: .vertical)
+                TextField(tr("Message", comment: "The name of the field of a message's text."), text: $text, prompt: Text(tr("The first message", comment: "New Thread: the message field's placeholder.")), axis: .vertical)
                     .lineLimit(3...8)
             }
             .formStyle(.grouped)
@@ -447,9 +447,9 @@ struct NewThreadSheet: View {
         }
         .frame(width: 420, height: 320)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel", comment: "The button that closes a sheet without doing anything.")) { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Start Thread") { start() }.disabled(busy || refusal != nil)
+                Button(tr("Start Thread", comment: "New Thread: the button that starts the thread.")) { start() }.disabled(busy || refusal != nil)
             }
         }
         .onAppear { titleFocused = true }

@@ -45,10 +45,10 @@ final class FindModel {
     /// "3 of 12", "No Matches", or nothing while there is nothing to say.
     var position: String {
         if let failure { return failure }
-        if searching && hits.isEmpty { return "Searching…" }
+        if searching && hits.isEmpty { return tr("Searching…", comment: "The find bar in a conversation, while the server is searched.") }
         guard searchable != nil else { return "" }
-        guard let index, !hits.isEmpty else { return searching ? "" : "No Matches" }
-        return "\(index + 1) of \(hits.count)\(cursor != nil ? "+" : "")"
+        guard let index, !hits.isEmpty else { return searching ? "" : tr("No Matches", comment: "The find bar in a conversation, and what VoiceOver hears, when nothing matches.") }
+        return tr("{position} of {count}", ["position": index + 1, "count": "\(hits.count)\(cursor != nil ? "+" : "")"], comment: "The find bar in a conversation: which match shows, of how many. {count} may end in + when there are more.")
     }
 
     // MARK: Showing and closing
@@ -96,7 +96,7 @@ final class FindModel {
                 self.hits = page.hits
                 self.cursor = page.cursor
                 if page.hits.isEmpty {
-                    self.announce("No Matches")
+                    self.announce(tr("No Matches", comment: "The find bar in a conversation, and what VoiceOver hears, when nothing matches."))
                 } else {
                     self.index = 0
                     self.go()
@@ -183,18 +183,18 @@ struct FindBar: View {
                 .accessibilityHidden(true)
             ControlGroup {
                 Button { find.step(-1) } label: { Image(systemName: "chevron.left") }
-                    .help("Find Previous (⇧⌘G)")
-                    .accessibilityLabel("Previous Match")
+                    .help(tr("Find Previous (⇧⌘G)", comment: "The tooltip of the find bar's back arrow, with its key."))
+                    .accessibilityLabel(tr("Previous Match", comment: "What VoiceOver calls the find bar's back arrow."))
                 Button { find.step(1) } label: { Image(systemName: "chevron.right") }
-                    .help("Find Next (⌘G)")
-                    .accessibilityLabel("Next Match")
+                    .help(tr("Find Next (⌘G)", comment: "The tooltip of the find bar's forward arrow, with its key."))
+                    .accessibilityLabel(tr("Next Match", comment: "What VoiceOver calls the find bar's forward arrow."))
             }
             .controlGroupStyle(.navigation)
             .fixedSize()
             .disabled(!find.canStep)
             Spacer(minLength: 0)
-            Button("Done") { find.close() }
-                .help("Done (Escape)")
+            Button(tr("Done", comment: "The button that closes the find bar.")) { find.close() }
+                .help(tr("Done (Escape)", comment: "The tooltip of the find bar's Done button, with its key."))
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
         .glassEffect(.regular, in: .capsule)
@@ -225,8 +225,8 @@ struct FindField: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSSearchField {
         let field = FindSearchField()
-        field.placeholderString = "Find in Conversation"
-        field.setAccessibilityLabel("Find in Conversation")
+        field.placeholderString = tr("Find in Conversation", comment: "The find bar's field, empty, and its name for VoiceOver.")
+        field.setAccessibilityLabel(tr("Find in Conversation", comment: "The find bar's field, empty, and its name for VoiceOver."))
         field.sendsSearchStringImmediately = true
         field.delegate = context.coordinator
         field.stringValue = find.term

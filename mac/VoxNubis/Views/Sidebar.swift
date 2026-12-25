@@ -84,7 +84,7 @@ struct Sidebar: View {
                     Section(isExpanded: $archivedExpanded) {
                         rows(sections.archived, searching: searching)
                     } header: {
-                        header("Archived", badge: sections.archivedBadge, accent: sections.archivedAttention)
+                        header(tr("Archived", comment: "The sidebar's heading over the archived conversations."), badge: sections.archivedBadge, accent: sections.archivedAttention)
                     }
                 }
             }
@@ -155,19 +155,19 @@ struct Sidebar: View {
         let people = list.found.filter { $0.kind == .person }
         let commands = list.found.filter { $0.kind == .command || $0.kind == .setting }
         if !conversations.isEmpty {
-            Section("Conversations") {
+            Section(tr("Conversations", comment: "The sidebar's search: the heading over the conversations found.")) {
                 rows(conversations, searching: true)
             }
         }
         if !people.isEmpty {
-            Section("People") {
+            Section(tr("People", comment: "The sidebar's search: the heading over the people found.")) {
                 ForEach(people, id: \.id) { row in
                     GoToRowView(row: row, chosen: false).tag(FoundTag.tag(row))
                 }
             }
         }
         if !commands.isEmpty {
-            Section("Commands") {
+            Section(tr("Commands", comment: "The sidebar's search: the heading over the commands and settings found.")) {
                 ForEach(commands, id: \.id) { row in
                     GoToRowView(row: row, chosen: false).tag(FoundTag.tag(row))
                 }
@@ -183,7 +183,7 @@ struct Sidebar: View {
                 .modifier(RowDrop(token: row.token, list: list))
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
                     // As in Mail: a swipe right marks it read or unread.
-                    Button(row.unread > 0 ? "Read" : "Unread", systemImage: row.unread > 0 ? "envelope.open" : "envelope.badge") {
+                    Button(row.unread > 0 ? tr("Read", comment: "A conversation's swipe action: marks it read.") : tr("Unread", comment: "A conversation's swipe action: marks it unread."), systemImage: row.unread > 0 ? "envelope.open" : "envelope.badge") {
                         list.toggleRead(row)
                     }
                     .tint(.blue)
@@ -191,15 +191,15 @@ struct Sidebar: View {
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                     // A swipe left archives it.
                     if list.sections.canArchive {
-                        Button(row.archived ? "Unarchive" : "Archive", systemImage: row.archived ? "tray.and.arrow.up" : "archivebox") {
+                        Button(row.archived ? tr("Unarchive", comment: "An archived conversation's action: brings it back to the list.") : tr("Archive", context: "verb", comment: "A conversation's action: moves it out of the list, into Archived."), systemImage: row.archived ? "tray.and.arrow.up" : "archivebox") {
                             list.setArchived(row.token, !row.archived)
                         }
                         .tint(.indigo)
                     }
                 }
                 // VoiceOver's actions: the swipes are its actions already (Read or Unread, Archive); the menu's others.
-                .accessibilityAction(named: row.favorite ? "Remove from Favorites" : "Add to Favorites") { list.setFavorite(row.token, !row.favorite) }
-                .accessibilityAction(named: "Open in New Window") { openWindow(value: row.token) }
+                .accessibilityAction(named: row.favorite ? tr("Remove from Favorites", comment: "A VoiceOver action on a favourite conversation.") : tr("Add to Favorites", comment: "A VoiceOver action on a conversation: makes it a favourite.")) { list.setFavorite(row.token, !row.favorite) }
+                .accessibilityAction(named: tr("Open in New Window", comment: "A conversation's menu item and VoiceOver action: the conversation in a window of its own.")) { openWindow(value: row.token) }
         }
         .onMove(perform: list.reorderable ? { offsets, destination in list.move(in: rows, from: offsets, to: destination) } : nil)
     }
@@ -213,7 +213,9 @@ struct Sidebar: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(badge > 0 ? "\(title), \(badge) \(accent ? "need attention" : "unread")" : title)
+        .accessibilityLabel(badge == 0 ? title : accent
+            ? tr(one: "{title}, {count} needs attention", other: "{title}, {count} need attention", count: Int(badge), ["title": title], comment: "What VoiceOver says of the sidebar's Archived heading when archived conversations mention one or ring. {title} is Archived.")
+            : tr(one: "{title}, {count} unread", other: "{title}, {count} unread", count: Int(badge), ["title": title], comment: "What VoiceOver says of the sidebar's Archived heading with unread archived conversations. {title} is Archived."))
         .contextMenu {
             SortPicker(list: list)
         }
@@ -224,7 +226,7 @@ struct Sidebar: View {
     /// first).
     @ViewBuilder private var messagesSection: some View {
         if !nothingFound {
-            Section("Messages") {
+            Section(tr("Messages", context: "heading", comment: "The sidebar's search: the heading over the messages found.")) {
                 if let hits = list.messageHits {
                     ForEach(hits, id: \.messageId) { hit in
                         MessageHitRow(hit: hit)
@@ -237,7 +239,7 @@ struct Sidebar: View {
                 } else if list.searchingMessages {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
-                        Text("Searching messages…").foregroundStyle(.secondary)
+                        Text(tr("Searching messages…", comment: "The sidebar's search, while the server is searched for messages.")).foregroundStyle(.secondary)
                     }
                     .selectionDisabled()
                 }
@@ -312,11 +314,12 @@ struct FavoritesGrid: View {
             return true
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(rowLabel(row: row, time: time) + (row.notifications == .off ? ". Notifications off" : ""))
+        .accessibilityLabel(rowLabel(row: row, time: time)
+            + (row.notifications == .off ? ". " + tr("Notifications off", comment: "What VoiceOver says at the end of a conversation's row when its notifications are off.") : ""))
         .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { list.selection = row.token }
-        .accessibilityAction(named: "Remove from Favorites") { list.setFavorite(row.token, false) }
-        .accessibilityAction(named: "Open in New Window") { openInWindow(row.token) }
+        .accessibilityAction(named: tr("Remove from Favorites", comment: "A VoiceOver action on a favourite conversation.")) { list.setFavorite(row.token, false) }
+        .accessibilityAction(named: tr("Open in New Window", comment: "A conversation's menu item and VoiceOver action: the conversation in a window of its own.")) { openInWindow(row.token) }
     }
 }
 
@@ -332,16 +335,16 @@ struct ArchiveNote: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "archivebox").foregroundStyle(.secondary)
-                Text("Archived. It comes back when someone writes.").lineLimit(3)
+                Text(tr("Archived. It comes back when someone writes.", comment: "The note after the first archive: an archived conversation comes back to the list when a message comes.")).lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button("Close", systemImage: "xmark", action: close)
+                Button(tr("Close", comment: "The button that closes a notice in the window."), systemImage: "xmark", action: close)
                     .labelStyle(.iconOnly).buttonStyle(.borderless)
-                    .help("Close")
+                    .help(tr("Close", comment: "The button that closes a notice in the window."))
             }
             HStack(spacing: 8) {
-                Button("Change…", action: change)
-                Button("Undo", action: undo)
+                Button(tr("Change…", comment: "The note after the first archive: opens Settings where the setting is."), action: change)
+                Button(tr("Undo", comment: "The note after the first archive: brings the conversation back."), action: undo)
             }
             .controlSize(.small)
             .padding(.leading, 24)
@@ -365,7 +368,7 @@ struct MessageHitRow: View {
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(hit.title), \(time): \(hit.excerpt)")
+        .accessibilityLabel(tr("{title}, {time}: {text}", ["title": hit.title, "time": time, "text": hit.excerpt], comment: "What VoiceOver says of a message found by the sidebar's search. {title} is its conversation, {time} when it was written, {text} its words."))
     }
 }
 
@@ -380,25 +383,25 @@ struct RowMenu: View {
     let leave: (ConversationRow) -> Void
 
     var body: some View {
-        Button("Open in New Window") { openInWindow(row.token) }
+        Button(tr("Open in New Window", comment: "A conversation's menu item and VoiceOver action: the conversation in a window of its own.")) { openInWindow(row.token) }
         Divider()
-        Button(row.unread > 0 ? "Mark as Read" : "Mark as Unread") { list.toggleRead(row) }
-        Toggle("Favorite", isOn: Binding(get: { row.favorite }, set: { list.setFavorite(row.token, $0) }))
-        Picker("Notifications", selection: Binding(get: { row.notifications }, set: { list.setNotifications(row.token, $0) })) {
-            Text("All Messages").tag(Notifications.allMessages)
-            Text("Mentions Only").tag(Notifications.mentionsOnly)
-            Text("Off").tag(Notifications.off)
+        Button(row.unread > 0 ? tr("Mark as Read", comment: "A conversation's menu item.") : tr("Mark as Unread", comment: "A conversation's menu item.")) { list.toggleRead(row) }
+        Toggle(tr("Favorite", comment: "A conversation's menu item, ticked while it is a favourite."), isOn: Binding(get: { row.favorite }, set: { list.setFavorite(row.token, $0) }))
+        Picker(tr("Notifications", comment: "A Conversation menu submenu: which of the conversation's messages notify (All Messages, Mentions Only, Off)."), selection: Binding(get: { row.notifications }, set: { list.setNotifications(row.token, $0) })) {
+            Text(tr("All Messages", comment: "A conversation's notifications: for every message, only when one is mentioned, or none.")).tag(Notifications.allMessages)
+            Text(tr("Mentions Only", comment: "A conversation's notifications: for every message, only when one is mentioned, or none.")).tag(Notifications.mentionsOnly)
+            Text(tr("Off", comment: "A conversation's notifications: for every message, only when one is mentioned, or none.")).tag(Notifications.off)
         }
         Divider()
-        Button("Copy Link") { list.copyLink(row) }
-        Button("Open in Browser") { list.openInBrowser(row) }
+        Button(tr("Copy Link", comment: "A conversation's menu item: copies its link.")) { list.copyLink(row) }
+        Button(tr("Open in Browser", comment: "A conversation's menu item: opens it in Talk's web app.")) { list.openInBrowser(row) }
         if canArchive {
             Divider()
-            Button(row.archived ? "Unarchive" : "Archive") { list.setArchived(row.token, !row.archived) }
+            Button(row.archived ? tr("Unarchive", comment: "An archived conversation's action: brings it back to the list.") : tr("Archive", context: "verb", comment: "A conversation's action: moves it out of the list, into Archived.")) { list.setArchived(row.token, !row.archived) }
         }
         if row.canLeave {
             Divider()
-            Button("Leave Conversation…") { leave(row) }
+            Button(tr("Leave Conversation…", comment: "A conversation's menu item: leaves it, after asking.")) { leave(row) }
         }
     }
 }
@@ -408,7 +411,7 @@ struct SortPicker: View {
     @Bindable var list: ConversationList
 
     var body: some View {
-        Picker("Sort Conversations By", selection: $list.order) {
+        Picker(tr("Sort Conversations By", comment: "A View menu submenu: the order of the sidebar's conversations."), selection: $list.order) {
             ForEach(ListOrder.all, id: \.self) { order in
                 Text(order.title).tag(order)
             }

@@ -22,25 +22,25 @@ struct PersonComposer: View {
                     Text(person.name)
                 }
             } description: {
-                Text("Your first message starts a conversation with \(person.name).")
+                Text(tr("Your first message starts a conversation with {name}.", ["name": person.name], comment: "Under a person's picture before the first message to them. {name} is the person's name."))
             }
             .frame(maxHeight: .infinity)
             HStack(alignment: .bottom, spacing: 6) {
-                TextField("Message", text: $text, axis: .vertical)
+                TextField(tr("Message", comment: "The message field's placeholder, empty."), text: $text, axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1...6)
                     .focused($focused)
                     .onSubmit(send)
                     .disabled(sending)
-                    .accessibilityLabel("Message to \(person.name)")
+                    .accessibilityLabel(tr("Message to {name}", ["name": person.name], comment: "What VoiceOver calls the message field before a first message. {name} is the person's name."))
                 if canSend {
                     Button(action: send) {
                         Image(systemName: "arrow.up.circle.fill").font(.system(size: 22)).symbolRenderingMode(.palette)
                             .foregroundStyle(.white, Color.accentColor)
                     }
                     .buttonStyle(.plain)
-                    .help("Send (Return)")
-                    .accessibilityLabel("Send")
+                    .help(tr("Send (Return)", comment: "The tooltip of the send button, with its key."))
+                    .accessibilityLabel(tr("Send", comment: "What VoiceOver calls the send button."))
                 }
                 if sending { ProgressView().controlSize(.small).padding(.bottom, 3) }
             }

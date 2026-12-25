@@ -34,8 +34,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// Decline's and Answer's words for the categories: the ring's own (Decline or Dismiss, Answer or Join) come with
     /// each ring.
     private var declineTitle = ""
-    private var answerTitle = "Answer"
-    private var videoTitle = "Answer with Video"
+    private var answerTitle = tr("Answer", comment: "An incoming call's button, in its notification.")
+    private var videoTitle = tr("Answer with Video", comment: "An incoming call's button, in its notification.")
 
     // MARK: Posting
 

@@ -32,12 +32,12 @@ struct ContentView: View {
         }
         // Open at Login, asked once after the first sign-in (docs/mac-design.md, "Other parts, briefly"): a yes or no
         // question, so the system's alert, which carries the app's icon by itself (HIG, "Alerts" and "Sheets").
-        .alert("Open \(model.product.name) at login?", isPresented: $account.offerOpenAtLogin) {
-            Button("Open at Login") { account.answerOpenAtLogin(true) }
+        .alert(tr("Open {app} at login?", ["app": model.product.name], comment: "The question asked once after the first sign-in. {app} is Vox Nubis."), isPresented: $account.offerOpenAtLogin) {
+            Button(tr("Open at Login", comment: "The button of the question after the first sign-in, as Settings, General names the setting.")) { account.answerOpenAtLogin(true) }
                 .keyboardShortcut(.defaultAction)
-            Button("Not Now", role: .cancel) { account.answerOpenAtLogin(false) }
+            Button(tr("Not Now", comment: "The button that answers no to a question, for now."), role: .cancel) { account.answerOpenAtLogin(false) }
         } message: {
-            Text("Messages and calls reach this Mac only while \(model.product.name) runs.")
+            Text(tr("Messages and calls reach this Mac only while {app} runs.", ["app": model.product.name], comment: "Below the question asked after the first sign-in, whether to open the app at login. {app} is Vox Nubis."))
         }
     }
 }
@@ -51,9 +51,9 @@ struct NoticeView: View {
 
     var body: some View {
         LabeledContent {
-            Button("Close", systemImage: "xmark", action: close)
+            Button(tr("Close", comment: "The button that closes a notice in the window."), systemImage: "xmark", action: close)
                 .labelStyle(.iconOnly).buttonStyle(.borderless)
-                .help("Close")
+                .help(tr("Close", comment: "The button that closes a notice in the window."))
         } label: {
             Label {
                 Text(text).lineLimit(4).fixedSize(horizontal: false, vertical: true)

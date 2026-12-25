@@ -179,7 +179,7 @@ final class AccountModel {
         guard let certificate else { return }
         self.certificate = nil
         if certificateSigningIn == nil {
-            notice = "Not connected: the certificate of \(certificate.host) is not trusted."
+            notice = tr("Not connected: the certificate of {host} is not trusted.", ["host": certificate.host], comment: "A notice in the sidebar when the server's certificate was not trusted. {host} is the server's name.")
         }
         certificateSigningIn = nil
     }
@@ -205,7 +205,7 @@ final class AccountModel {
         Background.shared.refresh()
         phase = .signIn
         if !toldServer {
-            notice = "Signed out on this Mac. The app password could not be revoked while not connected: remove it in your Nextcloud's settings, Security."
+            notice = tr("Signed out on this Mac. The app password could not be revoked while not connected: remove it in your Nextcloud's settings, Security.", comment: "A notice after signing out while not connected. Security is the name of a page in Nextcloud's personal settings.")
         }
     }
 
@@ -279,7 +279,7 @@ final class AccountModel {
             phase = .signIn
             Log.app.info("account: sign-in needed")
         case .credentialNotKept(let reason):
-            notice = "The credential could not be kept in the Keychain (\(reason)). You will be asked to sign in again at the next start."
+            notice = tr("The credential could not be kept in the Keychain ({reason}). You will be asked to sign in again at the next start.", ["reason": reason], comment: "A notice when the sign-in could not be stored. {reason} is the system's words for why, in English.")
             Log.app.error("account: credential not kept: \(reason, privacy: .public)")
         case .connectFailed:
             connected = false
@@ -300,7 +300,7 @@ final class AccountModel {
         case .signedOutByServer:
             connected = false
             phase = .signIn
-            notice = "The server no longer accepts this sign-in: sign in again."
+            notice = tr("The server no longer accepts this sign-in: sign in again.", comment: "A notice on the sign-in page after the server revoked the app password.")
             Notifier.shared.clear()
             Log.app.info("account: signed out by the server")
         case .ownStatus(let status, let message, let icon, let offered):

@@ -418,19 +418,21 @@ final class CallModel {
     func subtitle(now: Date) -> String {
         switch stage {
         case .idle: return ""
-        case .beforeJoining: return "Not Joined Yet"
-        case .joining: return "Joining"
-        case .failed: return "Could not join"
-        case .ended: return "Ended"
+        case .beforeJoining: return tr("Not Joined Yet", comment: "The call window's subtitle before one has joined the call.")
+        case .joining: return tr("Joining", comment: "The green toolbar button while joining a call.")
+        case .failed: return tr("Could not join", comment: "The call window's subtitle when the call could not be joined.")
+        case .ended: return tr("Ended", comment: "The call window's subtitle once the call ended.")
         case .inCall:
-            if reconnecting { return "Reconnecting" }
-            if people.isEmpty { return "Waiting for Others" }
-            guard let connectedAt else { return "Connecting" }
+            if reconnecting { return tr("Reconnecting", comment: "The call window's subtitle while the call connects again.") }
+            if people.isEmpty { return tr("Waiting for Others", comment: "The call window's subtitle while nobody else is in the call.") }
+            guard let connectedAt else { return tr("Connecting", comment: "The call window's subtitle while the call connects.") }
             let seconds = Int(now.timeIntervalSince(connectedAt))
             let length = seconds >= 3600 ? String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
                                          : String(format: "%d:%02d", seconds / 60, seconds % 60)
             let count = people.count + 1
-            return "\(length) · \(count) \(count == 1 ? "person" : "people")" + (recording ? " · Recording" : "")
+            let line = tr(one: "{length} · {count} person", other: "{length} · {count} people", count: count, ["length": length],
+                          comment: "The call window's subtitle: how long the call has run (12:34) and how many are in it, oneself included.")
+            return recording ? tr("{line} · Recording", ["line": line], comment: "The call window's subtitle while the call is recorded. {line} is how long it has run and how many are in it.") : line
         }
     }
 
@@ -446,7 +448,7 @@ final class CallModel {
                 _ = await AVCaptureDevice.requestAccess(for: .video)
             }
             guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else {
-                cameraProblem = "The camera is not allowed: System Settings, Privacy & Security, Camera"
+                cameraProblem = tr("The camera is not allowed: System Settings, Privacy & Security, Camera", comment: "In the call window, when the camera is not allowed: where macOS allows it, as its System Settings names the places.")
                 cameraOn = false
                 return
             }
@@ -472,7 +474,7 @@ final class CallModel {
     private func cameraStopped(_ why: String) {
         guard cameraOn else { return }
         Log.call.error("camera: stopped: \(why, privacy: .public)")
-        cameraProblem = "The camera stopped: it may have been unplugged or taken by another app"
+        cameraProblem = tr("The camera stopped: it may have been unplugged or taken by another app", comment: "In the call window, when the camera stopped by itself.")
         cameraOn = false
         camera.stop()
         forgetPicture(VideoTiles.own)
@@ -572,7 +574,7 @@ final class CallModel {
 
     /// A tile's name: "You", a participant's, a screen's.
     func name(of key: String) -> String {
-        if key == VideoTiles.own { return "You" }
+        if key == VideoTiles.own { return tr("You", comment: "One's own tile's name in a call.") }
         if let screen = screens[key] { return screen }
         // A screen whose name has not come yet: its sharer's, else "Shared Screen", never "'s screen".
         if key.hasPrefix("screen:") {

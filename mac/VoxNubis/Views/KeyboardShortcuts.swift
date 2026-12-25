@@ -33,7 +33,7 @@ struct KeyboardShortcutsView: View {
                 ContentUnavailableView.search(text: search)
             }
         }
-        .searchable(text: $search, placement: .toolbar, prompt: "Search Shortcuts")
+        .searchable(text: $search, placement: .toolbar, prompt: tr("Search Shortcuts", comment: "The Keyboard Shortcuts window's search field, empty."))
         .frame(minWidth: 420, minHeight: 360)
         .onAppear { menus = ShortcutMenu.read(NSApp.mainMenu) }
     }
@@ -97,7 +97,7 @@ struct ShortcutMenu: Identifiable {
         case "\t", "\u{19}": key = "⇥"
         case "\r": key = "↩"
         case "\u{1B}": key = "⎋"
-        case " ": key = "Space"
+        case " ": key = tr("Space", comment: "The space bar, as a key in the Keyboard Shortcuts window.")
         case String(Character(UnicodeScalar(NSUpArrowFunctionKey)!)): key = "↑"
         case String(Character(UnicodeScalar(NSDownArrowFunctionKey)!)): key = "↓"
         case String(Character(UnicodeScalar(NSLeftArrowFunctionKey)!)): key = "←"

@@ -10,8 +10,9 @@ every platform: one `<language>.po` per language, made from `vox-nubis.pot`, whi
                                   translators, and how much of each language is translated
     po/i18n.py languages          the languages offered: those with 95% of their texts translated
     po/i18n.py mo DIRECTORY       compile DIRECTORY/<language>/LC_MESSAGES/vox-nubis.mo, for Linux
-    po/i18n.py apple DIRECTORY    write the Mac's tables into DIRECTORY, <language>.lproj/VoxNubis.strings and
-                                  .stringsdict, for the languages offered and English (the Mac's build, later)
+    po/i18n.py apple DIRECTORY    write the Mac's tables into DIRECTORY, <language>.lproj/VoxNubis.strings,
+                                  .stringsdict and InfoPlist.strings, for the languages offered and English (the
+                                  Mac's build, mac/build-rust.sh)
     po/i18n.py desktop IN OUT     write the desktop entry IN with its Comment and Keywords in every language, as OUT
 
 The text in English is the key (gettext's msgid) on every platform, with a context where one English text has two
@@ -95,6 +96,17 @@ DESKTOP_ENTRIES = [ROOT / "linux/packaging/dev.hviid.VoxNubis.desktop"]
 DESKTOP_ENTRY_COMMENTS = {
     "Comment": "The app's one-line description in the desktop's list of apps and its search, under the name Vox Nubis.",
     "Keywords": "Words the desktop's app search finds Vox Nubis by. Keep the semicolons: each ends one word or phrase.",
+}
+
+# The Mac's Info.plist texts macOS shows itself: its questions for the camera, microphone, Focus and local network, and
+# the About panel's copyright line (`apple` writes them as InfoPlist.strings).
+INFO_PLIST = ROOT / "mac/Config/Info.plist"
+INFO_PLIST_COMMENTS = {
+    "NSCameraUsageDescription": "macOS's question whether Vox Nubis may use the camera, under the question itself.",
+    "NSMicrophoneUsageDescription": "macOS's question whether Vox Nubis may use the microphone, under the question itself.",
+    "NSFocusStatusUsageDescription": "macOS's question whether Vox Nubis may know whether a Focus is on.",
+    "NSLocalNetworkUsageDescription": "macOS's question whether Vox Nubis may reach the local network.",
+    "NSHumanReadableCopyright": "The About panel's line under the version: the non-affiliation notice. Keep the names.",
 }
 
 class Entry:
@@ -284,7 +296,16 @@ def extract():
         for line in desktop_entry_lines(entry):
             key, _, value = line.partition("=")
             add(found, problems, value, None, None, DESKTOP_ENTRY_COMMENTS[key], f"{entry.relative_to(ROOT)} ({key})")
+    for key, value in info_plist_texts():
+        add(found, problems, value, None, None, INFO_PLIST_COMMENTS[key], f"{INFO_PLIST.relative_to(ROOT)} ({key})")
     return found, problems
+
+
+def info_plist_texts():
+    """The Info.plist's texts macOS shows, by their key, in the file's order."""
+    with INFO_PLIST.open("rb") as file:
+        info = plistlib.load(file)
+    return [(key, info[key]) for key in info if key in INFO_PLIST_COMMENTS]
 
 
 def desktop_entry_lines(path):
@@ -527,7 +548,8 @@ def strings_file(pairs):
 def command_apple(directory):
     """The Mac's tables, in DIRECTORY, a folder its app target carries whole as its resources:
     `<language>.lproj/VoxNubis.strings` and `VoxNubis.stringsdict`, every text tr() looks up, by its key (the English,
-    or its context and the English joined by U+0004), the plurals in the .stringsdict by CLDR's form names. An app's
+    or its context and the English joined by U+0004), the plurals in the .stringsdict by CLDR's form names, and `InfoPlist.strings`, the Info.plist's texts macOS shows
+    (its questions for the camera and the rest, the About panel's line) by their Info.plist key. An app's
     localizations are its bundle's `.lproj` folders, so only the languages offered get them, and English, which keeps a
     Mac whose first language is English and second one of those in English."""
     found, _ = extract()
@@ -548,6 +570,8 @@ def command_apple(directory):
                 variable.update(dict(zip(names, translations[key])))
                 dictionary[key] = {"NSStringLocalizedFormatKey": "%#@count@", "count": variable}
         (folder / f"{APPLE_TABLE}.stringsdict").write_bytes(stringsdict(dictionary))
+        info = [(key, translations[value][0]) for key, value in info_plist_texts() if translations.get(value)]
+        (folder / "InfoPlist.strings").write_text(strings_file(info), encoding="utf-8")
     return 0
 
 

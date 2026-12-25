@@ -29,8 +29,8 @@ struct VoiceMessagePlayer: View {
             }
             .buttonStyle(.plain)
             .disabled(recording == nil && playback.failed.contains(file.id))
-            .help(playing ? "Pause" : "Play")
-            .accessibilityLabel(playing ? "Pause" : "Play")
+            .help(playing ? tr("Pause", comment: "The button that pauses a voice message.") : tr("Play", comment: "The button that plays a voice message."))
+            .accessibilityLabel(playing ? tr("Pause", comment: "The button that pauses a voice message.") : tr("Play", comment: "The button that plays a voice message."))
             Waveform(levels: recording?.levels ?? Array(repeating: 0.15, count: Self.bars), progress: progress, colour: look.text)
                 .frame(width: CGFloat(Self.bars) * 4, height: 24)
                 .contentShape(Rectangle())
@@ -48,7 +48,7 @@ struct VoiceMessagePlayer: View {
         .onDrag { context.table.dragProvider(file) }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityWords(recording))
-        .accessibilityAction(named: playing ? "Pause" : "Play") { playback.toggle(file, table: context.table) }
+        .accessibilityAction(named: playing ? tr("Pause", comment: "The button that pauses a voice message.") : tr("Play", comment: "The button that plays a voice message.")) { playback.toggle(file, table: context.table) }
         .task(id: file.id) { await playback.load(file, table: context.table) }
     }
 
@@ -62,8 +62,8 @@ struct VoiceMessagePlayer: View {
     }
 
     private func accessibilityWords(_ recording: VoicePlayback.Recording?) -> String {
-        guard let recording else { return "Voice message" }
-        return "Voice message, \(Self.words(recording.duration))"
+        guard let recording else { return tr("Voice message", comment: "What VoiceOver calls a voice message in the timeline before its length is known.") }
+        return tr("Voice message, {length}", ["length": Self.words(recording.duration)], comment: "What VoiceOver calls a voice message in the timeline. {length} is how long it plays, 0:07.")
     }
 
     /// A click or a drag's end on the waveform: there, while this one is the one playing or paused.

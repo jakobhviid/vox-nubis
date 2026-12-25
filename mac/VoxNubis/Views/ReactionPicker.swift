@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import VoxCore
 
 /// Add Reaction…'s popover (docs/mac-design.md, "Reactions"): the six quick reactions (the person's most used, then
 /// Talk's usual ones, from the core), a search field into the full emoji set, and the set under it. The search field
@@ -28,11 +29,11 @@ struct ReactionPicker: View {
                     }
                 }
             }
-            TextField("Search Emoji", text: $query)
+            TextField(tr("Search Emoji", comment: "The reaction picker's search field, empty, and its name for VoiceOver."), text: $query)
                 .textFieldStyle(.roundedBorder)
                 .focused($searching)
                 .onSubmit { if let first = found.first { pick(first.emoji) } }
-                .accessibilityLabel("Search Emoji")
+                .accessibilityLabel(tr("Search Emoji", comment: "The reaction picker's search field, empty, and its name for VoiceOver."))
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(30), spacing: 2), count: 8), spacing: 2) {
                     ForEach(found, id: \.emoji) { entry in
@@ -48,12 +49,12 @@ struct ReactionPicker: View {
             .frame(height: 170)
             .overlay {
                 if found.isEmpty {
-                    Text("No Emoji Found").foregroundStyle(.secondary)
+                    Text(tr("No Emoji Found", comment: "The reaction picker when its search finds nothing.")).foregroundStyle(.secondary)
                 }
             }
             if let remove {
                 Divider()
-                Button("No Emoji", action: remove)
+                Button(tr("No Emoji", comment: "The emoji picker's button that takes a conversation's emoji away."), action: remove)
                     .buttonStyle(.borderless)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }

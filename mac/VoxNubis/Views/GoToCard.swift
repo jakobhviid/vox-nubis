@@ -43,7 +43,7 @@ struct GoToCard: View {
         .shadow(color: .black.opacity(0.18), radius: 24, y: 10)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
-        .accessibilityLabel("Go To")
+        .accessibilityLabel(tr("Go To", comment: "What VoiceOver calls Go To's card, the search for conversations, people and commands."))
         .onChange(of: model.selected) { _, _ in
             if let row = model.selectedRow { AccessibilityNotification.Announcement(row.spoken).post() }
         }
@@ -60,7 +60,7 @@ struct GoToCard: View {
                 .font(.title3).foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             if model.mode == .messages {
-                Chip(text: "Messages")
+                Chip(text: tr("Messages", comment: "The chip before Go To's field in message mode, where it searches messages."))
                 if let chip = model.chip { Chip(text: chip) }
             }
             TextField(palettePlaceholder(messages: model.mode == .messages), text: $model.text, selection: $selection,
@@ -146,7 +146,7 @@ struct GoToCard: View {
                                 model.selected = index
                                 model.activate()
                             }
-                            .accessibilityAction(named: "Show Actions") {
+                            .accessibilityAction(named: tr("Show Actions", comment: "Go To, a VoiceOver action on a conversation or person: show what can be done with it.")) {
                                 guard row.kind == .conversation || row.kind == .person else { return }
                                 model.selected = index
                                 _ = model.showActions()
@@ -262,7 +262,7 @@ struct GoToRowView: View {
             if let conversation = row.conversation, row.kind == .conversation {
                 if conversation.archived {
                     Image(systemName: "archivebox").font(.caption).foregroundStyle(.secondary)
-                        .help("Archived")
+                        .help(tr("Archived", comment: "The tooltip of the box on an archived conversation's row in Go To."))
                 }
                 if !conversation.capsule.isEmpty { Badge(text: conversation.capsule, accent: conversation.badgeAccent) }
             }

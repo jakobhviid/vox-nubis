@@ -15,7 +15,7 @@ struct AccountFoot: View {
             Button(MenuCommand.title("status-message")) { account.editingStatusMessage = true }
                 .disabled(!account.canSetStatus)
             Divider()
-            SettingsLink { Text("Settings…") }
+            SettingsLink { Text(tr("Settings…", comment: "The account menu's item that opens Settings, as the app menu names it.")) }
         } label: {
             HStack(spacing: 8) {
                 PictureCircle(drawn: picture, fallback: .initials(account.details?.displayName ?? ""), size: 28)
@@ -34,8 +34,8 @@ struct AccountFoot: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .help("Account")
-        .accessibilityLabel("\(account.details?.displayName ?? "Account"), \(statusLine)")
+        .help(tr("Account", comment: "The tooltip of one's name and status at the sidebar's foot, a menu."))
+        .accessibilityLabel("\(account.details?.displayName ?? tr("Account", comment: "The tooltip of one's name and status at the sidebar's foot, a menu.")), \(statusLine)")
         .task(id: "\(account.connected):\(colorScheme == .dark)") {
             guard account.connected else { return }
             picture = await Pictures.shared.own(dark: colorScheme == .dark, points: 28, account: account.account)
@@ -54,7 +54,7 @@ struct StatusPicker: View {
     let account: AccountModel
 
     var body: some View {
-        Picker("Status", selection: Binding(get: { account.status ?? .offline }, set: { account.setStatus($0) })) {
+        Picker(tr("Status", comment: "The app menu's submenu, and its list, that set one's status (Online, Away and the rest)."), selection: Binding(get: { account.status ?? .offline }, set: { account.setStatus($0) })) {
             // The titles are Go To's commands' (status-online and the rest), so the menu and Go To say the same.
             Text(MenuCommand.title("status-online")).tag(Status.online)
             Text(MenuCommand.title("status-away")).tag(Status.away)
@@ -109,8 +109,9 @@ struct StatusMessageSheet: View {
                         .frame(width: 30, height: 26)
                     }
                     .buttonStyle(.borderless)
-                    .help("Choose an Emoji")
-                    .accessibilityLabel(icon.map { "Emoji: \(EmojiSet.name($0))" } ?? "Choose an Emoji")
+                    .help(tr("Choose an Emoji", comment: "The button before the status message field, its tooltip and its name for VoiceOver."))
+                    .accessibilityLabel(icon.map { tr("Emoji: {name}", ["name": EmojiSet.name($0)], comment: "What VoiceOver calls the status message's emoji button with an emoji chosen. {name} is the emoji's name.") }
+                                        ?? tr("Choose an Emoji", comment: "The button before the status message field, its tooltip and its name for VoiceOver."))
                     .popover(isPresented: $choosingEmoji, arrowEdge: .bottom) {
                         ReactionPicker(quick: [], pick: { emoji in
                             icon = emoji
@@ -120,22 +121,22 @@ struct StatusMessageSheet: View {
                             choosingEmoji = false
                         })
                     }
-                    TextField("Status Message", text: $message, prompt: Text("What's your status?"))
+                    TextField(tr("Status Message", comment: "The name of the status message field."), text: $message, prompt: Text(tr("What's your status?", comment: "The status message field's placeholder.")))
                         .labelsHidden()
                         .onSubmit(set)
                 }
-                Picker("Clear After", selection: $clearChoice) {
+                Picker(tr("Clear After", comment: "Set Status Message: when the status message goes away (Don't clear, 30 minutes, ...)."), selection: $clearChoice) {
                     ForEach(Array(choices.enumerated()), id: \.offset) { index, title in
                         Text(title).tag(index)
                     }
                 }
             } header: {
-                Text("Set Status Message").font(.title3.bold()).foregroundStyle(.primary)
+                Text(tr("Set Status Message", comment: "The title of the sheet that sets one's status message.")).font(.title3.bold()).foregroundStyle(.primary)
                     .frame(maxWidth: .infinity)
                     .accessibilityAddTraits(.isHeader)
             }
             if !suggestions.isEmpty {
-                Section("Suggestions") {
+                Section(tr("Suggestions", comment: "Set Status Message: the server's suggested status messages.")) {
                     ForEach(suggestions, id: \.id) { suggestion in
                         Button { pick(suggestion) } label: {
                             HStack(spacing: 10) {
@@ -171,15 +172,15 @@ struct StatusMessageSheet: View {
         }
         .task { await load() }
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: done) }
+            ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel", comment: "The button that closes a sheet without doing anything."), action: done) }
             ToolbarItem(placement: .destructiveAction) {
-                Button("Clear Message") {
+                Button(tr("Clear Message", comment: "Set Status Message: the button that removes one's status message.")) {
                     done()
                     account.clearStatusMessage()
                 }
                 .disabled(!hasMessage)
             }
-            ToolbarItem(placement: .confirmationAction) { Button("Set", action: set) }
+            ToolbarItem(placement: .confirmationAction) { Button(tr("Set", comment: "Set Status Message: the button that sets the status message."), action: set) }
         }
     }
 

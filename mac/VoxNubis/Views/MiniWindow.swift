@@ -83,10 +83,10 @@ final class MiniWindow: NSObject, NSWindowDelegate {
         let largest = miniSize(width: 10_000)
         panel.contentMinSize = NSSize(width: smallest.first, height: smallest.second)
         panel.contentMaxSize = NSSize(width: largest.first, height: largest.second)
-        panel.title = "Call"
+        panel.title = tr("Call", context: "window", comment: "The call window's title in the Window menu.")
         panel.delegate = self
         panel.contentView = FirstClickHostingView(rootView: MiniCallPanel())
-        panel.setAccessibilityLabel("Call")
+        panel.setAccessibilityLabel(tr("Call", context: "window", comment: "The call window's title in the Window menu."))
         return panel
     }
 
@@ -328,7 +328,7 @@ private struct MiniCallPanel: View {
             .onChanged { _ in MiniWindow.shared.dragMoved() }
             .onEnded { _ in MiniWindow.shared.dragEnded() })
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(model.plan?.name ?? "Call")
+        .accessibilityLabel(model.plan?.name ?? tr("Call", context: "window", comment: "The call window's title in the Window menu."))
         .onHover { inside in
             hovering = inside
             if inside { reveal() } else { hideLater() }
@@ -397,7 +397,7 @@ private struct MiniCallPanel: View {
                 pill {
                     HStack(spacing: 4) {
                         if model.recording {
-                            Circle().fill(.red).frame(width: 8, height: 8).accessibilityLabel("Recording")
+                            Circle().fill(.red).frame(width: 8, height: 8).accessibilityLabel(tr("Recording", comment: "What VoiceOver calls the red dot while the call is recorded."))
                         }
                         Text(callLength(seconds: UInt64(max(0, context.date.timeIntervalSince(connectedAt))))).monospacedDigit()
                     }
@@ -416,24 +416,24 @@ private struct MiniCallPanel: View {
 
     private var controls: some View {
         HStack(spacing: 8) {
-            round(model.muted ? "mic.slash.fill" : "mic.fill", model.muted ? "Unmute" : "Mute", tag: 0) { model.setMuted(!model.muted) }
+            round(model.muted ? "mic.slash.fill" : "mic.fill", model.muted ? tr("Unmute", comment: "A call's button that turns the microphone on.") : tr("Mute", comment: "A call's button that turns the microphone off."), tag: 0) { model.setMuted(!model.muted) }
                 .disabled(model.stage != .inCall)
-            round(model.cameraOn ? "video.fill" : "video.slash.fill", model.cameraOn ? "Turn Camera Off" : "Turn Camera On", tag: 1) {
+            round(model.cameraOn ? "video.fill" : "video.slash.fill", model.cameraOn ? tr("Turn Camera Off", comment: "The conversation's toolbar button during a call.") : tr("Turn Camera On", comment: "The conversation's toolbar button during a call."), tag: 1) {
                 Task { await model.setCamera(!model.cameraOn) }
             }
             .disabled(model.stage != .inCall)
-            round(model.ownHand > 0 ? "hand.raised.slash.fill" : "hand.raised.fill", model.ownHand > 0 ? "Lower Hand" : "Raise Hand", tag: 2) {
+            round(model.ownHand > 0 ? "hand.raised.slash.fill" : "hand.raised.fill", model.ownHand > 0 ? tr("Lower Hand", comment: "A call's button: put one's raised hand down.") : tr("Raise Hand", comment: "A call's button: ask to speak."), tag: 2) {
                 model.raiseHand(model.ownHand == 0)
             }
             .disabled(model.stage != .inCall)
             if model.sharing != nil {
-                Button("Stop") { model.stopSharing() }
+                Button(tr("Stop", comment: "The small call window's button that stops sharing one's screen.")) { model.stopSharing() }
                     .buttonStyle(.borderedProminent)
                     .tint(.red)
                     .focused($focusedControl, equals: 3)
-                    .help("Stop Sharing")
+                    .help(tr("Stop Sharing", comment: "A Call menu item while one's screen is shared."))
             }
-            round("arrow.up.left.and.arrow.down.right", "Back to Call", tag: 4) { model.showCall() }
+            round("arrow.up.left.and.arrow.down.right", tr("Back to Call", comment: "The small call window's button that opens the call window again."), tag: 4) { model.showCall() }
             // Solid red, as the call window's Leave: a fill, since tinted glass turns grey in a window that is not key,
             // and this panel never is.
             Button {
@@ -445,8 +445,8 @@ private struct MiniCallPanel: View {
             .background(Color.red, in: .capsule)
             .contentShape(.capsule)
             .focused($focusedControl, equals: 5)
-            .help("Leave (⇧⌘H)")
-            .accessibilityLabel("Leave")
+            .help(tr("Leave (⇧⌘H)", comment: "The tooltip of a call's red button that leaves the call, with its key."))
+            .accessibilityLabel(tr("Leave", comment: "What VoiceOver calls a call's red button that leaves the call."))
         }
         .padding(6)
         // The capsule's glass is a layer behind the buttons, not an effect around them: Leave's red fill inside a glass

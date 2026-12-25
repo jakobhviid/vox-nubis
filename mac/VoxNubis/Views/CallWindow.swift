@@ -19,7 +19,7 @@ struct CallWindowView: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             stage
-                .navigationTitle(model.plan?.name ?? "Call")
+                .navigationTitle(model.plan?.name ?? tr("Call", context: "window", comment: "The call window's title in the Window menu."))
                 .navigationSubtitle(model.subtitle(now: context.date))
         }
         .frame(minWidth: 480, minHeight: 360)
@@ -36,14 +36,14 @@ struct CallWindowView: View {
         .preferredColorScheme(.dark)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Picker("Layout", selection: Binding(get: { model.layout }, set: { model.setLayout($0) })) {
-                    Label("Grid", systemImage: "square.grid.2x2").tag(CallLayout.grid)
-                    Label("Speaker View", systemImage: "rectangle.inset.topleft.filled").tag(CallLayout.speaker)
+                Picker(tr("Layout", comment: "The call window's choice between Grid and Speaker View."), selection: Binding(get: { model.layout }, set: { model.setLayout($0) })) {
+                    Label(tr("Grid", comment: "A call's layout: everyone in tiles of one size."), systemImage: "square.grid.2x2").tag(CallLayout.grid)
+                    Label(tr("Speaker View", comment: "A call's layout: the one who speaks, large."), systemImage: "rectangle.inset.topleft.filled").tag(CallLayout.speaker)
                 }
                 .pickerStyle(.segmented)
                 .labelStyle(.iconOnly)
                 .disabled(model.stage != .inCall)
-                .help("Grid (⌥⌘1) or Speaker View (⌥⌘2)")
+                .help(tr("Grid (⌥⌘1) or Speaker View (⌥⌘2)", comment: "The tooltip of the call window's layout choice, with its keys."))
             }
         }
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
@@ -67,11 +67,11 @@ struct CallWindowView: View {
         .sheet(isPresented: Binding(get: { model.stage == .beforeJoining }, set: { shown in if !shown && model.stage == .beforeJoining { model.hangUp() } })) {
             BeforeJoiningSheet(model: model)
         }
-        .confirmationDialog("End the call for everyone?", isPresented: $model.askingEnd) {
-            Button("End Call for Everyone", role: .destructive) { model.endForEveryone() }
-            Button("Cancel", role: .cancel) {}
+        .confirmationDialog(tr("End the call for everyone?", comment: "The question before a moderator ends the call for everyone."), isPresented: $model.askingEnd) {
+            Button(tr("End Call for Everyone", comment: "A moderator's way to end a call, for every participant."), role: .destructive) { model.endForEveryone() }
+            Button(tr("Cancel", comment: "The button that closes a question without doing anything."), role: .cancel) {}
         } message: {
-            Text("Everyone in \u{201C}\(model.plan?.name ?? "")\u{201D} leaves the call.")
+            Text(tr("Everyone in “{name}” leaves the call.", ["name": model.plan?.name ?? ""], comment: "Below the question before a moderator ends the call for everyone. {name} is the conversation's name."))
         }
         .onAppear { CallWindowWatch.shared.windowOpen = true }
         .onDisappear { model.windowClosed() }
@@ -85,7 +85,7 @@ struct CallWindowView: View {
         switch model.stage {
         case .failed(let words), .ended(let words):
             ContentUnavailableView {
-                Label(model.stage == .ended(words) ? "The Call Ended" : "Could Not Join", systemImage: "phone.down")
+                Label(model.stage == .ended(words) ? tr("The Call Ended", comment: "The call window once the call ended.") : tr("Could Not Join", comment: "The call window when the call could not be joined."), systemImage: "phone.down")
             } description: {
                 Text(words)
             }
@@ -107,7 +107,7 @@ struct CallWindowView: View {
             VStack(spacing: 10) {
                 if let own { tile(own).frame(width: 300, height: 170) }
                 Text(model.plan?.name ?? "").font(.title2.weight(.semibold))
-                Text(model.stage == .inCall ? "Waiting for others to join" : "Joining").foregroundStyle(.secondary)
+                Text(model.stage == .inCall ? tr("Waiting for others to join", comment: "The call window's stage while nobody else is in the call.") : tr("Joining", comment: "The green toolbar button while joining a call.")).foregroundStyle(.secondary)
             }
         case .solo(let other, let own):
             let corner = min(240, max(120, size.width / 4))
@@ -164,8 +164,8 @@ struct CallWindowView: View {
                     Image(systemName: model.muted ? "mic.slash.fill" : "mic.fill").font(.title3).frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
-                .help(model.muted ? "Unmute (⇧⌘M)" : "Mute (⇧⌘M)")
-                .accessibilityLabel(model.muted ? "Unmute" : "Mute")
+                .help(model.muted ? tr("Unmute (⇧⌘M)", comment: "The tooltip of the call window's microphone button, with its key.") : tr("Mute (⇧⌘M)", comment: "The tooltip of the call window's microphone button, with its key."))
+                .accessibilityLabel(model.muted ? tr("Unmute", comment: "A call's button that turns the microphone on.") : tr("Mute", comment: "A call's button that turns the microphone off."))
                 .disabled(model.stage != .inCall)
                 DevicesMenu(model: model)
             }
@@ -177,24 +177,24 @@ struct CallWindowView: View {
                     Image(systemName: model.cameraOn ? "video.fill" : "video.slash.fill").font(.title3).frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
-                .help(model.cameraOn ? "Turn Camera Off (⇧⌘O)" : "Turn Camera On (⇧⌘O)")
-                .accessibilityLabel(model.cameraOn ? "Turn Camera Off" : "Turn Camera On")
+                .help(model.cameraOn ? tr("Turn Camera Off (⇧⌘O)", comment: "The tooltip of the toolbar's camera button during a call, with its key.") : tr("Turn Camera On (⇧⌘O)", comment: "The tooltip of the toolbar's camera button during a call, with its key."))
+                .accessibilityLabel(model.cameraOn ? tr("Turn Camera Off", comment: "The conversation's toolbar button during a call.") : tr("Turn Camera On", comment: "The conversation's toolbar button during a call."))
                 CamerasMenu(model: model)
             }
             .glassEffect(.regular.interactive(), in: .capsule)
             round(model.sharing == nil ? "rectangle.on.rectangle" : "rectangle.on.rectangle.slash",
-                  help: model.sharing == nil ? "Share Screen (⇧⌘E)" : "Stop Sharing (⇧⌘E)") {
+                  help: model.sharing == nil ? tr("Share Screen (⇧⌘E)", comment: "The tooltip of the call window's screen button, with its key. VoiceOver says the words before the parenthesis.") : tr("Stop Sharing (⇧⌘E)", comment: "The tooltip of the call window's screen button, with its key. VoiceOver says the words before the parenthesis.")) {
                 if model.sharing == nil { model.startSharing() } else { model.stopSharing() }
             }
             .disabled(model.stage != .inCall)
             round(model.ownHand > 0 ? "hand.raised.fill" : "hand.raised",
-                  help: model.ownHand > 0 ? "Lower Hand (⇧⌘Y)" : "Raise Hand (⇧⌘Y)") {
+                  help: model.ownHand > 0 ? tr("Lower Hand (⇧⌘Y)", comment: "The tooltip of the call window's hand button, with its key. VoiceOver says the words before the parenthesis.") : tr("Raise Hand (⇧⌘Y)", comment: "The tooltip of the call window's hand button, with its key. VoiceOver says the words before the parenthesis.")) {
                 model.raiseHand(model.ownHand == 0)
             }
             .disabled(model.stage != .inCall)
             Menu {
-                Button("Video Effects…") { SystemCaptureMenus.show(.videoEffects, camera: Devices.camera(named: SettingsModel.shared.app.camera)) }
-                Button("Show Mini Window") { MiniWindow.shared.show() }
+                Button(tr("Video Effects…", comment: "The call window's menu item that opens macOS's Video Effects, as macOS names them.")) { SystemCaptureMenus.show(.videoEffects, camera: Devices.camera(named: SettingsModel.shared.app.camera)) }
+                Button(tr("Show Mini Window", comment: "The call window's menu item that shows the small call window.")) { MiniWindow.shared.show() }
                     .disabled(model.stage != .inCall)
             } label: {
                 Image(systemName: "ellipsis").font(.title3).frame(width: 44, height: 44)
@@ -203,7 +203,7 @@ struct CallWindowView: View {
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .glassEffect(.regular.interactive(), in: .circle)
-            .help("More")
+            .help(tr("More", comment: "The tooltip of the call window's menu button."))
             HStack(spacing: 0) {
                 Button {
                     model.hangUp()
@@ -211,18 +211,18 @@ struct CallWindowView: View {
                     Image(systemName: "phone.down.fill").font(.title3).foregroundStyle(.white).frame(width: 56, height: 44)
                 }
                 .buttonStyle(.plain)
-                .help("Leave (⇧⌘H)")
-                .accessibilityLabel("Leave")
+                .help(tr("Leave (⇧⌘H)", comment: "The tooltip of a call's red button that leaves the call, with its key."))
+                .accessibilityLabel(tr("Leave", comment: "What VoiceOver calls a call's red button that leaves the call."))
                 if model.canEndForEveryone {
                     Menu {
-                        Button("End Call for Everyone…") { model.askEndForEveryone() }
+                        Button(tr("End Call for Everyone…", comment: "The menu beside a call's red button: ends the call for every participant, after asking.")) { model.askEndForEveryone() }
                     } label: {
                         Image(systemName: "chevron.up").font(.caption.weight(.semibold)).foregroundStyle(.white).frame(width: 24, height: 44)
                     }
                     .menuStyle(.button)
                     .buttonStyle(.plain)
                     .menuIndicator(.hidden)
-                    .help("End Call for Everyone")
+                    .help(tr("End Call for Everyone", comment: "A moderator's way to end a call, for every participant."))
                 }
             }
             .glassEffect(.regular.tint(.red).interactive(), in: .capsule)
@@ -252,8 +252,8 @@ struct CallWindowView: View {
     private var mutedNotice: some View {
         HStack(spacing: 12) {
             Image(systemName: "mic.slash.fill").foregroundStyle(.red)
-            Text("You are muted")
-            Button("Unmute") { model.unmuteFromNotice() }
+            Text(tr("You are muted", comment: "The notice in the call window when one speaks while muted."))
+            Button(tr("Unmute", comment: "A call's button that turns the microphone on.")) { model.unmuteFromNotice() }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
         }
@@ -272,14 +272,14 @@ private struct DevicesMenu: View {
 
     var body: some View {
         Menu {
-            Section("Microphone") {
-                device("System Default", chosen: settings.app.microphone.isEmpty) { model.choose(microphone: "") }
+            Section(tr("Microphone", comment: "The heading over the microphones, in a call's menus and the join sheet.")) {
+                device(tr("System Default", comment: "Settings, Audio and Video: a device choice that follows the system's."), chosen: settings.app.microphone.isEmpty) { model.choose(microphone: "") }
                 ForEach(Devices.microphones(), id: \.self) { name in
                     device(name, chosen: settings.app.microphone == name) { model.choose(microphone: name) }
                 }
             }
-            Section("Speakers") {
-                device("System Default", chosen: settings.app.speakers.isEmpty) { model.choose(speakers: "") }
+            Section(tr("Speakers", comment: "The heading over the speakers, in a call's menus and the join sheet.")) {
+                device(tr("System Default", comment: "Settings, Audio and Video: a device choice that follows the system's."), chosen: settings.app.speakers.isEmpty) { model.choose(speakers: "") }
                 ForEach(Devices.speakers().map(\.name), id: \.self) { name in
                     device(name, chosen: settings.app.speakers == name) { model.choose(speakers: name) }
                 }
@@ -290,7 +290,7 @@ private struct DevicesMenu: View {
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
-        .help("Microphone and Speakers")
+        .help(tr("Microphone and Speakers", comment: "The tooltip of the call window's menu of microphones and speakers."))
     }
 
     private func device(_ name: String, chosen: Bool, choose: @escaping () -> Void) -> some View {
@@ -306,21 +306,21 @@ private struct CamerasMenu: View {
 
     var body: some View {
         Menu {
-            Section("Camera") {
-                Toggle("System Default", isOn: Binding(get: { settings.app.camera.isEmpty }, set: { if $0 { model.choose(camera: "") } }))
+            Section(tr("Camera", comment: "The heading over the cameras, in a call's menu.")) {
+                Toggle(tr("System Default", comment: "Settings, Audio and Video: a device choice that follows the system's."), isOn: Binding(get: { settings.app.camera.isEmpty }, set: { if $0 { model.choose(camera: "") } }))
                 ForEach(Devices.cameras(), id: \.self) { name in
                     Toggle(name, isOn: Binding(get: { settings.app.camera == name }, set: { if $0 { model.choose(camera: name) } }))
                 }
             }
             Divider()
-            Button("Video Effects…") { SystemCaptureMenus.show(.videoEffects, camera: Devices.camera(named: settings.app.camera)) }
+            Button(tr("Video Effects…", comment: "The call window's menu item that opens macOS's Video Effects, as macOS names them.")) { SystemCaptureMenus.show(.videoEffects, camera: Devices.camera(named: settings.app.camera)) }
         } label: {
             Image(systemName: "chevron.up").font(.caption.weight(.semibold)).frame(width: 26, height: 44)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
-        .help("Cameras and Video Effects")
+        .help(tr("Cameras and Video Effects", comment: "The tooltip of the call window's menu of cameras."))
     }
 }
 
@@ -372,7 +372,10 @@ private struct TileFrame<Picture: View>: View {
             .animation(.easeOut(duration: 0.15), value: speaking)
             .contentShape(RoundedRectangle(cornerRadius: 14))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(name)\(muted ? ", muted" : "")\(speaking ? ", speaking" : "")\(hand.isEmpty ? "" : ", \(hand)")")
+            .accessibilityLabel(([name]
+                + (muted ? [tr("muted", comment: "What VoiceOver adds after a call tile's name while that person's microphone is off.")] : [])
+                + (speaking ? [tr("speaking", comment: "What VoiceOver adds after a call tile's name while that person speaks.")] : [])
+                + (hand.isEmpty ? [] : [hand])).joined(separator: ", "))
             .accessibilityAddTraits(.isButton)
     }
 }
@@ -383,11 +386,11 @@ private struct OwnTile: View {
 
     var body: some View {
         let me = AppModel.shared.account.details
-        TileFrame(name: "You", muted: model.muted, speaking: model.ownSpeaking && !model.muted, hand: model.ownHandWords, handNumber: model.ownHand) {
+        TileFrame(name: tr("You", comment: "One's own tile's name in a call."), muted: model.muted, speaking: model.ownSpeaking && !model.muted, hand: model.ownHandWords, handNumber: model.ownHand) {
             if model.cameraOn && model.pictured.contains(VideoTiles.own) {
                 VideoTile(key: VideoTiles.own, mirrored: !LaunchArguments.current.testCamera)
             } else {
-                PictureCircle(drawn: drawn, fallback: .initials(me?.displayName ?? "You"), size: 72)
+                PictureCircle(drawn: drawn, fallback: .initials(me?.displayName ?? tr("You", comment: "One's own tile's name in a call.")), size: 72)
             }
         }
         .task(id: me?.userId) {
@@ -427,7 +430,7 @@ private struct BeforeJoiningSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Join the Call").font(.title2.weight(.semibold))
+            Text(tr("Join the Call", comment: "The title of the sheet before joining a call, with the camera and microphone.")).font(.title2.weight(.semibold))
             Text(model.plan?.name ?? "").foregroundStyle(.secondary)
             ZStack {
                 RoundedRectangle(cornerRadius: 12).fill(Color(white: 0.12))
@@ -437,42 +440,42 @@ private struct BeforeJoiningSheet: View {
                 } else if model.cameraOn {
                     ProgressView()
                 } else {
-                    Label(model.cameraProblem ?? "Camera Off", systemImage: "video.slash.fill").foregroundStyle(.secondary).padding()
+                    Label(model.cameraProblem ?? tr("Camera Off", comment: "The join sheet's preview while the camera is off."), systemImage: "video.slash.fill").foregroundStyle(.secondary).padding()
                 }
             }
             .frame(width: 284, height: 160)
             .frame(maxWidth: .infinity)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Camera Preview")
+            .accessibilityLabel(tr("Camera Preview", comment: "What VoiceOver calls the camera's picture in Settings, Audio and Video."))
             Form {
-                Toggle("Camera", isOn: Binding(get: { model.cameraOn }, set: { on in Task { await model.setCamera(on) } }))
-                Picker("Camera Device", selection: Binding(get: { settings.app.camera }, set: { model.choose(camera: $0) })) {
-                    Text("System Default").tag("")
+                Toggle(tr("Camera", comment: "The join sheet's switch for the camera."), isOn: Binding(get: { model.cameraOn }, set: { on in Task { await model.setCamera(on) } }))
+                Picker(tr("Camera Device", comment: "The join sheet's choice of camera."), selection: Binding(get: { settings.app.camera }, set: { model.choose(camera: $0) })) {
+                    Text(tr("System Default", comment: "Settings, Audio and Video: a device choice that follows the system's.")).tag("")
                     Divider()
                     ForEach(Devices.cameras(), id: \.self) { Text($0).tag($0) }
                 }
-                Picker("Microphone", selection: Binding(get: { settings.app.microphone }, set: { model.choose(microphone: $0) })) {
-                    Text("System Default").tag("")
+                Picker(tr("Microphone", comment: "The heading over the microphones, in a call's menus and the join sheet."), selection: Binding(get: { settings.app.microphone }, set: { model.choose(microphone: $0) })) {
+                    Text(tr("System Default", comment: "Settings, Audio and Video: a device choice that follows the system's.")).tag("")
                     Divider()
                     ForEach(Devices.microphones(), id: \.self) { Text($0).tag($0) }
                 }
-                LabeledContent("Input Level") {
+                LabeledContent(tr("Input Level", comment: "Settings, Audio and Video: the microphone's level meter, and its name for VoiceOver.")) {
                     if model.microphoneRefused {
-                        Text("Not allowed: System Settings, Privacy & Security, Microphone").foregroundStyle(.secondary)
+                        Text(tr("Not allowed: System Settings, Privacy & Security, Microphone", comment: "Settings, Audio and Video, when the microphone is not allowed: where macOS allows it, as its System Settings names the places.")).foregroundStyle(.secondary)
                     } else {
                         Gauge(value: model.meter) { EmptyView() }
                             .gaugeStyle(.accessoryLinearCapacity)
                             .tint(.green)
                             .frame(width: 200)
-                            .accessibilityLabel("Input Level")
+                            .accessibilityLabel(tr("Input Level", comment: "Settings, Audio and Video: the microphone's level meter, and its name for VoiceOver."))
                     }
                 }
-                Picker("Speakers", selection: Binding(get: { settings.app.speakers }, set: { model.choose(speakers: $0) })) {
-                    Text("System Default").tag("")
+                Picker(tr("Speakers", comment: "The heading over the speakers, in a call's menus and the join sheet."), selection: Binding(get: { settings.app.speakers }, set: { model.choose(speakers: $0) })) {
+                    Text(tr("System Default", comment: "Settings, Audio and Video: a device choice that follows the system's.")).tag("")
                     Divider()
                     ForEach(Devices.speakers().map(\.name), id: \.self) { Text($0).tag($0) }
                 }
-                Toggle("Join Muted", isOn: $model.joinMuted)
+                Toggle(tr("Join Muted", comment: "The join sheet's switch: join the call with the microphone off."), isOn: $model.joinMuted)
             }
             .formStyle(.grouped)
             if let line = model.plan?.recordingLine {
@@ -480,9 +483,9 @@ private struct BeforeJoiningSheet: View {
             }
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel) { model.hangUp() }
+                Button(tr("Cancel", comment: "The button that closes a sheet without doing anything."), role: .cancel) { model.hangUp() }
                     .keyboardShortcut(.cancelAction)
-                Button(model.plan?.joinLabel ?? "Join") { model.join() }
+                Button(model.plan?.joinLabel ?? tr("Join", comment: "The join sheet's button that joins the call.")) { model.join() }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
                     .tint(.green)

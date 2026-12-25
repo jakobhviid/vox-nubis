@@ -29,7 +29,7 @@ struct VoxNubisApp: App {
         }
 
         // Conversation windows, by token, restored at the next launch with the system's windows.
-        WindowGroup("Conversation", id: "conversation", for: String.self) { $token in
+        WindowGroup(tr("Conversation", comment: "The title of a conversation's own window, before its conversation's name shows."), id: "conversation", for: String.self) { $token in
             if let token {
                 ConversationWindow(token: token, model: model)
             }
@@ -38,7 +38,7 @@ struct VoxNubisApp: App {
         .windowResizability(.contentMinSize)
 
         // The call's window (docs/mac-design.md, "The call window"): one call at a time, so one window.
-        Window("Call", id: "call") {
+        Window(tr("Call", context: "window", comment: "The call window's title in the Window menu."), id: "call") {
             CallWindowView()
         }
         .defaultSize(width: 880, height: 620)
@@ -46,7 +46,7 @@ struct VoxNubisApp: App {
         .restorationBehavior(.disabled)
 
         // Help > Keyboard Shortcuts: the menu bar's keys, read from the menus.
-        Window("Keyboard Shortcuts", id: "shortcuts") {
+        Window(tr("Keyboard Shortcuts", comment: "A Help menu item and the window it opens, which lists the menus' keys."), id: "shortcuts") {
             KeyboardShortcutsView()
         }
         .defaultSize(width: 640, height: 640)
@@ -131,12 +131,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             if Background.shared.quitAsksFirst {
                 let alert = NSAlert()
-                alert.messageText = "Leave the call and quit?"
-                alert.informativeText = "Quitting Vox Nubis leaves the call in \(CallModel.shared.plan?.name ?? "the conversation")."
-                alert.addButton(withTitle: "Quit")
-                alert.addButton(withTitle: "Cancel")
+                alert.messageText = tr("Leave the call and quit?", comment: "The question when one quits the app during a call.")
+                alert.informativeText = CallModel.shared.plan.map { tr("Quitting Vox Nubis leaves the call in {name}.", ["name": $0.name], comment: "Below the question when one quits during a call. {name} is the conversation's name.") }
+                    ?? tr("Quitting Vox Nubis leaves the call.", comment: "Below the question when one quits during a call whose conversation has no name yet.")
+                alert.addButton(withTitle: tr("Quit", comment: "The button that quits the app, in the question asked during a call."))
+                alert.addButton(withTitle: tr("Cancel", comment: "The button that closes a question without doing anything."))
                 alert.showsSuppressionButton = true
-                alert.suppressionButton?.title = "Don't ask again"
+                alert.suppressionButton?.title = tr("Don't ask again", comment: "The checkbox in a question that stops the app from asking it again.")
                 let answer = alert.runModal()
                 if alert.suppressionButton?.state == .on && answer == .alertFirstButtonReturn {
                     Background.shared.quitWithoutAsking = true

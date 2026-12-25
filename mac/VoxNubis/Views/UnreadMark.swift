@@ -34,8 +34,9 @@ struct UnreadMark: View {
     /// The row's tooltip while unread: the count the row does not show.
     static func help(_ row: ConversationRow) -> String {
         guard isUnread(row) else { return "" }
-        let count = row.unread == 1 ? "1 unread message" : "\(row.unread) unread messages"
-        return row.mentioned ? count + ", mentioned" : count
+        let count = tr(one: "{count} unread message", other: "{count} unread messages", count: Int(row.unread),
+                       comment: "A conversation's tooltip in the sidebar while it has unread messages.")
+        return row.mentioned ? tr("{words}, mentioned", ["words": count], comment: "A conversation's tooltip in the sidebar when one was mentioned. {words} is 4 unread messages.") : count
     }
 
     /// White only on a highlighted selection; an inactive selection is drawn light, where white would vanish.

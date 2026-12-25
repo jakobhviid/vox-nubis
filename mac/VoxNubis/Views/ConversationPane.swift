@@ -96,16 +96,16 @@ struct PinBar: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Go to the pinned message")
+            .help(tr("Go to the pinned message", comment: "The tooltip of the pinned message's bar over the timeline."))
             Button { model.hidePin(pin.id) } label: { Image(systemName: "xmark") }
                 .buttonStyle(.borderless)
-                .help("Hide the Pinned Message")
-                .accessibilityLabel("Hide the Pinned Message")
+                .help(tr("Hide the Pinned Message", comment: "The pinned message bar's close button, its tooltip and its name for VoiceOver."))
+                .accessibilityLabel(tr("Hide the Pinned Message", comment: "The pinned message bar's close button, its tooltip and its name for VoiceOver."))
         }
         .padding(.horizontal, 12).padding(.vertical, 7)
         .glassEffect(.regular, in: .capsule)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Pinned message from \(pin.author): \(pin.text)")
+        .accessibilityLabel(tr("Pinned message from {author}: {text}", ["author": pin.author, "text": pin.text], comment: "What VoiceOver calls the pinned message bar. {author} wrote {text}."))
     }
 }
 
@@ -136,7 +136,7 @@ struct ProblemBar: View {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
             Text(text).lineLimit(2)
             Spacer(minLength: 0)
-            Button(action: close) { Image(systemName: "xmark") }.buttonStyle(.borderless).accessibilityLabel("Close")
+            Button(action: close) { Image(systemName: "xmark") }.buttonStyle(.borderless).accessibilityLabel(tr("Close", comment: "What VoiceOver calls the button that closes a line over the timeline."))
         }
         .padding(.horizontal, 12).padding(.vertical, 7)
         .glassEffect(.regular, in: .rect(cornerRadius: 12))
@@ -162,8 +162,10 @@ struct JumpButton: View {
                     .offset(x: 6, y: -6)
             }
         }
-        .help("Jump to Newest (⌘J)")
-        .accessibilityLabel(model.unreadBelow > 0 ? "Jump to Newest, \(model.unreadBelow) unread" : "Jump to Newest")
+        .help(tr("Jump to Newest (⌘J)", comment: "The tooltip of the button over the timeline that scrolls to the newest message, with its key."))
+        .accessibilityLabel(model.unreadBelow > 0
+            ? tr(one: "Jump to Newest, {count} unread", other: "Jump to Newest, {count} unread", count: Int(model.unreadBelow), comment: "What VoiceOver calls the button that scrolls to the newest message, with the unread messages below.")
+            : tr("Jump to Newest", comment: "A View menu item: scrolls to the newest message."))
     }
 }
 
@@ -177,7 +179,7 @@ struct NoticeBar: View {
             Image(systemName: "clock").foregroundStyle(.secondary)
             Text(text).lineLimit(2)
             Spacer(minLength: 0)
-            Button(action: close) { Image(systemName: "xmark") }.buttonStyle(.borderless).accessibilityLabel("Close")
+            Button(action: close) { Image(systemName: "xmark") }.buttonStyle(.borderless).accessibilityLabel(tr("Close", comment: "What VoiceOver calls the button that closes a line over the timeline."))
         }
         .padding(.horizontal, 12).padding(.vertical, 7)
         .glassEffect(.regular, in: .rect(cornerRadius: 12))
@@ -196,7 +198,7 @@ struct DropHighlight: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Color.accentColor.opacity(0.08))
                 .strokeBorder(Color.accentColor, lineWidth: 2.5)
-            Label("Send to \(name)", systemImage: "arrow.up.doc")
+            Label(tr("Send to {name}", ["name": name], comment: "Over a conversation while files are dragged onto it. {name} is the conversation's name."), systemImage: "arrow.up.doc")
                 .font(.title3.weight(.semibold))
                 .padding(.horizontal, 16).padding(.vertical, 10)
                 .glassEffect(.regular.tint(.accentColor), in: .capsule)
@@ -204,6 +206,6 @@ struct DropHighlight: View {
         }
         .padding(6)
         .allowsHitTesting(false)
-        .accessibilityLabel("Drop to send to \(name)")
+        .accessibilityLabel(tr("Drop to send to {name}", ["name": name], comment: "What VoiceOver says while files are dragged over a conversation. {name} is the conversation's name."))
     }
 }

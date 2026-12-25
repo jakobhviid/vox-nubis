@@ -19,7 +19,7 @@ struct ForwardSheet: View {
     var body: some View {
         let targets = model.forwardTargets(filter)
         VStack(alignment: .leading, spacing: 10) {
-            SheetTitle(text: "Forward Message").padding(.top, 16)
+            SheetTitle(text: tr("Forward Message", comment: "The title of the sheet that forwards a message to other conversations.")).padding(.top, 16)
             Text(preview)
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -27,7 +27,7 @@ struct ForwardSheet: View {
                 .frame(maxWidth: .infinity)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 16)
-            TextField("Search", text: $filter, prompt: Text("Search conversations"))
+            TextField(tr("Search", comment: "The name of a search field for VoiceOver."), text: $filter, prompt: Text(tr("Search conversations", comment: "Forward Message: the field that narrows the conversations shown.")))
                 .textFieldStyle(.roundedBorder)
                 .focused($searchFocused)
                 .onSubmit { if let first = targets.first { toggle(first.token) } }
@@ -42,13 +42,13 @@ struct ForwardSheet: View {
                 .toggleStyle(.checkbox)
             }
             .listStyle(.inset)
-            .accessibilityLabel("Conversations")
+            .accessibilityLabel(tr("Conversations", comment: "What VoiceOver calls the list of conversations to forward to."))
             .overlay {
                 if targets.isEmpty {
-                    ContentUnavailableView("No Conversations Found", systemImage: "magnifyingglass")
+                    ContentUnavailableView(tr("No Conversations Found", comment: "Forward sheet, when no conversation matches the search."), systemImage: "magnifyingglass")
                 }
             }
-            TextField("Note", text: $note, prompt: Text("Add a note (optional)"), axis: .vertical)
+            TextField(tr("Note", comment: "Forward Message: the name of the field for a note sent with the message."), text: $note, prompt: Text(tr("Add a note (optional)", comment: "Forward Message: the note field's placeholder.")), axis: .vertical)
                 .lineLimit(1...4)
                 .textFieldStyle(.roundedBorder)
                 .padding(.horizontal, 16)
@@ -56,9 +56,9 @@ struct ForwardSheet: View {
         .padding(.bottom, 12)
         .frame(width: 420, height: 540)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel", comment: "The button that closes a sheet without doing anything.")) { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button(chosen.count > 1 ? "Forward to \(chosen.count)" : "Forward") {
+                Button(chosen.count > 1 ? tr(one: "Forward to {count}", other: "Forward to {count}", count: chosen.count, comment: "The Forward button once several conversations are chosen: {count} of them.") : tr("Forward", comment: "The button that forwards the message to the chosen conversation.")) {
                     model.forward(message, to: chosen, note: note)
                     dismiss()
                 }

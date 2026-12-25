@@ -15,8 +15,8 @@ struct SignInView: View {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable().frame(width: 80, height: 80)
                 .accessibilityHidden(true)
-            Text("Welcome to \(model.product.name)").font(.title.bold())
-            Text("Sign in to your Nextcloud to talk.").foregroundStyle(.secondary)
+            Text(tr("Welcome to {app}", ["app": model.product.name], comment: "The sign-in page's heading. {app} is Vox Nubis.")).font(.title.bold())
+            Text(tr("Sign in to your Nextcloud to talk.", comment: "Under the sign-in page's heading.")).foregroundStyle(.secondary)
             Form {
                 // A sign-out by the server: the form's first row.
                 if let notice = account.notice {
@@ -25,7 +25,7 @@ struct SignInView: View {
                     }
                 }
                 Section {
-                    TextField("Server Address", text: $model.typedAddress, prompt: Text("cloud.example.com"))
+                    TextField(tr("Server Address", comment: "The sign-in page: the field for the Nextcloud server's address."), text: $model.typedAddress, prompt: Text(verbatim: "cloud.example.com"))
                         .onSubmit(start)
                         .disabled(account.signIn != .idle && !isFailed)
                     addressLine
@@ -66,7 +66,7 @@ struct SignInView: View {
     @ViewBuilder private var addressLine: some View {
         switch model.address {
         case nil:
-            Text("Type your Nextcloud's address.").foregroundStyle(.secondary)
+            Text(tr("Type your Nextcloud's address.", comment: "The sign-in page, under the address field while it is empty.")).foregroundStyle(.secondary)
         case .failure(let error)?:
             Text(error.localizedDescription).foregroundStyle(.red)
         case .success?:
@@ -76,14 +76,16 @@ struct SignInView: View {
             case .checking:
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
-                    Text("Checking the server…").foregroundStyle(.secondary)
+                    Text(tr("Checking the server…", comment: "The sign-in page, while the typed server is asked whether it is a Nextcloud.")).foregroundStyle(.secondary)
                 }
             case .found(let status):
                 if status.isReady {
-                    Label("\(status.productName) \(status.version) at \(status.address)", systemImage: "checkmark.circle.fill")
+                    Label(tr("{product} {version} at {address}", ["product": status.productName, "version": status.version, "address": status.address], comment: "The sign-in page, once the typed server answered: Nextcloud 31.0.0 at https://cloud.example.com/."), systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.secondary)
                 } else {
-                    Label("\(status.productName) \(status.version) is not ready: \(status.maintenance ? "it is in maintenance" : "it is not set up yet").",
+                    Label(status.maintenance
+                          ? tr("{product} {version} is not ready: it is in maintenance.", ["product": status.productName, "version": status.version], comment: "The sign-in page, when the typed server is in maintenance. {product} {version} is Nextcloud 31.0.0.")
+                          : tr("{product} {version} is not ready: it is not set up yet.", ["product": status.productName, "version": status.version], comment: "The sign-in page, when the typed server is not set up yet. {product} {version} is Nextcloud 31.0.0."),
                           systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                 }
@@ -101,7 +103,7 @@ struct SignInView: View {
                 if case .failed(let reason) = account.signIn {
                     Text(reason).foregroundStyle(.red).multilineTextAlignment(.center)
                 }
-                Button("Sign In…", action: start)
+                Button(tr("Sign In…", comment: "The sign-in page's button, which opens the server's sign-in page in the browser."), action: start)
                     .buttonStyle(.borderedProminent).controlSize(.large)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canSignIn)
@@ -109,17 +111,17 @@ struct SignInView: View {
         case .starting:
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("Connecting to the server…").foregroundStyle(.secondary)
+                Text(tr("Connecting to the server…", comment: "The sign-in page, while the sign-in starts.")).foregroundStyle(.secondary)
             }
         case .waiting(let page):
             VStack(spacing: 10) {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Finish signing in in your browser.")
+                    Text(tr("Finish signing in in your browser.", comment: "The sign-in page, while the server's page is open in the browser."))
                 }
                 HStack {
-                    Button("Open the Page Again") { NSWorkspace.shared.open(page) }
-                    Button("Cancel", action: account.cancelSignIn)
+                    Button(tr("Open the Page Again", comment: "The sign-in page: opens the server's sign-in page in the browser again.")) { NSWorkspace.shared.open(page) }
+                    Button(tr("Cancel", comment: "The button that stops signing in."), action: account.cancelSignIn)
                         .keyboardShortcut(.cancelAction)
                 }
             }

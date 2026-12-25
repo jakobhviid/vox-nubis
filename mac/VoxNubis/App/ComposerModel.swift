@@ -56,7 +56,7 @@ final class ComposerModel {
 
     private var conversation: Conversation? { timeline?.conversation }
 
-    var placeholder: String { "Message \(name)" }
+    var placeholder: String { tr("Message {name}", ["name": name], comment: "The message field's placeholder, empty. {name} is the conversation's name.") }
     /// The field is there with its draft back: a reply started now is not replaced by the draft's.
     var ready: Bool { restored }
     var mentionsOpen: Bool { !mentions.isEmpty }
@@ -227,7 +227,7 @@ final class ComposerModel {
         } else {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
-            timeline?.problem = "\(failureBecause(attempt: .edit, why: reason)) Its text is on the clipboard."
+            timeline?.problem = tr("{failure} Its text is on the clipboard.", ["failure": failureBecause(attempt: .edit, why: reason)], comment: "When an edit was refused and its text was copied. {failure} is the sentence that says why.")
         }
     }
 
@@ -285,8 +285,8 @@ final class ComposerModel {
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
-        panel.prompt = "Send"
-        panel.message = "Choose files to send to \(name)."
+        panel.prompt = tr("Send", comment: "The button of the panel that chooses files to send.")
+        panel.message = tr("Choose files to send to {name}.", ["name": name], comment: "The line at the top of the panel that chooses files to send. {name} is the conversation's name.")
         let window = textView?.window ?? NSApp.keyWindow
         let handle: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             // Back to typing either way, as after any sheet.
@@ -313,7 +313,7 @@ final class ComposerModel {
                 textView.setParts([])
                 bar = conversation.composerBar()
                 textChanged(saving: false)
-                timeline?.notice = "Scheduled for \(date.formatted(date: .abbreviated, time: .shortened))"
+                timeline?.notice = tr("Scheduled for {when}", ["when": date.formatted(date: .abbreviated, time: .shortened)], comment: "Said once a message is scheduled. {when} is the date and time it will be sent.")
                 Log.app.info("composer: scheduled a message")
             } catch {
                 // The text stays in the field, so nothing typed is lost.

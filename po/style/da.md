@@ -42,6 +42,10 @@ Nextcloud's own Danish is not a source: its clients are GPL and AGPL (AGENTS.md)
 **A place in the system** takes its platform's own Danish name: GNOME's Settings is Indstillinger and its Apps page
 Programmer ("Indstillinger, Programmer"); the top bar is toppanelet, the dash favoritområdet, the app grid
 programgitteret; KDE Plasma's system tray is statusområdet and its application launcher programstarteren.
+On the Mac, macOS's own Danish: System Settings is Systemindstillinger ("Systemindstillinger, Anonymitet & sikkerhed,
+Kamera"), the menu bar menulinjen, the Downloads folder Overførsler. A menu item macOS or Finder has takes their
+words (Søg, Find næste, Kvikvis, Åbn med, Søg efter opdateringer…), and a menu bar menu Vox Nubis adds is a noun as
+Apple's are (Samtale, Besked, Opkald).
 
 ## Sentences
 

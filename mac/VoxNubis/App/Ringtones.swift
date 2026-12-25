@@ -93,8 +93,8 @@ enum Ringtones {
         panel.allowedContentTypes = importTypes
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        panel.message = "A sound file of at most 30 seconds."
-        panel.prompt = "Choose"
+        panel.message = tr("A sound file of at most 30 seconds.", comment: "The line at the top of the panel that chooses a ringtone of one's own.")
+        panel.prompt = tr("Choose", comment: "The button of a panel that chooses a file.")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task {
             let name = url.lastPathComponent
@@ -102,15 +102,15 @@ enum Ringtones {
             if let refusal = ringtoneRefusal(name: name, seconds: seconds) {
                 Log.app.info("ringtone: refused \(name, privacy: .public), \(seconds ?? -1, privacy: .public) s")
                 let alert = NSAlert()
-                alert.messageText = "Cannot Use This Sound"
+                alert.messageText = tr("Cannot Use This Sound", comment: "The title of the alert when a chosen ringtone is refused.")
                 alert.informativeText = refusal
                 alert.runModal()
                 return
             }
             guard AppModel.shared.account.account.keepImportedRingtone(source: url.path(percentEncoded: false)) != nil else {
                 let alert = NSAlert()
-                alert.messageText = "Cannot Use This Sound"
-                alert.informativeText = "“\(name)” could not be copied."
+                alert.messageText = tr("Cannot Use This Sound", comment: "The title of the alert when a chosen ringtone is refused.")
+                alert.informativeText = tr("“{name}” could not be copied.", ["name": name], comment: "Why a chosen ringtone is refused. {name} is the file's name.")
                 alert.runModal()
                 return
             }

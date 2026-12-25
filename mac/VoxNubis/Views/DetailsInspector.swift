@@ -21,10 +21,10 @@ struct DetailsInspector: View {
             if let details = model.details {
                 DetailsHeader(model: model, row: row, details: details)
                     .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
-                Picker("Details", selection: $model.tab) {
-                    Text("Info").tag(DetailsModel.Tab.info)
-                    if details.offers.people { Text("People").tag(DetailsModel.Tab.people) }
-                    Text("Shared").tag(DetailsModel.Tab.shared)
+                Picker(tr("Details", comment: "What VoiceOver calls the details inspector's tabs."), selection: $model.tab) {
+                    Text(tr("Info", comment: "The details inspector's tab: the conversation's description and settings.")).tag(DetailsModel.Tab.info)
+                    if details.offers.people { Text(tr("People", comment: "The details inspector's tab: the participants.")).tag(DetailsModel.Tab.people) }
+                    Text(tr("Shared", comment: "The details inspector's tab: the pictures, files, links and polls shared in the conversation.")).tag(DetailsModel.Tab.shared)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -39,12 +39,12 @@ struct DetailsInspector: View {
                     SharedTab(model: model)
                 }
             } else {
-                ContentUnavailableView("No Details", systemImage: "info.circle")
+                ContentUnavailableView(tr("No Details", comment: "The details inspector while it has nothing to show."), systemImage: "info.circle")
             }
         }
         .onChange(of: model.focusSerial) { _, _ in tabsFocused = true }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Details")
+        .accessibilityLabel(tr("Details", comment: "What VoiceOver calls the details inspector."))
     }
 }
 
@@ -81,14 +81,14 @@ private struct DetailsHeader: View {
                     .lineLimit(showsAll || isShort ? nil : 4)
                     .textSelection(.enabled)
                 if !isShort {
-                    Button(showsAll ? "Show Less" : "Show More") { showsAll.toggle() }
+                    Button(showsAll ? tr("Show Less", comment: "The details inspector: shows less of a long description.") : tr("Show More", comment: "The details inspector: shows the whole of a long description.")) { showsAll.toggle() }
                         .buttonStyle(.link)
                         .controlSize(.small)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             if details.offers.edit {
-                Button("Edit…") { model.editing = true }
+                Button(tr("Edit…", comment: "The details inspector: changes the conversation's name and description.")) { model.editing = true }
                     .controlSize(.small)
                     .padding(.top, 2)
             }
@@ -104,11 +104,11 @@ private struct DetailsHeader: View {
                 .overlay(Circle().strokeBorder(Color.accentColor, lineWidth: dropTargeted ? 3 : 0))
                 .overlay(alignment: .bottomTrailing) {
                     Menu {
-                        Button("Change Picture…") { model.choosePictureFile() }
-                        Button("Choose from Photos…") { model.choosingPhoto = true }
+                        Button(tr("Change Picture…", comment: "The details inspector's picture menu: chooses a picture file.")) { model.choosePictureFile() }
+                        Button(tr("Choose from Photos…", comment: "The details inspector's picture menu: chooses a picture in the Photos library.")) { model.choosingPhoto = true }
                         // Only while the pasteboard holds an image (`ClipboardImage`: read while the app is active).
                         if ClipboardImage.shared.available {
-                            Button("Paste from Clipboard") {
+                            Button(tr("Paste from Clipboard", comment: "The details inspector's picture menu: the picture on the clipboard.")) {
                                 if let bytes = ClipboardImage.data() {
                                     model.setPicture(bytes)
                                 } else {
@@ -116,10 +116,10 @@ private struct DetailsHeader: View {
                                 }
                             }
                         }
-                        Button("Choose Emoji…") { model.choosingEmoji = true }
+                        Button(tr("Choose Emoji…", comment: "The details inspector's picture menu: makes the picture from an emoji.")) { model.choosingEmoji = true }
                         if details.customPicture {
                             Divider()
-                            Button("Remove Picture") { model.removePicture() }
+                            Button(tr("Remove Picture", comment: "The details inspector's picture menu: takes the conversation's picture away.")) { model.removePicture() }
                         }
                     } label: {
                         Image(systemName: "pencil")
@@ -133,8 +133,8 @@ private struct DetailsHeader: View {
                     .offset(x: 6, y: 4)
                     .disabled(model.changingPicture)
                     .onHover { if $0 { ClipboardImage.shared.check() } }
-                    .help("Change Picture")
-                    .accessibilityLabel("Change Picture")
+                    .help(tr("Change Picture", comment: "The details inspector: the conversation's picture, a menu; its tooltip and name for VoiceOver."))
+                    .accessibilityLabel(tr("Change Picture", comment: "The details inspector: the conversation's picture, a menu; its tooltip and name for VoiceOver."))
                 }
                 .dropDestination(for: URL.self) { urls, _ in
                     guard let url = urls.first, let bytes = try? Data(contentsOf: url) else { return false }
@@ -181,9 +181,9 @@ private struct InfoTab: View {
             if offers.guests || offers.link { guests(offers) }
             if offers.clearHistory || offers.leave || offers.delete {
                 Section {
-                    if offers.clearHistory { DestructiveRow(title: "Clear History…") { model.question = .clearHistory } }
-                    if offers.leave { DestructiveRow(title: "Leave Conversation…", action: leave) }
-                    if offers.delete { DestructiveRow(title: "Delete Conversation…") { model.question = .delete } }
+                    if offers.clearHistory { DestructiveRow(title: tr("Clear History…", comment: "The details inspector: deletes every message, after asking.")) { model.question = .clearHistory } }
+                    if offers.leave { DestructiveRow(title: tr("Leave Conversation…", comment: "A conversation's menu item: leaves it, after asking."), action: leave) }
+                    if offers.delete { DestructiveRow(title: tr("Delete Conversation…", comment: "The details inspector: deletes the conversation for everyone, after asking.")) { model.question = .delete } }
                 }
             }
         }
@@ -191,9 +191,9 @@ private struct InfoTab: View {
     }
 
     @ViewBuilder private func notifications(_ offers: DetailsOffers) -> some View {
-        Section("Notifications") {
+        Section(tr("Notifications", comment: "The details inspector: the heading over the conversation's notifications.")) {
             if offers.level {
-                Picker("Messages", selection: Binding(get: { details.notifications }, set: { level in
+                Picker(tr("Messages", comment: "The details inspector, Notifications: which messages notify."), selection: Binding(get: { details.notifications }, set: { level in
                     model.change(.notifications(level: level)) { $0.notifications = level }
                 })) {
                     ForEach(Self.levels, id: \.title) { Text($0.title).tag($0.level) }
@@ -201,31 +201,31 @@ private struct InfoTab: View {
             }
             if offers.calls {
                 Toggle(isOn: Binding(get: { details.calls }, set: { on in model.change(.callNotifications(on: on)) { $0.calls = on } })) {
-                    Text("Calls")
-                    Text("Ring when a call starts")
+                    Text(tr("Calls", comment: "The details inspector, Notifications: a switch."))
+                    Text(tr("Ring when a call starts", comment: "The details inspector, Notifications, under Calls."))
                 }
             }
             if offers.important {
                 Toggle(isOn: Binding(get: { details.important }, set: { on in model.change(.important(on: on)) { $0.important = on } })) {
-                    Text("Important")
-                    Text("Notify even on Do Not Disturb")
+                    Text(tr("Important", comment: "The details inspector, Notifications: a switch, Talk's important conversation."))
+                    Text(tr("Notify even on Do Not Disturb", comment: "The details inspector, Notifications, under Important."))
                 }
             }
             if offers.sensitive {
                 Toggle(isOn: Binding(get: { details.sensitive }, set: { on in model.change(.sensitive(on: on)) { $0.sensitive = on } })) {
-                    Text("Sensitive")
-                    Text("Hide message previews in notifications and the list")
+                    Text(tr("Sensitive", comment: "The details inspector, Notifications: a switch, Talk's sensitive conversation."))
+                    Text(tr("Hide message previews in notifications and the list", comment: "The details inspector, Notifications, under Sensitive."))
                 }
             }
         }
     }
 
     @ViewBuilder private func settings(_ offers: DetailsOffers) -> some View {
-        Section("Conversation Settings") {
+        Section(tr("Conversation Settings", comment: "The details inspector: the heading over the conversation's settings.")) {
             if offers.readOnly {
                 Toggle(isOn: Binding(get: { details.readOnly }, set: { on in model.change(.readOnly(on: on)) { $0.readOnly = on } })) {
-                    Text("Read-Only")
-                    Text("Nobody can write until it is turned off")
+                    Text(tr("Read-Only", comment: "The details inspector, Conversation Settings: a switch."))
+                    Text(tr("Nobody can write until it is turned off", comment: "The details inspector, Conversation Settings, under Read-Only."))
                 }
             }
             if offers.expiration {
@@ -239,14 +239,14 @@ private struct InfoTab: View {
                             .tag(details.expiration)
                     }
                 } label: {
-                    Text("Message Expiration")
-                    Text("Messages disappear after this long")
+                    Text(tr("Message Expiration", comment: "The details inspector, Conversation Settings: how long until messages disappear."))
+                    Text(tr("Messages disappear after this long", comment: "The details inspector, Conversation Settings, under Message Expiration."))
                 }
             }
             if offers.lobby {
                 Toggle(isOn: Binding(get: { details.lobby }, set: { on in model.change(.lobby(on: on, opensAt: nil)) { $0.lobby = on; $0.lobbyOpensAt = nil } })) {
-                    Text("Lobby")
-                    Text("Only moderators can chat and call until it is turned off")
+                    Text(tr("Lobby", comment: "The details inspector, Conversation Settings: a switch."))
+                    Text(tr("Only moderators can chat and call until it is turned off", comment: "The details inspector, Conversation Settings, under Lobby."))
                 }
                 if details.lobby { lobbyTimeRow }
             }
@@ -254,24 +254,24 @@ private struct InfoTab: View {
                 Toggle(isOn: Binding(get: { details.mentionsModeratorsOnly }, set: { on in
                     model.change(.mentionsModeratorsOnly(on: on)) { $0.mentionsModeratorsOnly = on }
                 })) {
-                    Text("Only Moderators Mention Everyone")
-                    Text("Others cannot write @all")
+                    Text(tr("Only Moderators Mention Everyone", comment: "The details inspector, Conversation Settings: a switch."))
+                    Text(tr("Others cannot write @all", comment: "The details inspector, Conversation Settings, under Only Moderators Mention Everyone."))
                 }
             }
             if offers.listable {
                 Picker(selection: Binding(get: { details.openTo }, set: { open in model.change(.openTo(openTo: open)) { $0.openTo = open } })) {
                     ForEach(Self.openTo, id: \.title) { Text($0.title).tag($0.openTo) }
                 } label: {
-                    Text("Open Conversation")
-                    Text("Who can join without an invitation")
+                    Text(tr("Open Conversation", comment: "The details inspector, Conversation Settings: who may join without an invitation."))
+                    Text(tr("Who can join without an invitation", comment: "The details inspector, Conversation Settings, under Open Conversation."))
                 }
             }
             if offers.permissions {
                 LabeledContent {
-                    Button("Permissions…") { model.permissionsFor = .conversation }
+                    Button(tr("Permissions…", comment: "The details inspector: opens what participants may do.")) { model.permissionsFor = .conversation }
                 } label: {
-                    Text("Permissions")
-                    Text("What participants may do")
+                    Text(tr("Permissions", comment: "The title of the sheet of what participants may do."))
+                    Text(tr("What participants may do", comment: "The details inspector, Conversation Settings, under Permissions."))
                 }
             }
         }
@@ -282,19 +282,19 @@ private struct InfoTab: View {
         LabeledContent {
             HStack(spacing: 6) {
                 if details.lobbyOpensAt != nil {
-                    Button("Clear") { model.change(.lobby(on: true, opensAt: nil)) { $0.lobbyOpensAt = nil } }
+                    Button(tr("Clear", comment: "The details inspector, Conversation Settings, the lobby's start time: removes it.")) { model.change(.lobby(on: true, opensAt: nil)) { $0.lobbyOpensAt = nil } }
                 }
-                Button("Set…") {
+                Button(tr("Set…", comment: "The details inspector, Conversation Settings, the lobby's start time: chooses it.")) {
                     let nextHour = Calendar.current.nextDate(after: .now, matching: DateComponents(minute: 0), matchingPolicy: .nextTime) ?? .now
                     lobbyTime = details.lobbyOpensAt.map { Date(timeIntervalSince1970: TimeInterval($0)) } ?? nextHour
                     choosingTime = true
                 }
                 .popover(isPresented: $choosingTime, arrowEdge: .leading) {
                     VStack(spacing: 12) {
-                        DatePicker("Start Time", selection: $lobbyTime, in: Date.now..., displayedComponents: [.date, .hourAndMinute])
+                        DatePicker(tr("Start Time", comment: "The details inspector, Conversation Settings: when the lobby opens by itself."), selection: $lobbyTime, in: Date.now..., displayedComponents: [.date, .hourAndMinute])
                             .datePickerStyle(.graphical)
                             .labelsHidden()
-                        Button("Set Start Time") {
+                        Button(tr("Set Start Time", comment: "The details inspector, Conversation Settings: sets when the lobby opens by itself.")) {
                             choosingTime = false
                             let at = Int64(lobbyTime.timeIntervalSince1970)
                             model.change(.lobby(on: true, opensAt: at)) { $0.lobbyOpensAt = at }
@@ -306,44 +306,44 @@ private struct InfoTab: View {
                 }
             }
         } label: {
-            Text("Start Time")
+            Text(tr("Start Time", comment: "The details inspector, Conversation Settings: when the lobby opens by itself."))
             if let at = details.lobbyOpensAt {
-                Text("Opens by itself on \(Date(timeIntervalSince1970: TimeInterval(at)).formatted(date: .abbreviated, time: .shortened))")
+                Text(tr("Opens by itself on {when}", ["when": Date(timeIntervalSince1970: TimeInterval(at)).formatted(date: .abbreviated, time: .shortened)], comment: "The details inspector, Conversation Settings, under Start Time. {when} is a date and time."))
             } else {
-                Text("None: a moderator turns the lobby off")
+                Text(tr("None: a moderator turns the lobby off", comment: "The details inspector, Conversation Settings, under Start Time, while none is set."))
             }
         }
     }
 
     @ViewBuilder private func guests(_ offers: DetailsOffers) -> some View {
-        Section("Guests") {
+        Section(tr("Guests", comment: "The details inspector: the heading over the settings for guests.")) {
             if offers.guests {
                 Toggle(isOn: Binding(get: { details.guestsAllowed }, set: { model.setGuests($0) })) {
-                    Text("Allow Guests")
-                    Text("Anyone with the link can join")
+                    Text(tr("Allow Guests", comment: "The details inspector, Guests: a switch."))
+                    Text(tr("Anyone with the link can join", comment: "The details inspector, Guests, under Allow Guests."))
                 }
                 if details.guestsAllowed {
                     LabeledContent {
                         HStack(spacing: 6) {
                             if details.hasPassword && !offers.passwordsForced {
-                                Button("Remove") { model.change(.password(password: "")) { $0.hasPassword = false } }
+                                Button(tr("Remove", comment: "The details inspector, Guests: removes the password.")) { model.change(.password(password: "")) { $0.hasPassword = false } }
                             }
-                            Button(details.hasPassword ? "Change…" : "Set…") { model.askingPassword = .setting }
+                            Button(details.hasPassword ? tr("Change…", comment: "The details inspector, Guests: changes the password.") : tr("Set…", comment: "The details inspector, Guests: sets a password.")) { model.askingPassword = .setting }
                         }
                     } label: {
-                        Text("Password")
-                        Text(details.hasPassword ? "Set: guests type it to join" : "Not set")
+                        Text(tr("Password", comment: "The details inspector, Guests: the password guests type."))
+                        Text(details.hasPassword ? tr("Set: guests type it to join", comment: "The details inspector, Guests, under Password.") : tr("Not set", comment: "The details inspector, Guests, under Password."))
                     }
                 }
             }
             if offers.link {
                 LabeledContent {
-                    Button("Copy Link") {
+                    Button(tr("Copy Link", comment: "The details inspector, Guests: copies the conversation's link.")) {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(details.link, forType: .string)
                     }
                 } label: {
-                    Text("Link")
+                    Text(tr("Link", comment: "The details inspector, Guests: the conversation's link."))
                     Text(details.link).lineLimit(1).truncationMode(.middle)
                 }
             }
@@ -376,12 +376,12 @@ private struct PeopleTab: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                TextField("Search People", text: $model.peopleFilter, prompt: Text("Search"))
+                TextField(tr("Search People", comment: "The details inspector, People: the search field's name."), text: $model.peopleFilter, prompt: Text(tr("Search", comment: "The details inspector, People: the search field's placeholder.")))
                     .textFieldStyle(.roundedBorder)
                 if offers.addPeople {
-                    Button("Add People…", systemImage: "person.badge.plus") { model.addingPeople = true }
+                    Button(tr("Add People…", comment: "The details inspector, People: adds people to the conversation."), systemImage: "person.badge.plus") { model.addingPeople = true }
                         .labelStyle(.iconOnly)
-                        .help("Add People…")
+                        .help(tr("Add People…", comment: "The details inspector, People: adds people to the conversation."))
                 }
             }
             .padding(.horizontal, 16)
@@ -399,7 +399,7 @@ private struct PeopleTab: View {
                         }
                     }
                     if !people.banned.isEmpty {
-                        Section("Banned") {
+                        Section(tr("Banned", comment: "The details inspector, People: the heading over the banned.")) {
                             ForEach(people.banned, id: \.id) { banned in
                                 HStack {
                                     VStack(alignment: .leading, spacing: 1) {
@@ -409,7 +409,7 @@ private struct PeopleTab: View {
                                         }
                                     }
                                     Spacer()
-                                    Button("Unban") { model.unban(banned) }.controlSize(.small)
+                                    Button(tr("Unban", comment: "The details inspector, People: lifts a ban.")) { model.unban(banned) }.controlSize(.small)
                                 }
                             }
                         }
@@ -418,7 +418,7 @@ private struct PeopleTab: View {
                 .listStyle(.inset)
                 .scrollContentBackground(.hidden)
             } else if let failure = model.peopleFailure {
-                ContentUnavailableView("Cannot Show the Participants", systemImage: "exclamationmark.triangle", description: Text(failure))
+                ContentUnavailableView(tr("Cannot Show the Participants", comment: "The details inspector, People, when they could not be read."), systemImage: "exclamationmark.triangle", description: Text(failure))
             } else {
                 ProgressView().frame(maxHeight: .infinity)
             }
@@ -444,7 +444,7 @@ private struct PersonRow: View {
             }
             Spacer(minLength: 4)
             if person.inCall {
-                Image(systemName: "phone.fill").foregroundStyle(.green).help("In the Call").accessibilityLabel("In the Call")
+                Image(systemName: "phone.fill").foregroundStyle(.green).help(tr("In the Call", comment: "The details inspector, People: the mark of someone in the call.")).accessibilityLabel(tr("In the Call", comment: "The details inspector, People: the mark of someone in the call."))
             }
             if person.actions.any {
                 Menu { PersonMenu(model: model, person: person) } label: { Image(systemName: "ellipsis") }
@@ -452,8 +452,8 @@ private struct PersonRow: View {
                     .buttonStyle(.borderless)
                     .menuIndicator(.hidden)
                     .fixedSize()
-                    .help("Participant Actions")
-                    .accessibilityLabel("Participant Actions")
+                    .help(tr("Participant Actions", comment: "The details inspector, People: a participant's menu; its tooltip and name for VoiceOver."))
+                    .accessibilityLabel(tr("Participant Actions", comment: "The details inspector, People: a participant's menu; its tooltip and name for VoiceOver."))
             }
         }
         .contextMenu { if person.actions.any { PersonMenu(model: model, person: person) } }
@@ -468,14 +468,14 @@ private struct PersonMenu: View {
 
     var body: some View {
         let actions = person.actions
-        if actions.promote { Button("Make Moderator") { model.changePerson(person, .promote) } }
-        if actions.demote { Button("Remove as Moderator") { model.changePerson(person, .demote) } }
-        if actions.permissions { Button("Permissions…") { model.permissionsFor = .person(person) } }
-        if actions.resendInvitation { Button("Send Invitation Again") { model.changePerson(person, .resendInvitation) } }
+        if actions.promote { Button(tr("Make Moderator", comment: "A participant's menu item.")) { model.changePerson(person, .promote) } }
+        if actions.demote { Button(tr("Remove as Moderator", comment: "A participant's menu item.")) { model.changePerson(person, .demote) } }
+        if actions.permissions { Button(tr("Permissions…", comment: "A participant's menu item: what that person may do.")) { model.permissionsFor = .person(person) } }
+        if actions.resendInvitation { Button(tr("Send Invitation Again", comment: "A participant's menu item, for someone invited by email.")) { model.changePerson(person, .resendInvitation) } }
         if actions.remove || actions.ban { Divider() }
-        if actions.remove { Button("Remove…", role: .destructive) { model.question = .remove(person) } }
+        if actions.remove { Button(tr("Remove…", comment: "A participant's menu item: removes them from the conversation, after asking."), role: .destructive) { model.question = .remove(person) } }
         if actions.ban {
-            Button("Ban…", role: .destructive) {
+            Button(tr("Ban…", comment: "A participant's menu item: bans them, after asking."), role: .destructive) {
                 model.banNote = ""
                 model.question = .ban(person)
             }
@@ -527,14 +527,14 @@ private struct SharedTab: View {
         Group {
             if let shared = model.shared {
                 if shared.pinned.isEmpty && shared.sections.isEmpty {
-                    ContentUnavailableView("Nothing Shared Yet", systemImage: "folder",
-                                           description: Text("Pictures, files, links and polls shared here show up here."))
+                    ContentUnavailableView(tr("Nothing Shared Yet", comment: "The details inspector, Shared, while nothing was shared."), systemImage: "folder",
+                                           description: Text(tr("Pictures, files, links and polls shared here show up here.", comment: "The details inspector, Shared, under Nothing Shared Yet.")))
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 16) {
                             if !shared.pinned.isEmpty {
                                 VStack(alignment: .leading, spacing: 6) {
-                                    SharedHeading(title: "Pinned", showAll: nil)
+                                    SharedHeading(title: tr("Pinned", comment: "The details inspector, Shared: the heading over the pinned messages."), showAll: nil)
                                     ForEach(shared.pinned, id: \.messageId) { pin in PinnedRow(token: model.token, pin: pin) }
                                 }
                             }
@@ -549,7 +549,7 @@ private struct SharedTab: View {
                     }
                 }
             } else if let failure = model.sharedFailure {
-                ContentUnavailableView("Cannot Show the Shared Items", systemImage: "exclamationmark.triangle", description: Text(failure))
+                ContentUnavailableView(tr("Cannot Show the Shared Items", comment: "The details inspector, Shared, when they could not be read."), systemImage: "exclamationmark.triangle", description: Text(failure))
             } else {
                 ProgressView().frame(maxHeight: .infinity)
             }
@@ -566,7 +566,7 @@ private struct SharedHeading: View {
         HStack {
             Text(title).font(.headline).accessibilityAddTraits(.isHeader)
             Spacer()
-            if let showAll { Button("Show All", action: showAll).buttonStyle(.link).controlSize(.small) }
+            if let showAll { Button(tr("Show All", comment: "The details inspector, Shared: shows all of a kind of item."), action: showAll).buttonStyle(.link).controlSize(.small) }
         }
     }
 }
@@ -589,7 +589,7 @@ private struct PinnedRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Go to the Message")
+        .help(tr("Go to the Message", comment: "The details inspector, Shared: goes to the message an item was shared in."))
     }
 }
 
@@ -663,9 +663,9 @@ private struct SharedThumbnail: View {
         .help(file.name)
         .accessibilityLabel(file.name)
         .contextMenu {
-            Button("Quick Look") { open() }
-            Button("Save As…") { TimelineModel.find(token)?.table?.saveAs(file) }
-            Button("Save to Downloads") { TimelineModel.find(token)?.table?.saveToDownloads(file) }
+            Button(tr("Quick Look", comment: "A Message menu item, as Finder names it: a preview of the message's file.")) { open() }
+            Button(tr("Save As…", comment: "A File menu item: saves the focused message's file where one chooses.")) { TimelineModel.find(token)?.table?.saveAs(file) }
+            Button(tr("Save to Downloads", comment: "A File menu item: saves the focused message's file in the Downloads folder.")) { TimelineModel.find(token)?.table?.saveToDownloads(file) }
         }
         .task(id: file.id) {
             guard file.picture, let conversation = TimelineModel.find(token)?.conversation else { return }
@@ -688,33 +688,33 @@ private struct SharedRow: View {
                 title: file.name,
                 detail: [file.size.map { ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file) }, item.author, SharedWords.time(item.timestamp)]
                     .compactMap { $0 }.joined(separator: " · "),
-                help: file.play != nil ? "Play" : "Quick Look") {
+                help: file.play != nil ? tr("Play", comment: "The details inspector, Shared: plays a video or sound file.") : tr("Quick Look", comment: "A Message menu item, as Finder names it: a preview of the message's file.")) {
                 SharedWords.open(file, among: [file], in: token)
             }
             .contextMenu {
-                Button(file.play != nil ? "Play" : "Quick Look") { SharedWords.open(file, among: [file], in: token) }
-                Button("Save As…") { TimelineModel.find(token)?.table?.saveAs(file) }
-                Button("Save to Downloads") { TimelineModel.find(token)?.table?.saveToDownloads(file) }
+                Button(file.play != nil ? tr("Play", comment: "The details inspector, Shared: plays a video or sound file.") : tr("Quick Look", comment: "A Message menu item, as Finder names it: a preview of the message's file.")) { SharedWords.open(file, among: [file], in: token) }
+                Button(tr("Save As…", comment: "A File menu item: saves the focused message's file where one chooses.")) { TimelineModel.find(token)?.table?.saveAs(file) }
+                Button(tr("Save to Downloads", comment: "A File menu item: saves the focused message's file in the Downloads folder.")) { TimelineModel.find(token)?.table?.saveToDownloads(file) }
             }
         case .link(let url, let text):
             row(icon: Image(systemName: "globe"), title: url,
                 detail: text == url ? "\(item.author) · \(SharedWords.time(item.timestamp))" : text,
-                help: "Open in Browser") {
+                help: tr("Open in Browser", comment: "The details inspector, Shared: opens a link in the browser.")) {
                 if let address = URL(string: url) { NSWorkspace.shared.open(address) }
             }
         case .poll(let id, let question):
             // The poll itself, to vote or see the results, as Linux's Shared opens it.
             row(icon: Image(systemName: "chart.bar.xaxis"), title: question,
-                detail: "\(item.author) · \(SharedWords.time(item.timestamp))", help: "Open the Poll") {
+                detail: "\(item.author) · \(SharedWords.time(item.timestamp))", help: tr("Open the Poll", comment: "The tooltip of a poll in the timeline.")) {
                 TimelineModel.find(token)?.openPoll(id)
             }
             .contextMenu {
-                Button("Open Poll") { TimelineModel.find(token)?.openPoll(id) }
-                Button("Go to the Message") { TimelineModel.find(token)?.goTo(item.messageId) }
+                Button(tr("Open Poll", comment: "A poll message's menu item: opens the poll's sheet.")) { TimelineModel.find(token)?.openPoll(id) }
+                Button(tr("Go to the Message", comment: "The details inspector, Shared: goes to the message an item was shared in.")) { TimelineModel.find(token)?.goTo(item.messageId) }
             }
         case .object(let name, let link):
             row(icon: Image(systemName: "doc"), title: name,
-                detail: "\(item.author) · \(SharedWords.time(item.timestamp))", help: link == nil ? "" : "Open in Browser") {
+                detail: "\(item.author) · \(SharedWords.time(item.timestamp))", help: link == nil ? "" : tr("Open in Browser", comment: "The details inspector, Shared: opens a link in the browser.")) {
                 if let link, let address = URL(string: link) { NSWorkspace.shared.open(address) }
             }
         }

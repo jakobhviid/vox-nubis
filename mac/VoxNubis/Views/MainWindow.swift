@@ -35,9 +35,9 @@ struct MainWindow: View {
                 .navigationSplitViewColumnWidth(min: 220, ideal: 290, max: 400)
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
-                        Button("New Conversation", systemImage: "square.and.pencil") { list.starting = .people }
+                        Button(tr("New Conversation", comment: "The sidebar's toolbar button that starts a conversation."), systemImage: "square.and.pencil") { list.starting = .people }
                             .disabled(!account.connected)
-                            .help("New Conversation (⌘N)")
+                            .help(tr("New Conversation (⌘N)", comment: "The tooltip of the sidebar's new conversation button, with its key."))
                     }
                 }
         } detail: {
@@ -51,7 +51,7 @@ struct MainWindow: View {
             }
             .focusSection()
         }
-        .searchable(text: $list.filter, tokens: $list.tokens, placement: .sidebar, prompt: Text("Search")) { token in
+        .searchable(text: $list.filter, tokens: $list.tokens, placement: .sidebar, prompt: Text(tr("Search", comment: "The sidebar's search field, empty."))) { token in
             Text(token.title)
         }
         .searchFocused($searchFocused)
@@ -168,7 +168,7 @@ struct MessageFieldKey: View {
     let action: () -> Void
 
     var body: some View {
-        Button("Go to Message Field", action: action)
+        Button(tr("Go to Message Field", comment: "A hidden button for Command-L, which goes to the message field."), action: action)
             .keyboardShortcut("l", modifiers: .command)
             .frame(width: 0, height: 0)
             .opacity(0)
@@ -197,8 +197,8 @@ struct ConversationDetail: View {
                     .navigationTitle(row.name)
                     .toolbar(removing: .title)
             } else {
-                ContentUnavailableView("No Conversation Open", systemImage: "bubble.left.and.bubble.right",
-                                       description: Text("Choose one from the list, or press ⌘K to go to one."))
+                ContentUnavailableView(tr("No Conversation Open", comment: "The main window's right side while no conversation is chosen."), systemImage: "bubble.left.and.bubble.right",
+                                       description: Text(tr("Choose one from the list, or press ⌘K to go to one.", comment: "Under No Conversation Open.")))
                     // No title over nothing: a window is not titled with the app's name (HIG, "Toolbars", titles);
                     // the Window menu keeps the scene's name.
                     .toolbar(removing: .title)
@@ -224,9 +224,9 @@ struct ConversationDetail: View {
             ToolbarItem(id: "threads", placement: .primaryAction) {
                 // A popover of the recent threads, each opening in the thread pane (step 8). Where the server has no
                 // threads it is dimmed, so the toolbar keeps the same items in every window of its kind.
-                Button("Threads", systemImage: "bubble.left.and.text.bubble.right") { threadsShown.toggle() }
+                Button(tr("Threads", comment: "The conversation's toolbar button that shows its threads, and its tooltip."), systemImage: "bubble.left.and.text.bubble.right") { threadsShown.toggle() }
                     .disabled(row?.here.threads != true)
-                    .help("Threads")
+                    .help(tr("Threads", comment: "The conversation's toolbar button that shows its threads, and its tooltip."))
                     .popover(isPresented: $threadsShown, arrowEdge: .bottom) {
                         if let row { threadsPopover(row) }
                     }
@@ -240,9 +240,9 @@ struct ConversationDetail: View {
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItem(id: "details", placement: .primaryAction) {
-                Button("Details", systemImage: "sidebar.trailing") { detailsShown.toggle() }
+                Button(tr("Details", comment: "The conversation's toolbar button that shows or hides its details."), systemImage: "sidebar.trailing") { detailsShown.toggle() }
                     .disabled(row == nil)
-                    .help(detailsShown ? "Hide Details (⌥⌘I)" : "Show Details (⌥⌘I)")
+                    .help(detailsShown ? tr("Hide Details (⌥⌘I)", comment: "The tooltip of the details button, with its key.") : tr("Show Details (⌥⌘I)", comment: "The tooltip of the details button, with its key."))
             }
         }
     }
@@ -254,11 +254,11 @@ struct ConversationDetail: View {
     @ToolbarContentBuilder private var callItems: some CustomizableToolbarContent {
         let call = row?.here.call ?? .no
         ToolbarItem(id: "audioCall", placement: .primaryAction) {
-            CallButton(title: "Start Audio Call", symbol: "phone", call: call, token: row?.token)
+            CallButton(title: tr("Start Audio Call", comment: "The conversation's toolbar button that starts a call without the camera."), symbol: "phone", call: call, token: row?.token)
         }
         .hidden(!call.shown)
         ToolbarItem(id: "videoCall", placement: .primaryAction) {
-            CallButton(title: "Start Video Call", symbol: "video", call: call, token: row?.token, video: true)
+            CallButton(title: tr("Start Video Call", comment: "The conversation's toolbar button that starts a call with the camera."), symbol: "video", call: call, token: row?.token, video: true)
         }
         .hidden(!call.shown)
     }
@@ -278,7 +278,7 @@ struct ConversationDetail: View {
     /// The header's line: a one-to-one's status message or status; a call that is on.
     private func subtitle(_ row: ConversationRow) -> String {
         var parts: [String] = []
-        if row.hasCall { parts.append("A call is on") }
+        if row.hasCall { parts.append(tr("A call is on", comment: "Under the conversation's name in its toolbar, while its call runs.")) }
         if row.kind == .oneToOne {
             if let message = row.statusMessage { parts.append(message) } else if let status = row.otherStatus { parts.append(status.words) }
         }
@@ -312,10 +312,10 @@ struct ConversationTitle: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .help(subtitle.isEmpty ? "Details (⌥⌘I)" : subtitle)
+        .help(subtitle.isEmpty ? tr("Details (⌥⌘I)", comment: "The tooltip of the conversation's name in the toolbar, which shows the details, with its key.") : subtitle)
         .accessibilityLabel(row.name)
         .accessibilityValue(subtitle)
-        .accessibilityHint("Shows or hides the details")
+        .accessibilityHint(tr("Shows or hides the details", comment: "What VoiceOver says of the conversation's name in the toolbar."))
     }
 }
 
@@ -402,18 +402,18 @@ struct LeaveQuestion: ViewModifier {
     let list: ConversationList
 
     func body(content: Content) -> some View {
-        content.alert("Leave \(leaving?.name ?? "Conversation")?", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
+        content.alert(tr("Leave {name}?", ["name": leaving?.name ?? tr("Conversation", comment: "A conversation without a name, in the question before leaving it.")], comment: "The question before leaving a conversation. {name} is its name."), isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
                       presenting: leaving) { row in
-            Button("Leave", role: .destructive) { list.leave(row.token) }
+            Button(tr("Leave", comment: "The button that leaves the conversation, in its question."), role: .destructive) { list.leave(row.token) }
             if list.sections.canArchive && !row.archived {
-                Button("Archive Instead") { list.setArchived(row.token, true) }
+                Button(tr("Archive Instead", comment: "The button in the question before leaving that archives the conversation instead.")) { list.setArchived(row.token, true) }
             }
             // No default button, and Cancel never the default (HIG, "Alerts"): Escape cancels.
-            Button("Cancel", role: .cancel) {}
+            Button(tr("Cancel", comment: "The button that closes a question without doing anything."), role: .cancel) {}
         } message: { row in
             Text(list.sections.canArchive && !row.archived
-                 ? "You can only come back if someone adds you, or it is open to join. Archived instead, it stays yours, out of the list."
-                 : "You can only come back if someone adds you, or it is open to join.")
+                 ? tr("You can only come back if someone adds you, or it is open to join. Archived instead, it stays yours, out of the list.", comment: "Below the question before leaving a conversation.")
+                 : tr("You can only come back if someone adds you, or it is open to join.", comment: "Below the question before leaving a conversation."))
         }
     }
 }

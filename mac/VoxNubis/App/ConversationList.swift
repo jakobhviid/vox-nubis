@@ -380,15 +380,20 @@ final class ConversationList {
         }, done: { [weak self] in if archived { self?.archived(token, manager: manager) } })
     }
 
+    /// The Edit menu's Undo item's name after an archive: Undo Archive.
+    private static var archiveUndoName: String {
+        tr("Archive", context: "verb", comment: "A conversation's action: moves it out of the list, into Archived.")
+    }
+
     private func archived(_ token: String, manager: UndoManager?) {
         lastArchived = token
-        UndoAction.register(manager, name: "Archive") { [weak self] in
+        UndoAction.register(manager, name: Self.archiveUndoName) { [weak self] in
             guard let self else { return }
             if self.archiveNote == token { self.archiveNote = nil }
             if self.lastArchived == token { self.lastArchived = nil }
             self.act("unarchiving", .unarchive) { [account] in _ = try await account.setArchived(token: token, archived: false) }
             Log.app.info("list: undid Archive")
-            UndoAction.register(manager, name: "Archive") { [weak self] in self?.setArchived(token, true) }
+            UndoAction.register(manager, name: Self.archiveUndoName) { [weak self] in self?.setArchived(token, true) }
         }
     }
 
@@ -397,7 +402,7 @@ final class ConversationList {
     func undoArchiveNote() {
         guard let token = archiveNote else { return }
         archiveNote = nil
-        if lastArchived == token, let manager = UndoAction.manager, manager.canUndo, manager.undoActionName == "Archive" {
+        if lastArchived == token, let manager = UndoAction.manager, manager.canUndo, manager.undoActionName == Self.archiveUndoName {
             manager.undo()
         } else {
             setArchived(token, false)
@@ -634,8 +639,8 @@ enum SearchToken: Identifiable, Hashable {
 
     var title: String {
         switch self {
-        case .from(_, let name): "From: \(name)"
-        case .in(_, let name): "In: \(name)"
+        case .from(_, let name): tr("From: {name}", ["name": name], comment: "A search token in the sidebar's search field: messages from one person. {name} is the person's name.")
+        case .in(_, let name): tr("In: {name}", ["name": name], comment: "A search token in the sidebar's search field: messages in one conversation. {name} is the conversation's name.")
         }
     }
 
@@ -704,11 +709,11 @@ extension ListOrder {
 
     var title: String {
         switch self {
-        case .latestActivity: "Latest Activity"
-        case .oldestActivity: "Oldest Activity"
-        case .name: "Name"
-        case .unreadFirst: "Unread First"
-        case .manual: "Manual"
+        case .latestActivity: tr("Latest Activity", comment: "The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.")
+        case .oldestActivity: tr("Oldest Activity", comment: "The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.")
+        case .name: tr("Name", comment: "The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.")
+        case .unreadFirst: tr("Unread First", comment: "The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.")
+        case .manual: tr("Manual", comment: "The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.")
         }
     }
 }

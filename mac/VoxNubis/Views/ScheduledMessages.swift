@@ -25,7 +25,7 @@ struct ScheduledMessagesSheet: View {
                 ScheduledEditor(item: editing, token: model.token, account: account) { changed in
                     self.editing = nil
                     if let changed {
-                        model.notice = "Scheduled for \(Later.date(changed.sendAt).formatted(date: .abbreviated, time: .shortened))"
+                        model.notice = tr("Scheduled for {when}", ["when": Later.date(changed.sendAt).formatted(date: .abbreviated, time: .shortened)], comment: "Said once a message is scheduled. {when} is the date and time it will be sent.")
                         Task { await load() }
                     }
                 }
@@ -61,7 +61,7 @@ struct ScheduledMessagesSheet: View {
 
     private var list: some View {
         VStack(spacing: 10) {
-            SheetTitle(text: "Scheduled Messages").padding(.top, 16)
+            SheetTitle(text: tr("Scheduled Messages", comment: "The title of the sheet that lists the messages waiting to be sent later.")).padding(.top, 16)
             List(shown, id: \.id) { item in
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -69,19 +69,19 @@ struct ScheduledMessagesSheet: View {
                         Text(when(item)).font(.caption).foregroundStyle(item.failed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
                     }
                     Spacer()
-                    Button("Edit…") { editing = item }.controlSize(.small)
+                    Button(tr("Edit…", comment: "Scheduled Messages: the button that changes a scheduled message's text or time.")) { editing = item }.controlSize(.small)
                     Button { cancel(item) } label: { Image(systemName: "trash") }
                         .controlSize(.small)
-                        .help("Cancel Message")
-                        .accessibilityLabel("Cancel Message")
+                        .help(tr("Cancel Message", comment: "Scheduled Messages: the button that cancels a scheduled message, so it is never sent."))
+                        .accessibilityLabel(tr("Cancel Message", comment: "Scheduled Messages: the button that cancels a scheduled message, so it is never sent."))
                 }
                 .padding(.vertical, 2)
                 .accessibilityElement(children: .combine)
-                .accessibilityAction(named: "Edit") { editing = item }
-                .accessibilityAction(named: "Cancel Message") { cancel(item) }
+                .accessibilityAction(named: tr("Edit", comment: "A Message menu item: change the text of one's message.")) { editing = item }
+                .accessibilityAction(named: tr("Cancel Message", comment: "Scheduled messages, a VoiceOver action: do not send this message.")) { cancel(item) }
                 .contextMenu {
-                    Button("Edit…") { editing = item }
-                    Button("Cancel Message") { cancel(item) }
+                    Button(tr("Edit…", comment: "Scheduled Messages: the button that changes a scheduled message's text or time.")) { editing = item }
+                    Button(tr("Cancel Message", comment: "Scheduled Messages: the button that cancels a scheduled message, so it is never sent.")) { cancel(item) }
                 }
             }
             .listStyle(.inset)
@@ -89,8 +89,8 @@ struct ScheduledMessagesSheet: View {
                 if items == nil && failure == nil {
                     ProgressView()
                 } else if items != nil && shown.isEmpty {
-                    ContentUnavailableView("Nothing scheduled", systemImage: "clock",
-                                           description: Text("Send Later, in the + menu, schedules what you type."))
+                    ContentUnavailableView(tr("Nothing scheduled", comment: "Scheduled Messages, when no message waits."), systemImage: "clock",
+                                           description: Text(tr("Send Later, in the + menu, schedules what you type.", comment: "Scheduled Messages, under Nothing scheduled.")))
                 }
             }
             if let failure {
@@ -99,7 +99,7 @@ struct ScheduledMessagesSheet: View {
         }
         .padding(.bottom, 8)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) { Button(tr("Done", comment: "The button that closes a sheet.")) { dismiss() } }
         }
     }
 
@@ -108,7 +108,7 @@ struct ScheduledMessagesSheet: View {
     /// When it goes; for one the server could not send, when it was due and "Not sent", as Linux says.
     private func when(_ item: ScheduledItem) -> String {
         let date = Later.date(item.sendAt).formatted(date: .abbreviated, time: .shortened)
-        return item.failed ? "\(date) · Not sent" : date
+        return item.failed ? tr("{when} · Not sent", ["when": date], comment: "Scheduled Messages: a message the server could not send. {when} is when it was due.") : date
     }
 
     private func load() async {
@@ -161,7 +161,7 @@ private struct ScheduledEditor: View {
     var body: some View {
         let refusal = scheduledChangeRefusal(text: text, at: Later.seconds(date))
         VStack(alignment: .leading, spacing: 10) {
-            SheetTitle(text: "Edit Scheduled Message").padding(.top, 16)
+            SheetTitle(text: tr("Edit Scheduled Message", comment: "The title of the sheet that changes a scheduled message.")).padding(.top, 16)
             TextEditor(text: $text)
                 .font(.body)
                 .scrollContentBackground(.hidden)
@@ -170,14 +170,14 @@ private struct ScheduledEditor: View {
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)))
                 .frame(minHeight: 70, maxHeight: 110)
                 .focused($textFocused)
-                .accessibilityLabel("Message")
+                .accessibilityLabel(tr("Message", comment: "What VoiceOver calls the field of a message's text."))
             HStack(alignment: .top, spacing: 12) {
-                DatePicker("Send at", selection: $date, displayedComponents: [.date, .hourAndMinute])
+                DatePicker(tr("Send at", comment: "What VoiceOver calls the date picker of a scheduled message."), selection: $date, displayedComponents: [.date, .hourAndMinute])
                     .datePickerStyle(.graphical)
                     .labelsHidden()
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Send At").font(.headline)
-                    DatePicker("Send at", selection: $date, displayedComponents: [.date, .hourAndMinute])
+                    Text(tr("Send At", comment: "Edit Scheduled Message: the heading over the time it is sent at.")).font(.headline)
+                    DatePicker(tr("Send at", comment: "What VoiceOver calls the date picker of a scheduled message."), selection: $date, displayedComponents: [.date, .hourAndMinute])
                         .datePickerStyle(.stepperField)
                         .labelsHidden()
                     Text(refusal ?? date.formatted(date: .complete, time: .shortened))
@@ -192,9 +192,9 @@ private struct ScheduledEditor: View {
         }
         .padding(.horizontal, 16).padding(.bottom, 8)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } }
+            ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel", comment: "The button that closes a sheet without doing anything.")) { done(nil) } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") { save() }
+                Button(tr("Save", comment: "The button that keeps the changes made in a sheet.")) { save() }
                     .disabled(refusal != nil || saving)
                     .accessibilityHint(refusal ?? "")
             }

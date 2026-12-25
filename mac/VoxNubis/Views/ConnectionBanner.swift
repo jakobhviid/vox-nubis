@@ -11,7 +11,7 @@ struct ConnectionBanner: View {
 
     var body: some View {
         LabeledContent {
-            Button("Try Again", action: retry)
+            Button(tr("Try Again", comment: "The button on the banner over the list when the server cannot be reached."), action: retry)
                 .controlSize(.small)
         } label: {
             Label {

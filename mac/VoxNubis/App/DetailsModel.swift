@@ -170,8 +170,8 @@ final class DetailsModel {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = false
-        panel.message = "Choose a picture for the conversation."
-        panel.prompt = "Choose"
+        panel.message = tr("Choose a picture for the conversation.", comment: "The line at the top of the panel that chooses a conversation's picture.")
+        panel.prompt = tr("Choose", comment: "The button of a panel that chooses a file.")
         let handle: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
             let scoped = url.startAccessingSecurityScopedResource()

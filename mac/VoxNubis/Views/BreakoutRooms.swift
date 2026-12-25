@@ -30,7 +30,7 @@ struct BreakoutRoomsSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetTitle(text: "Breakout Rooms").padding(.top, 16)
+            SheetTitle(text: tr("Breakout Rooms", comment: "The title of the sheet that manages breakout rooms.")).padding(.top, 16)
             if let state {
                 Form {
                     if state.configured { configured(state) } else { new(state) }
@@ -47,21 +47,21 @@ struct BreakoutRoomsSheet: View {
         }
         .frame(width: 480, height: 620)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) { Button(tr("Done", comment: "The button that closes a sheet.")) { dismiss() } }
         }
-        .alert("Rename Room", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { room in
-            TextField("Name", text: $newName)
-            Button("Rename") { rename(room) }
+        .alert(tr("Rename Room", comment: "The title of the question that renames a breakout room."), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { room in
+            TextField(tr("Name", comment: "Rename Room: the field for the room's name."), text: $newName)
+            Button(tr("Rename", comment: "Rename Room: the button that renames the room.")) { rename(room) }
                 .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty || newName.trimmingCharacters(in: .whitespaces) == room.name)
-            Button("Cancel", role: .cancel) {}
+            Button(tr("Cancel", comment: "The button that closes a question without doing anything."), role: .cancel) {}
         }
-        .alert("Remove Breakout Rooms?", isPresented: $confirmingRemove) {
-            Button("Remove", role: .destructive) {
-                act("Removed the breakout rooms") { try await account.removeBreakoutRooms(parent: model.token) }
+        .alert(tr("Remove Breakout Rooms?", comment: "The question before the breakout rooms are removed."), isPresented: $confirmingRemove) {
+            Button(tr("Remove", comment: "The button that removes the breakout rooms, in its question."), role: .destructive) {
+                act(tr("Removed the breakout rooms", comment: "Said once the breakout rooms are removed.")) { try await account.removeBreakoutRooms(parent: model.token) }
             }
-            Button("Cancel", role: .cancel) {}
+            Button(tr("Cancel", comment: "The button that closes a question without doing anything."), role: .cancel) {}
         } message: {
-            Text("The rooms are deleted, with their messages.")
+            Text(tr("The rooms are deleted, with their messages.", comment: "Below the question before the breakout rooms are removed."))
         }
         .task {
             await load(fresh: true)
@@ -78,24 +78,24 @@ struct BreakoutRoomsSheet: View {
     @ViewBuilder private func new(_ state: BreakoutState) -> some View {
         Section {
             Stepper(value: $amount, in: Int(limits.first ?? 1)...Int(limits.last ?? 20)) {
-                LabeledContent("Rooms", value: "\(amount)")
+                LabeledContent(tr("Rooms", comment: "New Breakout Rooms: the number of rooms to make."), value: "\(amount)")
             }
-            Picker("Participants", selection: $mode) {
+            Picker(tr("Participants", comment: "New Breakout Rooms: how participants are put in the rooms."), selection: $mode) {
                 ForEach(modes, id: \.mode) { choice in
                     Text(choice.label).tag(choice.mode)
                 }
             }
-            Button("Create Rooms") {
+            Button(tr("Create Rooms", comment: "New Breakout Rooms: the button that makes the rooms.")) {
                 let placed = mode == .manual ? self.placed.filter { $0.value < UInt32(amount) } : [:]
                 act(nil) { try await account.configureBreakoutRooms(parent: model.token, mode: mode, amount: UInt32(amount), placed: placed) }
             }
             .disabled(busy)
         } header: {
-            Text("New Breakout Rooms")
+            Text(tr("New Breakout Rooms", comment: "The heading over the form that makes breakout rooms."))
         } footer: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(modes.first { $0.mode == mode }?.about ?? "")
-                Text("Split the participants into smaller conversations for a while, then bring them back.")
+                Text(tr("Split the participants into smaller conversations for a while, then bring them back.", comment: "Under New Breakout Rooms."))
             }
             .font(.caption).foregroundStyle(.secondary)
         }
@@ -105,34 +105,34 @@ struct BreakoutRoomsSheet: View {
 
     @ViewBuilder private func configured(_ state: BreakoutState) -> some View {
         Section {
-            Button(state.started ? "Close Rooms" : "Open Rooms") {
+            Button(state.started ? tr("Close Rooms", comment: "Breakout Rooms: brings everyone back to the main room.") : tr("Open Rooms", comment: "Breakout Rooms: sends the participants to their rooms.")) {
                 if state.started {
-                    act("Everyone is back in the main room") { try await account.stopBreakoutRooms(parent: model.token) }
+                    act(tr("Everyone is back in the main room", comment: "Said once the breakout rooms are closed.")) { try await account.stopBreakoutRooms(parent: model.token) }
                 } else {
-                    act("The breakout rooms are open") { try await account.startBreakoutRooms(parent: model.token) }
+                    act(tr("The breakout rooms are open", comment: "Said once the breakout rooms are opened.")) { try await account.startBreakoutRooms(parent: model.token) }
                 }
             }
             .disabled(busy)
         } header: {
-            Text(state.started ? "Open" : "Closed")
+            Text(state.started ? tr("Open", context: "rooms", comment: "The heading over breakout rooms that are open (participants are in them).") : tr("Closed", comment: "The heading over breakout rooms that are open (participants are in them) or closed."))
         } footer: {
-            Text("\(state.rooms.count == 1 ? "1 room" : "\(state.rooms.count) rooms") · \(state.modeLabel)")
+            Text(tr(one: "{count} room", other: "{count} rooms", count: state.rooms.count, comment: "How many breakout rooms there are, before how participants are put in them (3 rooms · Automatic).") + " · " + state.modeLabel)
                 .font(.caption).foregroundStyle(.secondary)
         }
         let asking = state.rooms.filter(\.askingForHelp)
         if !asking.isEmpty {
-            Section("Asking for Help") {
+            Section(tr("Asking for Help", comment: "The breakout rooms whose participants asked a moderator for help.")) {
                 ForEach(asking, id: \.token) { room in
                     HStack {
                         Label(room.name, systemImage: "questionmark.circle").foregroundStyle(.orange)
                         Spacer()
-                        Button("Dismiss") { act(nil) { try await account.dismissHelp(room: room.token) } }
-                        Button("Join") { join(room.token) }
+                        Button(tr("Dismiss", comment: "Breakout Rooms: ends a room's request for help without joining it.")) { act(nil) { try await account.dismissHelp(room: room.token) } }
+                        Button(tr("Join", comment: "Breakout Rooms: joins a room.")) { join(room.token) }
                     }
                 }
             }
         }
-        Section("Rooms") {
+        Section(tr("Rooms", comment: "Breakout Rooms: the heading over the rooms.")) {
             ForEach(state.rooms, id: \.token) { room in
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -140,31 +140,31 @@ struct BreakoutRoomsSheet: View {
                             if room.askingForHelp { Image(systemName: "questionmark.circle").foregroundStyle(.orange) }
                             Text(room.name)
                         }
-                        Text(room.members.isEmpty ? "Nobody yet" : room.members.joined(separator: ", "))
+                        Text(room.members.isEmpty ? tr("Nobody yet", comment: "Under a breakout room nobody is in yet.") : room.members.joined(separator: ", "))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Rename…") { newName = room.name; renaming = room }.controlSize(.small)
-                    Button("Join") { join(room.token) }.controlSize(.small)
+                    Button(tr("Rename…", comment: "Breakout Rooms: renames a room.")) { newName = room.name; renaming = room }.controlSize(.small)
+                    Button(tr("Join", comment: "Breakout Rooms: joins a room.")) { join(room.token) }.controlSize(.small)
                 }
                 .accessibilityElement(children: .combine)
-                .accessibilityAction(named: "Rename") { newName = room.name; renaming = room }
-                .accessibilityAction(named: "Join") { join(room.token) }
+                .accessibilityAction(named: tr("Rename", comment: "Rename Room: the button that renames the room.")) { newName = room.name; renaming = room }
+                .accessibilityAction(named: tr("Join", comment: "Breakout Rooms: joins a room.")) { join(room.token) }
             }
         }
-        Section("Message All Rooms") {
+        Section(tr("Message All Rooms", comment: "Breakout Rooms: the heading over the message sent to every room.")) {
             HStack {
-                TextField("Message", text: $message, prompt: Text("A message to every room"))
+                TextField(tr("Message", comment: "The name of the field of a message's text."), text: $message, prompt: Text(tr("A message to every room", comment: "Breakout Rooms: the placeholder of the message sent to every room.")))
                     .labelsHidden()
                     .onSubmit { broadcast() }
-                Button("Send") { broadcast() }
+                Button(tr("Send", comment: "Breakout Rooms: sends the message to every room.")) { broadcast() }
                     .disabled(busy || message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         // Removing open rooms would end the calls in them: closing comes first, as on Linux.
         if !state.started {
             Section {
-                Button("Remove Breakout Rooms…", role: .destructive) { confirmingRemove = true }.disabled(busy)
+                Button(tr("Remove Breakout Rooms…", comment: "Breakout Rooms: removes the rooms, after asking."), role: .destructive) { confirmingRemove = true }.disabled(busy)
             }
         }
     }
@@ -176,29 +176,29 @@ struct BreakoutRoomsSheet: View {
             let names = state.configured ? state.rooms.map(\.name) : (1...max(1, amount)).map { breakoutDraftRoomName(number: UInt32($0)) }
             Section {
                 if state.people.isEmpty {
-                    Text("Nobody to place: only users who are not moderators go to a room.").foregroundStyle(.secondary)
+                    Text(tr("Nobody to place: only users who are not moderators go to a room.", comment: "Breakout Rooms, Who Goes Where, when nobody can be put in a room.")).foregroundStyle(.secondary)
                 }
                 ForEach(state.people, id: \.attendeeId) { person in
                     Picker(person.name, selection: Binding(get: { placed[person.attendeeId].map { Int($0) } ?? -1 }, set: { room in
                         placed[person.attendeeId] = room < 0 ? nil : UInt32(room)
                     })) {
-                        Text("No Room").tag(-1)
+                        Text(tr("No Room", comment: "The choice that puts a participant in no breakout room.")).tag(-1)
                         ForEach(Array(names.enumerated()), id: \.offset) { index, name in
                             Text(name).tag(index)
                         }
                     }
                 }
                 if state.configured {
-                    Button("Apply Changes") {
+                    Button(tr("Apply Changes", comment: "Breakout Rooms, Who Goes Where: moves the participants as chosen.")) {
                         let placed = self.placed
                         act(nil) { try await account.placeInBreakoutRooms(parent: model.token, placed: placed) }
                     }
                     .disabled(busy || !changed(state))
                 }
             } header: {
-                Text("Who Goes Where")
+                Text(tr("Who Goes Where", comment: "Breakout Rooms: the heading over which room each participant goes to."))
             } footer: {
-                Text("Moderators are in every room. Guests stay in the main room.").font(.caption).foregroundStyle(.secondary)
+                Text(tr("Moderators are in every room. Guests stay in the main room.", comment: "Breakout Rooms, under Who Goes Where.")).font(.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -257,7 +257,7 @@ struct BreakoutRoomsSheet: View {
         let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         message = ""
-        act("Sent to every room") { try await account.broadcastToBreakoutRooms(parent: model.token, text: text) }
+        act(tr("Sent to every room", comment: "Said once the message is sent to every breakout room.")) { try await account.broadcastToBreakoutRooms(parent: model.token, text: text) }
     }
 
     private func rename(_ room: BreakoutRoom) {
@@ -319,7 +319,7 @@ struct BreakoutBar: View {
                 ForEach(choices, id: \.token) { room in
                     Button(room.name) { choose(room.token, in: parent) }
                 }
-                if choices.isEmpty { Button("No Rooms") {}.disabled(true) }
+                if choices.isEmpty { Button(tr("No Rooms", comment: "The dimmed item of the breakout rooms bar's menu while there are none.")) {}.disabled(true) }
             }
             .fixedSize()
             .task(id: parent) { choices = (try? await account.breakoutRoomChoices(parent: parent)) ?? [] }

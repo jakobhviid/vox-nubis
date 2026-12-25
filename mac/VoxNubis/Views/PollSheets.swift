@@ -22,7 +22,7 @@ struct PollSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SheetTitle(text: "Poll").frame(maxWidth: .infinity).padding(.top, 16)
+            SheetTitle(text: tr("Poll", comment: "The title of the sheet that shows a poll and takes a vote.")).frame(maxWidth: .infinity).padding(.top, 16)
             if let details {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
@@ -37,10 +37,10 @@ struct PollSheet: View {
                             Text(voters).font(.callout).foregroundStyle(.secondary)
                         }
                         if details.anonymous && !details.closed {
-                            Label("Anonymous: the results show when the poll ends, without who voted.", systemImage: "eye.slash")
+                            Label(tr("Anonymous: the results show when the poll ends, without who voted.", comment: "A poll's sheet, for an anonymous poll."), systemImage: "eye.slash")
                                 .font(.caption).foregroundStyle(.secondary)
                         } else if details.canVote && !details.resultsVisible {
-                            Label("The results show once you vote.", systemImage: "chart.bar")
+                            Label(tr("The results show once you vote.", comment: "A poll's sheet, before one votes."), systemImage: "chart.bar")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -57,25 +57,25 @@ struct PollSheet: View {
         .padding(.bottom, 12)
         .frame(width: 420, height: 480)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button(tr("Done", comment: "The button that closes a sheet.")) { dismiss() } }
             if details?.canClose == true {
                 ToolbarItem(placement: .destructiveAction) {
-                    Button("End Poll…", role: .destructive) { confirmingEnd = true }.disabled(busy)
+                    Button(tr("End Poll…", comment: "A poll's sheet: ends the poll, after asking."), role: .destructive) { confirmingEnd = true }.disabled(busy)
                 }
             }
             if details?.canVote == true {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(details?.voted == true ? "Change Vote" : "Vote") { vote() }
+                    Button(details?.voted == true ? tr("Change Vote", comment: "A poll's sheet: votes again, after one has voted.") : tr("Vote", comment: "A poll's sheet: votes for the options chosen.")) { vote() }
                         .disabled(busy || picked.isEmpty || picked == ownVote)
                 }
             }
         }
         // As Linux's End Poll, asked first here: it cannot be taken back (HIG, "Alerts": no default button).
-        .alert("End the poll?", isPresented: $confirmingEnd) {
-            Button("End Poll", role: .destructive) { end() }
-            Button("Cancel", role: .cancel) {}
+        .alert(tr("End the poll?", comment: "The question before a poll is ended."), isPresented: $confirmingEnd) {
+            Button(tr("End Poll", comment: "The button that ends a poll, in its question."), role: .destructive) { end() }
+            Button(tr("Cancel", comment: "The button that closes a question without doing anything."), role: .cancel) {}
         } message: {
-            Text("Nobody can vote after it ends, and everyone sees the results.")
+            Text(tr("Nobody can vote after it ends, and everyone sees the results.", comment: "Below the question before a poll is ended."))
         }
         .task {
             await load()
@@ -128,7 +128,7 @@ struct PollSheet: View {
                 if !option.voters.isEmpty {
                     Text(option.voters.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityLabel("Voted for it: \(option.voters.joined(separator: ", "))")
+                        .accessibilityLabel(tr("Voted for it: {names}", ["names": option.voters.joined(separator: ", ")], comment: "What VoiceOver says of an option's voters in a poll's results. {names} are their names."))
                 }
             }
         }
@@ -218,52 +218,52 @@ struct NewPollSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetTitle(text: "New Poll").padding(.top, 16)
+            SheetTitle(text: tr("New Poll", comment: "The title of the sheet that makes a poll.")).padding(.top, 16)
             Form {
                 Section {
-                    TextField("Question", text: $question, prompt: Text("What do you want to ask?"), axis: .vertical)
+                    TextField(tr("Question", comment: "New Poll: the name of the question's field."), text: $question, prompt: Text(tr("What do you want to ask?", comment: "New Poll: the question field's placeholder.")), axis: .vertical)
                         .lineLimit(1...3)
                         .focused($questionFocused)
                 }
-                Section("Options") {
+                Section(tr("Options", comment: "New Poll: the heading over the answers to choose between.")) {
                     ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
                         HStack(spacing: 6) {
                             Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary).accessibilityHidden(true)
-                            TextField("Option \(index + 1)", text: binding(option.id), prompt: Text("Option \(index + 1)"))
+                            TextField(tr("Option {number}", ["number": index + 1], comment: "New Poll: an answer's field, its name and placeholder. {number} is its place, 1, 2, 3."), text: binding(option.id), prompt: Text(tr("Option {number}", ["number": index + 1], comment: "New Poll: an answer's field, its name and placeholder. {number} is its place, 1, 2, 3.")))
                                 .labelsHidden()
                                 .focused($focused, equals: option.id)
                                 .onSubmit { addOrMove(after: index) }
                             Button { remove(option.id) } label: { Image(systemName: "minus.circle") }
                                 .buttonStyle(.borderless)
                                 .disabled(options.count <= 2)
-                                .help("Remove Option")
-                                .accessibilityLabel("Remove Option \(index + 1)")
+                                .help(tr("Remove Option", comment: "New Poll: removes an answer."))
+                                .accessibilityLabel(tr("Remove Option {number}", ["number": index + 1], comment: "What VoiceOver calls an answer's remove button in New Poll. {number} is its place."))
                         }
                         .contextMenu {
-                            Button("Move Up") { move(index, by: -1) }.disabled(index == 0)
-                            Button("Move Down") { move(index, by: 1) }.disabled(index == options.count - 1)
+                            Button(tr("Move Up", comment: "New Poll: moves an answer up the list.")) { move(index, by: -1) }.disabled(index == 0)
+                            Button(tr("Move Down", comment: "New Poll: moves an answer down the list.")) { move(index, by: 1) }.disabled(index == options.count - 1)
                             Divider()
-                            Button("Remove Option") { remove(option.id) }.disabled(options.count <= 2)
+                            Button(tr("Remove Option", comment: "New Poll: removes an answer.")) { remove(option.id) }.disabled(options.count <= 2)
                         }
-                        .accessibilityAction(named: "Move Up") { move(index, by: -1) }
-                        .accessibilityAction(named: "Move Down") { move(index, by: 1) }
+                        .accessibilityAction(named: tr("Move Up", comment: "New Poll: moves an answer up the list.")) { move(index, by: -1) }
+                        .accessibilityAction(named: tr("Move Down", comment: "New Poll: moves an answer down the list.")) { move(index, by: 1) }
                     }
                     .onMove { from, to in options.move(fromOffsets: from, toOffset: to) }
-                    Button("Add Option", systemImage: "plus") { add() }
+                    Button(tr("Add Option", comment: "New Poll: adds an answer."), systemImage: "plus") { add() }
                         .buttonStyle(.borderless)
                 }
                 Section {
-                    Toggle("Anonymous Poll", isOn: $anonymous)
-                    Toggle("Allow Several Choices", isOn: $several)
+                    Toggle(tr("Anonymous Poll", comment: "New Poll: a switch, the results without who voted."), isOn: $anonymous)
+                    Toggle(tr("Allow Several Choices", comment: "New Poll: a switch, a voter may choose more than one answer."), isOn: $several)
                     if several {
                         Stepper(value: $most, in: 0...max(0, filled.count - 1)) {
-                            Text(most < 2 ? "Any number of choices" : "At most \(most) choices")
+                            Text(most < 2 ? tr("Any number of choices", comment: "New Poll: how many answers a voter may choose, with no limit.") : tr(one: "At most {count} choice", other: "At most {count} choices", count: most, comment: "New Poll: how many answers a voter may choose."))
                         }
                         // One choice is no choice of several: the step skips it, up from any number to 2, down to any.
                         .onChange(of: most) { old, value in if value == 1 { most = old == 0 ? min(2, max(0, filled.count - 1)) : 0 } }
                     }
                 } footer: {
-                    Text(anonymous ? "The results show when the poll ends, as counts only." : "Voters see the results, and who voted for what, once they vote.")
+                    Text(anonymous ? tr("The results show when the poll ends, as counts only.", comment: "New Poll, under the switches, for an anonymous poll.") : tr("Voters see the results, and who voted for what, once they vote.", comment: "New Poll, under the switches."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -275,9 +275,9 @@ struct NewPollSheet: View {
         }
         .frame(width: 440, height: 560)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel", comment: "The button that closes a sheet without doing anything.")) { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Create Poll") { create() }.disabled(busy || refusal != nil)
+                Button(tr("Create Poll", comment: "New Poll: the button that makes and sends the poll.")) { create() }.disabled(busy || refusal != nil)
             }
         }
         .onAppear { questionFocused = true }

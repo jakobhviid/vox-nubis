@@ -119,7 +119,7 @@ final class MentionAttachment: NSTextAttachment {
 enum RemindMe {
     static func choices() -> [(title: String, date: () -> Date)] {
         let words = Later.words
-        return [("In an Hour", { Later.inAnHour() }),
+        return [(tr("In an Hour", comment: "An item of Remind Me and Send Later: an hour from now."), { Later.inAnHour() }),
                 (words.tomorrow, { Later.tomorrowMorning() }),
                 (words.nextMonday, { Later.nextMondayMorning() })]
     }

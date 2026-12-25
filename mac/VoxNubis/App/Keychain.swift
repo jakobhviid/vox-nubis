@@ -52,7 +52,7 @@ final class Keychain: CredentialKeeper {
         }
         try Self.check(status, "read")
         guard let data = result as? Data, let entry = try? JSONDecoder().decode(Entry.self, from: data) else {
-            throw KeeperError.Failed(reason: "The credential in the Keychain cannot be read.")
+            throw KeeperError.Failed(reason: tr("The credential in the Keychain cannot be read.", comment: "An error: the saved sign-in could not be read from the macOS Keychain."))
         }
         Log.app.info("keychain: read the credential for \(accountKey, privacy: .public)")
         return Credential(loginName: entry.loginName, appPassword: entry.appPassword)

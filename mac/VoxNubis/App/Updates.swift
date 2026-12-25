@@ -1,6 +1,7 @@
 import AppKit
 import Sparkle
 import SwiftUI
+import VoxCore
 
 /// Updates on the Mac (ARCHITECTURE.md, "The Mac"): Sparkle reads Vox Nubis's appcast and replaces the app in place,
 /// checking the update against Vox Nubis's own key (`SUPublicEDKey`), through its installer service, which works from
@@ -65,7 +66,7 @@ struct UpdateCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
-            Button("Check for Updates…") { Updates.controller?.checkForUpdates(nil) }
+            Button(tr("Check for Updates…", comment: "The app menu's item, as Sparkle and macOS apps name it.")) { Updates.controller?.checkForUpdates(nil) }
                 .disabled(!model.updatesOn)
         }
     }

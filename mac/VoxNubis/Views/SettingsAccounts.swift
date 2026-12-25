@@ -43,8 +43,8 @@ struct AccountsSettings: View {
                 HStack(spacing: 0) {
                     Button { openWindow(id: "main") } label: { Image(systemName: "plus").frame(width: 24, height: 20) }
                         .disabled(signedIn)
-                        .help(signedIn ? "One account at a time for now" : "Sign In")
-                        .accessibilityLabel("Add Account")
+                        .help(signedIn ? tr("One account at a time for now", comment: "Settings, Accounts: the tooltip of the dimmed + button while signed in.") : tr("Sign In", comment: "Settings, Accounts: the tooltip of the + button while signed out."))
+                        .accessibilityLabel(tr("Add Account", comment: "What VoiceOver calls the + button under Settings' list of accounts."))
                     Divider().frame(height: 16)
                     Button { confirmingSignOut = true } label: { Image(systemName: "minus").frame(width: 24, height: 20) }
                         .disabled(!signedIn)
@@ -66,11 +66,11 @@ struct AccountsSettings: View {
                 detailForm(details)
             } else {
                 ContentUnavailableView {
-                    Label("Not Signed In", systemImage: "person.crop.circle")
+                    Label(tr("Not Signed In", comment: "Settings, Accounts, while no account is signed in."), systemImage: "person.crop.circle")
                 } description: {
-                    Text("Sign in to your Nextcloud in the main window.")
+                    Text(tr("Sign in to your Nextcloud in the main window.", comment: "Settings, Accounts, under Not Signed In."))
                 } actions: {
-                    Button("Sign In…") { openWindow(id: "main") }
+                    Button(tr("Sign In…", comment: "Settings, Accounts: the button that opens the main window's sign-in page.")) { openWindow(id: "main") }
                 }
                 .frame(maxWidth: .infinity, minHeight: 300)
             }
@@ -85,11 +85,11 @@ struct AccountsSettings: View {
         }
         // No default button: signing out removes what this Mac keeps, so Return does not answer for the person, and
         // Cancel is never the default (HIG, "Alerts").
-        .alert("Sign Out?", isPresented: $confirmingSignOut) {
-            Button("Cancel", role: .cancel) {}
-            Button("Sign Out", role: .destructive) { account.signOut() }
+        .alert(tr("Sign Out?", comment: "The question before signing out, in Settings, Accounts."), isPresented: $confirmingSignOut) {
+            Button(tr("Cancel", comment: "The button that closes a question without doing anything."), role: .cancel) {}
+            Button(tr("Sign Out", comment: "The button that signs out, in Settings, Accounts and its question."), role: .destructive) { account.signOut() }
         } message: {
-            Text("The app password \(model.product.name) signed in with is revoked on the server, and the messages, drafts and unsent messages kept on this Mac are removed. You can sign in again at any time.")
+            Text(tr("The app password {app} signed in with is revoked on the server, and the messages, drafts and unsent messages kept on this Mac are removed. You can sign in again at any time.", ["app": model.product.name], comment: "Below the question before signing out. {app} is Vox Nubis."))
         }
         .sheet(isPresented: $editingMessage) {
             StatusMessageSheet(account: account) { editingMessage = false }
@@ -113,15 +113,15 @@ struct AccountsSettings: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(details.displayName).font(.title2.bold())
-                        Text(account.connected ? "Connected" : "Connecting…").foregroundStyle(.secondary)
+                        Text(account.connected ? tr("Connected", comment: "Settings, Accounts: the account's state, connected to its server.") : tr("Connecting…", comment: "Settings, Accounts: the account's state, while it connects.")).foregroundStyle(.secondary)
                     }
                 }
                 .padding(.vertical, 2)
-                LabeledContent("Server", value: host(details.server))
-                LabeledContent("Login", value: details.loginName)
+                LabeledContent(tr("Server", comment: "Settings, Accounts: the row with the server's address."), value: host(details.server))
+                LabeledContent(tr("Login", comment: "Settings, Accounts: the row with the account's login name."), value: details.loginName)
             }
             Section {
-                Picker("Status", selection: Binding(get: { account.status ?? .offline }, set: { account.setStatus($0) })) {
+                Picker(tr("Status", comment: "The app menu's submenu, and its list, that set one's status (Online, Away and the rest)."), selection: Binding(get: { account.status ?? .offline }, set: { account.setStatus($0) })) {
                     Text(MenuCommand.title("status-online")).tag(Status.online)
                     Text(MenuCommand.title("status-away")).tag(Status.away)
                     Text(MenuCommand.title("status-busy")).tag(Status.busy)
@@ -133,17 +133,17 @@ struct AccountsSettings: View {
                 }
                 .disabled(!account.canSetStatus)
                 LabeledContent {
-                    Button("Edit…") { editingMessage = true }.disabled(!account.canSetStatus)
+                    Button(tr("Edit…", comment: "Settings, Accounts: the button that changes one's status message.")) { editingMessage = true }.disabled(!account.canSetStatus)
                 } label: {
-                    Text("Status Message")
-                    Text(account.statusMessage.flatMap { $0.isEmpty ? nil : [account.statusIcon, $0].compactMap { $0 }.joined(separator: " ") } ?? "None")
+                    Text(tr("Status Message", comment: "The name of the status message field."))
+                    Text(account.statusMessage.flatMap { $0.isEmpty ? nil : [account.statusIcon, $0].compactMap { $0 }.joined(separator: " ") } ?? tr("None", comment: "Settings, Accounts: the status message row while there is none."))
                 }
             }
             if !settings.certificates.isEmpty {
                 Section {
                     ForEach(settings.certificates, id: \.host) { certificate in
                         LabeledContent {
-                            Button("Remove") { settings.removeCertificate(host: certificate.host) }
+                            Button(tr("Remove", comment: "Settings, Accounts: the button that removes a trusted certificate.")) { settings.removeCertificate(host: certificate.host) }
                         } label: {
                             Text(certificate.host)
                             Text(certificateLines(certificate)).textSelection(.enabled).monospacedDigit()
@@ -152,14 +152,14 @@ struct AccountsSettings: View {
                 } header: {
                     Text(settings.title("trusted-certificates"))
                 } footer: {
-                    Text("Certificates this system does not trust, trusted after checking their fingerprint. Once one is removed, \(model.product.name) asks again the next time it connects.")
+                    Text(tr("Certificates this system does not trust, trusted after checking their fingerprint. Once one is removed, {app} asks again the next time it connects.", ["app": model.product.name], comment: "Settings, Accounts: under Trusted Certificates. {app} is Vox Nubis."))
                         .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             Section {
                 HStack {
                     Spacer()
-                    Button("Open Account Settings in Browser") { settings.openAccountSettings() }
+                    Button(tr("Open Account Settings in Browser", comment: "Settings, Accounts: opens one's personal settings on the server in the browser.")) { settings.openAccountSettings() }
                 }
             }
         }
@@ -171,7 +171,7 @@ struct AccountsSettings: View {
         let fingerprint = stride(from: 0, to: pairs.count, by: 16).map { pairs[$0..<min($0 + 16, pairs.count)].joined(separator: ":") }.joined(separator: "\n")
         var lines = [certificate.subject]
         if certificate.expires > 0 {
-            lines.append("Until \(Date(timeIntervalSince1970: TimeInterval(certificate.expires)).formatted(date: .long, time: .omitted))")
+            lines.append(tr("Until {date}", ["date": Date(timeIntervalSince1970: TimeInterval(certificate.expires)).formatted(date: .long, time: .omitted)], comment: "Settings, Accounts: when a trusted certificate runs out. {date} is a date (5 March 2027)."))
         }
         lines.append(fingerprint)
         return lines.filter { !$0.isEmpty }.joined(separator: "\n")

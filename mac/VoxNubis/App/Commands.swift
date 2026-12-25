@@ -28,8 +28,8 @@ struct ListCommands: Commands {
         // The commands live as long as the app: a notification's click opens windows with their action.
         let _ = Notifier.shared.openWindow = openWindow
         CommandGroup(after: .appSettings) {
-            Menu("Status") {
-                Picker("Status", selection: Binding(get: { model.account.status ?? .offline }, set: { model.account.setStatus($0) })) {
+            Menu(tr("Status", comment: "The app menu's submenu, and its list, that set one's status (Online, Away and the rest).")) {
+                Picker(tr("Status", comment: "The app menu's submenu, and its list, that set one's status (Online, Away and the rest)."), selection: Binding(get: { model.account.status ?? .offline }, set: { model.account.setStatus($0) })) {
                     Text(MenuCommand.title("status-online")).tag(Status.online)
                     Text(MenuCommand.title("status-away")).tag(Status.away)
                     Text(MenuCommand.title("status-busy")).tag(Status.busy)
@@ -84,9 +84,9 @@ struct ListCommands: Commands {
             Divider()
             // The focused message's first file, as Mail's Save As… saves the message in front.
             let file = timeline?.focused?.files.first
-            Button("Save to Downloads") { if let file { timeline?.table?.saveToDownloads(file) } }
+            Button(tr("Save to Downloads", comment: "A File menu item: saves the focused message's file in the Downloads folder.")) { if let file { timeline?.table?.saveToDownloads(file) } }
                 .disabled(file == nil)
-            Button("Save As…") { if let file { timeline?.table?.saveAs(file) } }
+            Button(tr("Save As…", comment: "A File menu item: saves the focused message's file where one chooses.")) { if let file { timeline?.table?.saveAs(file) } }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .disabled(file == nil)
         }
@@ -107,7 +107,7 @@ struct ListCommands: Commands {
     @CommandsBuilder private var editMenu: some Commands {
         CommandGroup(after: .pasteboard) {
             let link = timeline?.focused.flatMap { timeline?.messageLink($0.message.id) }
-            Button("Copy Link to Message") { if let link { TimelineTable.copy(link) } }
+            Button(tr("Copy Link to Message", comment: "An Edit menu item: copies the focused message's link.")) { if let link { TimelineTable.copy(link) } }
                 .keyboardShortcut("c", modifiers: [.command, .option])
                 .disabled(link == nil)
         }
@@ -116,9 +116,9 @@ struct ListCommands: Commands {
         // Replace and Jump to Selection would take ⌥⌘F and ⌘J.
         CommandGroup(replacing: .textEditing) {
             let finding = timeline?.finding
-            Menu("Find") {
+            Menu(tr("Find", comment: "The Edit menu's Find submenu, as macOS names it.")) {
                 // The sidebar's field where it shows; message mode where it does not (the maintainer's decision 6).
-                Button("Search All Conversations") {
+                Button(tr("Search All Conversations", comment: "An item of Edit > Find: the search of every conversation, in the sidebar.")) {
                     if let commands { commands.search() } else { openWindow(id: "main") }
                 }
                 .keyboardShortcut("f", modifiers: [.command, .option])
@@ -127,13 +127,13 @@ struct ListCommands: Commands {
                 Button(MenuCommand.title("find-in-conversation")) { commands?.run("find-in-conversation") }
                     .menuKey("find-in-conversation")
                     .disabled(timeline == nil)
-                Button("Find Next") { finding?.step(1) }
+                Button(tr("Find Next", comment: "An item of Edit > Find: the next match in the conversation, as macOS names it.")) { finding?.step(1) }
                     .keyboardShortcut("g")
                     .disabled(finding?.canStep != true)
-                Button("Find Previous") { finding?.step(-1) }
+                Button(tr("Find Previous", comment: "An item of Edit > Find: the previous match in the conversation, as macOS names it.")) { finding?.step(-1) }
                     .keyboardShortcut("g", modifiers: [.command, .shift])
                     .disabled(finding?.canStep != true)
-                Button("Use Selection for Find") {
+                Button(tr("Use Selection for Find", comment: "An item of Edit > Find, as macOS names it: finds the selected text in the conversation.")) {
                     if let term = GoToModel.selectedText() { finding?.show(term: term) } else { NSSound.beep() }
                 }
                 .keyboardShortcut("e")
@@ -162,26 +162,26 @@ struct ListCommands: Commands {
                 .disabled(commands?.row == nil)
             Divider()
             // Show Details while it is hidden, Hide Details while it shows, as Xcode's Show and Hide Inspector.
-            Button(commands?.detailsShown == true ? "Hide Details" : MenuCommand.title("conversation-details")) {
+            Button(commands?.detailsShown == true ? tr("Hide Details", comment: "A View menu item: hides the conversation's details beside the messages (Show Details while hidden).") : MenuCommand.title("conversation-details")) {
                 commands?.run("conversation-details")
             }
             .menuKey("conversation-details")
             .disabled(commands?.row == nil)
             Divider()
-            Picker("Sort Conversations By", selection: Binding(get: { model.account.list.order }, set: { model.account.list.order = $0 })) {
+            Picker(tr("Sort Conversations By", comment: "A View menu submenu: the order of the sidebar's conversations."), selection: Binding(get: { model.account.list.order }, set: { model.account.list.order = $0 })) {
                 ForEach(ListOrder.all, id: \.self) { order in
                     Text(order.title).tag(order)
                 }
             }
-            Toggle("Show Archived", isOn: $archivedExpanded)
+            Toggle(tr("Show Archived", comment: "A View menu item, ticked while the sidebar shows the archived conversations."), isOn: $archivedExpanded)
             Divider()
             Button(MenuCommand.title("threads")) { commands?.run("threads") }
                 .menuKey("threads")
                 .disabled(commands?.row?.here.threads != true || commands?.timeline == nil)
-            Button("Jump to New Messages") { timeline?.table?.scrollToNewMessages() }
+            Button(tr("Jump to New Messages", comment: "A View menu item: scrolls to the first unread message.")) { timeline?.table?.scrollToNewMessages() }
                 .keyboardShortcut("j", modifiers: [.command, .shift])
                 .disabled(timeline?.hasNewMessagesLine != true)
-            Button("Jump to Newest") { timeline?.table?.scrollToBottom() }
+            Button(tr("Jump to Newest", comment: "A View menu item: scrolls to the newest message.")) { timeline?.table?.scrollToBottom() }
                 .keyboardShortcut("j")
                 .disabled(timeline == nil)
             Divider()
@@ -193,13 +193,13 @@ struct ListCommands: Commands {
     /// Messages' words and keys for the size of the messages' and the composer's text.
     @ViewBuilder private var textSize: some View {
         let _ = sizeStep
-        Button("Make Text Bigger") { TextSize.bigger() }
+        Button(tr("Make Text Bigger", comment: "A View menu item, as Messages names it: the messages' text larger.")) { TextSize.bigger() }
             .keyboardShortcut("+")
             .disabled(!TextSize.canGrow)
-        Button("Make Text Normal Size") { TextSize.normalSize() }
+        Button(tr("Make Text Normal Size", comment: "A View menu item, as Messages names it: the messages' text back to its normal size.")) { TextSize.normalSize() }
             .keyboardShortcut("0", modifiers: [.command, .option])
             .disabled(TextSize.isNormal)
-        Button("Make Text Smaller") { TextSize.smaller() }
+        Button(tr("Make Text Smaller", comment: "A View menu item, as Messages names it: the messages' text smaller.")) { TextSize.smaller() }
             .keyboardShortcut("-")
             .disabled(!TextSize.canShrink)
     }
@@ -207,23 +207,23 @@ struct ListCommands: Commands {
     // MARK: Conversation
 
     @CommandsBuilder private var conversationMenu: some Commands {
-        CommandMenu("Conversation") {
+        CommandMenu(tr("Conversation", context: "menu", comment: "The menu bar's Conversation menu: what acts on the conversation in front.")) {
             let signedIn = model.account.phase == .signedIn
             // Messages' keys for moving between conversations, in the sidebar's order (Linux's Alt+Up and Alt+Down).
-            Button("Next Conversation") { commands?.step(by: 1, unread: false) }
+            Button(tr("Next Conversation", comment: "A Conversation menu item: the next conversation in the sidebar.")) { commands?.step(by: 1, unread: false) }
                 .keyboardShortcut(.tab, modifiers: .control)
                 .disabled(commands == nil || !signedIn)
-            Button("Previous Conversation") { commands?.step(by: -1, unread: false) }
+            Button(tr("Previous Conversation", comment: "A Conversation menu item: the previous conversation in the sidebar.")) { commands?.step(by: -1, unread: false) }
                 .keyboardShortcut(.tab, modifiers: [.control, .shift])
                 .disabled(commands == nil || !signedIn)
-            Button("Next Unread") { commands?.step(by: 1, unread: true) }
+            Button(tr("Next Unread", comment: "A Conversation menu item: the next conversation with unread messages.")) { commands?.step(by: 1, unread: true) }
                 .keyboardShortcut(.downArrow, modifiers: [.command, .option])
                 .disabled(commands == nil || !signedIn)
-            Button("Previous Unread") { commands?.step(by: -1, unread: true) }
+            Button(tr("Previous Unread", comment: "A Conversation menu item: the previous conversation with unread messages.")) { commands?.step(by: -1, unread: true) }
                 .keyboardShortcut(.upArrow, modifiers: [.command, .option])
                 .disabled(commands == nil || !signedIn)
             Divider()
-            Button("Go To…") {
+            Button(tr("Go To…", comment: "A Conversation menu item (Command-K): opens Go To, the search for conversations, people and commands.")) {
                 if let commands {
                     commands.goTo(.main)
                 } else {
@@ -252,13 +252,13 @@ struct ListCommands: Commands {
     /// The first nine favourites, ⌘1 to ⌘9, as Messages' pinned conversations.
     private var favoritesMenu: some View {
         let favorites = commands?.favorites ?? []
-        return Menu("Favorites") {
+        return Menu(tr("Favorites", comment: "A Conversation menu submenu: the favourite conversations, Command-1 to Command-9.")) {
             ForEach(Array(favorites.enumerated()), id: \.element.token) { index, row in
                 Button(row.name) { commands?.show(row.token) }
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))
             }
             if favorites.isEmpty {
-                Button("No Favorites") {}.disabled(true)
+                Button(tr("No Favorites", comment: "The dimmed item of the Favorites submenu while no conversation is a favourite.")) {}.disabled(true)
             }
         }
     }
@@ -275,7 +275,7 @@ struct ListCommands: Commands {
             commands?.run(row?.favorite == true ? "remove-favorite" : "add-favorite")
         }
         .disabled(row == nil)
-        Picker("Notifications", selection: Binding(get: { row?.notifications ?? .mentionsOnly }, set: { level in
+        Picker(tr("Notifications", comment: "A Conversation menu submenu: which of the conversation's messages notify (All Messages, Mentions Only, Off)."), selection: Binding(get: { row?.notifications ?? .mentionsOnly }, set: { level in
             switch level {
             case .allMessages: commands?.run("notify-all")
             case .mentionsOnly: commands?.run("notify-mentions")
@@ -342,18 +342,18 @@ struct FormatCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .textFormatting) {
             let off = composer?.focused != true
-            Button("Bold") { composer?.format(.bold) }.keyboardShortcut("b").disabled(off)
-            Button("Italic") { composer?.format(.italic) }.keyboardShortcut("i").disabled(off)
-            Button("Strikethrough") { composer?.format(.strikethrough) }.keyboardShortcut("x", modifiers: [.command, .shift]).disabled(off)
-            Button("Code") { composer?.format(.code) }.disabled(off)
+            Button(tr("Bold", comment: "A Format menu item: the selected text in bold.")) { composer?.format(.bold) }.keyboardShortcut("b").disabled(off)
+            Button(tr("Italic", comment: "A Format menu item: the selected text in italics.")) { composer?.format(.italic) }.keyboardShortcut("i").disabled(off)
+            Button(tr("Strikethrough", comment: "A Format menu item: the selected text struck through.")) { composer?.format(.strikethrough) }.keyboardShortcut("x", modifiers: [.command, .shift]).disabled(off)
+            Button(tr("Code", comment: "A Format menu item: the selected text as inline code.")) { composer?.format(.code) }.disabled(off)
             Divider()
-            Button("Code Block") { composer?.format(.codeBlock) }.disabled(off)
-            Button("Quote") { composer?.format(.quote) }.keyboardShortcut("'").disabled(off)
-            Button("Bulleted List") { composer?.format(.bulletedList) }.disabled(off)
-            Button("Numbered List") { composer?.format(.numberedList) }.disabled(off)
+            Button(tr("Code Block", comment: "A Format menu item: the selected lines as a block of code.")) { composer?.format(.codeBlock) }.disabled(off)
+            Button(tr("Quote", comment: "A Format menu item: the selected lines as a quote.")) { composer?.format(.quote) }.keyboardShortcut("'").disabled(off)
+            Button(tr("Bulleted List", comment: "A Format menu item: the selected lines as a bulleted list.")) { composer?.format(.bulletedList) }.disabled(off)
+            Button(tr("Numbered List", comment: "A Format menu item: the selected lines as a numbered list.")) { composer?.format(.numberedList) }.disabled(off)
             Divider()
             // No key: ⌘K is Go To (docs/mac-design.md, "Why these keys").
-            Button("Link…") { composer?.format(.link) }.disabled(off)
+            Button(tr("Link…", comment: "A Format menu item: makes the selected text a link.")) { composer?.format(.link) }.disabled(off)
         }
     }
 }
@@ -369,40 +369,40 @@ struct MessageCommands: Commands {
     let composer: ComposerModel?
 
     var body: some Commands {
-        CommandMenu("Message") {
+        CommandMenu(tr("Message", context: "menu", comment: "The menu bar's Message menu: what acts on the focused message.")) {
             let focused = timeline?.focused
             let message = focused?.message
             let offers = message.flatMap { timeline?.offers(for: $0) }
             let either = message ?? timeline?.newestFromOthers
             let eitherOffers = either.flatMap { timeline?.offers(for: $0) }
-            Button("Reply") { if let either { timeline?.reply(to: either) } }
+            Button(tr("Reply", comment: "The Message menu's item, and a message's action: answer the message.")) { if let either { timeline?.reply(to: either) } }
                 .keyboardShortcut("r")
                 .disabled(eitherOffers?.reply != true)
             // The focused message's author, in a one-to-one, with the message quoted.
-            Button("Reply Privately") { if let message { timeline?.replyPrivately(message) } }
+            Button(tr("Reply Privately", comment: "A Message menu item: answer the message's author in a conversation of your own.")) { if let message { timeline?.replyPrivately(message) } }
                 .disabled(offers?.replyPrivately != true)
             // The focused message's thread in the thread pane, its field focused.
-            Button("Reply in Thread") { if let message { timeline?.replyInThread(message) } }
+            Button(tr("Reply in Thread", comment: "A Message menu item: answer the message in its thread.")) { if let message { timeline?.replyInThread(message) } }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
                 .disabled(offers?.replyInThread != true)
-            Button("Forward…") { if let message { timeline?.forwarding = message } }
+            Button(tr("Forward…", comment: "A Message menu item: send the message on to another conversation.")) { if let message { timeline?.forwarding = message } }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(offers?.forward != true)
-            Button("Add Reaction…") { if let either { timeline?.table?.showReactions(for: either.id) } }
+            Button(tr("Add Reaction…", comment: "A Message menu item: give the message an emoji.")) { if let either { timeline?.table?.showReactions(for: either.id) } }
                 .keyboardShortcut("t")
                 .disabled(eitherOffers?.react != true)
             Divider()
-            Button("Edit") { if let message { timeline?.startEdit(message) } }
+            Button(tr("Edit", comment: "A Message menu item: change the text of one's message.")) { if let message { timeline?.startEdit(message) } }
                 .disabled(offers?.edit != true)
-            Button(message?.pinned == true ? "Unpin" : "Pin for Everyone") {
+            Button(message?.pinned == true ? tr("Unpin", comment: "A Message menu item: the message no longer kept at the top of the conversation.") : tr("Pin for Everyone", comment: "A Message menu item: keep the message at the top of the conversation for every participant.")) {
                 if let message { timeline?.pin(message.id, !message.pinned) }
             }
             .keyboardShortcut("p", modifiers: [.command, .option])
             .disabled(offers?.pin != true)
-            Button("Mark Unread from Here") { if let message { timeline?.markUnread(from: message.id) } }
+            Button(tr("Mark Unread from Here", comment: "A Message menu item: this message and those after it count as unread again.")) { if let message { timeline?.markUnread(from: message.id) } }
                 .keyboardShortcut("u", modifiers: [.command, .option, .shift])
                 .disabled(offers?.markUnread != true)
-            Menu("Remind Me") {
+            Menu(tr("Remind Me", comment: "A Message menu submenu: when a notification brings the message back.")) {
                 ForEach(RemindMe.choices(), id: \.title) { choice in
                     Button(choice.title) { if let message { timeline?.remind(message.id, at: choice.date()) } }
                         .disabled(offers?.remind != true)
@@ -422,7 +422,7 @@ struct MessageCommands: Commands {
             Divider()
             pendingItems
             Divider()
-            Button("Delete…") { if let message { timeline?.table?.confirmDelete(message) } }
+            Button(tr("Delete…", comment: "A Message menu item: deletes the message, after asking.")) { if let message { timeline?.table?.confirmDelete(message) } }
                 .keyboardShortcut(.delete)
                 .disabled(offers?.delete != true)
         }
@@ -431,19 +431,19 @@ struct MessageCommands: Commands {
     /// Quick Look, Open With and Share… on the focused message's first file (the context menu names each file).
     @ViewBuilder private func fileItems(_ focused: (message: MessageView, files: [FileView])?) -> some View {
         let file = focused?.files.first
-        Button("Quick Look") { if let file, let focused { timeline?.table?.quickLook(file, among: focused.files) } }
+        Button(tr("Quick Look", comment: "A Message menu item, as Finder names it: a preview of the message's file.")) { if let file, let focused { timeline?.table?.quickLook(file, among: focused.files) } }
             .keyboardShortcut("y")
             .disabled(file == nil)
-        Menu("Open With") {
+        Menu(tr("Open With", comment: "A Message menu submenu, as Finder names it: the apps that open the message's file.")) {
             if let file {
                 ForEach(TimelineTable.apps(for: file), id: \.url) { app in
                     Button(app.name) { timeline?.table?.open(file, with: app.url) }
                 }
             } else {
-                Button("No File") {}.disabled(true)
+                Button(tr("No File", comment: "The dimmed item of Open With while the message has no file.")) {}.disabled(true)
             }
         }
-        Button("Share…") { if let focused { timeline?.table?.share(focused.message, files: focused.files) } }
+        Button(tr("Share…", comment: "A Message menu item, as macOS names it: shares the message's text or files with another app.")) { if let focused { timeline?.table?.share(focused.message, files: focused.files) } }
             .disabled(focused == nil)
     }
 
@@ -451,11 +451,11 @@ struct MessageCommands: Commands {
     private var sendLater: some View {
         // A menu's own `disabled` does not dim it in the menu bar: its items are dimmed.
         let off = composer?.canSendLater != true
-        return Menu("Send Later") {
-            Button("In an Hour") { composer?.sendLater(at: Later.inAnHour()) }.disabled(off)
+        return Menu(tr("Send Later", comment: "A Message menu submenu: the composer's message sent at a later time.")) {
+            Button(tr("In an Hour", comment: "An item of Send Later: the message is sent an hour from now.")) { composer?.sendLater(at: Later.inAnHour()) }.disabled(off)
             Button(Later.words.tomorrow) { composer?.sendLater(at: Later.tomorrowMorning()) }.disabled(off)
             Divider()
-            Button("Custom…") { composer?.choosingTime = true }.disabled(off)
+            Button(tr("Custom…", comment: "An item of Send Later: choose the date and time.")) { composer?.choosingTime = true }.disabled(off)
         }
     }
 
@@ -463,9 +463,9 @@ struct MessageCommands: Commands {
     @ViewBuilder private var pendingItems: some View {
         let pending = timeline?.focusedPending
         let failed = pending.map { if case .failed = $0.state { true } else { false } } ?? false
-        Button("Retry") { if let pending { timeline?.retry(pending.referenceId) } }
+        Button(tr("Retry", comment: "A Message menu item: sends a message that failed again.")) { if let pending { timeline?.retry(pending.referenceId) } }
             .disabled(!failed)
-        Button("Discard") { if let pending { timeline?.discard(pending.referenceId) } }
+        Button(tr("Discard", comment: "A Message menu item: drops a message that was not sent.")) { if let pending { timeline?.discard(pending.referenceId) } }
             .disabled(pending?.canDiscard != true)
     }
 }
@@ -479,7 +479,7 @@ struct CallCommands: Commands {
     private var calls: CallModel { CallModel.shared }
 
     var body: some Commands {
-        CommandMenu("Call") {
+        CommandMenu(tr("Call", context: "menu", comment: "The menu bar's Call menu.")) {
             let token = window?.row?.token
             let buttons = token.map { AppModel.shared.account.account.callButtons(token: $0, canStart: window?.row?.here.call.usable == true) }
             let joining = buttons == .join
@@ -497,7 +497,7 @@ struct CallCommands: Commands {
             Button(MenuCommand.title(calls.cameraOn ? "camera-off" : "camera-on")) { Task { await calls.setCamera(!calls.cameraOn) } }
                 .menuKey("camera-on")
                 .disabled(!calls.active)
-            Button(calls.sharing == nil ? MenuCommand.title("share-screen") : "Stop Sharing") {
+            Button(calls.sharing == nil ? MenuCommand.title("share-screen") : tr("Stop Sharing", comment: "A Call menu item while one's screen is shared.")) {
                 if calls.sharing == nil { calls.startSharing() } else { calls.stopSharing() }
             }
             .menuKey("share-screen")
@@ -540,18 +540,18 @@ struct HelpCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .help) {
-            Button("Keyboard Shortcuts") { openWindow(id: "shortcuts") }
+            Button(tr("Keyboard Shortcuts", comment: "A Help menu item and the window it opens, which lists the menus' keys.")) { openWindow(id: "shortcuts") }
             Divider()
-            Button("Report an Issue…") {
+            Button(tr("Report an Issue…", comment: "A Help menu item: opens the project's issues page.")) {
                 if let url = URL(string: model.product.issues) { NSWorkspace.shared.open(url) }
             }
-            Button("Open Talk in Browser") {
+            Button(tr("Open Talk in Browser", comment: "A Help menu item: opens Talk's web app on one's server.")) {
                 if let server = model.account.details?.server, let url = URL(string: server.trimmingSlashes + "/apps/spreed") {
                     NSWorkspace.shared.open(url)
                 }
             }
             .disabled(model.account.details == nil)
-            Button("Copy Troubleshooting Information") { TimelineTable.copy(Troubleshooting.text(model.product)) }
+            Button(tr("Copy Troubleshooting Information", comment: "A Help menu item: copies the app's and macOS's versions, for a report.")) { TimelineTable.copy(Troubleshooting.text(model.product)) }
         }
     }
 }

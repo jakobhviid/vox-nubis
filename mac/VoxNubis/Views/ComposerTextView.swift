@@ -289,14 +289,14 @@ final class ComposerTextView: NSTextView {
         let range = selectedRange()
         let selected = (string as NSString).substring(with: range)
         let alert = NSAlert()
-        alert.messageText = "Add Link"
-        alert.informativeText = selected.isEmpty ? "The address to link to." : "The address “\(selected)” links to."
+        alert.messageText = tr("Add Link", comment: "The title of the question that asks for a link's address (Format > Link…), and its button.")
+        alert.informativeText = selected.isEmpty ? tr("The address to link to.", comment: "Under the title of Add Link, with no text selected.") : tr("The address “{text}” links to.", ["text": selected], comment: "Under the title of Add Link. {text} is the selected text.")
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
         field.placeholderString = "https://"
-        field.setAccessibilityLabel("Address")
+        field.setAccessibilityLabel(tr("Address", comment: "What VoiceOver calls the field of Add Link."))
         alert.accessoryView = field
-        alert.addButton(withTitle: "Add Link")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: tr("Add Link", comment: "The title of the question that asks for a link's address (Format > Link…), and its button."))
+        alert.addButton(withTitle: tr("Cancel", comment: "The button that closes a question without doing anything."))
         alert.window.initialFirstResponder = field
         alert.beginSheetModal(for: window) { [weak self] response in
             guard let self, response == .alertFirstButtonReturn else { return }
