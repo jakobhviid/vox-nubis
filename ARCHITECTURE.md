@@ -2955,7 +2955,11 @@ tags or the release names.
 - **The releases:** a beta is a GitHub pre-release, "Vox Nubis 2.0.0 (build 202612251530)", never Latest, with notes
   from the commit subjects (`ci/release-notes.sh`: the Mac's since the last Mac release, Linux's since the last stable
   one); stable is a release of its own, "Vox Nubis 2.0.0", GitHub's Latest, with the same files and the notes the
-  maintainer approved (`publish --notes FILE`, followed by how to install it under "Installing").
+  maintainer approved, followed by how to install it under "Installing". **Release notes live in the repository:**
+  `docs/releases/VERSION.md` (`docs/releases/2.0.0.md`), written for the people who use the app, approved by the
+  maintainer and committed on develop before the stable release; `publish` reads it (here, else from
+  `origin/develop`, as it may come after the build's commit), leaves out its own `# ` title, and refuses a stable
+  release without one (`--notes FILE` names another file).
 - **The casks** (Homebrew, `jakobhviid/homebrew-tap`): `version "2.0.0,202612251530"`, Homebrew's comma form, each URL
   made from it (`version.csv.first`, `.second`): the tag (`v#{version.csv.first}-build.#{version.csv.second}` in the
   beta cask, `v#{version.csv.first}` in the stable one) and the file's name. A beta moves `vox-nubis@beta`; stable

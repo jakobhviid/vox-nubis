@@ -90,8 +90,9 @@ from a clean worktree of a commit: `ci/release.sh build` (Linux here in the tool
 disk image on the Mac), with a manifest of the commit, the version, the build number and every file's sha256. Most
 builds are never published; they are what the lab and the test VMs run. **Publishing** puts one build's files, byte
 for byte, on beta (`ci/release.sh publish BUILD beta`) and later, usually the same build, on stable (`publish BUILD
-stable --notes FILE`), so stable is exactly what beta tested (PRINCIPLES.md, "Stable is what beta tested"). One
-command each, the `release` skill; no CI builds a release.
+stable`), so stable is exactly what beta tested (PRINCIPLES.md, "Stable is what beta tested"). One command each, the
+`release` skill; no CI builds a release. A beta's notes are made from the commit subjects; a stable release's are the
+story the maintainer approved, committed as `docs/releases/VERSION.md` on develop before it is published.
 
 **A build has a version and a build number, nothing else:** "2.0.0 (build 202612251530)" in About, `--version`,
 Sparkle's window and the files' names (`vox-nubis-2.0.0-202612251530-x86_64.tar.gz`). No channel, no "beta.N"

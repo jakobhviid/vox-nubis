@@ -146,7 +146,7 @@ ci/release.sh builds                       # the builds, newest last
 lab/packaging/matrix.sh --dist target/builds/2.0.0-202612251530   # its files on Fedora, Ubuntu and Arch
 ci/release.sh publish latest beta --dry-run
 ci/release.sh publish latest beta          # tag v2.0.0-build.202612251530, the pre-release, vox-nubis@beta, the feed
-ci/release.sh publish 202612251530 stable --notes notes.md   # the same files: v2.0.0, Latest, both casks, main
+ci/release.sh publish 202612251530 stable  # the same files: v2.0.0, Latest, both casks, main; docs/releases/2.0.0.md
 ```
 
 `build` takes a ref (any commit; develop by default), `--version X.Y.Z` to choose the version by hand, `--no-mac` for a Linux build for the lab alone, and runs the Mac's part over SSH: a

@@ -16,7 +16,7 @@ outside the checkout. Nothing on GitHub builds a release.
 |---|---|---|
 | "make a build", "try it in the VM" | `ci/release.sh build [REF] [--vm]` | A candidate in `target/builds/VERSION-BUILD/` |
 | "make a beta" | `ci/release.sh publish BUILD beta` | That build's files as a pre-release, the beta cask, the feed's beta item |
-| "make a stable release" | `ci/release.sh publish BUILD stable --notes FILE` | The same files as the release, both casks, the feed, `main` |
+| "make a stable release" | `ci/release.sh publish BUILD stable` | The same files as the release, both casks, the feed, `main` |
 | "what is the next version" | `ci/release.sh` | The version and its notes |
 
 `BUILD` is a build number (`202612251530`), a build's folder name (`2.0.0-202612251530`) or `latest`;
@@ -61,8 +61,9 @@ a pre-release (never Latest), moves `vox-nubis@beta` in a clone of the tap (`ci/
 VERSION (build BUILD)", the tap's README made again), and pushes the page with the feed (`site/build.py`) to the
 `gh-pages` branch. A build goes to beta once.
 
-**`publish BUILD stable --notes FILE`** does the same with the tag `vVERSION`, the title "Vox Nubis VERSION", GitHub's
-Latest, the notes FILE followed by "Installing", both casks, and moves `main` to the commit (forward only). It refuses
+**`publish BUILD stable`** does the same with the tag `vVERSION`, the title "Vox Nubis VERSION", GitHub's Latest, the
+notes the maintainer approved, `docs/releases/VERSION.md` committed on develop (`--notes FILE` for another file; none,
+and it stops), followed by "Installing", both casks, and moves `main` to the commit (forward only). It refuses
 a build that was never published to beta unless `--straight` says so, and a version already released. **Before
 stable:** time on beta without a blocking report, the adversarial review (AGENTS.md), Sparkle from the last stable
 release to it on the test VM, notes the maintainer approved, the parity list read (`docs/parity.md`).

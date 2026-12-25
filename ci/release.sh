@@ -33,11 +33,12 @@
 #                                (version "X.Y.Z,BUILD"), and the appcast's item on Sparkle's beta channel
 #                                (sparkle:version BUILD, shortVersionString X.Y.Z). stable: the signed tag vX.Y.Z on
 #                                the same commit, a release of its own, "Vox Nubis X.Y.Z", with the same files as
-#                                GitHub's Latest, the notes FILE the maintainer approved, both casks, the appcast's
-#                                item on no channel, and main moved to the commit; a build that was not on beta first
-#                                only with --straight. Both sign the disk image for Sparkle here (ci/sign-mac-
-#                                update.sh, VOX_NUBIS_SPARKLE_KEY, default ~/.config/vox-release/sparkle-ed25519.pem)
-#                                and push the page with the feed to the gh-pages branch, which GitHub Pages serves
+#                                GitHub's Latest, the notes the maintainer approved (docs/releases/X.Y.Z.md, committed
+#                                on develop; --notes FILE for another file), both casks, the appcast's item on no
+#                                channel, and main moved to the commit; a build that was not on beta first only with
+#                                --straight. Both sign the disk image for Sparkle here (ci/sign-mac-update.sh,
+#                                VOX_NUBIS_SPARKLE_KEY, default ~/.config/vox-release/sparkle-ed25519.pem) and push
+#                                the page with the feed to the gh-pages branch, which GitHub Pages serves
 #   ci/release.sh vm [BUILD]     the build's tarball (default the latest) unpacked in the GNOME lab VM (GNOME_VM,
 #                                default ind-vox-gnome-1) as tester would, into ~/.local/opt/vox-nubis
 #   ci/release.sh builds         the builds in target/builds, oldest first, and where each was published
@@ -732,7 +733,7 @@ mac_notes_since() {
 }
 
 # A release's text: for a beta, each platform's way to install it and its changes from the commits (the Mac's since
-# the last Mac release, Linux's since the last stable one); for a stable release, the maintainer's notes FILE, then how
+# the last Mac release, Linux's since the last stable one); for a stable release, the maintainer's notes, then how
 # to install it under "Installing" (site/build.py takes the update window's notes from either). The build's number and
 # commit end both.
 release_text() {
@@ -755,7 +756,8 @@ release_text() {
       else printf 'Since %s: nothing users see changed.\n' "${base#v}"; fi
     fi
   else
-    cat "$notes"
+    # A title of the notes' own ("# Vox Nubis 2.0.0") is the release's title already.
+    sed '1{/^# /d}' "$notes" | sed '/./,$!d'
     printf '\n## Installing\n\n### macOS\n\n%s Or `brew install --cask jakobhviid/tap/vox-nubis`. Vox Nubis offers each release after it in Check for Updates….\n\n' "$mac_install"
     printf '### Linux\n\n%s Install it with `brew install --cask jakobhviid/tap/vox-nubis`, and upgrade with `brew upgrade vox-nubis`.\n' "$linux_install"
   fi
@@ -933,7 +935,19 @@ publish() {
     latest=(--prerelease --latest=false)
     echo "Publishing the build $(basename "$out") ($(git log -1 --format='%h %s' "$commit")) to beta, as $tag"
   else
-    [ -n "$notes_file" ] && [ -f "$notes_file" ] || die "a stable release takes the notes the maintainer approved: --notes FILE"
+    # The notes the maintainer approved: docs/releases/VERSION.md, here or on origin/develop (they may come after the
+    # build's commit), unless --notes names another file.
+    if [ -z "$notes_file" ]; then
+      notes_file=$TMPDIR/notes-approved-$version.md
+      if [ -f "$root/docs/releases/$version.md" ]; then
+        cp "$root/docs/releases/$version.md" "$notes_file"
+      elif ! git show "origin/develop:docs/releases/$version.md" > "$notes_file" 2>/dev/null; then
+        rm -f "$notes_file"
+        die "a stable release takes the notes the maintainer approved: docs/releases/$version.md (or --notes FILE)"
+      fi
+      echo "Its notes: docs/releases/$version.md"
+    fi
+    [ -f "$notes_file" ] || die "no notes file $notes_file"
     if git ls-remote --exit-code --tags origin "refs/tags/$beta_tag" >/dev/null 2>&1 && published "$beta_tag"; then
       echo "The build was on beta as $beta_tag."
     elif [ "$straight" = yes ]; then
