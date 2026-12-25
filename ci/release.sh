@@ -46,9 +46,10 @@
 #                                skill)
 #   ci/release.sh layout [BUNDLE]
 #                                the packaging check: the tarball's files laid out in the toolbox, building nothing,
-#                                against the Flatpak's manifest and the tap's casks (linux/packaging/layout-check.py),
-#                                the casks' Mac part (and the one `publish` writes) against what mac/release.sh
-#                                builds, and against the files of the Flatpak BUNDLE where one is given
+#                                against the Flatpak's manifest and the tap's casks as `publish` writes them
+#                                (linux/packaging/layout-check.py), the casks' Mac part (and the one `publish` writes
+#                                into a cask without one) against what mac/release.sh builds, and against the files of
+#                                the Flatpak BUNDLE where one is given
 #
 # --dry-run, anywhere on the line, changes nothing outside this checkout: `publish` prints every tag, push, release,
 # cask change (as a diff), commit and page it would make, and the appcast's item, in place of making them; `build`
@@ -403,10 +404,19 @@ layout() {
     tail -n 15 "$folder/layout.log"
     die "the tarball's files could not be laid out"
   }
-  # The Mac's part `publish` writes into a cask that has none, held to what mac/release.sh builds, as the casks are.
+  # The casks as the next `publish` writes them (ci/cask.py, the URLs and the restart steps; the tap's own artifacts as
+  # they are), and the Mac's part it writes into a cask that has none, held to what mac/release.sh builds.
+  local file moved=() placeholder
+  placeholder=$(printf '0%.0s' {1..64})
+  mkdir -p "$folder/casks"
+  for file in ${casks[@]+"${casks[@]}"}; do
+    python3 -I ci/cask.py "$file" --version 0.0.0 000000000000 --channel beta --linux "$placeholder" \
+      --mac "$placeholder" > "$folder/casks/$(basename "$file")" || die "ci/cask.py could not move $file"
+    moved+=("$folder/casks/$(basename "$file")")
+  done
   python3 -I ci/cask.py --mac-part > "$folder/mac-part.rb"
   python3 -I linux/packaging/layout-check.py linux/packaging/flatpak/dev.hviid.VoxNubis.yml "$folder/tarball/vox-nubis" \
-    ${casks[@]+"${casks[@]}"} "$folder/mac-part.rb" || die "the packaging check failed"
+    ${moved[@]+"${moved[@]}"} "$folder/mac-part.rb" || die "the packaging check failed"
   [ -n "$bundle_file" ] || return 0
   echo "The bundle's files, against the tarball's"
   bundle_files "$bundle_file" "$folder/bundle"

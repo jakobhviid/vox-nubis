@@ -107,7 +107,7 @@ certificate expire together (2027-12-07): a release with an expired one stops at
   the tarball's glibc 2.43 does not reach. ARCHITECTURE.md, "Vox Nubis as a Flatpak".
 - **`ci/release.sh layout`:** the tarball's files laid out in the toolbox with a stand-in for the window, held against
   the Flatpak manifest's `install` lines and the casks of the tap's clone beside this checkout (`../homebrew-tap`, or
-  `VOX_NUBIS_TAP_DIR`), in seconds; `layout BUNDLE` holds a built bundle too. A new file needs its place in the
+  `VOX_NUBIS_TAP_DIR`) as the next `publish` writes them (`ci/cask.py`), in seconds; `layout BUNDLE` holds a built bundle too. A new file needs its place in the
   manifest, or `TARBALL_ONLY`, `FLATPAK_ONLY` or `BUNDLE_ONLY` in `layout-check.py`, and in the casks.
 - **The casks** (`ci/cask.py`): an `on_linux` part with one `sha256`, the URL made from `version.csv`, and `depends_on
   arch: :x86_64` (the first publish takes the old `on_arm`/`on_intel` blocks away); an `on_macos` part with the disk

@@ -13,6 +13,9 @@ channels. `--linux` sets the `on_linux` part's sha256, of x86_64's tarball: buil
 :x86_64`. `--mac` sets the `on_macos` part's, of the disk image, the part written first where the cask has none (before
 `on_linux`, from `--mac-part`'s text).
 
+Both parts get the steps that restart a running Vox Nubis as the new version, where they lack them: the `on_linux`
+part's postflight asks it (`vox-nubis --restart-for-update`), the `on_macos` part quits it for Homebrew to open again.
+
 `--released` takes away what keeps a cask from installing before its first release: the stable cask's `disable!` and
 the two lines that say why. A placeholder's note (`# Placeholder until ...`) goes with the first version set.
 """
@@ -37,20 +40,43 @@ MAC_PART = """  on_macos do
     depends_on macos: :tahoe
 
     app "Vox Nubis.app"
-
+{mac_restart}
     zap trash: [
       "~/Library/Containers/dev.hviid.VoxNubis",
       "~/Library/Group Containers/*.dev.hviid.VoxNubis",
     ]
 
     caveats <<~EOS
-      Open Vox Nubis and sign in to your Nextcloud. It updates itself.
+      Open Vox Nubis and sign in to your Nextcloud. It updates itself, and
+      restarts as the new version once an update is ready (after a call).
 
       Vox Nubis is an independent, unofficial project, not affiliated with,
       endorsed by, or sponsored by Nextcloud GmbH.
     EOS
   end
-""".format(repository=REPOSITORY)
+""".format(repository=REPOSITORY, mac_restart="{mac_restart}")
+
+# A running Vox Nubis restarts as the new version after an upgrade (ARCHITECTURE.md, "Restarting for an update"). On
+# the Mac, Homebrew quits the app named here and opens it again where it ran (the app keeps its mode); Sparkle updates
+# it otherwise.
+MAC_RESTART = """
+    # Why: an upgrade (`--greedy`, as the app updates itself) quits a running Vox Nubis and opens it again, so the
+    # old version does not run on for days.
+    uninstall quit: "dev.hviid.VoxNubis"
+"""
+MAC_PART = MAC_PART.replace("{mac_restart}", MAC_RESTART)
+
+# On Linux the new version asks a running one to restart (after its call), in the mode it ran in.
+LINUX_RESTART = """    # Why: Homebrew swaps the files while a running Vox Nubis goes on as the old version, for days where the
+    # computer is seldom restarted. The new version asks it to restart, after its call where one is going, with its
+    # window or in the background as it ran; one not running is not started. The bus is reached from the sandbox
+    # (`network_access`), and the running app, not this step, starts the new version.
+    run "/bin/sh",
+        args:           ["-c", "{{HOMEBREW_PREFIX}}/bin/vox-nubis --restart-for-update"],
+        network_access: true,
+        print_stdout:   true,
+        must_succeed:   false
+"""
 
 SHA = re.compile(r"^[0-9a-f]{64}$")
 VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
@@ -125,7 +151,38 @@ def linux(text, version, build, channel, sha):
     body = [line.replace("(x86_64 and aarch64)", "(x86_64)") for line in body]
     url = (f'    url "{REPOSITORY}/releases/download/{tag_part(channel)}/'
            'vox-nubis-#{version.csv.first}-#{version.csv.second}-x86_64.tar.gz"')
-    return replace_part(text, "linux", set_lines(body, version, build, sha, url, "on_linux"))
+    return replace_part(text, "linux", with_linux_restart(set_lines(body, version, build, sha, url, "on_linux")))
+
+
+LINUX_CAVEAT = ["      After an upgrade, a running Vox Nubis restarts as the new version,",
+                "      after its call where one is going."]
+MAC_CAVEAT = ["      Open Vox Nubis and sign in to your Nextcloud. It updates itself, and",
+              "      restarts as the new version once an update is ready (after a call)."]
+
+
+def with_linux_restart(body):
+    """The on_linux part's lines with LINUX_RESTART last in its postflight_steps, and its caveat, where it has not."""
+    calls = "      Calls use the system's GStreamer and its sound server."
+    if calls in body and LINUX_CAVEAT[0] not in body:
+        at = body.index(calls) + 1
+        body = body[:at] + LINUX_CAVEAT + body[at:]
+    if any("--restart-for-update" in line for line in body) or "    postflight_steps do" not in body:
+        return body
+    start = body.index("    postflight_steps do")
+    end = next(index for index in range(start + 1, len(body)) if body[index] == "    end")
+    return body[:end] + ["", *(f"  {line}" if line else line for line in LINUX_RESTART.rstrip("\n").split("\n"))] + body[end:]
+
+
+def with_mac_restart(body):
+    """The on_macos part's lines with MAC_RESTART after its app, and its caveat, where it has not."""
+    opening = "      Open Vox Nubis and sign in to your Nextcloud. It updates itself."
+    if opening in body:
+        at = body.index(opening)
+        body = body[:at] + MAC_CAVEAT + body[at + 1:]
+    if any(line.startswith("    uninstall quit:") for line in body) or '    app "Vox Nubis.app"' not in body:
+        return body
+    at = body.index('    app "Vox Nubis.app"') + 1
+    return body[:at] + MAC_RESTART.rstrip("\n").split("\n") + body[at:]
 
 
 def mac(text, version, build, channel, sha):
@@ -135,7 +192,7 @@ def mac(text, version, build, channel, sha):
     body = [line for line in body_of(text, "macos") if not re.match(r"^ +# Placeholder until ", line)]
     url = (f'    url "{REPOSITORY}/releases/download/{tag_part(channel)}/'
            'vox-nubis-#{version.csv.first}-#{version.csv.second}.dmg"')
-    return replace_part(text, "macos", set_lines(body, version, build, sha, url, "on_macos"))
+    return replace_part(text, "macos", with_mac_restart(set_lines(body, version, build, sha, url, "on_macos")))
 
 
 def with_mac_part(text):
