@@ -385,8 +385,9 @@ half-screen window), the split view collapses to one page at a time, with the ba
   time already gone dims Schedule, and the line under the picker says "Choose a time still to come" in the error
   colour (`vox_core::send_later`); GTK's calendar cannot grey out days, so the past is refused rather than hidden.
   Schedule checks the clock again, as the dialog may stay open past the time chosen.
-- **Message actions:** a small toolbar at the bubble's upper inner corner, shown under the pointer and while the
-  message has the keyboard's focus, as GNOME's chat apps have it: Add Reaction (the quick reactions), Reply and More
+- **Message actions:** a small toolbar at the bubble's upper inner corner, shown under the pointer, and while the
+  message has the keyboard's focus and the pointer is not over the messages, so one message shows it, never two, as
+  GNOME's chat apps have it: Add Reaction (the quick reactions), Reply and More
   (the message's menu). It keeps its room while hidden, so nothing moves when it shows; in a timeline narrower than
   520 pixels it is not there, its room going to the bubbles, and the menu is a long press or a right click away. The menu ("Menus", below)
   opens on a right click anywhere on the message (claimed before the text, so a selectable label's own menu never

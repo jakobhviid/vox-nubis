@@ -483,7 +483,11 @@ the same, natively (`PlayerWindow.swift`, `FileLoader.swift`, the bridge's `play
 ### The hover bar
 
 A small glass capsule beside the bubble, at its lower inner corner, while the pointer is over the message, the message
-has the keyboard's focus, or its reaction popover is open: first the message's time, as Messages shows the time when
+has the keyboard's focus and the pointer is over no other row, or its reaction popover is open, so one bar shows
+by the pointer or the focus, never two. The row under the pointer is the table's to say, not each row's: one tracking
+area over the visible rows, worked out again after each move, scroll, new or changed row, resize, and as a menu or
+the reaction popover closes, as a row that moves under a still pointer gets no exit of its own; nothing under the
+toolbar, the pin bar, a menu or another window, nor while another app is in front. It holds first the message's time, as Messages shows the time when
 the transcript is pulled aside (the bubbles carry none), then Add Reaction, Reply, Forward, Reply in Thread (on a
 message in a thread; it opens the thread pane), More (the context menu, at the pointer). Each button's tooltip names it and its key ("Add Reaction (⌘T)").
 It offers what the message menu offers (the core's answer, below): in a read-only conversation only More shows. The

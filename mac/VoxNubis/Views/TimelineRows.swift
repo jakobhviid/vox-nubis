@@ -216,7 +216,6 @@ struct MessageRow: View {
     let indent: CGFloat
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
-    @State private var hovering = false
 
     var body: some View {
         let dark = colorScheme == .dark
@@ -247,7 +246,7 @@ struct MessageRow: View {
                         Text(emoji).font(.system(size: 48 * TextSize.scale))
                             .help(TimelineFormat.full(message.timestamp))
                             .reactionBadges(message: message, context: context)
-                            .hoverBar(message: message, rowID: rowID, hovering: hovering, context: context)
+                            .hoverBar(message: message, rowID: rowID, context: context)
                         if message.edited || message.pinned { Foot(message: message, colour: Color.secondary) }
                     } else {
                         // The time is the bubble's own tooltip, under the badge and the hover bar: around them, it took
@@ -255,7 +254,7 @@ struct MessageRow: View {
                         Bubble(message: message, context: context, look: look, tail: context.lastOfRun, outlined: contrast == .increased)
                             .help(TimelineFormat.full(message.timestamp))
                             .reactionBadges(message: message, context: context)
-                            .hoverBar(message: message, rowID: rowID, hovering: hovering, context: context)
+                            .hoverBar(message: message, rowID: rowID, context: context)
                     }
                 }
                 .frame(maxWidth: 560, alignment: message.own ? .trailing : .leading)
@@ -270,7 +269,6 @@ struct MessageRow: View {
         .padding(.top, message.grouped && context.timeLine == nil ? 2 : 8)
         .padding(.bottom, 1)
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibleLabel)
         .messageActions(message: message, context: context)
@@ -679,7 +677,6 @@ struct PicturesRow: View {
     let messages: [MessageView]
     let context: RowContext
     @Environment(\.colorScheme) private var colorScheme
-    @State private var hovering = false
 
     var body: some View {
         let first = messages[0]
@@ -718,7 +715,7 @@ struct PicturesRow: View {
                 .fixedSize()
                 .help(TimelineFormat.full(first.timestamp))
                 .hoverBar(message: messages[messages.count - 1], rowID: context.model.rows.first { $0.content.holds(first.id) }?.id,
-                          hovering: hovering, context: context)
+                          context: context)
                 if let last = messages.last, last.edited || last.pinned {
                     Foot(message: last, colour: .secondary)
                 }
@@ -728,7 +725,6 @@ struct PicturesRow: View {
         .timeAndState(context)
         .padding(.top, first.grouped && context.timeLine == nil ? 2 : 8)
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(messages.map(\.label).joined(separator: ". "))
         .messageActions(message: messages[messages.count - 1], context: context)
@@ -1002,11 +998,15 @@ struct HoverBar: View {
 }
 
 extension View {
-    /// The hover bar at this view's upper inner corner, beside it: shown while the pointer is over the message's row, the
-    /// message has the keyboard's focus, or its reaction popover is open; only where the timeline is wide enough.
-    func hoverBar(message: MessageView, rowID: UInt64?, hovering: Bool, context: RowContext) -> some View {
+    /// The hover bar at this view's lower inner corner, beside it: shown while the pointer is over the message's row
+    /// (the table's one `hoveredRow`), the message has the keyboard's focus and the pointer is over no other row, or
+    /// its reaction popover is open; only where the timeline is wide enough. So one bar shows by the pointer or the
+    /// focus, never two.
+    func hoverBar(message: MessageView, rowID: UInt64?, context: RowContext) -> some View {
+        let model = context.model
+        let barRow = model.hoveredRow ?? model.focusedRow
         let shown = context.wide && !message.deleted
-            && (hovering || (rowID != nil && context.model.focusedRow == rowID) || context.model.reactingTo == message.id)
+            && ((rowID != nil && barRow == rowID) || model.reactingTo == message.id)
         return overlay(alignment: message.own ? .bottomLeading : .bottomTrailing) {
             // Made only while shown: what it offers is asked of the core then. Its room beside the bubble is kept
             // by the row (`RowContext.innerRoom`), so nothing moves.

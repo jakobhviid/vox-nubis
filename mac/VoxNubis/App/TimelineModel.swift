@@ -54,6 +54,11 @@ final class TimelineModel {
     /// The message with the keyboard's focus (the timeline's selected row, while the timeline or a bubble's text has
     /// the focus): what the Message menu acts on, and where the hover bar shows without the pointer.
     private(set) var focusedRow: UInt64?
+    /// The row under the pointer, from the table (`TimelineTable.pointerMayHaveMoved`): the one row whose hover bar
+    /// shows by the pointer; while the pointer is over a row, the focused message's bar gives way to it. One value for
+    /// the whole table, worked out again after each move, scroll and change, as a row that moves under a still pointer
+    /// gets no exit of its own.
+    var hoveredRow: UInt64?
     /// The message whose reaction popover is open: its hover bar stays while it is.
     var reactingTo: Int64?
     /// Forward…'s sheet: the message it forwards.

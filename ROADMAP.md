@@ -1373,8 +1373,6 @@ server before the next:
      opens the message menu with everything); the bubble's own actions are inside the row, and VO-Command-Space there
      listed one oddly named item. The row's own custom actions (`NSTableRowView`) did not show either. To look into
      with step 14.
-   - **A hover bar can stay** on a row the pointer left while a popover or menu was open, until the pointer passes
-     over it again.
    - **Undo's name** read "Undo" once instead of "Undo Mark Unread", when the menu was used with SwiftUI's focus
      elsewhere; with the timeline or the composer focused it is named.
    - **Not in the Edit menu:** the system's Spelling and Grammar, Substitutions, Transformations and Speech (the design
@@ -1777,8 +1775,7 @@ server before the next:
       instead), so a message's actions were read from the accessibility tree; Reduce Motion's fades were not filmed.
     - **Fixed for 1.2.1: Go To choosing a conversation** left the focus at the window; the conversation opens with the
       focus in its composer, as ⌘L puts it (its messages where the person may not write).
-    - **Seen once, not followed:** a "Cannot reach the server" banner for 13 s after Finder came forward; hover bars
-      staying on rows that moved under a still pointer.
+    - **Seen once, not followed:** a "Cannot reach the server" banner for 13 s after Finder came forward.
 15. **The release: the first Mac beta, 1.2.0-beta.1, is out** (2026-12-24; ARCHITECTURE.md, "Releases";
     the `release` skill). Apple silicon alone (the maintainer, 2026-12-24: Intel Macs are not supported), so the
     bridge, the app and the disk image are arm64. Built: `mac/release.sh` (the Release build signed with Developer ID

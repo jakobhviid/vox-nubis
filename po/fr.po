@@ -326,7 +326,7 @@ msgstr ""
 #: mac/VoxNubis/Views/SettingsWindow.swift:357
 #: mac/VoxNubis/Views/SignInView.swift:130
 #: mac/VoxNubis/Views/ThreadPane.swift:450
-#: mac/VoxNubis/Views/TimelineTable.swift:848
+#: mac/VoxNubis/Views/TimelineTable.swift:903
 msgid "Cancel"
 msgstr "Annuler"
 
@@ -895,7 +895,7 @@ msgstr ""
 #: linux/vox-nubis/src/call_window.rs:3017
 #: linux/vox-nubis/src/message.rs:2065
 #: mac/VoxNubis/App/Commands.swift:397
-#: mac/VoxNubis/Views/TimelineTable.swift:768
+#: mac/VoxNubis/Views/TimelineTable.swift:823
 msgid "Unpin"
 msgstr ""
 
@@ -1548,7 +1548,7 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:1830
 #: linux/vox-nubis/src/message.rs:2130
 #: mac/VoxNubis/Views/DetailsSheets.swift:19
-#: mac/VoxNubis/Views/TimelineTable.swift:847
+#: mac/VoxNubis/Views/TimelineTable.swift:902
 msgid "Delete"
 msgstr "Supprimer"
 
@@ -2054,7 +2054,7 @@ msgstr ""
 #: mac/VoxNubis/Views/DetailsInspector.swift:709
 #: mac/VoxNubis/Views/PlayerWindow.swift:243
 #: mac/VoxNubis/Views/PlayerWindow.swift:323
-#: mac/VoxNubis/Views/TimelineTable.swift:752
+#: mac/VoxNubis/Views/TimelineTable.swift:807
 msgid "Save As…"
 msgstr ""
 
@@ -2077,7 +2077,7 @@ msgstr ""
 #: mac/VoxNubis/Views/DetailsInspector.swift:708
 #: mac/VoxNubis/Views/SettingsWindow.swift:207
 #: mac/VoxNubis/Views/SettingsWindow.swift:208
-#: mac/VoxNubis/Views/TimelineTable.swift:749
+#: mac/VoxNubis/Views/TimelineTable.swift:804
 #: mac/VoxNubis/Views/VoiceMessage.swift:32
 #: mac/VoxNubis/Views/VoiceMessage.swift:33
 #: mac/VoxNubis/Views/VoiceMessage.swift:51
@@ -2094,7 +2094,7 @@ msgstr ""
 #: mac/VoxNubis/Views/DetailsInspector.swift:715
 #: mac/VoxNubis/Views/DetailsInspector.swift:730
 #: mac/VoxNubis/Views/Sidebar.swift:397
-#: mac/VoxNubis/Views/TimelineTable.swift:761
+#: mac/VoxNubis/Views/TimelineTable.swift:816
 msgid "Open in Browser"
 msgstr ""
 
@@ -2378,7 +2378,7 @@ msgstr ""
 #: linux/vox-nubis/src/forward_dialog.rs:22
 #: linux/vox-nubis/src/forward_dialog.rs:75
 #: mac/VoxNubis/Views/ForwardSheet.swift:79
-#: mac/VoxNubis/Views/TimelineRows.swift:983
+#: mac/VoxNubis/Views/TimelineRows.swift:979
 #: mac/VoxNubis/Views/TimelineRows.swift:1041
 msgid "Forward"
 msgstr ""
@@ -2458,7 +2458,7 @@ msgstr ""
 #. Under a thread's first message in the timeline: how many replies it has.
 #: linux/vox-nubis/src/message.rs:383
 #: shared/vox-core/src/threads.rs:30
-#: mac/VoxNubis/Views/TimelineRows.swift:839
+#: mac/VoxNubis/Views/TimelineRows.swift:835
 msgid "{count} reply"
 msgid_plural "{count} replies"
 msgstr[0] ""
@@ -2467,7 +2467,7 @@ msgstr[1] ""
 #. under a thread in the timeline: {author} wrote the newest reply, {time} is when (a clock time or a date).
 #. Under a thread in the timeline: {author} wrote the newest reply, {time} is when (a clock time or a date).
 #: linux/vox-nubis/src/message.rs:387
-#: mac/VoxNubis/Views/TimelineRows.swift:841
+#: mac/VoxNubis/Views/TimelineRows.swift:837
 msgid "Last reply from {author}, {time}"
 msgstr ""
 
@@ -2505,9 +2505,9 @@ msgstr ""
 #: shared/vox-core/src/notifications.rs:324
 #: shared/vox-core/src/notifications.rs:327
 #: mac/VoxNubis/App/Commands.swift:378
-#: mac/VoxNubis/Views/TimelineRows.swift:980
+#: mac/VoxNubis/Views/TimelineRows.swift:976
 #: mac/VoxNubis/Views/TimelineRows.swift:1035
-#: mac/VoxNubis/Views/TimelineTable.swift:725
+#: mac/VoxNubis/Views/TimelineTable.swift:780
 msgid "Reply"
 msgstr ""
 
@@ -2519,9 +2519,9 @@ msgstr ""
 #: mac/VoxNubis/App/Commands.swift:385
 #: mac/VoxNubis/Views/ThreadPane.swift:238
 #: mac/VoxNubis/Views/ThreadPane.swift:238
-#: mac/VoxNubis/Views/TimelineRows.swift:986
+#: mac/VoxNubis/Views/TimelineRows.swift:982
 #: mac/VoxNubis/Views/TimelineRows.swift:1044
-#: mac/VoxNubis/Views/TimelineTable.swift:731
+#: mac/VoxNubis/Views/TimelineTable.swift:786
 msgid "Reply in Thread"
 msgstr ""
 
@@ -2572,14 +2572,14 @@ msgstr ""
 #. the mark at the foot of one's own message: the server has it (Sent), or everyone in the conversation read it.
 #. The mark at the foot of one's own message: the server has it (Sent), or everyone in the conversation read it.
 #: linux/vox-nubis/src/message.rs:817
-#: mac/VoxNubis/Views/TimelineRows.swift:286
+#: mac/VoxNubis/Views/TimelineRows.swift:284
 msgid "Read by everyone"
 msgstr ""
 
 #. the mark at the foot of one's own message: the server has it (Sent), or everyone in the conversation read it.
 #. What VoiceOver says at the end of one's own message that the server has, not read by everyone yet.
 #: linux/vox-nubis/src/message.rs:817
-#: mac/VoxNubis/Views/TimelineRows.swift:286
+#: mac/VoxNubis/Views/TimelineRows.swift:284
 msgid "Sent"
 msgstr ""
 
@@ -2589,8 +2589,8 @@ msgstr ""
 #: linux/vox-nubis/src/message.rs:1241
 #: shared/vox-core/src/labels.rs:66
 #: mac/VoxNubis/Views/ThreadPane.swift:392
-#: mac/VoxNubis/Views/TimelineRows.swift:363
-#: mac/VoxNubis/Views/TimelineRows.swift:373
+#: mac/VoxNubis/Views/TimelineRows.swift:361
+#: mac/VoxNubis/Views/TimelineRows.swift:371
 msgid "Message deleted"
 msgstr ""
 
@@ -2698,9 +2698,9 @@ msgstr ""
 #: linux/vox-nubis/src/window.rs:208
 #: linux/vox-nubis/src/window.rs:2910
 #: mac/VoxNubis/App/Commands.swift:466
-#: mac/VoxNubis/Views/TimelineRows.swift:780
-#: mac/VoxNubis/Views/TimelineRows.swift:792
-#: mac/VoxNubis/Views/TimelineTable.swift:688
+#: mac/VoxNubis/Views/TimelineRows.swift:776
+#: mac/VoxNubis/Views/TimelineRows.swift:788
+#: mac/VoxNubis/Views/TimelineTable.swift:743
 msgid "Retry"
 msgstr ""
 
@@ -2710,9 +2710,9 @@ msgstr ""
 #: linux/vox-nubis/src/message.rs:1749
 #: linux/vox-nubis/src/message.rs:1814
 #: mac/VoxNubis/App/Commands.swift:468
-#: mac/VoxNubis/Views/TimelineRows.swift:782
-#: mac/VoxNubis/Views/TimelineRows.swift:793
-#: mac/VoxNubis/Views/TimelineTable.swift:694
+#: mac/VoxNubis/Views/TimelineRows.swift:778
+#: mac/VoxNubis/Views/TimelineRows.swift:789
+#: mac/VoxNubis/Views/TimelineTable.swift:749
 msgid "Discard"
 msgstr ""
 
@@ -2723,8 +2723,8 @@ msgstr ""
 #: mac/VoxNubis/App/Commands.swift:395
 #: mac/VoxNubis/Views/ScheduledMessages.swift:80
 #: mac/VoxNubis/Views/TimelineRows.swift:1054
-#: mac/VoxNubis/Views/TimelineTable.swift:689
-#: mac/VoxNubis/Views/TimelineTable.swift:765
+#: mac/VoxNubis/Views/TimelineTable.swift:744
+#: mac/VoxNubis/Views/TimelineTable.swift:820
 msgid "Edit"
 msgstr "Modifier"
 
@@ -2750,14 +2750,14 @@ msgstr ""
 #: shared/vox-bridge/src/palette.rs:665
 #: mac/VoxNubis/App/Commands.swift:382
 #: mac/VoxNubis/Views/TimelineRows.swift:1038
-#: mac/VoxNubis/Views/TimelineTable.swift:728
+#: mac/VoxNubis/Views/TimelineTable.swift:783
 msgid "Reply Privately"
 msgstr ""
 
 #. A Message menu item: send the message on to another conversation.
 #: linux/vox-nubis/src/message.rs:1990
 #: mac/VoxNubis/App/Commands.swift:388
-#: mac/VoxNubis/Views/TimelineTable.swift:734
+#: mac/VoxNubis/Views/TimelineTable.swift:789
 msgid "Forward…"
 msgstr ""
 
@@ -2765,7 +2765,7 @@ msgstr ""
 #: linux/vox-nubis/src/message.rs:2011
 #: mac/VoxNubis/App/Commands.swift:110
 #: mac/VoxNubis/Views/TimelineRows.swift:1051
-#: mac/VoxNubis/Views/TimelineTable.swift:760
+#: mac/VoxNubis/Views/TimelineTable.swift:815
 msgid "Copy Link to Message"
 msgstr ""
 
@@ -2790,7 +2790,7 @@ msgstr ""
 #. A Message menu item: this message and those after it count as unread again.
 #: linux/vox-nubis/src/message.rs:2080
 #: mac/VoxNubis/App/Commands.swift:402
-#: mac/VoxNubis/Views/TimelineTable.swift:771
+#: mac/VoxNubis/Views/TimelineTable.swift:826
 msgid "Mark Unread from Here"
 msgstr ""
 
@@ -2817,7 +2817,7 @@ msgstr ""
 #. A Message menu submenu: when a notification brings the message back.
 #: linux/vox-nubis/src/message.rs:2097
 #: mac/VoxNubis/App/Commands.swift:405
-#: mac/VoxNubis/Views/TimelineTable.swift:774
+#: mac/VoxNubis/Views/TimelineTable.swift:829
 msgid "Remind Me"
 msgstr ""
 
@@ -2829,7 +2829,7 @@ msgstr ""
 #: linux/vox-nubis/src/message.rs:2124
 #: mac/VoxNubis/App/Commands.swift:425
 #: mac/VoxNubis/Views/TimelineRows.swift:1057
-#: mac/VoxNubis/Views/TimelineTable.swift:784
+#: mac/VoxNubis/Views/TimelineTable.swift:839
 msgid "Delete…"
 msgstr ""
 
@@ -2839,7 +2839,7 @@ msgstr ""
 
 #. Below the question before a message is deleted.
 #: linux/vox-nubis/src/message.rs:2129
-#: mac/VoxNubis/Views/TimelineTable.swift:846
+#: mac/VoxNubis/Views/TimelineTable.swift:901
 msgid "It is deleted for everyone in the conversation."
 msgstr ""
 
@@ -2855,7 +2855,7 @@ msgstr ""
 #. the small toolbar beside a message under the pointer; More opens the message's menu.
 #. The small toolbar beside a message under the pointer, and the message menu's item.
 #: linux/vox-nubis/src/message.rs:2329
-#: mac/VoxNubis/Views/TimelineRows.swift:977
+#: mac/VoxNubis/Views/TimelineRows.swift:973
 #: mac/VoxNubis/Views/TimelineRows.swift:1032
 msgid "Add Reaction"
 msgstr ""
@@ -2864,7 +2864,7 @@ msgstr ""
 #. The small toolbar beside a message under the pointer; More opens the message's menu.
 #: linux/vox-nubis/src/message.rs:2331
 #: mac/VoxNubis/Views/CallWindow.swift:268
-#: mac/VoxNubis/Views/TimelineRows.swift:988
+#: mac/VoxNubis/Views/TimelineRows.swift:984
 msgid "More"
 msgstr ""
 
@@ -3301,7 +3301,7 @@ msgstr ""
 #. A poll in the timeline without a question.
 #: linux/vox-nubis/src/poll_dialog.rs:36
 #: mac/VoxNubis/Views/PollSheets.swift:25
-#: mac/VoxNubis/Views/TimelineRows.swift:810
+#: mac/VoxNubis/Views/TimelineRows.swift:806
 msgid "Poll"
 msgstr ""
 
@@ -4213,14 +4213,14 @@ msgstr ""
 #. A day's heading in the timeline.
 #: linux/vox-nubis/src/util.rs:335
 #: shared/vox-core/src/user_status.rs:122
-#: mac/VoxNubis/App/TimelineModel.swift:591
+#: mac/VoxNubis/App/TimelineModel.swift:596
 msgid "Today"
 msgstr ""
 
 #. A day's heading in the timeline, and a conversation's time in the list.
 #. A conversation's time in the list, for yesterday.
 #: linux/vox-nubis/src/util.rs:339
-#: mac/VoxNubis/App/TimelineModel.swift:592
+#: mac/VoxNubis/App/TimelineModel.swift:597
 #: mac/VoxNubis/Views/ConversationRowView.swift:85
 msgid "Yesterday"
 msgstr ""
@@ -5711,7 +5711,7 @@ msgstr ""
 #. a message changed after it was sent.
 #. A message changed after it was sent.
 #: shared/vox-core/src/labels.rs:80
-#: mac/VoxNubis/Views/TimelineRows.swift:424
+#: mac/VoxNubis/Views/TimelineRows.swift:422
 msgid "Edited"
 msgstr ""
 
@@ -5722,7 +5722,7 @@ msgstr ""
 #. what a screen reader says for a file in a message; {name} is the file's name.
 #. What a screen reader says for a file in a message; {name} is the file's name.
 #: shared/vox-core/src/labels.rs:103
-#: mac/VoxNubis/Views/TimelineRows.swift:558
+#: mac/VoxNubis/Views/TimelineRows.swift:556
 msgid "Picture {name}"
 msgstr ""
 
@@ -5731,15 +5731,15 @@ msgstr ""
 #. What a screen reader says for a file in a message; {name} is the file's name.
 #: shared/vox-core/src/labels.rs:103
 #: mac/VoxNubis/Views/PlayerWindow.swift:72
-#: mac/VoxNubis/Views/TimelineRows.swift:558
-#: mac/VoxNubis/Views/TimelineRows.swift:624
+#: mac/VoxNubis/Views/TimelineRows.swift:556
+#: mac/VoxNubis/Views/TimelineRows.swift:622
 msgid "Video {name}"
 msgstr ""
 
 #. what a screen reader says for a file in a message; {name} is the file's name.
 #. What a screen reader says for a file in a message; {name} is the file's name.
 #: shared/vox-core/src/labels.rs:103
-#: mac/VoxNubis/Views/TimelineRows.swift:626
+#: mac/VoxNubis/Views/TimelineRows.swift:624
 msgid "File {name}"
 msgstr ""
 
@@ -6983,7 +6983,7 @@ msgstr ""
 #: mac/VoxNubis/Views/DetailsInspector.swift:681
 #: mac/VoxNubis/Views/DetailsInspector.swift:710
 #: mac/VoxNubis/Views/PlayerWindow.swift:241
-#: mac/VoxNubis/Views/TimelineTable.swift:751
+#: mac/VoxNubis/Views/TimelineTable.swift:806
 msgid "Save to Downloads"
 msgstr ""
 
@@ -7118,13 +7118,13 @@ msgstr ""
 
 #. A Message menu item: give the message an emoji.
 #: mac/VoxNubis/App/Commands.swift:391
-#: mac/VoxNubis/Views/TimelineTable.swift:741
+#: mac/VoxNubis/Views/TimelineTable.swift:796
 msgid "Add Reaction…"
 msgstr ""
 
 #. A Message menu item: keep the message at the top of the conversation for every participant.
 #: mac/VoxNubis/App/Commands.swift:397
-#: mac/VoxNubis/Views/TimelineTable.swift:768
+#: mac/VoxNubis/Views/TimelineTable.swift:823
 msgid "Pin for Everyone"
 msgstr ""
 
@@ -7133,7 +7133,7 @@ msgstr ""
 #: mac/VoxNubis/Views/DetailsInspector.swift:679
 #: mac/VoxNubis/Views/DetailsInspector.swift:704
 #: mac/VoxNubis/Views/DetailsInspector.swift:708
-#: mac/VoxNubis/Views/TimelineTable.swift:753
+#: mac/VoxNubis/Views/TimelineTable.swift:808
 msgid "Quick Look"
 msgstr ""
 
@@ -7144,7 +7144,7 @@ msgstr ""
 #: mac/VoxNubis/Views/PlayerWindow.swift:247
 #: mac/VoxNubis/Views/PlayerWindow.swift:248
 #: mac/VoxNubis/Views/PlayerWindow.swift:316
-#: mac/VoxNubis/Views/TimelineTable.swift:754
+#: mac/VoxNubis/Views/TimelineTable.swift:809
 msgid "Open With"
 msgstr ""
 
@@ -7155,7 +7155,7 @@ msgstr ""
 
 #. A Message menu item, as macOS names it: shares the message's text or files with another app.
 #: mac/VoxNubis/App/Commands.swift:446
-#: mac/VoxNubis/Views/TimelineTable.swift:835
+#: mac/VoxNubis/Views/TimelineTable.swift:890
 msgid "Share…"
 msgstr ""
 
@@ -7281,34 +7281,34 @@ msgid "“{name}” could not be copied."
 msgstr ""
 
 #. Said once Remind Me is set. {when} is the date and time of the reminder.
-#: mac/VoxNubis/App/TimelineModel.swift:352
+#: mac/VoxNubis/App/TimelineModel.swift:357
 msgid "Reminder set for {when}"
 msgstr ""
 
 #. The Edit menu's Undo item's name after Mark Unread from Here: Undo Mark Unread.
-#: mac/VoxNubis/App/TimelineModel.swift:372
-#: mac/VoxNubis/App/TimelineModel.swift:380
+#: mac/VoxNubis/App/TimelineModel.swift:377
+#: mac/VoxNubis/App/TimelineModel.swift:385
 msgid "Mark Unread"
 msgstr ""
 
 #. The time line between messages, as Messages words it. {time} is the time of day (15.09).
-#: mac/VoxNubis/App/TimelineModel.swift:572
+#: mac/VoxNubis/App/TimelineModel.swift:577
 msgid "Today {time}"
 msgstr ""
 
 #. The time line between messages, as Messages words it. {time} is the time of day (15.09).
-#: mac/VoxNubis/App/TimelineModel.swift:573
+#: mac/VoxNubis/App/TimelineModel.swift:578
 msgid "Yesterday {time}"
 msgstr ""
 
 #. The time line between messages within a week. {weekday} is the day's name from the system (Tuesday), {time} the time of day.
-#: mac/VoxNubis/App/TimelineModel.swift:575
+#: mac/VoxNubis/App/TimelineModel.swift:580
 msgid "{weekday} {time}"
 msgstr ""
 
 #. The time line between messages before this week. {date} is the date from the system (Sun 6 Dec), {time} the time of day.
-#: mac/VoxNubis/App/TimelineModel.swift:577
-#: mac/VoxNubis/App/TimelineModel.swift:579
+#: mac/VoxNubis/App/TimelineModel.swift:582
+#: mac/VoxNubis/App/TimelineModel.swift:584
 msgid "{date} at {time}"
 msgstr ""
 
@@ -7811,14 +7811,14 @@ msgstr ""
 
 #. The tooltip of a poll in the timeline.
 #: mac/VoxNubis/Views/DetailsInspector.swift:721
-#: mac/VoxNubis/Views/TimelineRows.swift:822
+#: mac/VoxNubis/Views/TimelineRows.swift:818
 msgid "Open the Poll"
 msgstr ""
 
 #. A poll message's menu item: opens the poll's sheet.
 #: mac/VoxNubis/Views/DetailsInspector.swift:725
 #: mac/VoxNubis/Views/TimelineRows.swift:1047
-#: mac/VoxNubis/Views/TimelineTable.swift:737
+#: mac/VoxNubis/Views/TimelineTable.swift:792
 msgid "Open Poll"
 msgstr ""
 
@@ -7951,14 +7951,14 @@ msgstr ""
 
 #. What VoiceOver calls the player of a sound file. {name} is the file's name.
 #: mac/VoxNubis/Views/PlayerWindow.swift:72
-#: mac/VoxNubis/Views/TimelineRows.swift:625
+#: mac/VoxNubis/Views/TimelineRows.swift:623
 msgid "Sound file {name}"
 msgstr ""
 
 #. The dimmed item of Open With when no app opens the file.
 #: mac/VoxNubis/Views/PlayerWindow.swift:280
 #: mac/VoxNubis/Views/PlayerWindow.swift:320
-#: mac/VoxNubis/Views/TimelineTable.swift:802
+#: mac/VoxNubis/Views/TimelineTable.swift:857
 msgid "No Apps"
 msgstr ""
 
@@ -8457,93 +8457,93 @@ msgid "Loading messages…"
 msgstr ""
 
 #. The mark under one's own last message once everyone read it.
-#: mac/VoxNubis/Views/TimelineRows.swift:338
+#: mac/VoxNubis/Views/TimelineRows.swift:336
 msgctxt "mark"
 msgid "Read"
 msgstr ""
 
 #. The mark under one's own last message once the server has it.
-#: mac/VoxNubis/Views/TimelineRows.swift:338
+#: mac/VoxNubis/Views/TimelineRows.swift:336
 msgid "Delivered"
 msgstr ""
 
 #. The tooltip of a reply's quote of the message it answers.
-#: mac/VoxNubis/Views/TimelineRows.swift:370
+#: mac/VoxNubis/Views/TimelineRows.swift:368
 msgid "Go to the message"
 msgstr ""
 
 #. The tooltip of a private reply's quote of a message in another conversation. {name} is who wrote it and where (Ben in Plans).
-#: mac/VoxNubis/Views/TimelineRows.swift:370
+#: mac/VoxNubis/Views/TimelineRows.swift:368
 msgid "Go to the message in “{name}”"
 msgstr ""
 
 #. What VoiceOver says of a reaction on a message once who gave it is known. {reaction} is the emoji and its count, {names} who reacted.
-#: mac/VoxNubis/Views/TimelineRows.swift:504
+#: mac/VoxNubis/Views/TimelineRows.swift:502
 msgid "{reaction}: {names}"
 msgstr ""
 
 #. What VoiceOver says for a video that plays in another app. {name} is the file's name, {note} says where it plays.
-#: mac/VoxNubis/Views/TimelineRows.swift:624
+#: mac/VoxNubis/Views/TimelineRows.swift:622
 msgid "Video {name}, {note}"
 msgstr ""
 
 #. What VoiceOver says for a sound file that plays in another app. {name} is the file's name, {note} says where it plays.
-#: mac/VoxNubis/Views/TimelineRows.swift:625
+#: mac/VoxNubis/Views/TimelineRows.swift:623
 msgid "Sound file {name}, {note}"
 msgstr ""
 
 #. Under a thread opened in the timeline: the replies not shown there.
-#: mac/VoxNubis/Views/TimelineRows.swift:844
+#: mac/VoxNubis/Views/TimelineRows.swift:840
 msgid "{count} more in the thread"
 msgid_plural "{count} more in the thread"
 msgstr[0] ""
 msgstr[1] ""
 
 #. Under a thread in the timeline: opens the whole thread beside the conversation.
-#: mac/VoxNubis/Views/TimelineRows.swift:851
-#: mac/VoxNubis/Views/TimelineRows.swift:863
+#: mac/VoxNubis/Views/TimelineRows.swift:847
+#: mac/VoxNubis/Views/TimelineRows.swift:859
 msgid "All Replies"
 msgstr ""
 
 #. The tooltip of All Replies.
-#: mac/VoxNubis/Views/TimelineRows.swift:853
+#: mac/VoxNubis/Views/TimelineRows.swift:849
 msgid "Open the thread beside the conversation"
 msgstr ""
 
 #. A message's menu item: copies its text.
 #: mac/VoxNubis/Views/TimelineRows.swift:1050
-#: mac/VoxNubis/Views/TimelineTable.swift:691
-#: mac/VoxNubis/Views/TimelineTable.swift:758
+#: mac/VoxNubis/Views/TimelineTable.swift:746
+#: mac/VoxNubis/Views/TimelineTable.swift:813
 msgid "Copy"
 msgstr ""
 
 #. A message's menu item for one of its files. {name} is the file's name.
-#: mac/VoxNubis/Views/TimelineTable.swift:749
+#: mac/VoxNubis/Views/TimelineTable.swift:804
 msgid "Play “{name}”"
 msgstr ""
 
 #. A message's menu item for one of its files. {name} is the file's name.
-#: mac/VoxNubis/Views/TimelineTable.swift:751
+#: mac/VoxNubis/Views/TimelineTable.swift:806
 msgid "Save “{name}” to Downloads"
 msgstr ""
 
 #. A message's menu item for one of its files. {name} is the file's name.
-#: mac/VoxNubis/Views/TimelineTable.swift:752
+#: mac/VoxNubis/Views/TimelineTable.swift:807
 msgid "Save “{name}” As…"
 msgstr ""
 
 #. A message's menu item for one of its files. {name} is the file's name.
-#: mac/VoxNubis/Views/TimelineTable.swift:753
+#: mac/VoxNubis/Views/TimelineTable.swift:808
 msgid "Quick Look “{name}”"
 msgstr ""
 
 #. A message's menu item for one of its files: a submenu of apps. {name} is the file's name.
-#: mac/VoxNubis/Views/TimelineTable.swift:754
+#: mac/VoxNubis/Views/TimelineTable.swift:809
 msgid "Open “{name}” With"
 msgstr ""
 
 #. The question before a message is deleted.
-#: mac/VoxNubis/Views/TimelineTable.swift:845
+#: mac/VoxNubis/Views/TimelineTable.swift:900
 msgid "Delete this message?"
 msgstr ""
 

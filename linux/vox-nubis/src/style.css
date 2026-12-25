@@ -121,15 +121,15 @@
   opacity: 0.8;
 }
 
-/* React, Reply and More beside a bubble: there, taking their room, but seen only under the pointer or while the
-   message has the keyboard's focus. */
+/* React, Reply and More beside a bubble: there, taking their room, but seen only under the pointer, or while the
+   message has the keyboard's focus and the pointer is not over the messages, so one row shows them, never two. */
 .message-actions {
   opacity: 0;
   transition: opacity 150ms ease-out;
 }
 
 .message-row:hover .message-actions,
-listview > row:focus-within .message-actions,
+listview:not(:hover) > row:focus-within .message-actions,
 .message-actions.open,
 .message-actions:focus-within {
   opacity: 1;

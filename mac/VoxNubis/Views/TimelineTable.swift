@@ -101,6 +101,13 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
                 MainActor.assumeIsolated { self?.followSaying() }
             })
         }
+        // The hover bar follows the app: none while another app is in front, worked out again as it comes back.
+        for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification,
+                     NSWindow.didResignKeyNotification, NSWindow.didBecomeKeyNotification] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.pointerMayHaveMoved() }
+            })
+        }
         // Files and pictures dropped on the timeline are sent; links and text go into the composer.
         table.registerForDraggedTypes([.fileURL, .URL, .string, .png, .tiff])
         table.draggingDestinationFeedbackStyle = .none
@@ -351,6 +358,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         if change.filledGap { gapsAsked.removeAll() }
         fillGapsInView()
         scheduleRead()
+        pointerMayHaveMoved()
     }
 
     /// A row's content changed here (a link card came): measured again, the view held.
@@ -370,6 +378,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         table.reloadData(forRowIndexes: [index], columnIndexes: [0])
         table.noteHeightOfRows(withIndexesChanged: [index])
         place(keeping: anchor)
+        pointerMayHaveMoved()
     }
 
     /// After a change: the "New Messages" line at the top the first time it is there (unless the person scrolled);
@@ -516,9 +525,52 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         scheduleRead()
     }
 
+    // MARK: The pointer
+
+    private var pointerPending = false
+
+    /// The row under the pointer may have changed (the pointer moved, or the rows moved under it): worked out once,
+    /// at the end of this turn of the run loop, after the table has laid its rows out (`hoveredRow`).
+    func pointerMayHaveMoved() {
+        guard !pointerPending else { return }
+        pointerPending = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.pointerPending = false
+            let row = self.rowUnderPointer()
+            if self.model.hoveredRow != row { self.model.hoveredRow = row }
+        }
+    }
+
+    /// The row under the pointer: where the pointer is over the table's own part of the window, in the active app, in
+    /// front of any other window (not a menu or a popover over it), and not under the toolbar, the pin bar or the
+    /// sidebar's glass.
+    private func rowUnderPointer() -> UInt64? {
+        guard NSApp.isActive, let window = table.window, window.isVisible, !scrollView.isHiddenOrHasHiddenAncestor,
+              NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
+        else { return nil }
+        let inWindow = window.mouseLocationOutsideOfEventStream
+        var seen = scrollView.contentView.bounds
+        seen.origin.y += scrollView.contentInsets.top
+        seen.size.height = max(0, seen.height - scrollView.contentInsets.top - scrollView.contentInsets.bottom)
+        let point = table.convert(inWindow, from: nil)
+        guard seen.contains(point) else { return nil }
+        // What lies over the table there (the toolbar, the sidebar's or the inspector's glass) takes the pointer.
+        if let frame = window.contentView?.superview ?? window.contentView,
+           let hit = frame.hitTest(frame.superview.map { $0.convert(inWindow, from: nil) } ?? inWindow),
+           !hit.isDescendant(of: table) {
+            return nil
+        }
+        let index = table.row(at: point)
+        guard index >= 0, index < model.rows.count else { return nil }
+        return model.rows[index].id
+    }
+
     // MARK: Scrolling
 
     private func scrolled() {
+        // The rows move under the pointer, whoever scrolls.
+        pointerMayHaveMoved()
         guard !scrollingOurselves else { return }
         let clip = scrollView.contentView.bounds
         let fromFoot = table.frame.height + scrollView.contentInsets.bottom - clip.maxY
@@ -575,6 +627,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         }
         table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<model.rows.count))
         place(keeping: anchor)
+        pointerMayHaveMoved()
     }
 
     /// Wide enough for the hover bar's room (docs/mac-design.md, "Narrow sizes").
@@ -638,6 +691,8 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
 
     func menuDidClose(_ menu: NSMenu) {
         menuOpen = false
+        // The pointer moved over the menu, which the table did not see.
+        pointerMayHaveMoved()
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             if self.stuck { self.scrollToBottom() }
@@ -1162,6 +1217,7 @@ extension TimelineTable: NSPopoverDelegate {
         guard (notification.object as? NSPopover) === reactionPopover else { return }
         reactionPopover = nil
         model.reactingTo = nil
+        pointerMayHaveMoved()
     }
 }
 
@@ -1197,6 +1253,33 @@ final class TimelineTableView: NSTableView, @MainActor NSAccessibilityElementLoa
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         MainActor.assumeIsolated { controller?.followSaying() }
+    }
+
+    /// The pointer over the visible rows, for the hover bar (`TimelineTable.pointerMayHaveMoved`): one area for the
+    /// table, not one per row, so the bar follows the row under the pointer even as rows move under a still one.
+    private var pointerArea: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        guard pointerArea == nil else { return }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self, userInfo: nil)
+        addTrackingArea(area)
+        pointerArea = area
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        MainActor.assumeIsolated { controller?.pointerMayHaveMoved() }
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        MainActor.assumeIsolated { controller?.pointerMayHaveMoved() }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        MainActor.assumeIsolated { controller?.pointerMayHaveMoved() }
     }
 
     override func becomeFirstResponder() -> Bool {
