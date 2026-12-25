@@ -105,8 +105,9 @@ the provisioning profiles are ours to handle:
 2. `ci/mac.sh sh 'python3 mac/release-profile.py fetch'`: the active profile saved and copied as
    `UUID.provisionprofile` into `~/Library/Developer/Xcode/UserData/Provisioning Profiles`, where Xcode and
    `mac/release.sh` read it. Copying a profile there by hand is the same (as for Verso and Immich Mount).
-3. Build with `APP_PROFILE=UUID ci/release.sh build`, as `fetch` prints: the old profile stays beside the new one under
-   the same name, and a name two installed profiles share stops the build with both UUIDs.
+3. Build with `APP_PROFILE=UUID LOGIN_ITEM_PROFILE=UUID ci/release.sh build`, as `fetch` prints (the helper's too, as
+   the releases before 2.0.0's builds carried it): the old profile stays beside the new one under the same name, and a
+   name two installed profiles share stops the build with both UUIDs.
 
 Never ask the maintainer to open a profile: Finder installs it under System Settings' Device Management as well. Not
 used: `xcodebuild -allowProvisioningUpdates` with the API key (`-authenticationKeyPath`), which would make profiles in
