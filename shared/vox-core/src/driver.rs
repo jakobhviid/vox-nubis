@@ -137,8 +137,8 @@ pub const LEAVE_DEADLINE: Duration = Duration::from_secs(8);
 /// deadline, which each of them has.
 pub const READY_WAIT: Duration = talk_api::REQUEST_TIMEOUT;
 
-/// How long a ring waits at most for who started its call to be found in the chat ([`AccountDriver::ring_named`]),
-/// and how many of the chat's newest messages are read for it.
+/// How long a ring waits at most for the chat to say who started its call ([`AccountDriver::ring_named`]) or who
+/// stopped it ([`AccountDriver::stop_is_the_accounts`]), and how many of the chat's newest messages are read for it.
 const CALLER_WAIT: Duration = Duration::from_secs(3);
 const CALLER_MESSAGES: u32 = 20;
 
@@ -1096,14 +1096,35 @@ impl AccountDriver {
     }
 
     /// Asks the server whether the call in `token` still rings, and stops it where it says not: whether it stopped.
-    /// The list follows at once, so the conversation's row no longer shows a call that ended.
+    /// The list follows at once, so the conversation's row no longer shows a call that ended. A stop the account did
+    /// not cause in this call (a session an earlier run left in a call, [`crate::ringing::stopped_by_the_account`])
+    /// leaves it ringing; the chat is read for it, [`CALLER_WAIT`] at most, and a failed read believes the stop.
     async fn ask_ring(&self, client: &Client, token: &str) -> bool {
         let Ok(answer) = client.ringing(token).await else { return false };
+        if answer == talk_api::ringing::Ringing::Stop && !self.stop_is_the_accounts(client, token).await {
+            return false;
+        }
         let change = self.state().ringer.server_said(token, answer);
         let Some(change) = change else { return false };
         self.tell_ring(change);
         self.refresh();
         true
+    }
+
+    /// Whether the server's stop for the call ringing in `token` is the account's: it started, joined or left this
+    /// call ([`crate::ringing::stopped_by_the_account`]). Believed where the chat cannot be read.
+    async fn stop_is_the_accounts(&self, client: &Client, token: &str) -> bool {
+        let (user_id, call_start_time) = {
+            let state = self.state();
+            let Some(session) = state.session.as_ref() else { return true };
+            let list = state.list.list();
+            let Some(conversation) = list.get(token) else { return true };
+            (session.account.user_id.clone(), conversation.call_start_time)
+        };
+        match tokio::time::timeout(CALLER_WAIT, client.history(token, None, CALLER_MESSAGES)).await {
+            Ok(Ok(page)) => crate::ringing::stopped_by_the_account(&page.messages, &user_id, call_start_time),
+            _ => true,
+        }
     }
 
     fn tell_ring(&self, change: RingChange) {

@@ -535,7 +535,9 @@ Both take what notifies from the core (`vox_core::notifications`).
    started (8 s without it) and a message's notification 0.5 s after it was sent; the network coming back was
    checked without Client Push only. On both, a group's ring names who started the call where the list's last
    message is something else (someone joined first): the core reads the chat for the call's start, 3 s at most.
-   Checked on Linux; the Mac's needs a build.
+   Checked on Linux; the Mac's needs a build. On both, a stop Talk gives for a session an earlier run left in a
+   call does not end the next ring when the chat shows the account neither joined nor left the call (the core's
+   `ringing::stopped_by_the_account`). Checked on Linux; the Mac's needs a build.
 9. On Linux a click that started the app (or a desktop search's result) opens its conversation once the account has
    connected with its list (the core's `AccountDriver::ready_session`). The Mac opens a conversation from its row,
    which comes with the list; the bridge's requests made while connecting (a conversation's details, its Shared tab)

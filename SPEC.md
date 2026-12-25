@@ -945,7 +945,9 @@ holds a status code, a URL, a library's words or an "Error:".
   seconds. With its sound off it rings silently, ending the same way (its dialog goes with it). Where the server has `call-notification-state-api`, the app asks whether it should still
   ring every 5 seconds, and at once when the conversation's chat says someone joined or left the call or that it
   ended (Talk writes that there at once and says nothing of it through Client Push), so a ring stops within about a
-  second: answered or declined on another device, it stops and its notification goes; ended before anyone answered, it stops and the notification becomes a
+  second: answered or declined on another device, it stops and its notification goes (a stop Talk gives because a
+  run killed in an earlier call left its session there, while the chat shows the account neither joined nor left
+  this call, does not count: the call rings on); ended before anyone answered, it stops and the notification becomes a
   missed call, "Missed call from Bob" (in a group "Missed call in Design review") with when it rang, "At 14:05" (in a
   group "Bob started it at 14:05"), in the desktop's clock format. A call the list shows ended while it rang is a
   missed call too. A call that rings out (45 s, nobody answered) while it goes on is a missed call as well: the

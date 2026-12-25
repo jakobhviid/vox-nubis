@@ -2254,6 +2254,18 @@ needs a build** and a check on the test VM:
   missed call 40 s on named cs1-ben; a call started alone still named its caller. Not checked: the Mac (the
   sequence it saw, a ring 1.3 s after the call started, was not reproduced as such: in the lab Talk writes "started a
   call" before the call shows in the list, and a fresh call's ring named its caller with Client Push too).
+- **A session left in a call does not answer the next one** (ARCHITECTURE.md, "The account's driver"; SPEC.md,
+  the desktop's rings): an app killed in a call leaves its session there; when that call ends without it, Talk keeps
+  the session flagged in a call for minutes (about 4.5 in the lab) and says stop for the next call at once, so its
+  ring stopped as answered elsewhere, with no missed call. The driver believes a stop only where the chat shows the
+  account started, joined or left this call. Checked against the lab with a session that joined the group's call and
+  never left (as a killed run's does, the server's answers the same as after a SIGKILL earlier): before, the next
+  call's ring went within 15 s with no missed call; after, it rang on 40 s, ended as "Missed call in CS1 Group",
+  and a call answered here past the old session joined and left as ever; a call joined on another device (by the
+  API) still stopped the ring within 4 s. Not checked: the Mac; whether Talk says stop for a decline on another
+  device with nothing in the chat (that ring would then ring out here rather than stop). Left for the
+  maintainer: leaving the old session on the next start, which needs the call's Nextcloud session cookie kept
+  across runs, a secret where the credential is kept (recommended: not, while this holds).
 - **Linux: a bubble that is only a file drags as the file** (DESIGN.md, "Drag and drop"; the eighth Linux sweep's
   open item): a drag elsewhere on it forwarded "Forwarded from Ben: > quarter.txt" as text. Checked with two files a
   lab user shared into a group, dragged by the bubble's foot onto a one-to-one's row: the shareable one was shared

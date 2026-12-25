@@ -25,7 +25,7 @@ use crate::calls::{announce, Announcement};
 use crate::sounds::RING_SECONDS;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
-use talk_api::chat::Message;
+use talk_api::chat::{ActorType, Message};
 use talk_api::conversations::Conversation;
 use talk_api::ringing::Ringing;
 
@@ -194,6 +194,22 @@ pub fn call_start(messages: &[Message], call_start_time: i64) -> Option<&Message
         .max_by_key(|message| message.id)
 }
 
+/// Whether the server's "stop" for the call that started at `call_start_time` (seconds) is the account's doing: among
+/// the chat's newest `messages`, the account (`user_id`) started, joined or left this call. Talk also says stop while
+/// a session the account left behind in an earlier call (the app killed in it) still counts as in a call, until Talk
+/// drops it, minutes on; that session wrote nothing in this call, so the ring goes on ([module docs](self)). Where
+/// the newest messages do not reach back to the call's start, it cannot be told, and the stop is believed.
+pub fn stopped_by_the_account(messages: &[Message], user_id: &str, call_start_time: i64) -> bool {
+    let reaches_the_start = messages.iter().any(|message| message.timestamp <= call_start_time);
+    !reaches_the_start
+        || messages.iter().any(|message| {
+            message.actor_type == ActorType::Users
+                && message.actor_id == user_id
+                && matches!(message.system_message.as_str(), "call_started" | "call_joined" | "call_left")
+                && message.timestamp + 1 >= call_start_time
+        })
+}
+
 /// Whether a message in a ringing conversation's chat is about its call (someone joined, left, or it ended or was
 /// missed), so the server is asked at once whether it still rings ([module docs](self)).
 pub fn about_the_call(message: &Message) -> bool {
@@ -248,6 +264,25 @@ mod tests {
         let Some(RingChange::Stopped { why: RingEnd::RangOut(missed), .. }) = ringer.rang_out("a", now + Duration::from_secs(RING_SECONDS)) else { panic!("rang out") };
         assert_eq!(missed.announcement.heading, "Ben started a call");
         assert!(!ringer.caller_found("a", &joined), "no longer rings");
+    }
+
+    #[test]
+    fn a_stop_the_account_did_not_cause_leaves_the_ring() {
+        // Newest first. Ann's run was killed in the call at 40, which ended at 60 without her leaving it; Ben's call
+        // started at 100.
+        let earlier = [message(9, "call_ended", "Ben", 60), message(8, "call_joined", "Ann", 41), message(7, "call_started", "Ben", 40)];
+        let mut chat = vec![message(11, "call_started", "Ben", 100), message(10, "", "Ben", 70)];
+        chat.extend(earlier.iter().cloned());
+        assert!(!stopped_by_the_account(&chat, "ann", 100), "a session left behind in the earlier call");
+        let mut joined = vec![message(12, "call_joined", "Ann", 104)];
+        joined.extend(chat.iter().cloned());
+        assert!(stopped_by_the_account(&joined, "ann", 100), "answered on another device");
+        let mut left = vec![message(13, "call_left", "Ann", 110)];
+        left.extend(joined[1..].iter().cloned());
+        assert!(stopped_by_the_account(&left, "ann", 100), "answered there and left again");
+        let busy = [message(30, "", "Ben", 120), message(29, "", "Cy", 119)];
+        assert!(stopped_by_the_account(&busy, "ann", 100), "the newest messages do not reach the call's start");
+        assert!(!stopped_by_the_account(&chat[..1], "ann", 100), "the call's start alone reaches it");
     }
 
     #[test]

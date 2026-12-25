@@ -255,6 +255,17 @@ driver only runs them.
   for the call's start (`ringing::call_start`, no older than the call) before it tells the ring, 3 s at most, and
   the missed call keeps the name. Reading the participants in the call instead would name who is in it, not who
   started it.
+- **A session left in a call does not answer the next one.** An app killed in a call leaves its session there, and
+  when that call ends without it, Talk keeps the session flagged in a call for minutes, so `notification-state`
+  says stop (404) for the next call at once. Before a stop ends a ring as answered elsewhere, the driver reads the
+  chat's newest messages (`ringing::stopped_by_the_account`, 3 s at most): where the account started, joined or
+  left this call, the stop stands; where it did neither, the ring goes on, to ring out or end as any other. A chat
+  that cannot be read, or whose newest messages do not reach back to the call's start, believes the stop. Joining
+  here then works as ever. The participants in the call cannot tell the two apart: a device that answered and hung
+  up is gone from them too, and Talk says stop for it as well.
+  - **Not chosen: leaving the old session on the next start.** Talk ties a session to the Nextcloud session cookie
+    of the client that joined, so leaving it later needs that cookie kept across runs: a secret as good as a
+    sign-in for its lifetime, which would have to go where the credential is kept, a bridge change for the Mac.
 - **What stays the platform's:** how a notification, a ring, the banner and a status look and sound; the sounds
   themselves; the network's state; where the credential is kept; the windows. A ring's sound and the notification
   that shows it are Linux's (`sounds`, `gio::Notification`); when it starts and stops is the driver's.
