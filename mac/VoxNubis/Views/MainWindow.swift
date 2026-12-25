@@ -268,6 +268,9 @@ struct ConversationDetail: View {
                         if let row { threadsPopover(row) }
                     }
             }
+            // Over no conversation, Threads and Details have nothing to act on: hidden, as Messages shows neither
+            // there, rather than left out, so the toolbar keeps its items (as the call's).
+            .hidden(row == nil)
             ToolbarSpacer(.fixed, placement: .primaryAction)
             // Audio calls (step 12's first half); video comes with its second.
             if #available(macOS 26.1, *) {
@@ -281,6 +284,7 @@ struct ConversationDetail: View {
                     .disabled(row == nil)
                     .help(detailsShown ? tr("Hide Details (⌥⌘I)", comment: "The tooltip of the details button, with its key.") : tr("Show Details (⌥⌘I)", comment: "The tooltip of the details button, with its key."))
             }
+            .hidden(row == nil)
         }
     }
 

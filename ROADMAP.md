@@ -546,8 +546,8 @@ Built, not yet seen where it matters.
   Conversation while writing to a person (`PersonComposer`); the white unread mark on a chosen favourite; Increase
   Contrast. Seen there and not explained: the sidebar dragged to about 190 and 460 points, past its 220 to 400 limits
   (at 190 the 56-point pictures touch); after ⌃⌘S hides and shows the sidebar, the search field sits about 8 points
-  higher; with the sidebar hidden, the filter joins New Conversation at the leading edge; Threads and Details show in
-  the toolbar with no conversation open.
+  higher; with the sidebar hidden, the filter joins New Conversation at the leading edge. Threads and Details hidden with
+  no conversation open (built and checked by `mac/check.py`, not yet looked at on the VM).
 - The restart for an update during a call (SPEC.md, "A new version installed"): Sparkle's update ready while a call
   is going waits for its end (`UpdateRestart.callChanged`), then installs and relaunches. Checked on 2026-12-25
   without a call only, with the window and in the background, with Dev builds from a local feed.

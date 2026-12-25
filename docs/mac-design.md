@@ -86,7 +86,8 @@ they and Apple differ on look, the app follows Apple, as listed here.
   on macOS 27.2 (on develop too). They carry `visibilityPriority(.high)` (macOS 26.1), so they fold into the overflow
   menu last.
 - **No window title while no conversation is open** (`toolbar(removing: .title)`), where it was the app's name (HIG,
-  Toolbars: "Don't title windows with your app name").
+  Toolbars: "Don't title windows with your app name"), and no Threads or Details either, which would act on nothing:
+  hidden (`hidden(_:)`), as the call's buttons are, so the toolbar keeps its items. New Conversation stays.
 - **The connection banner and the sidebar's notices are list rows** in the list's first section: a symbol, one line
   and a small button, with no fill of their own, as Mail shows its tips as rows. The yellow card was a custom
   background in the content (HIG, Toolbars: "Reduce the use of toolbar backgrounds and tinted controls"; Materials:
