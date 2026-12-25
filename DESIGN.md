@@ -182,7 +182,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   after Mark Unread from Here, below, as Talk counts every message after the marker), and the open conversation's
   count follows what its timeline has shown. A screen reader reads a row as one line
   (name, the other person's status in a one-to-one, time, last message, "4 unread messages, mentioned", "A call is on",
-  "Notifications off"). The list changes in place when the
+  "Notifications off"); the last message is cut on a word after about 80 characters, with "…", so the count comes
+  soon after the name, and its closing full stop is dropped (`vox_core::conversations::spoken_preview`). The list changes in place when the
   server reports news: rows move and change without being rebuilt, so the selection, the keyboard's focus, the scroll
   position and an open row menu stay; and rows do not move under a pointer in use (they wait while it is over the
   list and has moved in the last 4 seconds, a new conversation coming in at the foot meanwhile), so a click aimed at

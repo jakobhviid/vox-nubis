@@ -235,8 +235,8 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   mention, what needs the person most, shows as "@". Go To's rows keep the count capsule (a search list has the room),
   and Archived's header its count, as Mail counts its folders. A small green handset by the time while a call is on. A conversation with a draft
   shows it in place of the last message, "Draft:" in the accent colour, as Slack and Messages show one. VoiceOver reads
-  a row as one line, Linux's words ("Carol Weber, Away, 12:48: can you check..., 3 unread messages, mentioned"), the
-  status and the count in words.
+  a row as one line, Linux's words ("Carol Weber, Away, 12:48: can you check the notes. 3 unread messages, mentioned"),
+  the status and the count in words, a long last message cut on a word with "…" (the core's row label).
 - **The time** is worded as Messages words it: the time of day today, Yesterday, the weekday within the week, the
   date before, in the Mac's own formats.
 - **Notifications off** shows as a crossed-out bell after the name, as Messages marks a conversation whose alerts are

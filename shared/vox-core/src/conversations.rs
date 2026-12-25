@@ -237,7 +237,8 @@ pub fn unread_words(count: u32, mentioned: bool) -> String {
 
 /// What a screen reader says for a conversation's row, in the order the eye reads it: "Carol, Away, 08:56: can you
 /// check the notes. 4 unread messages, mentioned. A call is on". `time` and `preview` as the row shows them;
-/// `presence`, the dot on a one-to-one's picture, said in words after the name.
+/// `presence`, the dot on a one-to-one's picture, said in words after the name. The preview is said as
+/// [`spoken_preview`] has it, so a long one does not hold back the count.
 pub fn row_label(name: &str, presence: Option<crate::statuses::Colour>, time: &str, preview: &str, unread: u32, mentioned: bool, has_call: bool) -> String {
     let mut label = name.to_string();
     if let Some(presence) = presence {
@@ -246,6 +247,7 @@ pub fn row_label(name: &str, presence: Option<crate::statuses::Colour>, time: &s
     if !time.is_empty() {
         label.push_str(&format!(", {time}"));
     }
+    let preview = spoken_preview(preview);
     if !preview.is_empty() {
         label.push_str(&format!(": {preview}"));
     }
@@ -259,6 +261,35 @@ pub fn row_label(name: &str, presence: Option<crate::statuses::Colour>, time: &s
     label
 }
 
+
+/// How many characters of a preview a row's label says: about the two lines a row shows.
+pub const SPOKEN_PREVIEW_CHARS: usize = 80;
+
+/// A row's preview as its label says it: cut after [`SPOKEN_PREVIEW_CHARS`] at the end of a word, with "…", and
+/// without a lone full stop at its end, which the label's next sentence (or the screen reader's pause after the
+/// label) would double ("them.,"). An ellipsis ("...") and other marks stay.
+pub fn spoken_preview(preview: &str) -> String {
+    let preview = preview.trim();
+    let Some((cut_at, _)) = preview.char_indices().nth(SPOKEN_PREVIEW_CHARS) else {
+        return match preview.strip_suffix('.') {
+            Some(stripped) if !stripped.ends_with('.') => stripped.trim_end().to_string(),
+            _ => preview.to_string(),
+        };
+    };
+    let head = &preview[..cut_at];
+    // On a word: the head ends one when the next character is a space; else back to the last space, unless that
+    // throws away more than half (a long address, or a script written without spaces).
+    let head = if preview[cut_at..].starts_with(char::is_whitespace) {
+        head
+    } else {
+        match head.rfind(char::is_whitespace) {
+            Some(space) if head[..space].chars().count() >= SPOKEN_PREVIEW_CHARS / 2 => &head[..space],
+            _ => head,
+        }
+    };
+    let head = head.trim_end_matches(|character: char| character.is_whitespace() || matches!(character, '.' | ',' | ';' | ':' | '-'));
+    format!("{head}…")
+}
 
 /// How long the list's selection rests on a row before its conversation opens, when the selection moves through the
 /// list (arrow keys), as Mail shows a message in a long mailbox.
@@ -486,6 +517,29 @@ mod tests {
         assert_eq!(row_label("Carol", None, "", "Done. ", 1, false, false), "Carol: Done. 1 unread message");
         let away = Some(crate::statuses::Colour::Away);
         assert_eq!(row_label("Carol", away, "08:56", "can you check", 0, false, false), "Carol, Away, 08:56: can you check", "the dot in words");
+    }
+
+    #[test]
+    fn a_rows_label_says_a_long_preview_cut_and_no_doubled_stop() {
+        assert_eq!(row_label("Carol", None, "08:56", "Leon: can you check them.", 3, false, false), "Carol, 08:56: Leon: can you check them. 3 unread messages", "one stop before the count");
+        assert_eq!(row_label("Carol", None, "08:56", "Leon: can you check them.", 0, false, false), "Carol, 08:56: Leon: can you check them", "no stop for the screen reader's pause to double");
+        assert_eq!(spoken_preview("Wait..."), "Wait...", "an ellipsis stays");
+        assert_eq!(spoken_preview("Really?"), "Really?");
+        assert_eq!(spoken_preview(""), "");
+        let long = "Leon: I went through the release notes and the open items, and I think we should move the launch to Thursday. ".repeat(2);
+        let spoken = spoken_preview(&long);
+        assert_eq!(spoken, "Leon: I went through the release notes and the open items, and I think we should…", "cut at the end of a word");
+        assert!(spoken.chars().count() <= SPOKEN_PREVIEW_CHARS + 1);
+        assert_eq!(row_label("Release planning", None, "12:48", &long, 3, true, false), format!("Release planning, 12:48: {spoken} 3 unread messages, mentioned"), "the count comes soon after the name");
+        let word = "x".repeat(200);
+        assert_eq!(spoken_preview(&format!("see {word}")).chars().count(), SPOKEN_PREVIEW_CHARS + 1, "a long word is cut inside it rather than leaving only \"see\"");
+        let unspaced = "会議は木曜日に移します".repeat(10);
+        assert_eq!(spoken_preview(&unspaced).chars().count(), SPOKEN_PREVIEW_CHARS + 1, "a script without spaces is cut at the count");
+        let at_a_space = format!("{} {}", "a".repeat(SPOKEN_PREVIEW_CHARS), "tail");
+        assert_eq!(spoken_preview(&at_a_space), format!("{}…", "a".repeat(SPOKEN_PREVIEW_CHARS)), "a word that ends at the cut is whole");
+        let words = "word ".repeat(15);
+        let words = words.trim_end();
+        assert_eq!(spoken_preview(&format!("{words}, overlongwordhere")), format!("{words}…"), "no comma before the ellipsis");
     }
 
     #[test]

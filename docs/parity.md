@@ -674,7 +674,8 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Touch: long press | Built (unchecked) | N/A | on purpose |
 
 1. Read through the accessibility tree (AT-SPI, the Mac's accessibility API); Orca was heard for Go To and the
-   keyboard areas only; VoiceOver end to end (note 7).
+   keyboard areas only; VoiceOver end to end (note 7). A row's words are the core's on both (`row_label`), its last
+   message cut on a word after about 80 characters.
 2. M2's open accessibility item. Heard with Orca on Linux so far: Go To and the keyboard areas, a conversation
    opened from Go To (its name and the composer, not the sidebar, which only selects its row), steps in the sidebar
    (the row stepped to), and the poll window (note 7 of the timeline).

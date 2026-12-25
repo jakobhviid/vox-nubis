@@ -1745,9 +1745,9 @@ server before the next:
       focus held there); without VoiceOver Tab goes round the field, Sign In… and the notice's Close.
     - **The composer's order for VoiceOver:** going back from the field reads Send, then Attach, then the shelf; the
       field (an AppKit view in SwiftUI) comes last in the tree, so Send comes before it.
-    - **Long previews in the sidebar's rows** are read whole before "3 unread messages" (the core's row label, as on
-      Linux), and a preview ending in a full stop reads "them.,". Recommend: the core cuts the preview in the label
-      and drops the doubled stop, for both apps.
+    - **Fixed for 1.2.1: long previews in the sidebar's rows** were read whole before "3 unread messages", and a
+      preview ending in a full stop read "them.,". The core's row label (both apps) says the preview cut on a word
+      after about 80 characters, with "…", and without its closing stop (`spoken_preview`, tested in the core).
     - **Call tiles:** the design's "camera on" is not in a tile's label; the stage's changes ("Carol Weber is sharing
       her screen") and the mini window's line beyond mute (a share, the end) are not said or not checked.
     - **Not driven on the VM:** VO-Command-Space (the actions menu; the VM's synthetic keys open the Character Viewer
