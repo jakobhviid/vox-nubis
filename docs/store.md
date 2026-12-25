@@ -11,7 +11,7 @@ as given. Where this document thinks one of them is wrong it says so in section 
 coordinator, not by changing ROADMAP.md.
 
 How to read it: sections 1 to 10 are the design; section 11 cuts it into stages, each of which can be picked up and
-built on its own once the stages before it are in; section 12 lists what the maintainer decides. A claim marked
+built on its own once the stages before it are in; section 12 lists the decisions, all made. A claim marked
 **(lab)** was checked on the lab's Nextcloud 35.0.4 with users of this round's own; **(Talk)** was read in Talk's
 server code; **(analysis)** comes from the calls and notifications analysis of 2026-12-25, which checked it on the
 lab; anything else is read in Vox Nubis's own code, with its file and line.
@@ -1040,7 +1040,10 @@ user, as the analysis did.
 After the store, in ROADMAP.md's order: MCP's Read and Act on the intents (section 10), then more than one account
 (section 9).
 
-## 12. Open decisions for the maintainer
+## 12. Decisions
+
+**Decided by the maintainer on 2026-12-25: every recommendation below, D1 to D14.** The options are kept for the
+reasoning.
 
 | # | Decision | Options | Recommendation |
 |---|---|---|---|
