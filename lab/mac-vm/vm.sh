@@ -7,10 +7,11 @@
 #   lab/mac-vm/vm.sh install-mac [APP]            an app from the maintainer's Mac (default /Applications/Vox Nubis Dev.app)
 #   lab/mac-vm/vm.sh install FILE                 a local .app, .zip of one, or .dmg
 #   lab/mac-vm/vm.sh judge DMG                    a disk image as a person downloads it: marked as from the internet,
-#                                                 judged by Gatekeeper, its app copied to /Applications, judged, opened
+#                                                 judged by Gatekeeper, its app copied to /Applications, judged, its
+#                                                 quarantine cleared once both were accepted, opened
 #   lab/mac-vm/vm.sh install-release TAG          the release TAG's disk image from GitHub, through `judge`
 #   lab/mac-vm/vm.sh start [APP] [-- ARGS...]     open it in the session (default Vox Nubis Dev; a name or a path)
-#   lab/mac-vm/vm.sh quit [APP]                   quit it, by signal
+#   lab/mac-vm/vm.sh quit [APP]                   quit it, by signal (a translocated copy of it too)
 #   lab/mac-vm/vm.sh reset                        quit every Vox Nubis app, delete them and all they keep
 #   lab/mac-vm/vm.sh shot [NAME]                  a screenshot into $VM_SHOTS (default ~/.cache/vox-vmshot); prints its path
 #   lab/mac-vm/vm.sh window [APP] [NAME]          the same, of the app's front window alone
@@ -51,6 +52,15 @@ app_path() {
     /*) printf '%s' "$1" ;;
     *.app) printf '/Applications/%s' "$1" ;;
     *) printf '/Applications/%s.app' "$1" ;;
+  esac
+}
+# running_pattern PATH: pkill's pattern for an app installed at PATH, or the copy macOS runs translocated
+# (/private/var/folders/.../AppTranslocation/<id>/d/<name>.app) when it was opened quarantined and not moved by Finder.
+running_pattern() {
+  local name=${1##*/}
+  case $1 in
+    /Applications/*) printf '(%s|/AppTranslocation/[^/]+/d/%s)/Contents/' "$1" "$name" ;;
+    *) printf '%s/Contents/' "$1" ;;
   esac
 }
 # input ACTION...: cliclick's actions, then a short wait; a cliclick that exits at once loses its last events (a
@@ -122,14 +132,18 @@ case $command in
   judge)
     # What a downloaded copy meets (the release skill): the quarantine a browser sets, then Gatekeeper's verdict on the
     # disk image and on its app (a release says "Notarized Developer ID" for both), then the app opened, where an
-    # app Gatekeeper refuses shows macOS's dialog on the VM's screen (`shot`).
+    # app Gatekeeper refuses shows macOS's dialog on the VM's screen (`shot`). An app copied by a shell keeps the
+    # quarantine without the mark of Finder's move, so macOS would run it translocated (from a random read-only
+    # path: `quit` and `start` miss it, Sparkle cannot update it); once Gatekeeper accepted the image and the app,
+    # the copy's quarantine is cleared, as a person's Finder move leaves the app where it lies. A refused one keeps it.
     file=${1:?judge DMG}
     name=$(basename "$file")
     scp -q "${ssh_options[@]}" "$file" "$MAC_VM_HOST:/tmp/$name"
     remote "file=/tmp/$(quote "$name"); mark=\"0083;\$(printf %x \$(date +%s));Safari;\"
       xattr -w com.apple.quarantine \"\$mark\" \"\$file\"
       echo 'The disk image, as Gatekeeper judges it:'
-      spctl --assess --type open --context context:primary-signature --verbose=2 \"\$file\" 2>&1 || true
+      image=\$(spctl --assess --type open --context context:primary-signature --verbose=2 \"\$file\" 2>&1 || true)
+      print -r -- \"\$image\"
       xcrun stapler validate \"\$file\" 2>&1 | tail -n 1 || true
       mount=\$(hdiutil attach -nobrowse -readonly \"\$file\" 2>/dev/null | awk -F'\t' '/Volumes/{print \$NF}')
       for app in \"\$mount\"/*.app(N); do
@@ -137,8 +151,14 @@ case $command in
         pkill -f \"\$target/Contents/\" ; rm -rf \"\$target\"; ditto \"\$app\" \"\$target\"
         xattr -w com.apple.quarantine \"\$mark\" \"\$target\"
         echo \"\$target, as Gatekeeper judges it:\"
-        spctl --assess --type execute --verbose=2 \"\$target\" 2>&1 || true
+        verdict=\$(spctl --assess --type execute --verbose=2 \"\$target\" 2>&1 || true)
+        print -r -- \"\$verdict\"
         codesign --verify --deep --strict \"\$target\" 2>&1 && echo 'its signature: valid' || true
+        if [[ \$image == *': accepted'* && \$verdict == *': accepted'* ]]; then
+          xattr -d com.apple.quarantine \"\$target\" && echo 'accepted: its quarantine cleared, so it runs from /Applications, not translocated'
+        else
+          echo 'not accepted: its quarantine kept'
+        fi
         open \"\$target\" 2>&1 || true
       done
       hdiutil detach -quiet \"\$mount\"; rm -f \"\$file\"" ;;
@@ -154,9 +174,9 @@ case $command in
     if [ $# -gt 0 ] && [ "$1" != -- ]; then app=$1; shift; fi
     [ "${1:-}" = -- ] && shift
     path=$(app_path "$app")
-    remote "pkill -f $(quote "$path/Contents/MacOS") && sleep 1; open -n $(quote "$path") ${*:+--args $(quote "$@")}" ;;
+    remote "pkill -f $(quote "$(running_pattern "$path")MacOS") && sleep 1; open -n $(quote "$path") ${*:+--args $(quote "$@")}" ;;
   quit)
-    remote "pkill -f $(quote "$(app_path "${1:-Vox Nubis Dev}")/Contents/") || true" ;;
+    remote "pkill -f $(quote "$(running_pattern "$(app_path "${1:-Vox Nubis Dev}")")") || true" ;;
   reset)
     # Vox Nubis's alone: Verso shares the VM. A login item it registered stays in the system's list until the app
     # unregisters it (`start -- -loginItem off`, before this).

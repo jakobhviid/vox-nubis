@@ -65,7 +65,12 @@ it is registered among the team's devices (as "Verso test VM", for Verso Dev's p
 
 **A release's disk image** goes through `judge` (or `install-release TAG`, which fetches it from GitHub first): the
 VM gets the quarantine a browser sets, Gatekeeper's verdict on the disk image and on its app is printed (a release
-says "Notarized Developer ID" for both), the app is copied into `/Applications` and opened. One that is not notarized
+says "Notarized Developer ID" for both), the app is copied into `/Applications`, its quarantine cleared once both
+were accepted ("accepted: its quarantine cleared"), and opened. A shell's copy lacks the mark of Finder's move, so
+with the quarantine kept macOS would run it translocated, from `/private/var/folders/.../AppTranslocation/<id>/d/`:
+Sparkle's Check for Updates greyed, and a second `open` starting another instance. Cleared, it runs from
+`/Applications` as a person's Finder copy does, and macOS's first-open question does not come. `quit` and `start`
+match a translocated copy too (one opened by hand with its quarantine). One that is not notarized
 (`mac/release.sh --unsigned` or `--not-notarized`) is refused: the verdict says `rejected`, and macOS's dialog is on
 the screen (`shot`); close it with `key esc`. A release build is `Vox Nubis.app`, beside Vox Nubis Dev; `reset`
 removes it too.

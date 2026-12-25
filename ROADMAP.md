@@ -1817,10 +1817,10 @@ server before the next:
       change: installed, the README's GNOME provider file added, GNOME's and KRunner's D-Bus calls both found a
       conversation through the activated provider, and uninstall took both files away. They reach a 1.2.0 already
       installed only at the next release or a reinstall.
-    - **Found on the way, open:** `install-release` copies the app by shell, so the first run is translocated
-      (quarantine without a Finder move): `vm.sh quit` and `start` miss it (three instances ran) and Sparkle's Check
-      for Updates is greyed; the check cleared the VM copy's quarantine first. Recommend: `judge` clears the
-      quarantine once Gatekeeper accepted the image, or `quit` matches the translocated path. The update window's
+    - **Fixed for 1.2.1, found on the way:** `install-release` copied the app by shell, so its first run was
+      translocated (quarantine without a Finder move): `vm.sh quit` and `start` missed it and Sparkle's Check for
+      Updates was greyed. `judge` clears the copy's quarantine once Gatekeeper accepted the image and the app (the
+      verdicts printed first), and `quit` and `start` also match a translocated copy. Open: the update window's
       and the release's notes are the commit subjects, and some read as the developers' ("Every text of the app
       through tr()", "One open conversation shown in two places runs on one driver"); recommend subjects written for
       users where they reach the notes, or a scope that keeps them out.
