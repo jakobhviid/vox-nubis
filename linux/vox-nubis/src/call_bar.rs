@@ -48,7 +48,15 @@ pub struct CallBar {
 impl CallBar {
     pub fn new(window: &Rc<Window>, client: Client, token: &str) -> Rc<Self> {
         let icon = gtk::Image::builder().icon_name("call-start-symbolic").css_classes(["accent"]).build();
-        let label = gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build();
+        // Two lines in a narrow window rather than cut short ("You're in this call on another device, with 2 others").
+        let label = gtk::Label::builder()
+            .xalign(0.0)
+            .hexpand(true)
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .lines(2)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .build();
         let menu = gio::Menu::new();
         // Translators: in the menu beside Join on the bar of a call one is not in.
     menu.append(Some(tr("Join with Video")), Some("call-bar.join-video"));

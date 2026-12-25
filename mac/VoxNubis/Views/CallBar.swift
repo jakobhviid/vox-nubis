@@ -25,7 +25,11 @@ struct CallBar: View {
             if buttons == .join && !onlyLeftBehind {
                 HStack(spacing: 10) {
                     Image(systemName: "phone.fill").foregroundStyle(.green)
-                    Text(words ?? callBarWords(people: nil)).lineLimit(1)
+                    // Two lines in a narrow window rather than cut short: "You're in this call on another device, with
+                    // 2 others" is longer than the window's default width leaves.
+                    Text(words ?? callBarWords(people: nil))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     // A menu button takes no tint on macOS, so the green Join is a plain button and joining with
                     // video sits in a small chevron menu beside it.

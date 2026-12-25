@@ -559,9 +559,7 @@ Built, not yet seen where it matters.
   notification, a guest sender.
 - The ring's panel answering a click: on the VM its Decline took no click sent by `cliclick` (three tries, with and
   without moving the pointer there first, the app in front or not), and `vm.sh press` does not reach the panel, so a
-  decline from the panel is unseen there (the core's decline is the same as Linux's, checked there). The call bar's
-  "You're in this call on another device" is cut short at the window's default width ("You're in this call on
-  anoth…"); recommend letting the bar's words wrap to a second line, or a shorter text there.
+  decline from the panel is unseen there (the core's decline is the same as Linux's, checked there).
 - The same account in both apps at once, a call ringing in both and declined in one (checked with curl as the second
   device: declining leaves the server ringing the others).
 - Calls: Show Mini Window from More; the window hidden rather than closed; Answer with Video on the ring's notification
