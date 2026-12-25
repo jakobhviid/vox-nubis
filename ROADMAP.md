@@ -100,6 +100,12 @@ s list poll stays with Client Push too.
     The HPB's WebSocket messages carry no ticket (signaling, not `talk_api` writes).
   - *A second list counter:* `CallControls::list_requested` counts lists for the call's end beside the request clock;
     it becomes the clock with the call manager (stage 4b).
+  - *Seen once in stage 1's Mac lab, not explained:* the first favourite change after the app restarted failed with
+    "the server cannot be reached" while the list kept loading; the same change a minute later went through. A pooled
+    connection the server had closed, through the lab's SSH forward, is the likely cause; an intent is not retried on
+    such an error. Watch for it on a real server before adding a retry.
+  - *Not checked in the Mac lab:* Unarchive on New Messages set to Mentions Only with the conversation open (the
+    default setting was, and comes back at once).
 - **The rest of the plan, below, is the agreed scope the design follows.**
 
 Why: many of the bugs fixed in the
