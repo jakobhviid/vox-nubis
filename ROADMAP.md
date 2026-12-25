@@ -98,6 +98,10 @@ Everything agreed for 2.0.0 is built. Left:
 - (both) **A one-to-one's details show the person** (status, status message, profile), not "Participants · 2". Design
   review 3.4.
 - (Linux) **The newest shared pictures and the first avatars** on the details' first page. Design review 3.5.
+- (both) **An archived conversation a new message brings back:** the message shows in the open conversation at once,
+  but the app keeps it archived (the header's "Archived ·", Unarchive Conversation, off the Conversations list) until
+  the list's next refresh, up to about 30 s, as Talk unarchives it on the server (Unarchive on New Messages, All Messages). Expect it as the message
+  arrives, or refresh the list then. Seen with 2.0.0's internal build in the GNOME VM.
 - (both) **A person's status in Go To** is as last told (their conversations' participants, the server's search), not
   followed live.
 - (Mac) **Go To's settings rows:** the Mac's Settings rows (the core's `settings_rows`) and Privacy's Forget What Go

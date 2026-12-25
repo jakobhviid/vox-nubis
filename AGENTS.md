@@ -58,7 +58,7 @@ disagree, the code wins and the doc is the bug.
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The model and every design decision with its reason, plus the alternatives that lost where a question tends to recur | A design decision is made or changed |
 | [PRINCIPLES.md](PRINCIPLES.md) | The invariants, and what earned them | Rarely: only after discussing it with the maintainer |
 | [DESIGN.md](DESIGN.md) | The look: the icon, the colours, type and words, and the apps' interfaces | An icon or the apps' look changes |
-| [ROADMAP.md](ROADMAP.md) | What is not built: milestones, open questions, ideas parked on purpose, a line for each finished milestone | Plans change, a question opens or closes, something is deferred, or a step is finished |
+| [ROADMAP.md](ROADMAP.md) | Only what is left: to build (by area), to check (by what the check needs), to watch for, waiting for the maintainer, parked on purpose. Finished work leaves it (git's history keeps it) | Plans change, a question opens or closes, something is deferred, or an item is done (it goes) |
 | [docs/parity.md](docs/parity.md) | Every user-facing feature of the Linux and Mac apps, each one's state, and why they differ | A user-facing feature is built or changed on either app; read against both apps before each release |
 | [CREDITS.md](CREDITS.md) | Who we learned from or copied from, with licenses | We take anything from another project |
 | [SECURITY.md](SECURITY.md) | How to report a vulnerability, and what Vox Nubis holds and sends | What it keeps or where it connects changes |
