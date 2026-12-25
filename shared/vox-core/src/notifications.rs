@@ -129,7 +129,8 @@ impl Inbox {
     /// The notifications that read markers moved elsewhere settle (`read_further`: conversations by token, with their
     /// new marker, [`crate::conversations::ListChanges::read_further`]): those about a message at or before the marker,
     /// which the server drops from the list the next time it is read, though no Client Push event says so. Not a
-    /// reaction's, which Talk keeps until the conversation is opened, nor a call's or an invitation's. Where there are
+    /// reaction's, which the list keeps (Talk processes it, with a Client Push event, when the conversation is opened
+    /// or read to its newest message), nor a call's or an invitation's. Where there are
     /// any, the list is fetched again at once, so they leave the desktop within seconds.
     pub fn settled_by_read(&self, read_further: &[(String, i64)]) -> Vec<i64> {
         if read_further.is_empty() {
@@ -177,7 +178,7 @@ pub struct About<'a> {
 /// The words of an alert. A message in a conversation the list has reads as a message would in the list: the
 /// conversation's name over the text, "Bob: ..." in a group; in a sensitive conversation, the server's subject
 /// ("Bob sent a message in conversation ...") in place of the text. A reaction reads as one, under the conversation's
-/// name ([`reacted`]). Anything else (an invitation, a reminder) is the server's subject over its message.
+/// name ([`reacted`]), with who reacted in a group and without in a one-to-one conversation, whose name is theirs. Anything else (an invitation, a reminder) is the server's subject over its message.
 pub fn alert(notification: &Notification, about: Option<About>) -> Alert {
     let one_line = |text: String| Some(text.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|text| !text.is_empty());
     // The subject names people (no `@`), as a system message does; the message mentions them.
@@ -195,7 +196,7 @@ pub fn alert(notification: &Notification, about: Option<About>) -> Alert {
     match about {
         Some(about) if notification.kind() == NotificationKind::Reaction => {
             let text = message.filter(|_| !about.sensitive);
-            Alert { title: about.name.to_string(), body: reacted(notification, text.as_deref(), true).or(Some(subject).filter(|subject| !subject.is_empty())) }
+            Alert { title: about.name.to_string(), body: reacted(notification, text.as_deref(), !about.one_to_one).or(Some(subject).filter(|subject| !subject.is_empty())) }
         }
         Some(about) if notification.object_type == "chat" => {
             let body = if about.sensitive {
@@ -547,7 +548,7 @@ mod tests {
         );
         assert_eq!(inbox.settled_by_read(&[("a".into(), 11)]), vec![1], "at or before the marker");
         assert_eq!(inbox.settled_by_read(&[("a".into(), 12), ("b".into(), 9)]), vec![1, 2, 5]);
-        assert!(inbox.settled_by_read(&[("abc".into(), 700)]).is_empty(), "Talk keeps a reaction's until the conversation is opened");
+        assert!(inbox.settled_by_read(&[("abc".into(), 700)]).is_empty(), "the list keeps a reaction's: Talk processes it, announced, on opening or reading to the newest message");
         assert!(inbox.settled_by_read(&[]).is_empty());
     }
 
@@ -605,7 +606,7 @@ mod tests {
     fn a_reaction_is_worded_as_a_reaction_not_as_their_message() {
         let one_to_one = About { name: "Ben", one_to_one: true, sensitive: false };
         let words = alert(&reaction(1, "Ben", "👍"), Some(one_to_one));
-        assert_eq!(words, Alert { title: "Ben".into(), body: Some("Ben reacted with 👍 to “See you at 5”".into()) });
+        assert_eq!(words, Alert { title: "Ben".into(), body: Some("Reacted with 👍 to “See you at 5”".into()) }, "the title names Ben, as for a message");
         let group = About { name: "Design review", one_to_one: false, sensitive: false };
         assert_eq!(alert(&reaction(1, "Ben", "👍"), Some(group)).body.as_deref(), Some("Ben reacted with 👍 to “See you at 5”"), "never \"Ben: See you at 5\"");
         let sensitive = About { sensitive: true, ..group };
@@ -626,7 +627,7 @@ mod tests {
         let posted = &posting.posted[0];
         assert_eq!(posted.sender.as_ref().map(|sender| sender.name.as_str()), Some("Ben"), "the reactor, for their picture");
         assert_eq!(posted.said.as_deref(), Some("Reacted with 👍 to “See you at 5”"), "under Ben's name, never the account's text alone");
-        assert_eq!(posted.alert.body.as_deref(), Some("Ben reacted with 👍 to “See you at 5”"));
+        assert_eq!(posted.alert.body.as_deref(), Some("Reacted with 👍 to “See you at 5”"), "under the one-to-one conversation's name, Ben's");
     }
 
     #[test]

@@ -975,15 +975,17 @@ holds a status code, a URL, a library's words or an "Error:".
   Nextcloud's other apps' notifications are left to the desktop's Nextcloud client.
 - A message's alert reads as the list does: the conversation's name, then the text, "Bob: ..." in a group; in a
   sensitive conversation, the server's subject in place of the text. A reaction to one of the account's messages
-  reads as a reaction, under the conversation's name: "Ben reacted with 👍 to “See you at 5”" ("to your message" in
-  a sensitive conversation); where the platform names the sender itself (the Mac), "Reacted with 👍 to “See you at
-  5”" under Ben's name. Talk's notification of a reaction carries the account's own text as its message, never shown
-  as if the reactor wrote it. Anything else (an invitation, a reminder) is the server's subject over its message.
-- A notification read or dismissed elsewhere is withdrawn from the desktop, at the next fetch of the list. A
-  conversation read or written in on another device drops its notifications from the server unannounced: once the
+  reads as a reaction, under the conversation's name: "Ben reacted with 👍 to “See you at 5”" in a group ("to your
+  message" in a sensitive conversation); in a one-to-one conversation, whose name is Ben's, and where the platform
+  names the sender itself (the Mac), "Reacted with 👍 to “See you at 5”". Talk's notification of a reaction carries
+  the account's own text as its message, never shown as if the reactor wrote it. Anything else (an invitation, a
+  reminder) is the server's subject over its message.
+- A notification read or dismissed elsewhere is withdrawn from the desktop, at the next fetch of the list (with
+  Client Push, within seconds, as Talk announces it). A conversation read or written in on another device can drop
+  its notifications from the server without an announcement (read up to a message before the newest): once the
   conversation list shows its read marker moved further (with Client Push, within seconds), the notifications are
-  fetched at once and those at or before the marker withdrawn. A reaction's stays until the conversation is opened,
-  as Talk keeps it.
+  fetched at once and those at or before the marker withdrawn. A reaction's stays until the conversation is opened
+  or read to its newest message, as Talk keeps it.
 - Opening a conversation takes its alerts off the desktop. Reading it dismisses its notifications about what was
   read on the server, on every device.
 - A server without Nextcloud's notifications app alerts nothing.
