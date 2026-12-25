@@ -4516,6 +4516,7 @@ name = "vox-core"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "getrandom 0.3.4",
  "image",
  "quickpick",

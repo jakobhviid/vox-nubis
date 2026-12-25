@@ -18,6 +18,8 @@ tokio = { version = "1", features = ["time", "sync", "macros", "rt", "fs"] }
 # The platforms' traits with async methods, as trait objects (`account::CredentialStore`).
 async-trait = "0.1"
 # Pictures made smaller before they are sent (pictures.rs): pure Rust decoders and the JPEG encoder.
+# A window's picture to an AI agent, as MCP carries it (mcp.rs).
+base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp"] }
 
 [features]

@@ -157,6 +157,10 @@ pub struct Settings {
     pub mini_window_display: String,
     /// Linux's Compact View has said once how to keep it on top (the window menu's Always on Top).
     pub told_always_on_top: bool,
+    /// AI Agents' Let AI Agents Use Vox Nubis (`vox_core::mcp`): the app serves AI agents on its socket. Off by default.
+    pub ai_agents: bool,
+    /// AI Agents' Allow Using the Window: the Interface tools (`vox_core::mcp::Group::Interface`). Off by default.
+    pub ai_agents_interface: bool,
 }
 
 impl Settings {
@@ -254,6 +258,8 @@ impl Default for Settings {
             mini_window_width: 0,
             mini_window_display: String::new(),
             told_always_on_top: false,
+            ai_agents: false,
+            ai_agents_interface: false,
         }
     }
 }

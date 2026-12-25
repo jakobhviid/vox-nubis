@@ -56,6 +56,8 @@
 //! - [`i18n`]: the texts a person sees, marked for translation and looked up in the platform's catalogs.
 //! - [`background`]: what the Mac's menu bar item and Dock badge show while it runs in the background.
 //! - [`settings_rows`]: the settings Go To finds by name, with their pages, titles, keywords and platforms.
+//! - [`mcp`]: Vox Nubis for AI agents: the Model Context Protocol and its tools, what each agent did, and what of the
+//!   app an agent may see (never a sensitive conversation).
 
 pub use talk_api;
 
@@ -82,6 +84,7 @@ pub mod i18n;
 pub mod labels;
 pub mod links;
 pub mod list_filter;
+pub mod mcp;
 pub mod mini_call;
 pub mod notifications;
 pub mod palette;
