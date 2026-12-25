@@ -59,9 +59,14 @@ impl SortOrder {
 /// The last message in one line, as the conversation list shows it under the name: "You: ..." for the account's own,
 /// "Name: ..." for someone else's in a group, the text alone in a one-to-one; Markdown without its marks; a system
 /// message names people without the `@` of a mention. A call's start, end or miss is marked with an icon beside it, not in the text
-/// ([`last_message_is_call`]), as an emoji is drawn only where the system has an emoji font.
+/// ([`last_message_is_call`]), as an emoji is drawn only where the system has an emoji font. A sensitive conversation
+/// shows none: Talk leaves its last message out of the list, and the open one's row, which follows its timeline
+/// ([`follow_timeline`]), must not put it back.
 pub fn last_message_preview(conversation: &Conversation, own_user: &str) -> String {
     use talk_api::conversations::ConversationType;
+    if conversation.is_sensitive {
+        return String::new();
+    }
     let Some(message) = conversation.last_message.as_ref() else { return String::new() };
     let one_line = |text: String| text.split_whitespace().collect::<Vec<_>>().join(" ");
     if message.is_system() {
@@ -570,6 +575,9 @@ mod tests {
         let mut markdown = message("bob", "Bob", "## ⚙️ Manage settings\n\n* **Edit** the [info](https://x.example)", "");
         markdown["markdown"] = serde_json::json!(true);
         assert_eq!(last_message_preview(&with(markdown, 2), "alice"), "Bob: ⚙️ Manage settings Edit the info");
+        let mut sensitive = with(message("bob", "Bob", "Secret", ""), 2);
+        sensitive.is_sensitive = true;
+        assert_eq!(last_message_preview(&sensitive, "alice"), "");
     }
 
     #[test]

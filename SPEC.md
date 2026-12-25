@@ -256,7 +256,7 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   Each shows its result in the row at once, from the server's answer (a favourite before it, put back with a toast
   if refused), and a later list does not undo it. The open conversation's row follows its timeline: its last message
   is the newest the timeline has (a pin's or an unpin's notice too, which Talk keeps out of the list's), not the
-  last list's.
+  last list's. A conversation marked sensitive shows no last message, open or not, as Talk leaves it out of the list.
 - **Archived conversations** (`docs/ux-archived-2026-12.md`): archiving tidies the list and changes nothing else;
   they notify and ring as their notification level and Calls switch say. They sit on a page of their own, "Archived",
   reached from a row at the list's foot and left by its back button or Escape, with no sort and an empty state that
