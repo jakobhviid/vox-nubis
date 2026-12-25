@@ -23,8 +23,11 @@ jobs:
           components: clippy
           targets: aarch64-apple-darwin
       - uses: Swatinem/rust-cache@v2
-      - name: Calls' native libraries (libvpx for VP8; cmake builds libopus)
-        run: sudo apt-get update -q && sudo apt-get install -y -q libvpx-dev cmake
+      - name: Native libraries (libvpx for VP8; cmake builds libopus; meson, ninja and clang the bridge's audio processing; GLib and GStreamer for vox-linux)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libvpx-dev cmake meson ninja-build clang libglib2.0-dev libgstreamer1.0-dev \
+            libgstreamer-plugins-base1.0-dev
       - name: clippy (warnings are errors)
         run: cargo clippy --workspace --exclude vox-nubis --all-targets -- -D warnings
       - name: tests
@@ -64,7 +67,9 @@ jobs:
     container: fedora:44
     steps:
       - name: Build dependencies
-        run: dnf install -y -q git gcc gcc-c++ cmake cargo rust clippy gtk4-devel libadwaita-devel libvpx-devel webrtc-audio-processing-devel clang
+        run: |
+          dnf install -y -q git gcc gcc-c++ cmake cargo rust clippy gtk4-devel libadwaita-devel libvpx-devel nasm \
+            webrtc-audio-processing-devel gstreamer1-devel gstreamer1-plugins-base-devel meson ninja-build clang which
       - uses: actions/checkout@v5
       - name: clippy (warnings are errors) and tests
         run: |
@@ -90,9 +95,12 @@ jobs:
           echo "DEVELOPER_DIR=$newest/Contents/Developer" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          # llvm-tools has the rust-objcopy AEC3's build renames its symbols with (mac/build-rust.sh).
+          components: clippy, llvm-tools
           targets: aarch64-apple-darwin
       - uses: Swatinem/rust-cache@v2
+      - name: meson and ninja (the bridge builds Google's audio processing module with them)
+        run: brew install meson ninja
       - name: clippy (warnings are errors) and tests of the portable crates and the bridge
         run: |
           cargo clippy -p talk-api -p vox-core -p vox-bridge --all-targets -- -D warnings
