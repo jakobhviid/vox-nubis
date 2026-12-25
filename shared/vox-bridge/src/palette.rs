@@ -647,7 +647,7 @@ impl Palette {
         let here = opened
             .and_then(|opened| opened.conversations.get(&found.token))
             .zip(session.as_ref())
-            .map(|(conversation, session)| vox_core::allowed::Here::of(conversation, &session.talk()));
+            .map(|(conversation, session)| vox_core::allowed::Here::of(conversation, &session.capabilities(conversation)));
         let own_user = session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default();
         let actions = messages::actions(found, here.as_ref(), &own_user);
         let title = vox_core::drafts::reply_label(&found.author, &found.excerpt);
@@ -709,9 +709,9 @@ impl Palette {
         let session = driver.session();
         let has = |feature: &str| session.as_ref().is_some_and(|session| session.talk().has(feature));
         let conversation = open.and_then(|token| driver.conversation(token)).zip(session.as_ref()).map(|(conversation, session)| {
-            let mut context = ConversationContext::of(&conversation, &session.talk());
+            let mut context = ConversationContext::of(&conversation, &session.capabilities(&conversation));
             context.has_scheduled = true;
-            context.has_breakout_rooms = vox_core::allowed::Here::of(&conversation, &session.talk()).breakout_rooms;
+            context.has_breakout_rooms = vox_core::allowed::Here::of(&conversation, &session.capabilities(&conversation)).breakout_rooms;
             context
         });
         let status = driver.own_status().map(|status| {

@@ -60,8 +60,19 @@ pub struct Here {
 }
 
 impl Here {
-    pub(crate) fn of(conversation: &Conversation, talk: &TalkCapabilities) -> Self {
-        let here = allowed::Here::of(conversation, talk);
+    pub(crate) fn of(conversation: &Conversation, capabilities: &allowed::ConversationCapabilities) -> Self {
+        Here::from(allowed::Here::of(conversation, capabilities))
+    }
+
+    /// What may be done in the conversation on the account's capabilities.
+    #[cfg(test)]
+    fn on(conversation: &Conversation, talk: &TalkCapabilities) -> Self {
+        Here::of(conversation, &allowed::ConversationCapabilities::of(talk, conversation))
+    }
+}
+
+impl From<allowed::Here> for Here {
+    fn from(here: allowed::Here) -> Self {
         Here {
             write: here.write.into(),
             silence: here.silence.map(|silence| silence.line().to_string()),
@@ -114,14 +125,14 @@ mod tests {
 
     #[test]
     fn a_member_may_write_react_attach_and_call() {
-        let here = Here::of(&conversation(serde_json::json!({})), &talk());
+        let here = Here::on(&conversation(serde_json::json!({})), &talk());
         assert_eq!((here.write, here.call, here.silence), (Offer::Yes, Offer::Yes, None));
         assert!(here.react && here.attach && here.polls && !here.moderate);
     }
 
     #[test]
     fn read_only_gives_the_line_and_hides_the_call() {
-        let here = Here::of(&conversation(serde_json::json!({"readOnly": 1})), &talk());
+        let here = Here::on(&conversation(serde_json::json!({"readOnly": 1})), &talk());
         assert_eq!(here.write, Offer::No);
         assert_eq!(here.silence.as_deref(), Some("This conversation is read-only."));
         assert_eq!(here.call, Offer::No);
@@ -130,7 +141,7 @@ mod tests {
 
     #[test]
     fn the_lobby_disables_the_call_with_its_words() {
-        let here = Here::of(&conversation(serde_json::json!({"lobbyState": 1, "canStartCall": false})), &talk());
+        let here = Here::on(&conversation(serde_json::json!({"lobbyState": 1, "canStartCall": false})), &talk());
         let lobby = vox_core::allowed::lobby().to_string();
         assert_eq!(here.call, Offer::NotNow { reason: lobby.clone() });
         assert_eq!(here.write, Offer::NotNow { reason: lobby.clone() });
@@ -140,14 +151,14 @@ mod tests {
 
     #[test]
     fn a_note_to_self_has_no_call() {
-        let here = Here::of(&conversation(serde_json::json!({"type": 6, "participantType": 1})), &talk());
+        let here = Here::on(&conversation(serde_json::json!({"type": 6, "participantType": 1})), &talk());
         assert_eq!(here.call, Offer::No);
         assert_eq!(here.write, Offer::Yes);
     }
 
     #[test]
     fn before_the_session_nothing_the_server_may_refuse_is_offered() {
-        let here = Here::of(&conversation(serde_json::json!({})), &nothing_known());
+        let here = Here::on(&conversation(serde_json::json!({})), &nothing_known());
         assert!(!here.react && !here.attach);
     }
 }

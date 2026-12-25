@@ -16,7 +16,7 @@ use talk_api::scheduled::{ScheduledChange, ScheduledMessage};
 use vox_core::failure::Action;
 use vox_core::send_later;
 
-use crate::account::{Account, AccountEvent};
+use crate::account::Account;
 use crate::details::ready_session;
 use crate::failure::{worded, FailureKind};
 use crate::{cancellable, BridgeError};
@@ -139,7 +139,7 @@ impl ScheduledItem {
 impl Account {
     /// After a change to the scheduled messages: the list fetched, so the conversation's flag follows.
     fn scheduled_changed(&self) {
-        self.listener.event(AccountEvent::ListUpdated { removed: Vec::new() });
+        self.driver.list_touched();
         self.driver.refresh();
     }
 }

@@ -482,9 +482,6 @@ pub(crate) struct Shown {
     pin_hidden: i64,
     pin_shown: Option<i64>,
     who_reacted: vox_core::reactions::WhoReacted,
-    /// The newest system message followed that changed the conversation's settings or its call (read-only, the lobby,
-    /// a call started): a newer one fetches the conversation at once (`follow_settings`).
-    settings_seen: i64,
     /// The thread pane's messages as fetched, by id: a reply older than the timeline holds is acted on from there
     /// (Forward…), as it is not among `items`.
     pub(crate) thread_pages: std::collections::HashMap<i64, Message>,
@@ -559,7 +556,7 @@ impl Inner {
         // passes it once a newer message is read.
         let thread_replies: u32 = unread_threads.iter().map(|thread| thread.replies).sum();
         if !self.beside_call && self.account.threads_unread(&self.token, thread_replies) {
-            self.account_listener.event(crate::account::AccountEvent::ListUpdated { removed: Vec::new() });
+            self.account.list_touched();
         }
         let old: Vec<(String, u64)> = shown.rows.iter().map(|(_, key, fingerprint)| (key.clone(), *fingerprint)).collect();
         let new: Vec<(String, u64)> = laid.iter().map(|row| (row.key.clone(), row.fingerprint)).collect();
@@ -738,21 +735,18 @@ impl Inner {
         shown.last_common_read = snapshot.last_common_read;
         self.relayout(&mut shown, snapshot.cached, snapshot.filled_gap);
         self.hold_arrivals(&shown, snapshot.cached);
-        // The list's row shows what this timeline already has, a pin's notice too, not what the last list fetch had.
-        if let Some(newest) = held_messages(&shown.items).max_by_key(|message| message.id) {
-            if self.account.timeline_newest(&self.token, newest) {
-                self.account_listener.event(crate::account::AccountEvent::ListUpdated { removed: Vec::new() });
-            }
+        // The list's row shows what this timeline already has, a pin's notice too, not what the last list fetch had;
+        // a message that changes the conversation (made read-only, the lobby, a moderator's role, a call), or someone
+        // else's while it is archived, has the store fetch it at once (`AccountDriver::timeline_held`), and the row's
+        // `here` brings the composer, the menus and the call buttons along.
+        if self.account.timeline_held(&self.token, held_messages(&shown.items), snapshot.cached) {
+            self.account.list_touched();
         }
-        let settings_changed = !snapshot.cached && self.settings_changed(&mut shown);
         if !snapshot.cached {
             self.follow_pins(&mut shown);
         }
         drop(shown);
         self.name_reply();
-        if settings_changed {
-            self.follow_settings();
-        }
     }
 
     /// New messages from others, said once a burst has gathered (`vox_core::arrivals::GATHER`), as Linux's view does.
@@ -781,37 +775,6 @@ impl Inner {
         if let Some(text) = said {
             self.tell(TimelineEvent::Arrived { text });
         }
-    }
-
-    /// Whether a system message newer than those followed changed the conversation's settings or its call.
-    fn settings_changed(&self, shown: &mut Shown) -> bool {
-        let newest = held_messages(&shown.items)
-            .filter(|message| vox_core::conversations::changes_conversation(&message.system_message))
-            .map(|message| message.id)
-            .max()
-            .unwrap_or(0);
-        if newest <= shown.settings_seen {
-            return false;
-        }
-        shown.settings_seen = newest;
-        true
-    }
-
-    /// The conversation is fetched at once after a change of its settings (made read-only, the lobby, a moderator's
-    /// role) or its call, as Linux's view fetches it: the list holds it, and the row's `here` brings the composer,
-    /// the menus and the call buttons along, rather than wait for the list's next refresh.
-    fn follow_settings(&self) {
-        let (client, token, account, listener) = (self.session.client.clone(), self.token.clone(), self.account.clone(), self.account_listener.clone());
-        runtime().spawn(async move {
-            match client.conversation(&token).await {
-                Ok(conversation) => {
-                    account.hold_change(conversation);
-                    listener.event(crate::account::AccountEvent::ListUpdated { removed: Vec::new() });
-                }
-                // Not answered: the list's next refresh brings it.
-                Err(error) => log::info!("following a conversation's settings: {}", vox_core::failure::redact(&error.to_string())),
-            }
-        });
     }
 
     /// The pins follow the chat's notices newer than those followed, once they are loaded.
@@ -860,7 +823,7 @@ impl Inner {
             self.account_listener.event(crate::account::AccountEvent::Withdraw { ids: read.withdraw });
         }
         if read.row_changed {
-            self.account_listener.event(crate::account::AccountEvent::ListUpdated { removed: Vec::new() });
+            self.account.list_touched();
         }
         self.tell(TimelineEvent::Read { marker, unread_below: below });
     }
@@ -979,17 +942,16 @@ impl ConversationPlatform for Platform {
             ConversationEvent::Preview { id, state } => TimelineEvent::Preview { id, card: link_card(state) },
             ConversationEvent::Problem(text) => TimelineEvent::Problem { text },
             ConversationEvent::ProblemOver(text) => TimelineEvent::ProblemOver { text },
-            // The server refused something for what the person may do here: the list brings the conversation as it
-            // is now, and the app follows it (its composer, its menus through `Conversation::actions`).
-            ConversationEvent::Changed(conversation) => {
-                inner.account.hold_change(*conversation);
-                inner.account.refresh();
+            // The server refused something for what the person may do here, or said the conversation changed: the
+            // store fetches it alone, and the app follows it (its composer, its menus through `Conversation::actions`).
+            ConversationEvent::Changed(_) => {
+                inner.account.stale(&inner.token);
                 return;
             }
             ConversationEvent::Done(text) => TimelineEvent::Done { text: text.to_string() },
             ConversationEvent::MarkedUnread { marker, conversation } => {
                 if let Some(conversation) = conversation {
-                    inner.account.hold_change(*conversation);
+                    inner.account.answer(*conversation);
                 }
                 let before = marked_unread(&mut locked(&inner.shown), marker);
                 TimelineEvent::MarkedUnread { done: true, before }
@@ -1008,7 +970,7 @@ impl ConversationPlatform for Platform {
             }
             ConversationEvent::SignedOut => TimelineEvent::SignedOut,
             ConversationEvent::Gone => {
-                inner.account.gone(&inner.token);
+                inner.account.stale(&inner.token);
                 locked(&inner.reading_places).forget(&inner.token);
                 TimelineEvent::Gone
             }
@@ -1156,7 +1118,6 @@ impl Account {
             pin_shown: None,
             who_reacted: vox_core::reactions::WhoReacted::new(),
             // What the list has already follows the last message it knows; only newer changes fetch it again.
-            settings_seen: conversation.as_ref().and_then(|conversation| conversation.last_message.as_ref()).map_or(0, |message| message.id),
             thread_pages: Default::default(),
         };
         let inner = Arc::new(Inner {
@@ -1286,7 +1247,7 @@ impl Conversation {
     /// is not held.
     pub fn private_reply(&self, id: i64) -> Option<PrivateReplyStart> {
         let conversation = self.inner.account.conversation(&self.inner.token)?;
-        let here = vox_core::allowed::Here::of(&conversation, &self.inner.session.talk());
+        let here = vox_core::allowed::Here::of(&conversation, &self.inner.session.capabilities(&conversation));
         let shown = locked(&self.inner.shown);
         let message = held_messages(&shown.items).find(|message| message.id == id)?;
         private_reply_start(&here, message, &self.inner.own_user, vox_core::now_seconds())
@@ -1483,7 +1444,7 @@ impl Conversation {
     /// follows the conversation's permissions as they change. Nothing for a message not held.
     pub fn actions(&self, id: i64) -> MessageActions {
         let Some(conversation) = self.inner.account.conversation(&self.inner.token) else { return MessageActions::default() };
-        let here = vox_core::allowed::Here::of(&conversation, &self.inner.session.talk());
+        let here = vox_core::allowed::Here::of(&conversation, &self.inner.session.capabilities(&conversation));
         let shown = locked(&self.inner.shown);
         let Some(message) = held_messages(&shown.items).find(|message| message.id == id) else { return MessageActions::default() };
         let own = message.actor_type == talk_api::chat::ActorType::Users && message.actor_id == self.inner.own_user;
@@ -1621,7 +1582,6 @@ mod tests {
             pin_hidden: 0,
             pin_shown: None,
             who_reacted: vox_core::reactions::WhoReacted::new(),
-            settings_seen: 0,
             thread_pages: Default::default(),
         }
     }
@@ -1687,7 +1647,7 @@ mod tests {
             "id": 1, "token": "group", "type": kind, "displayName": "Plans", "participantType": 3, "permissions": 502, "lastActivity": 1
         }))
         .unwrap();
-        vox_core::allowed::Here::of(&conversation, &talk())
+        vox_core::allowed::Here::of(&conversation, &vox_core::allowed::ConversationCapabilities::of(&talk(), &conversation))
     }
 
     fn message(actor: &str) -> talk_api::chat::Message {

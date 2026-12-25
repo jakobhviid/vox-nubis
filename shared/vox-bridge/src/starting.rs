@@ -7,7 +7,8 @@
 //! records of its answers.
 //!
 //! **A conversation started settles as a change does** (`crate::details`): the conversation goes into the list at
-//! once, the listener hears [`AccountEvent::ListUpdated`], and the list is fetched, so Swift opens it by its token.
+//! once as the server answered it (`AccountDriver::answer`), the listener hears
+//! [`crate::account::AccountEvent::ListUpdated`], and the list is fetched, so Swift opens it by its token.
 
 use std::sync::{Arc, Mutex};
 
@@ -16,7 +17,7 @@ use talk_api::participants::ParticipantSource;
 use vox_core::failure::Action;
 use vox_core::people::{self, Plan};
 
-use crate::account::{Account, AccountEvent};
+use crate::account::Account;
 use crate::details::{not_connected, ready_session, Candidate, PickerAccount, SEARCH_LIMIT};
 use crate::failure::worded;
 use crate::{cancellable, BridgeError};
@@ -67,8 +68,7 @@ impl Account {
     /// A conversation started or joined: into the list at once, the listener told, the list fetched.
     fn settle_started(&self, conversation: Conversation) -> String {
         let token = conversation.token.clone();
-        self.driver.hold_change(conversation);
-        self.listener.event(AccountEvent::ListUpdated { removed: Vec::new() });
+        self.driver.answer(conversation);
         self.driver.refresh();
         token
     }
@@ -207,8 +207,7 @@ impl ConversationStarter {
             .map(|(person, error)| vox_core::failure::say_on(Action::AddPeople, &person.name, error))
             .collect();
         let token = started.conversation.token.clone();
-        self.account.driver.hold_change(started.conversation);
-        self.account.listener.event(AccountEvent::ListUpdated { removed: Vec::new() });
+        self.account.driver.answer(started.conversation);
         self.account.driver.refresh();
         Ok(Started { token, problems })
     }

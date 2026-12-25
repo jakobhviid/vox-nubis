@@ -302,7 +302,7 @@ impl Conversation {
         }
         self.inner.files.save(&self.inner.key(), &self.inner.token, &draft);
         self.driver.set_draft(draft);
-        self.inner.account_listener.event(crate::account::AccountEvent::ListUpdated { removed: Vec::new() });
+        self.inner.account.list_touched();
     }
 
     /// Return: the pasted files (sent first, the first carrying a reply), then the text as a new message or the edit,

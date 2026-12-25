@@ -1,33 +1,36 @@
-//! The conversation list on the Mac (ROADMAP.md, M3, step 4): the sidebar's sections and rows, the row's actions,
-//! the search with its message results, Go to Conversation, the conversations' pictures, the account's status, and
-//! the gate on opening in passing.
+//! The conversation list on the Mac (ROADMAP.md, M3, step 4): the sidebar's sections and rows as a feed of changes,
+//! the row's actions as intents, the search with its message results, Go to Conversation, the conversations'
+//! pictures, the account's status, and the gate on opening in passing.
 //!
-//! **The logic stays in the core, shared with Linux:** the sections, the search by name and Go to Conversation's
-//! order are `vox_core::sidebar`; the filter's rows, words and what it remembers are `vox_core::list_filter`; a row's words are `vox_core::conversations` (`RowPreview`, `row_label`); the row's
-//! actions are the driver's (`AccountDriver::set_favorite` and the rest), each held against older lists. The bridge
-//! turns them into records Swift draws as they are. Each action tells the listener [`AccountEvent::ListUpdated`] once
-//! it returns, so the list is read again in one place, the same as after a refresh.
+//! **The logic stays in the core, shared with Linux:** the list's view, its sections and the row kept under Unread are
+//! `vox_core::store::views` (on `vox_core::sidebar` and `vox_core::list_filter`), and Swift takes them from a
+//! [`ListFeed`] as diffs of the rows it draws (`vox_core::store::feed`: a wake, then a take); a row's words are
+//! `vox_core::conversations` (`RowPreview`, `row_label`); the row's actions are intents ([`Account::act`],
+//! `AccountDriver::act_and_wait`), each field shown at once and the server's answer or refusal ending it. The bridge
+//! turns them into records Swift draws as they are.
 //!
 //! **Pictures** come as the server's bytes, for the platform to decode (ARCHITECTURE.md, "The Mac's sidebar"): ImageIO
 //! scales a photo down to the row's size as it decodes it, and AppKit draws Talk's SVG pictures. Talk's emoji pictures
 //! come as their emoji and colour (`pictures::EmojiAvatar`), as a renderer may draw an SVG's text without colour.
 
-use talk_api::IntentTicket;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use talk_api::capabilities::TalkCapabilities;
+use talk_api::IntentTicket;
 use talk_api::conversations::{Conversation, ConversationType, NotificationLevel};
 use talk_api::search::MessageSearch;
 use talk_api::user_status::StatusType;
 use vox_core::conversations::{self as core_conversations, RowPreview, SortOrder as CoreOrder};
 use vox_core::pictures::EmojiAvatar;
 use vox_core::driver::Session;
-use vox_core::list_filter::{ListFilter, Show};
+use vox_core::list_filter::Show;
 use vox_core::sidebar;
+use vox_core::store::feed::{ListFeed as CoreFeed, Listener};
+use vox_core::store::views::{self, Keyed, ListRows, ListView, Row, SectionDiff};
+use vox_core::store::{Action, Gesture, Origin};
 
 use crate::details::ready_session;
-use crate::account::{Account, AccountEvent, Status};
+use crate::account::{Account, Status};
 use crate::{cancellable, BridgeError};
 
 /// The orders the list can be in; favourites come first in each (SPEC.md, "The conversation list"). Not `SortOrder`,
@@ -191,7 +194,7 @@ pub struct ConversationRow {
 
 impl ConversationRow {
     /// `unread`: the row's badge, its breakout rooms' unread messages that alert among it (`sidebar::row_unread`).
-    fn of(conversation: &Conversation, unread: sidebar::RowUnread, own_user: &str, draft: Option<&vox_core::drafts::Draft>, link: String, talk: &TalkCapabilities) -> Self {
+    fn of(conversation: &Conversation, unread: sidebar::RowUnread, own_user: &str, draft: Option<&vox_core::drafts::Draft>, link: String, talk: &vox_core::allowed::ConversationCapabilities) -> Self {
         let preview = RowPreview::new(conversation, own_user, draft);
         let one_to_one = conversation.kind == ConversationType::OneToOne;
         let other_status = conversation.status.as_deref().filter(|_| one_to_one).map(|status| match status {
@@ -235,24 +238,6 @@ impl ConversationRow {
             link,
         }
     }
-}
-
-/// The list in the sidebar's sections (`vox_core::sidebar::Sections`).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct ConversationSections {
-    pub favorites: Vec<ConversationRow>,
-    /// The rest not archived; while searching, the archived matches after them (marked by their `archived`).
-    pub conversations: Vec<ConversationRow>,
-    /// While the filter narrows the list (Unread, Mentions, Favorites, Archived), its rows alone; empty for All
-    /// Conversations and while searching.
-    pub shown: Vec<ConversationRow>,
-    /// The Archived filter's badge: how many archived ones need the person; zero shows none.
-    pub archived_badge: u32,
-    /// Something archived needs the person: the badge in the accent colour.
-    pub archived_attention: bool,
-    /// The server archives conversations (`archived-conversations-v2`): Archive in the row menu, and Archive Instead
-    /// when leaving.
-    pub can_archive: bool,
 }
 
 /// A conversation's picture, for the platform to draw. Not `Picture`, which a framework of Swift's names too.
@@ -416,51 +401,226 @@ pub fn pointer_rest_millis() -> u64 {
     u64::try_from(sidebar::POINTER_REST.as_millis()).unwrap_or(u64::MAX)
 }
 
+/// Rows as the sidebar draws them, from the core's (`vox_core::store::views::Row`): with the drafts typed, the links,
+/// and what may be done in each (its own capabilities, `AccountDriver::capabilities_for`).
+fn make_rows(driver: &vox_core::driver::AccountDriver, files: &vox_core::files::AccountFiles, rows: ListRows<Row>) -> ListRows<ConversationRow> {
+    let session = driver.session();
+    let own_user = session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default();
+    let drafts = session.as_ref().map(|session| files.drafts(&session.account.key())).unwrap_or_default();
+    let link = |token: &str| session.as_ref().map(|session| session.client.conversation_link(token)).unwrap_or_default();
+    let talk = session.as_ref().map(Session::talk);
+    rows.map(|row| {
+        let capabilities = match &talk {
+            Some(talk) => vox_core::allowed::ConversationCapabilities::of(talk, &row.conversation),
+            None => vox_core::allowed::ConversationCapabilities::of(&crate::allowed::nothing_known(), &row.conversation),
+        };
+        let token = row.conversation.token.clone();
+        ConversationRow::of(&row.conversation, row.unread, &own_user, drafts.get(&token), link(&token), &capabilities)
+    })
+}
+
+impl Keyed for ConversationRow {
+    fn key(&self) -> &str {
+        &self.token
+    }
+}
+
 impl Account {
     fn own_user(&self) -> String {
         self.driver.session().map(|session| session.account.user_id).unwrap_or_default()
     }
 
     pub(crate) fn rows<'a>(&self, conversations: impl IntoIterator<Item = &'a Conversation>) -> Vec<ConversationRow> {
-        let session = self.driver.session();
-        let own_user = session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default();
-        let drafts = session.as_ref().map(|session| self.files.drafts(&session.account.key())).unwrap_or_default();
-        let link = |token: &str| session.as_ref().map(|session| session.client.conversation_link(token)).unwrap_or_default();
-        let talk = session.as_ref().map_or_else(crate::allowed::nothing_known, Session::talk);
         let list = self.driver.list();
-        conversations
-            .into_iter()
-            .map(|conversation| ConversationRow::of(conversation, sidebar::row_unread(&list, conversation), &own_user, drafts.get(&conversation.token), link(&conversation.token), &talk))
-            .collect()
+        let core = conversations.into_iter().map(|conversation| Row { conversation: conversation.clone(), unread: sidebar::row_unread(&list, conversation) }).collect();
+        make_rows(&self.driver, &self.files, ListRows { conversations: core, ..ListRows::default() }).conversations
     }
 
-    /// Tells the listener the list changed, after an action of the list's own.
-    fn list_changed(&self) {
-        self.listener.event(AccountEvent::ListUpdated { removed: Vec::new() });
+    /// The conversation's key on the signed-in account; none while signed out.
+    fn conversation_key(&self, token: &str) -> Result<vox_core::store::ConversationKey, BridgeError> {
+        self.driver.key(token).ok_or_else(crate::details::not_connected)
+    }
+}
+
+/// An action on a conversation's row, the details or a menu, as an intent (`vox_core::store::Action`): each shows at
+/// once, and the server's answer or refusal ends it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum ListAction {
+    Favorite { favorite: bool },
+    Archive { archived: bool },
+    Important { on: bool },
+    Sensitive { on: bool },
+    Notifications { level: Notifications },
+    CallNotifications { on: bool },
+    /// Mark as Read, up to the last message.
+    MarkRead,
+    MarkUnread,
+    /// The read marker to a message: Undo after Mark Unread from Here, once its timeline has closed.
+    MoveReadMarker { marker: i64 },
+    Leave,
+    Delete,
+}
+
+/// How the person asked (`vox_core::store::Gesture`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ListGesture {
+    Click,
+    Key,
+    Menu,
+    Drag,
+    NotificationAction,
+    /// Edit > Undo, a toast's Undo.
+    Undo,
+    Confirm,
+}
+
+impl From<ListGesture> for Gesture {
+    fn from(gesture: ListGesture) -> Self {
+        match gesture {
+            ListGesture::Click => Gesture::Click,
+            ListGesture::Key => Gesture::Key,
+            ListGesture::Menu => Gesture::Menu,
+            ListGesture::Drag => Gesture::Drag,
+            ListGesture::NotificationAction => Gesture::NotificationAction,
+            ListGesture::Undo => Gesture::Undo,
+            ListGesture::Confirm => Gesture::Confirm,
+        }
+    }
+}
+
+/// Told that the list's view may show something new: take it ([`ListFeed::take`]) on the main thread. At most one
+/// is outstanding until the take.
+#[uniffi::export(with_foreign)]
+pub trait ListListener: Send + Sync {
+    fn changed(&self);
+}
+
+struct Waking(Arc<dyn ListListener>);
+
+impl Listener for Waking {
+    fn changed(&self) {
+        self.0.changed();
+    }
+}
+
+/// What the sidebar asks the list for (`vox_core::store::views::ListView`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ListViewOptions {
+    pub order: ListOrder,
+    /// The account's own order for Manual, by token.
+    pub manual: Vec<String>,
+    /// The search field's text; empty for none, and then narrowed by `show`.
+    pub search: String,
+    pub show: ListShow,
+    /// The row selected, kept by Unread and Mentions once read until the selection moves.
+    pub selected: Option<String>,
+    /// The Archived badge counts every unread one rather than those that need the person.
+    pub archived_badge_all: bool,
+}
+
+/// One section's changes since the last take.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SectionChanges {
+    /// Rows gone, by token.
+    pub removed: Vec<String>,
+    /// Rows new or changed; the rest are as delivered. Searching, the archived matches are marked by their
+    /// `archived`.
+    pub rows: Vec<ConversationRow>,
+    /// Rows kept that moved, by token.
+    pub moved: Vec<String>,
+    /// The section's rows now, by token, in order.
+    pub order: Vec<String>,
+}
+
+impl From<SectionDiff<ConversationRow>> for SectionChanges {
+    fn from(diff: SectionDiff<ConversationRow>) -> Self {
+        let mut rows: Vec<ConversationRow> = diff.inserted.into_iter().map(|(_, row)| row).collect();
+        rows.extend(diff.changed);
+        SectionChanges { removed: diff.removed, rows, moved: diff.moved.into_iter().map(|(token, _)| token).collect(), order: diff.order }
+    }
+}
+
+/// The list's changes since the last take (`vox_core::store::views::ListDiff`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ListChanges {
+    /// Everything anew: the sections' rows are all in `rows`.
+    pub reset: bool,
+    pub favorites: SectionChanges,
+    /// The rest not archived; while searching, the archived matches after them.
+    pub conversations: SectionChanges,
+    /// While the filter narrows the list (Unread, Mentions, Favorites, Archived), its rows alone; empty for All
+    /// Conversations and while searching.
+    pub shown: SectionChanges,
+    /// The Archived filter's badge: how many archived ones need the person; zero shows none.
+    pub archived_badge: u32,
+    /// Something archived needs the person: the badge in the accent colour.
+    pub archived_attention: bool,
+    /// The server archives conversations (`archived-conversations-v2`): Archive in the row menu, and Archive Instead
+    /// when leaving.
+    pub can_archive: bool,
+}
+
+/// The sidebar's subscription to the list's view: woken as the list changes, taken on the main thread.
+#[derive(uniffi::Object)]
+pub struct ListFeed {
+    driver: vox_core::driver::AccountDriver,
+    files: vox_core::files::AccountFiles,
+    feed: Arc<CoreFeed<ConversationRow>>,
+    _watcher: Arc<dyn Fn() + Send + Sync>,
+}
+
+#[uniffi::export]
+impl ListFeed {
+    /// The view's options now; take afterwards.
+    pub fn set_view(&self, options: ListViewOptions) {
+        self.feed.set_view(ListView {
+            order: options.order.into(),
+            manual: options.manual,
+            search: options.search,
+            show: options.show.into(),
+            tag: None,
+            selected: options.selected,
+            count_all: options.archived_badge_all,
+        });
+    }
+
+    /// What changed since the last take (everything at the first).
+    pub fn take(&self) -> ListChanges {
+        let list = self.driver.list();
+        let diff = self.feed.take(|view, shown| make_rows(&self.driver, &self.files, views::rows(&list, view, shown)));
+        let can_archive = self.driver.session().is_some_and(|session| session.talk().has("archived-conversations-v2"));
+        ListChanges {
+            reset: diff.reset,
+            favorites: diff.favorites.into(),
+            conversations: diff.conversations.into(),
+            shown: diff.shown.into(),
+            archived_badge: u32::try_from(diff.archived_badge).unwrap_or(u32::MAX),
+            archived_attention: diff.archived_attention,
+            can_archive,
+        }
+    }
+
+    /// Delivers everything anew at the next take (a new sign-in).
+    pub fn reset(&self) {
+        self.feed.reset();
     }
 }
 
 #[uniffi::export]
 impl Account {
-    /// The list in its sections, in `order` (`manual`, the account's own order for Manual, by token), found by
-    /// `search` (the search field's text; empty for none, and then narrowed by `show`). `open` is the open row and
-    /// `shown` the rows this filter showed last (empty after it changed), for the row one opened staying once read
-    /// (`vox_core::list_filter::rows`). `archived_badge_all`: the Archived badge counts every unread one rather than
-    /// those that need the person.
-    #[allow(clippy::too_many_arguments)]
-    pub fn conversations(&self, order: ListOrder, manual: Vec<String>, search: String, show: ListShow, open: Option<String>, shown: Vec<String>, archived_badge_all: bool) -> ConversationSections {
-        let list = self.driver.list();
-        let wanted = sidebar::Wanted { order: order.into(), manual: &manual, search: &search, filter: ListFilter::new(show.into()), open: open.as_deref(), shown: &shown, count_all: archived_badge_all };
-        let sections = sidebar::sections(&list, &wanted);
-        let can_archive = self.driver.session().is_some_and(|session| session.talk().has("archived-conversations-v2"));
-        ConversationSections {
-            favorites: self.rows(sections.favorites),
-            conversations: self.rows(sections.conversations),
-            shown: self.rows(sections.shown),
-            archived_badge: u32::try_from(sections.archived_badge).unwrap_or(u32::MAX),
-            archived_attention: sections.archived_attention,
-            can_archive,
-        }
+    /// The sidebar's feed of the list: `listener` hears when to take ([`ListFeed`]).
+    pub fn list_feed(&self, listener: Arc<dyn ListListener>, options: ListViewOptions) -> Arc<ListFeed> {
+        let feed = Arc::new(CoreFeed::new(Box::new(Waking(listener)), ListView::default()));
+        let woken = Arc::downgrade(&feed);
+        let watcher: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+            if let Some(feed) = woken.upgrade() {
+                feed.wake();
+            }
+        });
+        self.driver.watch_list(Arc::downgrade(&watcher));
+        let feed = Arc::new(ListFeed { driver: self.driver.clone(), files: self.files.clone(), feed, _watcher: watcher });
+        feed.set_view(options);
+        feed
     }
 
     /// One conversation's row, as the list has it now.
@@ -487,82 +647,44 @@ impl Account {
         self.driver.refresh();
     }
 
-    /// Favourite or not.
-    pub async fn set_favorite(&self, token: String, favorite: bool) -> Result<(), BridgeError> {
-        let driver = self.driver.clone();
-        let result = cancellable(None, async move { Ok(driver.set_favorite(&token, favorite).await?) }).await;
-        self.list_changed();
-        result
-    }
-
-    /// Archive or Unarchive: the same every time; the app offers Undo (Edit > Undo Archive).
-    pub async fn set_archived(&self, token: String, archived: bool) -> Result<(), BridgeError> {
-        let driver = self.driver.clone();
-        let result = cancellable(None, async move { Ok(driver.set_archived(&token, archived).await?) }).await;
-        self.list_changed();
-        result
-    }
-
-    /// Mark as Read, up to the last message.
-    pub async fn mark_read(&self, token: String) -> Result<(), BridgeError> {
-        let driver = self.driver.clone();
-        let result = cancellable(None, async move { driver.mark_read(&token).await.map_err(BridgeError::from) }).await;
-        self.list_changed();
-        // Its notifications go, here as on the server.
-        result.map(|read| self.withdraw(read.withdraw))
-    }
-
-    /// Puts a conversation's read marker at `marker`: Undo after Mark Unread from Here, once its timeline has closed.
-    pub async fn move_read_marker(&self, token: String, marker: i64) -> Result<(), BridgeError> {
-        let Some(session) = self.driver.session() else { return Ok(()) };
-        let driver = self.driver.clone();
-        let result = cancellable(None, async move {
-            driver.forget_read_mark(&token);
-            if let Some(conversation) = session.client.mark_read(&IntentTicket::person(), &token, marker).await? {
-                driver.hold_change(conversation);
+    /// An action on a conversation, as an intent: shown at once, ended by the server's answer, put back and said
+    /// where refused (the conversation is fetched again alone). Mark as Read takes its notifications off the screen;
+    /// Leave forgets where the conversation was left.
+    pub async fn act(&self, token: String, action: ListAction, gesture: ListGesture) -> Result<(), BridgeError> {
+        let conversation = self.conversation_key(&token)?;
+        let action = match action {
+            ListAction::Favorite { favorite } => Action::SetFavorite { conversation, favorite },
+            ListAction::Archive { archived } => Action::SetArchived { conversation, archived },
+            ListAction::Important { on } => Action::SetImportant { conversation, important: on },
+            ListAction::Sensitive { on } => Action::SetSensitive { conversation, sensitive: on },
+            ListAction::Notifications { level } => Action::SetNotificationLevel { conversation, level: level.into() },
+            ListAction::CallNotifications { on } => Action::SetCallNotifications { conversation, on },
+            ListAction::MarkRead => {
+                let Some(up_to) = self.driver.conversation(&token).and_then(|conversation| conversation.last_message.map(|message| message.id)) else { return Ok(()) };
+                Action::MarkRead { conversation, up_to }
             }
-            Ok(())
-        })
-        .await;
-        self.list_changed();
-        result
-    }
-
-    /// Mark as Unread.
-    pub async fn mark_unread(&self, token: String) -> Result<(), BridgeError> {
+            ListAction::MarkUnread => Action::MarkUnread { conversation },
+            ListAction::MoveReadMarker { marker } => Action::MoveReadMarker { conversation, to: marker },
+            ListAction::Leave => Action::Leave { conversation },
+            ListAction::Delete => Action::DeleteConversation { conversation },
+        };
+        let leaving = matches!(action, Action::Leave { .. } | Action::DeleteConversation { .. });
         let driver = self.driver.clone();
-        let result = cancellable(None, async move { Ok(driver.mark_unread(&token).await?) }).await;
-        self.list_changed();
-        result
-    }
-
-    /// The conversation's notifications.
-    pub async fn set_notifications(&self, token: String, level: Notifications) -> Result<(), BridgeError> {
-        let driver = self.driver.clone();
-        let result = cancellable(None, async move { Ok(driver.set_notification_level(&token, level.into()).await?) }).await;
-        self.list_changed();
-        result
-    }
-
-    /// Leave Conversation, once the person said so.
-    pub async fn leave(&self, token: String) -> Result<(), BridgeError> {
-        let driver = self.driver.clone();
-        let asked = token.clone();
-        let result = cancellable(None, async move { Ok(driver.leave(&asked).await?) }).await;
-        if result.is_ok() {
+        let acted = cancellable(None, async move { Ok(driver.act_and_wait(Origin::Person(gesture.into()), action).await?) }).await?;
+        if leaving {
             crate::timeline::locked(&self.reading_places).forget(&token);
         }
-        let removed = if result.is_ok() { vec![token] } else { Vec::new() };
-        self.listener.event(AccountEvent::ListUpdated { removed });
-        result
+        self.withdraw(acted.withdraw);
+        Ok(())
     }
 
     /// The one-to-one with a user: the one there is, or a new one. Its token.
     pub async fn one_to_one(&self, user_id: String) -> Result<String, BridgeError> {
+        let account = self.driver.account_key().ok_or_else(crate::details::not_connected)?;
         let driver = self.driver.clone();
-        let result = cancellable(None, async move { Ok(driver.one_to_one(&user_id).await?.token) }).await;
-        self.list_changed();
-        result
+        let action = Action::StartOneToOne { account, user_id };
+        let acted = cancellable(None, async move { Ok(driver.act_and_wait(Origin::Person(Gesture::Click), action).await?) }).await?;
+        acted.conversation.map(|conversation| conversation.token).ok_or_else(crate::details::not_connected)
     }
 
     /// People whose names match `term`, for Go to Conversation and the search's From: token: users only, at most
@@ -823,7 +945,7 @@ mod tests {
             "lastMessage": {"id": 5, "token": "t", "actorType": "users", "actorId": "leon", "actorDisplayName": "Leon",
                 "timestamp": 10, "message": "can you check", "messageType": "comment", "systemMessage": ""}
         }));
-        let row = ConversationRow::of(&group, own_unread(&group), "alice", None, "https://cloud.example.com/index.php/call/t".into(), &crate::allowed::nothing_known());
+        let row = ConversationRow::of(&group, own_unread(&group), "alice", None, "https://cloud.example.com/index.php/call/t".into(), &vox_core::allowed::ConversationCapabilities::of(&crate::allowed::nothing_known(), &group));
         assert_eq!(row.preview, "Leon: can you check");
         assert!(row.badge_accent && row.has_call && row.favorite && !row.draft);
         assert_eq!(row.capsule, "@", "a mention says @");
@@ -833,7 +955,7 @@ mod tests {
 
         let draft = vox_core::drafts::Draft { text: "see you".into(), ..Default::default() };
         let one = conversation(serde_json::json!({"type": 1, "name": "bob", "status": "dnd", "statusMessage": "Away today", "unreadMessages": 1}));
-        let row = ConversationRow::of(&one, own_unread(&one), "alice", Some(&draft), String::new(), &crate::allowed::nothing_known());
+        let row = ConversationRow::of(&one, own_unread(&one), "alice", Some(&draft), String::new(), &vox_core::allowed::ConversationCapabilities::of(&crate::allowed::nothing_known(), &one));
         assert_eq!((row.preview.as_str(), row.draft), ("see you", true));
         assert_eq!(row.other_status, Some(Status::DoNotDisturb));
         assert_eq!(row.status_message.as_deref(), Some("Away today"));
@@ -844,7 +966,7 @@ mod tests {
         assert_eq!(row_label(row.clone(), String::new()), "Release planning, Do Not Disturb: Draft: see you. 1 unread message");
 
         let quiet = conversation(serde_json::json!({"unreadMessages": 140, "notificationLevel": 3}));
-        let row = ConversationRow::of(&quiet, own_unread(&quiet), "alice", None, String::new(), &crate::allowed::nothing_known());
+        let row = ConversationRow::of(&quiet, own_unread(&quiet), "alice", None, String::new(), &vox_core::allowed::ConversationCapabilities::of(&crate::allowed::nothing_known(), &quiet));
         assert_eq!((row.capsule.as_str(), row.badge_accent), ("99+", false), "notifications off: grey, 99+ above 99");
     }
 

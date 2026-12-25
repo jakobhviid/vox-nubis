@@ -111,7 +111,7 @@ impl Account {
     pub async fn can_rename_thread(&self, token: String, thread_id: i64) -> Result<bool, BridgeError> {
         let Some(conversation) = self.driver.conversation(&token) else { return Ok(false) };
         let session = ready_session(&self.driver).await?;
-        let here = vox_core::allowed::Here::of(&conversation, &session.talk());
+        let here = vox_core::allowed::Here::of(&conversation, &session.capabilities(&conversation));
         if here.rename_thread(false) {
             return Ok(true);
         }
@@ -208,7 +208,7 @@ impl Account {
     /// What the account may do in conversation `token` (none where the list does not hold it), and its user id: what
     /// a thread's `renamable` is read from.
     fn here_and_user(&self, token: &str, session: &vox_core::driver::Session) -> (Option<vox_core::allowed::Here>, String) {
-        let here = self.driver.conversation(token).map(|conversation| vox_core::allowed::Here::of(&conversation, &session.talk()));
+        let here = self.driver.conversation(token).map(|conversation| vox_core::allowed::Here::of(&conversation, &session.capabilities(&conversation)));
         (here, session.account.user_id.clone())
     }
 }

@@ -255,13 +255,13 @@ impl Account {
                     let marked = token.clone();
                     crate::runtime().spawn(async move {
                         match session.client.mark_read(&IntentTicket::consequence(talk_api::ConsequenceRule::ReadAfterWriting), &marked, message_id).await {
-                            Ok(Some(conversation)) => driver.hold_change(conversation),
+                            Ok(Some(conversation)) => driver.answer(conversation),
                             Ok(None) => {}
                             Err(error) => log::info!("the reply's read marker was not taken: {error}"),
                         }
                     });
                 }
-                self.listener.event(AccountEvent::ListUpdated { removed: Vec::new() });
+                self.driver.list_touched();
                 Ok(ReplyOutcome::Sent)
             }
             Replied::Waiting => {

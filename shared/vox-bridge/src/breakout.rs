@@ -17,7 +17,7 @@ use vox_core::breakout::{self, BreakoutRooms, Draft, Place, MODES};
 use vox_core::failure::Action;
 use vox_core::i18n::tr;
 
-use crate::account::{Account, AccountEvent};
+use crate::account::Account;
 use crate::details::ready_session;
 use crate::failure::worded;
 use crate::{cancellable, BridgeError};
@@ -185,15 +185,14 @@ impl BreakoutBanner {
 impl Account {
     /// After a change to the rooms: the list fetched, so its rows and the bars follow.
     fn rooms_changed(&self) {
-        self.listener.event(AccountEvent::ListUpdated { removed: Vec::new() });
+        self.driver.list_touched();
         self.driver.refresh();
     }
 
     /// A conversation the server answered with, held in the list until its next fetch brings it, so it can be opened
     /// at once (a breakout room the list does not have yet).
     fn hold(&self, conversation: Room) {
-        self.driver.hold_change(conversation);
-        self.listener.event(AccountEvent::ListUpdated { removed: Vec::new() });
+        self.driver.answer(conversation);
     }
 
     /// The account's place for `conversation`, against the list.

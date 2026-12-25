@@ -7,9 +7,11 @@
 //! `vox_core::details::participant_line`, the shared items' sections are `vox_core::shared_items`, the pins
 //! `vox_core::pins`, and Add People's search is `vox_core::people::Picker`. The bridge makes them into records.
 //!
-//! **A change settles as on Linux:** the conversation as the server answered it (or fetched again, where the answer
-//! is not the conversation) goes into the list at once (`AccountDriver::hold_change`), the listener hears
-//! [`AccountEvent::ListUpdated`], and the list is fetched. A failure comes back already in the core's words
+//! **A change settles as on Linux:** one's own settings in the conversation (notifications, calls, important,
+//! sensitive) and Delete are intents (`AccountDriver::act_and_wait`), shown at once and ended by the server's answer;
+//! the conversation's own settings go into the list as the server answered them (`AccountDriver::answer`), or the
+//! conversation is fetched again alone where the answer is not the conversation (`AccountDriver::stale`), and the
+//! listener hears [`crate::account::AccountEvent::ListUpdated`] either way. A failure comes back already in the core's words
 //! (`crate::failure::worded`, Talk's own where it gives a reason, such as a password its policy refuses), so Swift
 //! shows the error's `localizedDescription`.
 
@@ -21,10 +23,11 @@ use talk_api::conversations::{Conversation, ConversationType, Listable};
 use talk_api::participants::{Participant, ParticipantSource, PermissionMethod};
 use vox_core::details::{self as core, Offers};
 use vox_core::failure::Action;
+use vox_core::store::{Action as StoreAction, Gesture, Origin};
 use vox_core::i18n::{fill, tr, tr_n};
 use vox_core::shared_items::{self, Content, Item};
 
-use crate::account::{Account, AccountEvent, Status};
+use crate::account::{Account, Status};
 use crate::conversations::{ConversationKind, Notifications};
 use crate::failure::{worded, worded_on};
 use crate::timeline::FileView;
@@ -593,7 +596,7 @@ impl Account {
                 Ok(())
             }
             Err(error) => {
-                self.listener.event(AccountEvent::ListUpdated { removed: Vec::new() });
+                self.driver.list_touched();
                 Err(error)
             }
         }
@@ -605,24 +608,22 @@ impl Account {
         Ok((session, conversation))
     }
 
-    /// After a change: the conversation as the server left it into the list at once (fetched again where the answer
-    /// was not the conversation), the listener told, and the list fetched.
+    /// After a change: the conversation as the server left it into the list at once, or fetched again alone where
+    /// the answer was not the conversation; the listener told either way.
     async fn settle(&self, token: &str, answer: Option<Conversation>) {
-        let conversation = match answer {
-            Some(conversation) => Some(conversation),
-            None => match self.driver.session() {
-                Some(session) => {
-                    let token = token.to_string();
-                    cancellable(None, async move { Ok(session.client.conversation(&token).await?) }).await.ok()
-                }
-                None => None,
-            },
-        };
-        if let Some(conversation) = conversation {
-            self.driver.hold_change(conversation);
+        match answer {
+            Some(conversation) => self.driver.answer(conversation),
+            None => {
+                self.driver.stale(token);
+                self.driver.list_touched();
+            }
         }
-        self.listener.event(AccountEvent::ListUpdated { removed: Vec::new() });
-        self.driver.refresh();
+    }
+
+    /// One's own setting in the conversation, as an intent: shown at once, the server's value again where refused.
+    async fn act_on(&self, action: StoreAction, gesture: Gesture, words: Action) -> Result<(), BridgeError> {
+        let driver = self.driver.clone();
+        cancellable(None, async move { driver.act_and_wait(Origin::Person(gesture), action).await.map(|_| ()).map_err(|error| worded(words, error)) }).await
     }
 }
 
@@ -640,15 +641,24 @@ impl Account {
     /// Makes a change to the conversation; the list follows ([module docs](self)).
     pub async fn change_details(&self, token: String, change: DetailsChange) -> Result<ChangeOutcome, BridgeError> {
         let (session, old) = self.session_and_conversation(&token).await?;
+        let key = self.driver.key(&token).ok_or_else(not_connected)?;
+        let own = match &change {
+            DetailsChange::Notifications { level } => Some(StoreAction::SetNotificationLevel { conversation: key, level: (*level).into() }),
+            DetailsChange::CallNotifications { on } => Some(StoreAction::SetCallNotifications { conversation: key, on: *on }),
+            DetailsChange::Important { on } => Some(StoreAction::SetImportant { conversation: key, important: *on }),
+            DetailsChange::Sensitive { on } => Some(StoreAction::SetSensitive { conversation: key, sensitive: *on }),
+            _ => None,
+        };
+        if let Some(action) = own {
+            return self.act_on(action, Gesture::Click, Action::ChangeSetting).await.map(|()| ChangeOutcome::Done);
+        }
         let asked = token.clone();
         let answer = cancellable(None, async move {
             let client = &session.client;
             let token = asked.as_str();
             let answer = match change {
-                DetailsChange::Notifications { level } => client.set_notification_level(&IntentTicket::person(), token, level.into()).await,
-                DetailsChange::CallNotifications { on } => client.set_call_notifications(&IntentTicket::person(), token, on).await,
-                DetailsChange::Important { on } => client.set_important(&IntentTicket::person(), token, on).await,
-                DetailsChange::Sensitive { on } => client.set_sensitive(&IntentTicket::person(), token, on).await,
+                // One's own settings went as intents above.
+                DetailsChange::Notifications { .. } | DetailsChange::CallNotifications { .. } | DetailsChange::Important { .. } | DetailsChange::Sensitive { .. } => return Ok(None),
                 DetailsChange::ReadOnly { on } => client.set_read_only(&IntentTicket::person(), token, on).await,
                 DetailsChange::Expiration { seconds } => client.set_message_expiration(&IntentTicket::person(), token, seconds).await,
                 DetailsChange::Lobby { on, opens_at } => client.set_lobby(&IntentTicket::person(), token, on, opens_at.filter(|_| on)).await,
@@ -674,7 +684,7 @@ impl Account {
             }
             Ok(None) => Ok(ChangeOutcome::PasswordNeeded),
             Err(error) => {
-                self.listener.event(AccountEvent::ListUpdated { removed: Vec::new() });
+                self.driver.list_touched();
                 Err(error)
             }
         }
@@ -723,14 +733,11 @@ impl Account {
         Ok(())
     }
 
-    /// Delete Conversation…, once the person said so: gone for everyone, out of the list at once.
+    /// Delete Conversation…, once the person said so: gone for everyone, out of the list once the server has said so.
     pub async fn delete_conversation(&self, token: String) -> Result<(), BridgeError> {
-        let (session, _) = self.session_and_conversation(&token).await?;
-        let asked = token.clone();
-        cancellable(None, async move { session.client.delete_conversation(&IntentTicket::person(), &asked).await.map_err(|error| worded(Action::DeleteConversation, error)) }).await?;
-        self.driver.gone(&token);
-        self.listener.event(AccountEvent::ListUpdated { removed: vec![token] });
-        self.driver.refresh_fully();
+        let conversation = self.driver.key(&token).ok_or_else(not_connected)?;
+        self.act_on(StoreAction::DeleteConversation { conversation }, Gesture::Confirm, Action::DeleteConversation).await?;
+        crate::timeline::locked(&self.reading_places).forget(&token);
         Ok(())
     }
 
@@ -885,15 +892,14 @@ impl Candidate {
     }
 }
 
-/// The handle Add People keeps on the account: the driver and the listener, enough to add and settle.
+/// The handle Add People keeps on the account: the driver, enough to add and settle.
 pub(crate) struct PickerAccount {
     pub(crate) driver: vox_core::driver::AccountDriver,
-    pub(crate) listener: Arc<dyn crate::account::AccountListener>,
 }
 
 impl Account {
     pub(crate) fn clone_for_picker(&self) -> PickerAccount {
-        PickerAccount { driver: self.driver.clone(), listener: self.listener.clone() }
+        PickerAccount { driver: self.driver.clone() }
     }
 }
 
@@ -942,7 +948,7 @@ impl PeoplePicker {
         if added.is_err() {
             self.picker().unhide(source, &candidate.id);
         }
-        self.account.listener.event(AccountEvent::ListUpdated { removed: Vec::new() });
+        self.account.driver.list_touched();
         self.account.driver.refresh();
         added?;
         // Translators: said after a person was added to the conversation; {name} is their name.
