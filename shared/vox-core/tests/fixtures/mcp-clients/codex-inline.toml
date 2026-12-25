@@ -1,0 +1,2 @@
+model = "gpt-5.2-codex"
+mcp_servers = { files = { command = "npx", args = ["-y", "@modelcontextprotocol/server-filesystem"] } }

@@ -66,6 +66,15 @@ Beyond what you do in it, Vox Nubis writes to your account on the server:
 - **Your read marker** as you read, and the notifications about what you read dismissed, on every device.
 - **Your presence** while the app is in use (Talk's status heartbeat: online, or away when idle).
 
+## What it changes on your computer
+
+- **An AI agent's settings, when you ask:** Add and Remove on the AI Agents page (SPEC.md, "Vox Nubis for AI agents")
+  change that agent's own settings file in your home folder (`~/.claude.json`, `~/.codex/config.toml` and the others
+  SPEC.md lists), and only Vox Nubis's own `vox-nubis` entry in it. The file as it was is copied beside it first
+  (`<file>.vox-nubis-backup`, with the file's permissions), and the new text is written beside it and renamed over it.
+  Nothing is changed without a click, and the Flatpak changes none of them but a file you choose in the file chooser,
+  whose backup goes to its own data folder.
+
 ## Where it connects
 
 Only to the Nextcloud server you sign in to, the Client Push server it names (Nextcloud's `notify_push`, when it

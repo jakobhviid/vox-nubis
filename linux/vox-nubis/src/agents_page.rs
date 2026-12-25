@@ -1,18 +1,21 @@
 //! Preferences, AI Agents (DESIGN.md, "Sign-in and preferences"; `crate::mcp`): whether AI agents the person runs on
 //! this computer may use Vox Nubis, off by default; once on, what they may do (Allow Using the Window, off by
-//! default), how to connect one, and what each agent did in this run. Read and Act, the groups still to come, are not
+//! default), the agents on this computer with Add and Remove for each (`vox_core::mcp::clients`), how to connect one by
+//! hand, and what each agent did in this run. Read and Act, the groups still to come, are not
 //! shown until they are built: GNOME's guidelines leave out what cannot be used.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use gtk::glib;
+use gtk::{gio, glib};
 use vox_core::i18n::{fill, tr, tr_n};
 use vox_core::mcp::activity::{self, Outcome};
+use vox_core::mcp::clients::{self, ClientId, Platform, State};
 use vox_core::settings_rows::SettingId;
 
 use crate::preferences::searchable;
+use crate::tasks;
 use crate::window::Window;
 
 /// How many of an agent's calls the page lists, the newest.
@@ -66,11 +69,12 @@ pub fn page(window: &Rc<Window>) -> adw::PreferencesPage {
         .description(tr("An agent starts Vox Nubis's MCP server with this command, which reaches Vox Nubis while AI agents are on."))
         .visible(on)
         .build();
-    let command = crate::mcp::command();
+    let program = crate::mcp::program();
+    let command = program.line();
     for (title, text) in [
         // Translators: a row in Preferences, AI Agents, over the command that adds Vox Nubis to the AI agent Claude
         // Code: the agent's name, kept as it is.
-        (tr("Claude Code"), format!("claude mcp add vox-nubis -- {command}")),
+        (tr("Claude Code"), clients::add_command(ClientId::ClaudeCode, &program).unwrap_or_default()),
         // Translators: a row in Preferences, AI Agents, over the command any other AI agent that speaks MCP (the Model
         // Context Protocol) starts.
         (tr("Any MCP Client"), command),
@@ -90,6 +94,9 @@ pub fn page(window: &Rc<Window>) -> adw::PreferencesPage {
         row.add_suffix(&copy);
         connect.add(&row);
     }
+    let agents = clients_group(window);
+    agents.set_visible(on);
+    page.add(&agents);
     page.add(&connect);
 
     let activity_group = adw::PreferencesGroup::builder()
@@ -121,6 +128,8 @@ pub fn page(window: &Rc<Window>) -> adw::PreferencesPage {
         #[weak]
         connect,
         #[weak]
+        agents,
+        #[weak]
         activity_group,
         move |switch| {
             let on = switch.is_active();
@@ -128,7 +137,7 @@ pub fn page(window: &Rc<Window>) -> adw::PreferencesPage {
             settings.ai_agents = on;
             let _ = window.store.save_settings(&settings);
             crate::mcp::sync();
-            for group in [&allow, &connect, &activity_group] {
+            for group in [&allow, &agents, &connect, &activity_group] {
                 group.set_visible(on);
             }
         }
@@ -206,4 +215,218 @@ fn show_activity(group: &adw::PreferencesGroup, shown: &Rc<RefCell<Vec<gtk::Widg
         group.add(&row);
         shown.borrow_mut().push(row.upcast());
     }
+}
+
+/// Agents on This Computer: each AI agent found here, whether it has Vox Nubis, with Add, Update or Remove; in the
+/// Flatpak, which cannot reach their files, each agent with its own command to copy and a file to choose instead.
+fn clients_group(window: &Rc<Window>) -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::builder()
+        // Translators: a heading in Preferences, AI Agents, over the AI agents found on this computer (Claude Code,
+        // Codex...), each with Add or Remove.
+        .title(tr("Agents on This Computer"))
+        .build();
+    if vox_linux::autostart::sandboxed() {
+        // Translators: under Agents on This Computer in Preferences, AI Agents, in the Flatpak, whose sandbox keeps
+        // Vox Nubis out of the agents' settings files.
+        group.set_description(Some(tr("Vox Nubis's sandbox keeps it out of agents' settings. Add it with an agent's own command, or choose the agent's settings file for Vox Nubis to change.")));
+        for client in clients::CLIENTS {
+            group.add(&sandboxed_row(window, client));
+        }
+        return group;
+    }
+    // Translators: under Agents on This Computer in Preferences, AI Agents.
+    group.set_description(Some(tr("Vox Nubis adds itself to an agent's own settings, or takes itself out, and changes nothing else there. A copy of the file is kept beside it first. An agent reads its settings when it starts.")));
+    let shown: Rc<RefCell<Vec<gtk::Widget>>> = Rc::default();
+    show_clients(window, &group, &shown);
+    group
+}
+
+/// The agents found, in place of those shown before (`shown`).
+fn show_clients(window: &Rc<Window>, group: &adw::PreferencesGroup, shown: &Rc<RefCell<Vec<gtk::Widget>>>) {
+    for row in shown.borrow_mut().drain(..) {
+        group.remove(&row);
+    }
+    let program = crate::mcp::program();
+    let found = clients::found(&glib::home_dir(), Platform::Linux, &program);
+    if found.is_empty() {
+        // Translators: in Preferences, AI Agents, under Agents on This Computer, when none of the AI agents Vox Nubis
+        // knows is on this computer.
+        let none = adw::ActionRow::builder().title(tr("No agent Vox Nubis knows is on this computer")).css_classes(["dim-label"]).build();
+        group.add(&none);
+        shown.borrow_mut().push(none.upcast());
+        return;
+    }
+    for found in found {
+        let row = adw::ActionRow::builder().title(found.client.name()).tooltip_text(found.path.display().to_string()).build();
+        let mut actions: Vec<(&'static str, bool)> = Vec::new();
+        match &found.state {
+            Ok(State::NotAdded) => {
+                // Translators: under an AI agent's name in Preferences, AI Agents: Vox Nubis is not in its settings.
+                row.set_subtitle(tr("Not added"));
+                // Translators: a button in Preferences, AI Agents, that adds Vox Nubis to an AI agent's settings.
+                actions.push((tr("Add"), true));
+            }
+            Ok(State::Added) => {
+                // Translators: under an AI agent's name in Preferences, AI Agents: Vox Nubis is in its settings.
+                row.set_subtitle(tr("Added"));
+                // Translators: a button in Preferences, AI Agents, that takes Vox Nubis out of an AI agent's settings.
+                actions.push((tr("Remove"), false));
+            }
+            Ok(State::OldPath { command }) => {
+                // Translators: under an AI agent's name in Preferences, AI Agents: Vox Nubis is in its settings, but
+                // with a program that is not this one (Vox Nubis moved). {command} is the command written there.
+                row.set_subtitle(&glib::markup_escape_text(&fill(tr("Added with an old path: {command}"), &[("command", command)])));
+                // Translators: a button in Preferences, AI Agents, that puts this Vox Nubis in place of an old path in
+                // an AI agent's settings.
+                actions.push((tr("Update"), true));
+                actions.push((tr("Remove"), false));
+            }
+            Err(error) => {
+                // Translators: under an AI agent's name in Preferences, AI Agents, when its settings file cannot be
+                // read; {error} says why, in English.
+                row.set_subtitle(&glib::markup_escape_text(&fill(tr("Its settings cannot be read: {error}"), &[("error", &error.to_string())])));
+            }
+        }
+        for (label, adds) in actions {
+            let button = gtk::Button::builder().label(label).valign(gtk::Align::Center).build();
+            let (client, path, program) = (found.client, found.path.clone(), program.clone());
+            button.connect_clicked(glib::clone!(
+                #[weak]
+                window,
+                #[weak]
+                group,
+                #[strong]
+                shown,
+                move |button| {
+                    button.set_sensitive(false);
+                    let (path, program) = (path.clone(), program.clone());
+                    let shown = shown.clone();
+                    tasks::run(
+                        async move { tokio::task::spawn_blocking(move || if adds { clients::add(client, &path, &program, None) } else { clients::remove(client, &path, None) }).await.map_err(|error| error.to_string()) },
+                        move |done| {
+                            changed(&window, client, adds, done.and_then(|done| done.map_err(|error| error.to_string())));
+                            show_clients(&window, &group, &shown);
+                        },
+                    );
+                }
+            ));
+            row.add_suffix(&button);
+        }
+        group.add(&row);
+        shown.borrow_mut().push(row.upcast());
+    }
+}
+
+/// Says how a change to `client`'s settings went, in a toast.
+fn changed(window: &Window, client: ClientId, added: bool, done: Result<(), String>) {
+    let name = client.name();
+    match done {
+        Ok(()) => {
+            log::info!("AI agents: Vox Nubis {} {name}'s settings", if added { "added to" } else { "removed from" });
+            let words = if added {
+                // Translators: a brief message in Preferences, AI Agents, once Vox Nubis is in an AI agent's settings;
+                // {name} is the agent's (Codex).
+                tr("Added to {name}")
+            } else {
+                // Translators: a brief message in Preferences, AI Agents, once Vox Nubis is out of an AI agent's
+                // settings; {name} is the agent's.
+                tr("Removed from {name}")
+            };
+            crate::preferences::toast(window, &fill(words, &[("name", &name)]));
+        }
+        Err(error) => {
+            log::warn!("AI agents: {name}'s settings not changed: {error}");
+            // Translators: a brief message in Preferences, AI Agents, when an AI agent's settings could not be changed;
+            // {name} is the agent's, {error} says why, in English.
+            crate::preferences::toast(window, &fill(tr("{name}'s settings were not changed: {error}"), &[("name", &name), ("error", &error)]));
+        }
+    }
+}
+
+/// An agent's row in the Flatpak: where its settings are, and a menu with its own commands to copy and a file to
+/// choose (the file chooser's portal lends Vox Nubis that one file).
+fn sandboxed_row(window: &Rc<Window>, client: ClientId) -> adw::ActionRow {
+    let row = adw::ActionRow::builder().title(client.name()).subtitle(glib::markup_escape_text(&format!("~/{}", client.files(Platform::Linux)[0]))).build();
+    let program = crate::mcp::program();
+    let actions = gio::SimpleActionGroup::new();
+    let menu = gio::Menu::new();
+    let copies: Vec<(&str, String, &str)> = match clients::add_command(client, &program) {
+        // Translators: an item in an AI agent's menu in Preferences, AI Agents (the Flatpak): copies the agent's own
+        // command that adds Vox Nubis to it.
+        Some(command) => vec![("copy-add", command, tr("Copy Command to Add"))],
+        // Translators: an item in an AI agent's menu in Preferences, AI Agents (the Flatpak): copies the settings to
+        // paste into the agent's settings file.
+        None => vec![("copy-add", clients::snippet(client, &program), tr("Copy Settings to Add"))],
+    };
+    let copies = copies.into_iter().chain(clients::remove_command(client).map(|command| {
+        // Translators: an item in an AI agent's menu in Preferences, AI Agents (the Flatpak): copies the agent's own
+        // command that takes Vox Nubis out of it.
+        ("copy-remove", command, tr("Copy Command to Remove"))
+    }));
+    for (name, text, label) in copies {
+        let action = gio::SimpleAction::new(name, None);
+        action.connect_activate(glib::clone!(
+            #[weak]
+            window,
+            #[weak]
+            row,
+            move |_, _| {
+                row.clipboard().set_text(&text);
+                crate::preferences::toast(&window, tr("Command copied"));
+            }
+        ));
+        actions.add_action(&action);
+        menu.append(Some(label), Some(&format!("client.{name}")));
+    }
+    let files = gio::Menu::new();
+    // Translators: items in an AI agent's menu in Preferences, AI Agents (the Flatpak): choose the agent's settings file
+    // in the file chooser, for Vox Nubis to add itself to it, or take itself out.
+    for (name, label, adds) in [("add-file", tr("Add Through Its File…"), true), ("remove-file", tr("Remove Through Its File…"), false)] {
+        let action = gio::SimpleAction::new(name, None);
+        let program = program.clone();
+        action.connect_activate(glib::clone!(
+            #[weak]
+            window,
+            #[weak]
+            row,
+            move |_, _| choose_file(&window, &row, client, &program, adds)
+        ));
+        actions.add_action(&action);
+        files.append(Some(label), Some(&format!("client.{name}")));
+    }
+    menu.append_section(None, &files);
+    row.insert_action_group("client", Some(&actions));
+    // Translators: the tooltip of an AI agent's menu button in Preferences, AI Agents (the Flatpak).
+    let button = gtk::MenuButton::builder().icon_name("view-more-symbolic").menu_model(&menu).tooltip_text(tr("Ways to Add or Remove")).valign(gtk::Align::Center).css_classes(["flat"]).build();
+    row.add_suffix(&button);
+    row
+}
+
+/// The agent's settings file from the file chooser (its portal lends Vox Nubis that file alone), changed there; the
+/// backup goes to Vox Nubis's own data folder, as nothing may be made beside the file.
+fn choose_file(window: &Rc<Window>, row: &adw::ActionRow, client: ClientId, program: &clients::Program, adds: bool) {
+    let name = client.name();
+    let title = if adds {
+        // Translators: the file chooser's title, choosing an AI agent's settings file to add Vox Nubis to; {name} is
+        // the agent's.
+        fill(tr("Add Vox Nubis to {name}'s Settings"), &[("name", &name)])
+    } else {
+        // Translators: the file chooser's title, choosing an AI agent's settings file to take Vox Nubis out of.
+        fill(tr("Remove Vox Nubis from {name}'s Settings"), &[("name", &name)])
+    };
+    let dialog = gtk::FileDialog::builder().title(title).modal(true).initial_file(&gio::File::for_path(glib::home_dir().join(client.files(Platform::Linux)[0]))).build();
+    let parent = row.root().and_downcast::<gtk::Window>();
+    let (program, backups) = (program.clone(), window.store.data_folder().join("agent-backups"));
+    dialog.open(parent.as_ref(), None::<&gio::Cancellable>, glib::clone!(
+        #[weak]
+        window,
+        move |result| {
+            let Ok(file) = result else { return };
+            let Some(path) = file.path() else { return };
+            tasks::run(
+                async move { tokio::task::spawn_blocking(move || if adds { clients::add(client, &path, &program, Some(&backups)) } else { clients::remove(client, &path, Some(&backups)) }).await.map_err(|error| error.to_string()) },
+                move |done| changed(&window, client, adds, done.and_then(|done| done.map_err(|error| error.to_string()))),
+            );
+        }
+    ));
 }

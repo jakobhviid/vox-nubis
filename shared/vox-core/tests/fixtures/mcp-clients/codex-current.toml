@@ -1,0 +1,26 @@
+# Codex's own settings (the CLI, the app and the IDE extension share them).
+model = "gpt-5.2-codex"
+model_reasoning_effort = "high"
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+
+[projects."/home/ann/src/garden"]
+trust_level = "trusted"
+
+# Documentation search, from npm.
+[mcp_servers.docs]
+command = "npx"
+args = ["-y", "docs-mcp-server"] # pinned below
+enabled = true
+startup_timeout_sec = 20
+tool_timeout_sec = 60
+
+[mcp_servers.docs.env]
+DOCS_INDEX = "/home/ann/.cache/docs"
+
+[mcp_servers.figma]
+url = "https://mcp.figma.com/mcp"
+bearer_token_env_var = "FIGMA_TOKEN"
+
+[profiles.fast]
+model = "gpt-5.2-codex-mini"

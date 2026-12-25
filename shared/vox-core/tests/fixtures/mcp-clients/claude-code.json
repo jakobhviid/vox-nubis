@@ -1,0 +1,42 @@
+{
+  "numStartups": 142,
+  "installMethod": "native",
+  "autoUpdates": false,
+  "theme": "dark",
+  "tipsHistory": {
+    "new-user-warmup": 1,
+    "memory-command": 12
+  },
+  "userID": "0f3c1d2e4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0",
+  "firstStartTime": "2026-03-02T09:14:55.120Z",
+  "projects": {
+    "/home/ann/src/garden": {
+      "allowedTools": [],
+      "mcpContextUris": [],
+      "mcpServers": {},
+      "enabledMcpjsonServers": [],
+      "disabledMcpjsonServers": [],
+      "hasTrustDialogAccepted": true,
+      "projectOnboardingSeenCount": 1,
+      "lastTotalCost": 0.4211
+    }
+  },
+  "mcpServers": {
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/"
+    },
+    "files": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "/home/ann/Documents"
+      ],
+      "env": {}
+    }
+  },
+  "hasCompletedOnboarding": true,
+  "lastOnboardingVersion": "2.1.3"
+}

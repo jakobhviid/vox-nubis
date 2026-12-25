@@ -1174,14 +1174,26 @@ agents"). Linux and the Mac alike:
   newest first), each marked Failed or Refused where it was. The core keeps 20 agents and each one's last 100 calls, in
   memory only, until Vox Nubis quits; Linux's page lists them all with 30 calls each, the Mac's 6 agents with 12 calls
   each (docs/parity.md, "Settings").
-- **The command an agent starts:** `vox-nubis --mcp` on Linux (the program's own path, as the page shows it), and the
+- **The command an agent starts:** `vox-nubis --mcp` on Linux (the program's own path, or a Homebrew cask's link to it, as the page shows it), and the
   app's own binary with `--mcp` on the Mac (`/Applications/Vox Nubis.app/Contents/MacOS/Vox Nubis --mcp`). For Claude
-  Code: `claude mcp add vox-nubis -- <the command>`. It speaks MCP on its standard input and output, a line of JSON each
+  Code: `claude mcp add -s user vox-nubis -- <the command>`. It speaks MCP on its standard input and output, a line of JSON each
   way, and passes each line to the running app's socket and back: on Linux `$XDG_RUNTIME_DIR/vox-nubis/mcp.sock` (in
   the Flatpak, `$XDG_RUNTIME_DIR/app/dev.hviid.VoxNubis/mcp.sock`), on the Mac `mcp.sock` in the App Group container.
   Where Vox Nubis is not running it starts it in the background and waits for it (20 seconds), but for the Flatpak,
   where it asks for Vox Nubis to be opened first. Where `aiAgents` is off it says so on standard error, with where to
   switch it on, and exits 1.
+- **Agents on This Computer** (on the Mac, Agents on This Mac), on the same page while it is on: the AI agents found
+  on this computer (their settings file or folder is there), each Not added, Added, or Added with an old path (our
+  entry names another program, as after the app moved), or why its file cannot be read, with Add, Remove, or Update
+  and Remove. They change the agent's own user settings: Claude Code's `~/.claude.json`, Claude Desktop's
+  `claude_desktop_config.json`, Codex's `~/.codex/config.toml`, opencode's `~/.config/opencode/opencode.json` (or
+  `.jsonc`), Gemini CLI's `~/.gemini/settings.json`, Cursor's `~/.cursor/mcp.json` and VS Code's default profile's
+  `mcp.json` (ARCHITECTURE.md, "Vox Nubis for AI agents"). Only the `vox-nubis` entry is changed, the rest of the
+  file kept as it was, comments too; the file as it was is copied beside it first as `<file>.vox-nubis-backup`. A
+  toast says it was added or removed, or why not. An agent reads the entry when it starts. In the Flatpak, which
+  cannot reach the files, every agent is listed with a menu: copy its own command (or the settings to paste) to add
+  Vox Nubis, copy its command to remove it, or Add or Remove through a file chosen in the file chooser, whose backup
+  goes to Vox Nubis's data folder.
 - **The protocol's revisions:** 2026-07-28, stateless (no `initialize`; each request names its revision and client in
   `_meta`; `server/discover` answers the revisions, the tools' capability and the instructions; a revision it does not
   speak is refused with the ones it does), and 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05 through

@@ -462,8 +462,8 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 ### Vox Nubis for AI agents (MCP), both apps, after 2.0.0
 
 Decided by the maintainer (2026-12-25): Vox Nubis gets MCP. The server, the `--mcp` bridge, the AI Agents page with its
-activity list, the Interface group and Read are built on both apps (ARCHITECTURE.md, "Vox Nubis for AI agents"; SPEC.md,
-the same). Left:
+activity list, the Interface group and Read are built on both apps, Add and Remove per client on Linux
+(ARCHITECTURE.md, "Vox Nubis for AI agents"; SPEC.md, the same). Left:
 - **Read, what is left of it:**
   - *On the store:* Read asks Talk's API each time. Once the store keeps runs and threads (docs/store.md, stages 2
     and 3), its answers become the store's queries with an agent's audience (docs/store.md, 10), and search asks the
@@ -482,27 +482,12 @@ the same). Left:
   account's; `get_settings` reads only.
 - **The page's switch for Act:** not shown until it does something (HIG on both); the page grows it then, under Allow.
   Read has none: it comes with the main switch.
-- **Add and Remove per client** on that page: the clients found on this computer, each Added, Not added or Added with
-  an old path (the app moved), with Add or Remove; only our own `vox-nubis` entry is touched, the file's form and
-  comments kept, a backup first. Where a client has its own command, it may do it (`claude mcp add -s user`, `codex mcp
-  add` and `remove`, `opencode mcp add --global`, `gemini mcp add -s user`).
-
-  | Client | Its user configuration |
-  |---|---|
-  | Claude Code | `~/.claude.json` |
-  | Claude Desktop | `claude_desktop_config.json` (or a one-click `.mcpb` bundle) |
-  | Codex (CLI, app and IDE share it) | `~/.codex/config.toml`, `[mcp_servers.vox-nubis]` |
-  | opencode | `~/.config/opencode/opencode.json`, `mcp`, `"type": "local"`, the command as an array |
-  | Gemini CLI | `~/.gemini/settings.json`, `mcpServers` |
-  | Cursor | `~/.cursor/mcp.json` (and its install deep link) |
-  | VS Code (Copilot) | the profile's `mcp.json` (its `vscode:mcp/install` link, `code --add-mcp`) |
-
-  Later: Zed, Windsurf, LM Studio. Codex's and opencode's forms have changed between versions: tests against real
-  files of each.
-- **The sandboxes:** the Mac app is sandboxed, so neither it nor a client's command it starts can write those files;
-  Developer ID (not the App Store) allows temporary-exception entitlements for each client's configuration path, and
-  a deep link or `.mcpb` where a client has one. The Flatpak cannot reach them either: copyable commands, or one file
-  through the file chooser portal. The tarball and Homebrew edit directly.
+- **Add and Remove per client on the Mac:** the agents' files are outside its sandbox: temporary-exception entitlements
+  for each file (Developer ID allows them), and the tab's section, as Linux's page has it.
+- **Add and Remove per client, later:** Zed, Windsurf and LM Studio; VS Code's other profiles, VS Code Insiders and
+  VSCodium; Codex's `CODEX_HOME` (a desktop app does not see a shell's environment). Install links (Cursor's, VS
+  Code's `vscode:mcp/install`) or a Claude Desktop `.mcpb`, if the Flatpak's commands and file chooser turn out to be
+  too much for people (ARCHITECTURE.md, "Vox Nubis for AI agents", says why they wait).
 - **Meetings, the maintainer's wish:** an agent can follow a call: its live transcript, where Talk's live
   transcription runs on the server (the conversation's `liveTranscriptionLanguageId`, through the HPB), or one Vox
   Nubis makes from the call's audio; and people ask the agent questions from the conversation (a mention, or a
@@ -514,10 +499,7 @@ the same). Left:
   - **The activity list fills with one-call agents** where a client starts a bridge for each call (the lab's
     `mcp.py` without `+`); real agents keep one. If a client turns out to do that, the page could fold an agent's
     runs under one name.
-  - **The command shown is the program's own path** (`/opt/vox-nubis/libexec/vox-nubis` from the tarball), which
-    breaks when the app moves or updates to another path; Add and Remove per client is where an old path shows.
-- **Size:** Act with confirmation moderate; Add and Remove per client the largest (entitlements,
-  form-keeping edits, tests per client); meetings large, after the rest.
+- **Size:** Act with confirmation moderate; meetings large, after the rest.
 
 ## To check
 
@@ -631,7 +613,8 @@ Built, not yet seen where it matters.
 
 - AI agents: `vox-nubis --mcp` starting Vox Nubis when it is not running (checked on the Mac only; in the VM the
   bridge's `incus exec` would end the app it starts: run it from a detached `run-in-session.sh -d`), and a real
-  client (Claude Code) added with the page's command.
+  client (Claude Code) added with Add, started after and reaching Vox Nubis (the lab checked fixture files, never a
+  client itself).
 - Breakout rooms: a participant's call following into their room as the rooms open.
 - Threads: one renamed while open in place; going to a message on a server without `chat-get-context` (the place
   dropped, opening at the newest); a reply by someone else seen live in an open thread; a rename the server refuses
@@ -712,7 +695,9 @@ Built, not yet seen where it matters.
   installed"). The portal's update monitor (`org.freedesktop.portal.Flatpak`, `CreateUpdateMonitor`, its
   `UpdateAvailable` signal) would let it restart as the cask's does; not built.
 - AI agents: `flatpak run dev.hviid.VoxNubis --mcp` reaching the app's socket in its runtime folder, and saying to
-  open Vox Nubis first where it is not running (SPEC.md, "Vox Nubis for AI agents").
+  open Vox Nubis first where it is not running (SPEC.md, "Vox Nubis for AI agents"). Agents on This Computer's menus:
+  the commands copied, and Add and Remove through the file chooser, where the document portal lends the file (whether
+  it lets the new text be renamed over it, or the file is written in place after its backup).
 - Playing videos (whether the codecs extension arrives with the runtime and plays H.264 and VP9), an MJPEG camera, an
   imported ringtone (the file chooser portal), spell checking on a system installation whose languages leave Danish
   out (`flatpak config --set languages`).

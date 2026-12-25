@@ -21,6 +21,7 @@
 //!   so ([`UNTRUSTED`]).
 
 pub mod activity;
+pub mod clients;
 pub mod log;
 pub mod read;
 pub mod views;

@@ -1,0 +1,16 @@
+{
+	"$schema": "https://opencode.ai/config.json",
+	// The model for every session.
+	"model": "anthropic/claude-opus-5-5",
+	"mcp": {
+		/* Local servers, started by opencode. */
+		"files": {
+			"type": "local",
+			"command": ["npx", "-y", "@modelcontextprotocol/server-filesystem"],
+			"enabled": false, // off for now
+		},
+	},
+	"keybinds": {
+		"leader": "ctrl+x",
+	},
+}

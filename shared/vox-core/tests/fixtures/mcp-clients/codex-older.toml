@@ -1,0 +1,12 @@
+model = "o4-mini"
+approval_policy = "untrusted"
+
+# Servers before `codex mcp add` existed: written by hand, env inline, the timeout in milliseconds.
+[mcp_servers.files]
+command = "npx"
+args = ["-y", "@modelcontextprotocol/server-filesystem", "/home/ann/Documents"]
+env = { "NODE_OPTIONS" = "--max-old-space-size=512" }
+startup_timeout_ms = 20000
+
+[shell_environment_policy]
+inherit = "core"

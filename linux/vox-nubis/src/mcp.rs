@@ -75,16 +75,17 @@ pub fn allowed() -> Allowed {
     Allowed { on: settings.ai_agents, interface: settings.ai_agents_interface }
 }
 
-/// The command an agent runs to reach Vox Nubis, as this build of it is installed.
-pub fn command() -> String {
+/// The program an agent starts to reach Vox Nubis, as this build of it is installed: in the Flatpak `flatpak run`;
+/// else the program's own path, a Homebrew cask's link where it runs from the cask's versioned folder
+/// (`clients::stable_program`), so an entry written for it outlives an update.
+pub fn program() -> mcp::clients::Program {
     if vox_linux::autostart::sandboxed() {
-        return format!("flatpak run {} --mcp", std::env::var("FLATPAK_ID").unwrap_or_else(|_| product::APP_ID.to_owned()));
+        let id = std::env::var("FLATPAK_ID").unwrap_or_else(|_| product::APP_ID.to_owned());
+        return mcp::clients::Program::new("flatpak", &["run", &id, "--mcp"]);
     }
-    if glib::find_program_in_path("vox-nubis").is_some() {
-        return "vox-nubis --mcp".to_owned();
-    }
-    let program = std::env::current_exe().map(|path| path.to_string_lossy().into_owned()).unwrap_or_else(|_| "vox-nubis".to_owned());
-    format!("{} --mcp", glib::shell_quote(&program).to_string_lossy())
+    let executable = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("vox-nubis"));
+    let program = mcp::clients::stable_program(&executable, |path| path.exists());
+    mcp::clients::Program::new(program.to_string_lossy(), &["--mcp"])
 }
 
 /// The AI Agents page follows the agents while it shows: `watcher` answers false once its page is gone.
@@ -530,6 +531,6 @@ mod tests {
         let path = socket_path();
         assert_eq!(path.file_name().and_then(|name| name.to_str()), Some("mcp.sock"));
         assert!(path.starts_with(glib::user_runtime_dir()));
-        assert!(command().ends_with("--mcp"));
+        assert!(program().line().ends_with("--mcp"));
     }
 }

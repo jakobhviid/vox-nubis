@@ -1106,8 +1106,16 @@ says it is `Passive`, which GNOME's AppIndicator extension hides at once.
   - **AI Agents** (`applications-science-symbolic`, as Verso's AI page): Let AI Agents Use Vox Nubis, a switch row
     ("An AI agent you run on this computer, Claude Code for one, can read your conversations through MCP: their
     messages, threads, participants and shared files, without marking anything read. Sensitive conversations stay
-    hidden from it."), alone while off. On, three groups follow: Allow, with Allow Using the Window (off; what it
-    lets an agent do on its line); Connect an Agent, the command for Claude Code and for any MCP client, each in
+    hidden from it."), alone while off. On, four groups follow: Allow, with Allow Using the Window (off; what it
+    lets an agent do on its line); Agents on This Computer ("Vox Nubis adds itself to an agent's own settings, or
+    takes itself out, and changes nothing else there. A copy of the file is kept beside it first. An agent reads its
+    settings when it starts."), a row per agent found, its name over Not added, Added or "Added with an old path:
+    <command>" (or why its file cannot be read), its file in the tooltip, with Add, Remove, or Update and Remove as
+    buttons at its end, a toast after ("Added to Codex", "Removed from Codex", or why not), and "No agent Vox Nubis
+    knows is on this computer" where none is; in the Flatpak every agent, its file under its name, with a flat menu
+    button (Copy Command to Add, or Copy Settings to Add where it has no command; Copy Command to Remove; then Add
+    Through Its File… and Remove Through Its File…, the file chooser opening at the agent's file); Connect an Agent,
+    the command for Claude Code and for any MCP client, each in
     monospace in a property row with a flat Copy button (a toast, "Command copied"); and Activity ("What each agent
     did since Vox Nubis started, the newest first. Kept only until it quits."), Connected Now (None, or "{count}
     agent(s)"), then an expander row per agent, its name and "Connected since 14:05 · 3 calls" or "Came at 14:05, left

@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "weather": {
+      "command": "uv",
+      "args": [
+        "--directory",
+        "/Users/ann/src/weather",
+        "run",
+        "weather.py"
+      ]
+    }
+  },
+  "globalShortcut": "Alt+Space",
+  "preferences": {
+    "menuBarEnabled": true
+  }
+}

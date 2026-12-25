@@ -24,6 +24,10 @@ async-trait = "0.1"
 # A window's picture to an AI agent, as MCP carries it (mcp.rs).
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp"] }
+# AI agents' configuration files edited in place, their form and comments kept (mcp::clients): JSON with comments
+# through its concrete tree, Codex's TOML.
+jsonc-parser = { version = "0.34", default-features = false, features = ["cst", "serde"] }
+toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"] }
 
 [features]
 default = ["tls"]

@@ -2947,8 +2947,8 @@ see what it shows, list the conversations as the sidebar does, open one, open th
 log, and take a picture of a window (SPEC.md, "Vox Nubis for AI agents"). It is Verso's design
 (Verso's ARCHITECTURE.md, "Verso for AI agents"; same maintainer, MIT), our own code. It is also how our own agents
 check the apps where they cannot reach the window: the Mac, where Apple events over SSH are forbidden, and the lab's
-desktop VMs (AGENTS.md, "Checking the apps through MCP"). The Interface group and Read are built; Act, Add and Remove
-per client and meetings are the ROADMAP's.
+desktop VMs (AGENTS.md, "Checking the apps through MCP"). The Interface group, Read and Add and Remove per client are
+built; Act and meetings are the ROADMAP's.
 - **One protocol, the core's:** `vox_core::mcp` answers each line from the agent (JSON-RPC 2.0) and hands a tool's
   call to the app (`Handled::Call`, with an opaque `Request` the app answers through), whose result it stamps and
   writes back; the tools' names, descriptions and arguments are its table (`TOOLS`), so both apps offer the same tools
@@ -3034,6 +3034,67 @@ per client and meetings are the ROADMAP's.
     the person's filter, and leave the Interface group without the window's list. The sensitive ones are counted in
     `hidden` over the whole list, never over the filter's matches, which would tell whether a sensitive
     conversation's name holds the words. Each conversation listed counts as an item in the budget.
+- **Adding Vox Nubis to an agent** (`mcp::clients`): the AI Agents page lists the agents found on this computer, each
+  Added, Not added or Added with an old path, with Add (Update for an old path) or Remove, which change the agent's
+  own user configuration. The core finds, reads and changes the files; the apps only show the rows and give the home
+  folder and the program.
+
+  | Client | File, from the home folder | Its servers | Read as |
+  |---|---|---|---|
+  | Claude Code | `.claude.json` | `mcpServers` (user scope), `"type": "stdio"`, an empty `env` | JSON |
+  | Claude Desktop | `.config/Claude/claude_desktop_config.json` (Linux, its unofficial builds), `Library/Application Support/Claude/claude_desktop_config.json` (Mac) | `mcpServers` | JSON |
+  | Codex | `.codex/config.toml` | `[mcp_servers.vox-nubis]` | TOML |
+  | opencode | `.config/opencode/opencode.json`, else `opencode.jsonc` | `mcp`, `"type": "local"`, the command and its arguments as one array, `"enabled": true` | JSON with comments |
+  | Gemini CLI | `.gemini/settings.json` | `mcpServers` | JSON with comments |
+  | Cursor | `.cursor/mcp.json` | `mcpServers` | JSON |
+  | VS Code | `.config/Code/User/mcp.json` (Linux), `Library/Application Support/Code/User/mcp.json` (Mac), the default profile's | `servers`, `"type": "stdio"` | JSON with comments |
+
+  - **Found** where its file or its folder is there (`.claude/` for Claude Code); a client not there is not listed.
+  - **Only our entry, the rest kept byte for byte:** JSON through `jsonc-parser`'s concrete tree, which keeps comments,
+    indentation, order and trailing commas and puts a new member in the file's own indentation; Codex's TOML through
+    `toml_edit`, our table `[mcp_servers.vox-nubis]` appended with no `[mcp_servers]` table of its own. Removing gives
+    each sample file back as it was, byte for byte, where it had servers before (`tests/mcp_clients.rs`, against
+    sample files of each client's format). Comments and trailing commas are read where the client reads them
+    (opencode, Gemini CLI, VS Code); Claude Code and Claude Desktop read strict JSON (`JSON.parse`), and Cursor is
+    held to it too, so a file there with a comment, a file that does not parse or servers that are not an object are
+    left alone, with why on the row.
+  - **The versions covered:** Codex's current form (Codex CLI 0.4x on: `[mcp_servers.x]` with `[mcp_servers.x.env]`,
+    `enabled`, `startup_timeout_sec`, servers by `url`), its older hand-written one (an inline `env`,
+    `startup_timeout_ms`) and an inline `mcp_servers` table. Codex's TypeScript CLI before it kept
+    `~/.codex/config.json` without MCP, so it has nothing to add to. opencode's from its TypeScript releases on
+    (`opencode.json` or `.jsonc`, `mcp`); the Go program of that name before it (now Charm's Crush) kept
+    `~/.opencode.json`, `mcpServers`, and is not handled. Gemini CLI's nested settings (0.3 on) and its flat ones
+    before, which keep `mcpServers` at the top alike.
+  - **A backup first:** the file as it was goes beside it as `<file>.vox-nubis-backup` (the file before Vox Nubis's
+    last change, replaced each time), then the new text is written beside it as `<file>.vox-nubis-new` and renamed
+    over it, both with the file's permissions (0600 for a file made new, as these files can hold keys). A file behind
+    a link is changed where the link points, the link kept. Where nothing may be made beside the file (one the
+    Flatpak's file chooser lent), the file itself is written after its backup.
+  - **Added with an old path:** our entry is ours when its arguments are ours and its program is the same file (links
+    and `PATH` followed); otherwise it is an old path (the app moved, or another install), and Update sets the command
+    and arguments alone, so keys the person gave the entry (`env`, a timeout) stay.
+  - **The program given** is the app's own (`/opt/vox-nubis/libexec/vox-nubis` from the tarball); from a Homebrew
+    cask's versioned folder (`Caskroom/vox-nubis/<version>/`) the cask's link `<prefix>/bin/vox-nubis`, which outlives
+    an update (`clients::stable_program`).
+  - **Not the clients' own commands** (`claude mcp add -s user`, `codex mcp add`, `gemini mcp add -s user`): neither
+    sandbox lets the app run them on the files (a program the Mac app starts inherits its sandbox; the Flatpak would
+    need `flatpak-spawn --host`, a way out of its sandbox), the state and the old path need the file read anyway,
+    their flags differ between versions (`codex mcp` came late, opencode's asks its questions interactively), and a
+    program found on a terminal's `PATH` (npm's, nvm's) is often not on a desktop app's. One path in the core, tested
+    against each format, serves every install; the Flatpak shows the commands to copy (below).
+  - **Claude Code writes `.claude.json` while it runs** (its state, beside the servers), so an entry added while a
+    session runs may be written over when that session saves; the page reads the files each time it shows, so an
+    entry lost that way shows as Not added again. A session started before Add has Vox Nubis only once it starts
+    again, as the page says of every agent.
+  - **The Flatpak writes none of them:** its sandbox has no home folder, and asking for one (`--filesystem=home`)
+    would give every file there. Each client's row has a menu instead: its own command to add Vox Nubis (Claude Code,
+    Codex, Gemini CLI, VS Code's `code --add-mcp`) or the settings to paste (Claude Desktop, opencode, Cursor), the
+    command to remove it where the client has one, and Add or Remove through the file chooser, whose portal lends Vox
+    Nubis the one file chosen; that file's backup goes to Vox Nubis's own data folder (`agent-backups/`).
+  - **No install links or bundles:** Cursor's install link, VS Code's `vscode:mcp/install` and Claude Desktop's
+    `.mcpb` hand the entry to the client, which asks the person itself. Add does that on the Mac and the tarball with
+    the backup and the old-path check, and the Flatpak has the commands and the file chooser; a link would be a third
+    path for three clients, and an `.mcpb` a bundle to build and sign for one. Left for later (ROADMAP.md).
 - **A picture is the window alone:** on Linux GTK draws the window into a PNG at its size in points
   (`WidgetPaintable`). A window keeps no drawing of itself to read (Preferences' came out empty, while the main
   window's did not), so the picture attaches its paintable, has the window drawn again and reads it once drawn. On the

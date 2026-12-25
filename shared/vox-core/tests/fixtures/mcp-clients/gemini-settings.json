@@ -1,0 +1,26 @@
+{
+  // Gemini CLI's settings, its nested form (from 0.3).
+  "general": {
+    "preferredEditor": "vim",
+    "vimMode": false
+  },
+  "ui": {
+    "theme": "GitHub"
+  },
+  "security": {
+    "auth": {
+      "selectedType": "oauth-personal"
+    }
+  },
+  "mcpServers": {
+    "pythonTools": {
+      "command": "python",
+      "args": ["-m", "my_mcp_server", "--port", "8080"],
+      "cwd": "./mcp-servers/python",
+      "env": {
+        "DATABASE_URL": "$DB_CONNECTION_STRING"
+      },
+      "timeout": 15000
+    }
+  }
+}

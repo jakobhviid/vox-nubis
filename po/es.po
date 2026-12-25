@@ -110,14 +110,14 @@ msgid "Preferences…"
 msgstr "Ajustes…"
 
 #. the line under Let AI Agents Use Vox Nubis in Preferences, AI Agents. Claude Code is an AI agent's name: keep it. MCP is the Model Context Protocol: keep it.
-#: linux/vox-nubis/src/agents_page.rs:31
+#: linux/vox-nubis/src/agents_page.rs:34
 msgid "An AI agent you run on this computer, Claude Code for one, can read your conversations through MCP: their messages, threads, participants and shared files, without marking anything read. Sensitive conversations stay hidden from it."
 msgstr ""
 
 #. a heading in Preferences, AI Agents, over the switches for what an AI agent may do. A verb.
 #. Allow Guests: the button that allows guests with the password.
 #. A heading in Settings, AI Agents, over the switches for what an AI agent may do. A verb.
-#: linux/vox-nubis/src/agents_page.rs:40
+#: linux/vox-nubis/src/agents_page.rs:43
 #: linux/vox-nubis/src/details.rs:2066
 #: mac/VoxNubis/Views/DetailsSheets.swift:251
 #: mac/VoxNubis/Views/SettingsAgents.swift:29
@@ -125,38 +125,38 @@ msgid "Allow"
 msgstr ""
 
 #. the line under Allow Using the Window in Preferences, AI Agents.
-#: linux/vox-nubis/src/agents_page.rs:44
+#: linux/vox-nubis/src/agents_page.rs:47
 msgid "Open conversations and Preferences, see the list as the sidebar shows it, take pictures of Vox Nubis's windows and read its log"
 msgstr ""
 
 #. a heading in Preferences, AI Agents, over the commands that connect an AI agent to Vox Nubis.
 #. A heading in Settings, AI Agents, over the command that connects an AI agent to Vox Nubis.
-#: linux/vox-nubis/src/agents_page.rs:63
+#: linux/vox-nubis/src/agents_page.rs:66
 #: mac/VoxNubis/Views/SettingsAgents.swift:49
 msgid "Connect an Agent"
 msgstr ""
 
 #. under Connect an Agent in Preferences, AI Agents. MCP is the Model Context Protocol, by which AI agents use apps: keep the name.
-#: linux/vox-nubis/src/agents_page.rs:66
+#: linux/vox-nubis/src/agents_page.rs:69
 msgid "An agent starts Vox Nubis's MCP server with this command, which reaches Vox Nubis while AI agents are on."
 msgstr ""
 
 #. a row in Preferences, AI Agents, over the command that adds Vox Nubis to the AI agent Claude Code: the agent's name, kept as it is.
 #. A row in Settings, AI Agents, over the command that adds Vox Nubis to the AI agent Claude Code: its name, kept as it is.
-#: linux/vox-nubis/src/agents_page.rs:73
+#: linux/vox-nubis/src/agents_page.rs:77
 #: mac/VoxNubis/Views/SettingsAgents.swift:42
 msgid "Claude Code"
 msgstr ""
 
 #. a row in Preferences, AI Agents, over the command any other AI agent that speaks MCP (the Model Context Protocol) starts.
-#: linux/vox-nubis/src/agents_page.rs:76
+#: linux/vox-nubis/src/agents_page.rs:80
 msgid "Any MCP Client"
 msgstr ""
 
 #. the tooltip of a button that copies a command to the clipboard, in Preferences, AI Agents.
 #. A button that copies the command beside it, in Settings, AI Agents.
 #. A message's menu item: copies its text.
-#: linux/vox-nubis/src/agents_page.rs:80
+#: linux/vox-nubis/src/agents_page.rs:84
 #: mac/VoxNubis/Views/SettingsAgents.swift:36
 #: mac/VoxNubis/Views/TimelineRows.swift:1092
 #: mac/VoxNubis/Views/TimelineTable.swift:774
@@ -165,27 +165,28 @@ msgid "Copy"
 msgstr ""
 
 #. a brief message once a command was copied, in Preferences, AI Agents.
-#: linux/vox-nubis/src/agents_page.rs:87
+#: linux/vox-nubis/src/agents_page.rs:91
+#: linux/vox-nubis/src/agents_page.rs:375
 msgid "Command copied"
 msgstr ""
 
 #. a heading in Preferences, AI Agents, over the list of what each AI agent did.
 #. A heading in Settings, AI Agents, over the list of what each AI agent did.
-#: linux/vox-nubis/src/agents_page.rs:97
+#: linux/vox-nubis/src/agents_page.rs:104
 #: mac/VoxNubis/Views/SettingsAgents.swift:92
 msgid "Activity"
 msgstr ""
 
 #. under Activity in Preferences, AI Agents.
 #. Settings, AI Agents, under the list of what each AI agent did.
-#: linux/vox-nubis/src/agents_page.rs:99
+#: linux/vox-nubis/src/agents_page.rs:106
 #: mac/VoxNubis/Views/SettingsAgents.swift:94
 msgid "What each agent did since Vox Nubis started, the newest first. Kept only until it quits."
 msgstr ""
 
 #. a row in Preferences, AI Agents, saying how many AI agents are connected to Vox Nubis now.
 #. A row in Settings, AI Agents: how many AI agents are connected to Vox Nubis now.
-#: linux/vox-nubis/src/agents_page.rs:152
+#: linux/vox-nubis/src/agents_page.rs:161
 #: mac/VoxNubis/Views/SettingsAgents.swift:65
 msgid "Connected Now"
 msgstr ""
@@ -193,7 +194,7 @@ msgstr ""
 #. under Connected Now in Preferences, AI Agents: no AI agent is connected.
 #. Settings, Accounts: the status message row while there is none.
 #. Under Connected Now in Settings, AI Agents: no AI agent is connected.
-#: linux/vox-nubis/src/agents_page.rs:155
+#: linux/vox-nubis/src/agents_page.rs:164
 #: mac/VoxNubis/Views/SettingsAccounts.swift:139
 #: mac/VoxNubis/Views/SettingsAgents.swift:67
 msgid "None"
@@ -201,7 +202,7 @@ msgstr ""
 
 #. under Connected Now in Preferences, AI Agents: how many AI agents are connected. {count} is the number.
 #. Under Connected Now in Settings, AI Agents: how many AI agents are connected.
-#: linux/vox-nubis/src/agents_page.rs:158
+#: linux/vox-nubis/src/agents_page.rs:167
 #: mac/VoxNubis/Views/SettingsAgents.swift:68
 msgid "{count} agent"
 msgid_plural "{count} agents"
@@ -210,21 +211,21 @@ msgstr[1] ""
 
 #. in Preferences, AI Agents, under Activity, while no AI agent has connected since Vox Nubis started.
 #. Settings, AI Agents, under Activity, while no AI agent has connected since Vox Nubis started.
-#: linux/vox-nubis/src/agents_page.rs:165
+#: linux/vox-nubis/src/agents_page.rs:174
 #: mac/VoxNubis/Views/SettingsAgents.swift:71
 msgid "No agent has used Vox Nubis yet"
 msgstr ""
 
 #. in Preferences, AI Agents, an AI agent that has not said its name.
 #. Settings, AI Agents: an AI agent that has not said its name.
-#: linux/vox-nubis/src/agents_page.rs:172
+#: linux/vox-nubis/src/agents_page.rs:181
 #: mac/VoxNubis/Views/SettingsAgents.swift:86
 msgid "Unnamed Agent"
 msgstr ""
 
 #. in Preferences, AI Agents, how many tools an AI agent called. {count} is the number.
 #. Settings, AI Agents: how many tools an AI agent called.
-#: linux/vox-nubis/src/agents_page.rs:175
+#: linux/vox-nubis/src/agents_page.rs:184
 #: mac/VoxNubis/Views/SettingsAgents.swift:100
 msgid "{count} call"
 msgid_plural "{count} calls"
@@ -233,37 +234,167 @@ msgstr[1] ""
 
 #. under an AI agent's name in Preferences, AI Agents: connected since a time ({time}, as 14:05), and how many calls it made ({calls}, as "3 calls").
 #. Under an AI agent's name in Settings, AI Agents: connected since a time ({time}), and how many calls it made ({calls}, as "3 calls").
-#: linux/vox-nubis/src/agents_page.rs:182
+#: linux/vox-nubis/src/agents_page.rs:191
 #: mac/VoxNubis/Views/SettingsAgents.swift:103
 msgid "Connected since {time} · {calls}"
 msgstr ""
 
 #. under an AI agent's name in Preferences, AI Agents: it came at {time} and has left; {calls} as "3 calls".
 #. Under an AI agent's name in Settings, AI Agents: it came at {time} and has left; {calls} as "3 calls".
-#: linux/vox-nubis/src/agents_page.rs:186
+#: linux/vox-nubis/src/agents_page.rs:195
 #: mac/VoxNubis/Views/SettingsAgents.swift:104
 msgid "Came at {time}, left · {calls}"
 msgstr ""
 
 #. beside a call in Preferences, AI Agents: the app is still running it.
 #. Beside a call in Settings, AI Agents: the app is still running it.
-#: linux/vox-nubis/src/agents_page.rs:195
+#: linux/vox-nubis/src/agents_page.rs:204
 #: mac/VoxNubis/Views/SettingsAgents.swift:110
 msgid "Running"
 msgstr ""
 
 #. beside a call in Preferences, AI Agents: the tool could not do what it was asked.
 #. Beside a call in Settings, AI Agents: the tool could not do what it was asked.
-#: linux/vox-nubis/src/agents_page.rs:197
+#: linux/vox-nubis/src/agents_page.rs:206
 #: mac/VoxNubis/Views/SettingsAgents.swift:111
 msgid "Failed"
 msgstr ""
 
 #. beside a call in Preferences, AI Agents: a switch on the page kept the tool from the agent.
 #. Beside a call in Settings, AI Agents: a switch on the tab kept the tool from the agent.
-#: linux/vox-nubis/src/agents_page.rs:199
+#: linux/vox-nubis/src/agents_page.rs:208
 #: mac/VoxNubis/Views/SettingsAgents.swift:112
 msgid "Refused"
+msgstr ""
+
+#. a heading in Preferences, AI Agents, over the AI agents found on this computer (Claude Code, Codex...), each with Add or Remove.
+#: linux/vox-nubis/src/agents_page.rs:226
+msgid "Agents on This Computer"
+msgstr ""
+
+#. under Agents on This Computer in Preferences, AI Agents, in the Flatpak, whose sandbox keeps Vox Nubis out of the agents' settings files.
+#: linux/vox-nubis/src/agents_page.rs:231
+msgid "Vox Nubis's sandbox keeps it out of agents' settings. Add it with an agent's own command, or choose the agent's settings file for Vox Nubis to change."
+msgstr ""
+
+#. under Agents on This Computer in Preferences, AI Agents.
+#: linux/vox-nubis/src/agents_page.rs:238
+msgid "Vox Nubis adds itself to an agent's own settings, or takes itself out, and changes nothing else there. A copy of the file is kept beside it first. An agent reads its settings when it starts."
+msgstr ""
+
+#. in Preferences, AI Agents, under Agents on This Computer, when none of the AI agents Vox Nubis knows is on this computer.
+#: linux/vox-nubis/src/agents_page.rs:254
+msgid "No agent Vox Nubis knows is on this computer"
+msgstr ""
+
+#. under an AI agent's name in Preferences, AI Agents: Vox Nubis is not in its settings.
+#: linux/vox-nubis/src/agents_page.rs:265
+msgid "Not added"
+msgstr ""
+
+#. a button in Preferences, AI Agents, that adds Vox Nubis to an AI agent's settings.
+#. Add People: the button that adds the person.
+#: linux/vox-nubis/src/agents_page.rs:267
+#: linux/vox-nubis/src/conversation.rs:1229
+#: mac/VoxNubis/Views/DetailsSheets.swift:347
+#: mac/VoxNubis/Views/DetailsSheets.swift:351
+msgid "Add"
+msgstr ""
+
+#. under an AI agent's name in Preferences, AI Agents: Vox Nubis is in its settings.
+#: linux/vox-nubis/src/agents_page.rs:271
+msgid "Added"
+msgstr ""
+
+#. a button in Preferences, AI Agents, that takes Vox Nubis out of an AI agent's settings.
+#. The button that removes the breakout rooms, in its question.
+#. The details inspector, Guests: removes the password.
+#. The button that removes a participant from the conversation, in its question.
+#. The VoiceOver action that takes a chosen person away.
+#. Settings, Accounts: the button that removes a trusted certificate.
+#. Settings, Notifications: removes one's own ringtone.
+#: linux/vox-nubis/src/agents_page.rs:273
+#: linux/vox-nubis/src/agents_page.rs:282
+#: linux/vox-nubis/src/breakout_rooms.rs:574
+#: linux/vox-nubis/src/certificates.rs:196
+#: linux/vox-nubis/src/details.rs:1379
+#: mac/VoxNubis/Views/BreakoutRooms.swift:59
+#: mac/VoxNubis/Views/DetailsInspector.swift:380
+#: mac/VoxNubis/Views/DetailsSheets.swift:21
+#: mac/VoxNubis/Views/NewConversation.swift:270
+#: mac/VoxNubis/Views/SettingsAccounts.swift:146
+#: mac/VoxNubis/Views/SettingsWindow.swift:230
+msgid "Remove"
+msgstr "Quitar"
+
+#. under an AI agent's name in Preferences, AI Agents: Vox Nubis is in its settings, but with a program that is not this one (Vox Nubis moved). {command} is the command written there.
+#: linux/vox-nubis/src/agents_page.rs:278
+msgid "Added with an old path: {command}"
+msgstr ""
+
+#. a button in Preferences, AI Agents, that puts this Vox Nubis in place of an old path in an AI agent's settings.
+#: linux/vox-nubis/src/agents_page.rs:281
+msgid "Update"
+msgstr ""
+
+#. under an AI agent's name in Preferences, AI Agents, when its settings file cannot be read; {error} says why, in English.
+#: linux/vox-nubis/src/agents_page.rs:287
+msgid "Its settings cannot be read: {error}"
+msgstr ""
+
+#. a brief message in Preferences, AI Agents, once Vox Nubis is in an AI agent's settings; {name} is the agent's (Codex).
+#: linux/vox-nubis/src/agents_page.rs:329
+msgid "Added to {name}"
+msgstr ""
+
+#. a brief message in Preferences, AI Agents, once Vox Nubis is out of an AI agent's settings; {name} is the agent's.
+#: linux/vox-nubis/src/agents_page.rs:333
+msgid "Removed from {name}"
+msgstr ""
+
+#. a brief message in Preferences, AI Agents, when an AI agent's settings could not be changed; {name} is the agent's, {error} says why, in English.
+#: linux/vox-nubis/src/agents_page.rs:341
+msgid "{name}'s settings were not changed: {error}"
+msgstr ""
+
+#. an item in an AI agent's menu in Preferences, AI Agents (the Flatpak): copies the agent's own command that adds Vox Nubis to it.
+#: linux/vox-nubis/src/agents_page.rs:356
+msgid "Copy Command to Add"
+msgstr ""
+
+#. an item in an AI agent's menu in Preferences, AI Agents (the Flatpak): copies the settings to paste into the agent's settings file.
+#: linux/vox-nubis/src/agents_page.rs:359
+msgid "Copy Settings to Add"
+msgstr ""
+
+#. an item in an AI agent's menu in Preferences, AI Agents (the Flatpak): copies the agent's own command that takes Vox Nubis out of it.
+#: linux/vox-nubis/src/agents_page.rs:364
+msgid "Copy Command to Remove"
+msgstr ""
+
+#. items in an AI agent's menu in Preferences, AI Agents (the Flatpak): choose the agent's settings file in the file chooser, for Vox Nubis to add itself to it, or take itself out.
+#: linux/vox-nubis/src/agents_page.rs:384
+msgid "Add Through Its File…"
+msgstr ""
+
+#. items in an AI agent's menu in Preferences, AI Agents (the Flatpak): choose the agent's settings file in the file chooser, for Vox Nubis to add itself to it, or take itself out.
+#: linux/vox-nubis/src/agents_page.rs:384
+msgid "Remove Through Its File…"
+msgstr ""
+
+#. the tooltip of an AI agent's menu button in Preferences, AI Agents (the Flatpak).
+#: linux/vox-nubis/src/agents_page.rs:400
+msgid "Ways to Add or Remove"
+msgstr ""
+
+#. the file chooser's title, choosing an AI agent's settings file to add Vox Nubis to; {name} is the agent's.
+#: linux/vox-nubis/src/agents_page.rs:412
+msgid "Add Vox Nubis to {name}'s Settings"
+msgstr ""
+
+#. the file chooser's title, choosing an AI agent's settings file to take Vox Nubis out of.
+#: linux/vox-nubis/src/agents_page.rs:415
+msgid "Remove Vox Nubis from {name}'s Settings"
 msgstr ""
 
 #. the moderators' dialog of breakout rooms: smaller conversations split off a conversation for a while.
@@ -486,24 +617,6 @@ msgstr ""
 #: mac/VoxNubis/Views/TimelineTable.swift:931
 msgid "Cancel"
 msgstr "Cancelar"
-
-#. The button that removes the breakout rooms, in its question.
-#. The details inspector, Guests: removes the password.
-#. The button that removes a participant from the conversation, in its question.
-#. The VoiceOver action that takes a chosen person away.
-#. Settings, Accounts: the button that removes a trusted certificate.
-#. Settings, Notifications: removes one's own ringtone.
-#: linux/vox-nubis/src/breakout_rooms.rs:574
-#: linux/vox-nubis/src/certificates.rs:196
-#: linux/vox-nubis/src/details.rs:1379
-#: mac/VoxNubis/Views/BreakoutRooms.swift:59
-#: mac/VoxNubis/Views/DetailsInspector.swift:380
-#: mac/VoxNubis/Views/DetailsSheets.swift:21
-#: mac/VoxNubis/Views/NewConversation.swift:270
-#: mac/VoxNubis/Views/SettingsAccounts.swift:146
-#: mac/VoxNubis/Views/SettingsWindow.swift:230
-msgid "Remove"
-msgstr "Quitar"
 
 #. Rename Room: the button that renames the room.
 #: linux/vox-nubis/src/breakout_rooms.rs:596
@@ -1368,13 +1481,6 @@ msgstr ""
 
 #: linux/vox-nubis/src/conversation.rs:1228
 msgid "Schedule Message…"
-msgstr ""
-
-#. Add People: the button that adds the person.
-#: linux/vox-nubis/src/conversation.rs:1229
-#: mac/VoxNubis/Views/DetailsSheets.swift:347
-#: mac/VoxNubis/Views/DetailsSheets.swift:351
-msgid "Add"
 msgstr ""
 
 #: linux/vox-nubis/src/conversation.rs:1236
