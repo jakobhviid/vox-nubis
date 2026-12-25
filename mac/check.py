@@ -3,11 +3,13 @@
 
 Each check is a small program compiled from the app's sources it checks and a file in Tests/, then run. A check of
 Swift that calls the core links VoxCore (the bridge's bindings with Vox Nubis's wrapper, in a module of their own, as
-the Xcode project builds it) and the bridge's library.
+the Xcode project builds it) and the bridge's library. One reads the app's sources instead: no intent is made from
+an observer (`intents`).
 """
 from pathlib import Path
 import concurrent.futures
 import os
+import re
 import shutil
 import subprocess
 
@@ -89,6 +91,36 @@ def check(item):
     return name, result, log
 
 
+# Where the app acts on what it observes rather than on a gesture: a write from there is the review's B1 (ARCHITECTURE.md,
+# "Writes only from the person's actions").
+observing = re.compile(r'\bdidSet\s*\{|\bwillSet\s*\{|\.onChange\(|\.task(\(id:[^{]*\))?\s*\{|\.onReceive\(|withObservationTracking|addObserver\(')
+# An intent: the bridge's `act`, and the list's actions that make one.
+acting = re.compile(r'\.act\(token:|\b(setFavorite|setArchived|toggleRead|setNotifications|leave|oneToOne)\(')
+
+
+def intents():
+    """No intent from an observer: `act(` and the list's actions never inside `onChange`, `didSet`, `.task`, an
+    observer. The block is the braces opened on the observing line."""
+    found = []
+    for path in sorted((repo / 'VoxNubis').rglob('*.swift')):
+        lines = path.read_text().splitlines()
+        for number, line in enumerate(lines):
+            if not observing.search(line) or line.lstrip().startswith('//'):
+                continue
+            depth, block = 0, []
+            for later in lines[number:]:
+                block.append(later)
+                depth += later.count('{') - later.count('}')
+                if depth <= 0 and '{' in ''.join(block):
+                    break
+            for offset, text in enumerate(block):
+                if acting.search(text) and not text.lstrip().startswith('//'):
+                    found.append(f'{path.relative_to(repo)}:{number + offset + 1}: {text.strip()}')
+    log = out / 'intents.log'
+    log.write_text('\n'.join(found) + '\n')
+    return 'intents', 1 if found else 0, log
+
+
 if with_core & cases.keys():
     build_core()
 # The texts' tables beside the checks, where a program's own bundle has them (`translations`).
@@ -96,6 +128,7 @@ for tables in (bridge / 'Localization').glob('*.lproj'):
     shutil.copytree(tables, out / tables.name, dirs_exist_ok=True)
 with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
     results = list(pool.map(check, cases.items()))
+results.append(intents())
 for name, result, log in results:
     print(f'{"FAIL" if result else "PASS"} {name}: {log.relative_to(repo)}')
     if result:

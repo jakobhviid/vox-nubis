@@ -391,7 +391,7 @@ final class TimelineModel {
             if let open = TimelineModel.find(token), open.conversation?.undoMarkUnread() == true {
                 Log.app.info("timeline: undid Mark Unread from Here")
             } else {
-                Task { try? await account.moveReadMarker(token: token, marker: marker) }
+                Task { try? await account.act(token: token, action: .moveReadMarker(marker: marker), gesture: .undo) }
                 Log.app.info("timeline: undid Mark Unread from Here, closed")
             }
             if let from {

@@ -321,7 +321,7 @@ final class AccountModel {
             self.banner = banner
             Log.app.info("account: banner \(banner.map { "\($0)" } ?? "none", privacy: .public)")
         case .listUpdated(let removed):
-            list.reload(removed: removed)
+            list.listUpdated(removed: removed)
             Background.shared.refresh()
             // The Focus as it is now, for the next list's rings.
             Notifier.shared.readFocus()

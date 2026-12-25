@@ -34,13 +34,13 @@ struct Sidebar: View {
         }
     }
 
-    private func conversations(_ sections: ConversationSections, searching: Bool) -> some View {
+    private func conversations(_ sections: ListSections, searching: Bool) -> some View {
         ScrollViewReader { proxy in
             rowList(sections, searching: searching, proxy: proxy)
         }
     }
 
-    private func rowList(_ sections: ConversationSections, searching: Bool, proxy: ScrollViewProxy) -> some View {
+    private func rowList(_ sections: ListSections, searching: Bool, proxy: ScrollViewProxy) -> some View {
         List(selection: $list.selection) {
             // The connection's banner and a failure's notice: rows of the source list, not boxes of a colour of
             // their own over it (docs/mac-design.md, "macOS 27's look").
@@ -470,7 +470,7 @@ struct SidebarFilter: View {
     }
 
     /// What VoiceOver calls the filter, with Archived's badge.
-    private func filterLabel(_ sections: ConversationSections) -> String {
+    private func filterLabel(_ sections: ListSections) -> String {
         let badge = Int(sections.archivedBadge)
         guard badge > 0 && list.show != .archived else {
             return tr("Filter", comment: "The sidebar's filter button: what the list shows; its tooltip and name for VoiceOver.")

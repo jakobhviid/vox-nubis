@@ -23,6 +23,10 @@ final class Ignore: AccountListener {
     func event(event: AccountEvent) {}
 }
 
+final class NoWake: ListListener {
+    func changed() {}
+}
+
 @main
 struct ListChecks {
     static func main() async {
@@ -32,15 +36,17 @@ struct ListChecks {
                                  cache: root.appending(path: "cache").path)
         let account = Account(paths: paths, listener: Ignore(), keeper: NoKeeper())
 
-        let sections = account.conversations(order: .latestActivity, manual: [], search: "", show: .archived, open: nil, shown: [], archivedBadgeAll: false)
-        expect(sections.favorites.isEmpty && sections.conversations.isEmpty && sections.shown.isEmpty, "not connected, nothing listed")
+        let feed = account.listFeed(listener: NoWake(), options: ListViewOptions(order: .latestActivity, manual: [], search: "", show: .archived, selected: nil, archivedBadgeAll: false))
+        let sections = feed.take()
+        expect(sections.reset && sections.favorites.order.isEmpty && sections.conversations.order.isEmpty && sections.shown.order.isEmpty, "not connected, nothing listed")
+        expect(!feed.take().reset, "the first take is everything, then only what changed")
         expect(listShowAtLaunch(key: listShowKey(show: .archived)) == .all && listShowAtLaunch(key: "mentions") == .mentions, "Archived is not remembered")
         expect(!listShowOffered(show: .archived, canArchive: false, current: .all) && listShowEmpty(show: .all) == nil, "the filter's rules are the core's")
         expect(!sections.canArchive && sections.archivedBadge == 0, "no server, no archive")
         expect(account.quickSwitch(term: "", limit: 5).isEmpty, "nothing to go to")
         expect(account.conversation(token: "abc") == nil, "no such conversation")
         do {
-            try await account.setFavorite(token: "abc", favorite: true)
+            try await account.act(token: "abc", action: .favorite(favorite: true), gesture: .menu)
             expect(false, "a favourite needs a session")
         } catch {
             expect(error is BridgeError, "the error is the bridge's: \(error)")

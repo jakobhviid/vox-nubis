@@ -4,17 +4,21 @@ import Observation
 import VoxCore
 
 /// The conversation list as the sidebar shows it (ROADMAP.md, M3, step 4; docs/mac-design.md, "The sidebar"): the
-/// core's sections and rows through the bridge (`Account.conversations`), read again on each `ListUpdated`; the order
-/// and the Manual order kept in the app's settings; the search's text, tokens and message results; which conversation
-/// is open in the main window and which in windows of their own; and the rows holding still under the pointer. The
-/// rules are the core's (`vox_core::sidebar`, `vox_core::conversations`, the driver's row actions); this keeps what
-/// only the window knows.
+/// core's list view through the bridge's feed (`Account.listFeed`: woken as the list changes, its changes taken here
+/// and applied to the rows shown); the order and the Manual order kept in the app's settings; the search's text,
+/// tokens and message results; which conversation is open in the main window and which in windows of their own; and
+/// the rows holding still under the pointer. The rules are the core's (`vox_core::store::views`, the row kept under
+/// Unread while selected among them; `vox_core::conversations`; the row's actions as intents, `Account.act`); this
+/// keeps what only the window knows.
 @MainActor
 @Observable
 final class ConversationList {
     /// The sections as shown: the core's, in the order held while the pointer moves over the list.
-    private(set) var sections = ConversationSections(favorites: [], conversations: [], shown: [], archivedBadge: 0,
-                                                     archivedAttention: false, canArchive: false)
+    private(set) var sections = ListSections()
+    /// The sections as the feed delivered them, in the core's order.
+    @ObservationIgnored private var delivered = ListSections()
+    /// The core's list view for this sidebar (`vox_core::store::feed`): told what to show, taken when it wakes.
+    @ObservationIgnored private var feed: ListFeed?
 
     /// What the sidebar shows (View > Show, the filter at the sidebar's top), as Messages filters its list: all the
     /// conversations, the unread ones, the unread mentions, the favourites or the archived ones, one at a time; kept
@@ -26,8 +30,6 @@ final class ConversationList {
                 UserDefaults.standard.set(listShowKey(show: show), forKey: Self.showKey)
             }
             Log.app.info("list: shows \(listShowKey(show: self.show), privacy: .public)")
-            // The rows the last filter showed hold nothing in this one.
-            sections.shown = []
             reload()
         }
     }
@@ -76,8 +78,11 @@ final class ConversationList {
     private(set) var found: [PaletteRow] = []
 
     /// The main window's selection: a conversation's token, a message found (`MessageHitTag`), or one of Go To's
-    /// other rows (`FoundTag`).
-    var selection: String?
+    /// other rows (`FoundTag`). The core's view hears it: the read conversation Unread or Mentions kept goes once the
+    /// selection leaves it.
+    var selection: String? {
+        didSet { if selection != oldValue { reload() } }
+    }
 
     /// The conversation open in the main window, kept while the window is closed and across launches (the app's
     /// settings, `openKey`), so the main window comes back with it.
@@ -117,6 +122,11 @@ final class ConversationList {
 
     init(account: Account) {
         self.account = account
+        let (wakes, wake) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        feed = account.listFeed(listener: FeedWake(wake), options: viewOptions)
+        Task { [weak self] in
+            for await _ in wakes { self?.take() }
+        }
     }
 
     // MARK: The list
@@ -135,8 +145,8 @@ final class ConversationList {
         accountKey = key
         if openToken == nil, let kept = UserDefaults.standard.string(forKey: Self.openKey) {
             openToken = kept
-            selection = kept
             account.setOpen(token: following)
+            selection = kept
         }
         reload()
     }
@@ -161,8 +171,9 @@ final class ConversationList {
     /// Signed out: nothing is shown or open.
     func clear() {
         accountKey = ""
-        sections = ConversationSections(favorites: [], conversations: [], shown: [], archivedBadge: 0,
-                                        archivedAttention: false, canArchive: false)
+        feed?.reset()
+        delivered = ListSections()
+        sections = ListSections()
         openToken = nil
         UserDefaults.standard.removeObject(forKey: Self.openKey)
         selection = nil
@@ -173,28 +184,55 @@ final class ConversationList {
         account.setOpen(token: nil)
     }
 
-    /// Reads the list again from the core (`ListUpdated`, an action, the order, the search). `removed`: conversations
-    /// gone, closed where they are open.
-    func reload(removed: [String] = []) {
+    /// What the sidebar asks the core's view for: the order, the search, what shows, the selected row (kept by Unread
+    /// and Mentions once read, until the selection moves, as Messages does), and Settings, General, Count Every Unread
+    /// Conversation.
+    private var viewOptions: ListViewOptions {
+        ListViewOptions(order: order, manual: accountKey.isEmpty ? [] : manualOrder, search: filter, show: show,
+                        selected: selection ?? openToken, archivedBadgeAll: account.settings().countEveryUnread)
+    }
+
+    /// The view's options changed (the order, the search, what shows, the selection, a setting): the core's view hears,
+    /// and its changes are taken at once.
+    func reload() {
+        feed?.setView(options: viewOptions)
+        take()
+    }
+
+    /// The list changed (`ListUpdated`; its rows come through the feed): `removed`, conversations gone, close where
+    /// they are open, and what reads the list beyond its rows (the details inspector, the field's Go To rows) reads it
+    /// again.
+    func listUpdated(removed: [String]) {
         generation &+= 1
-        // The filter's rows keep the row one is on once it is read (Unread, Mentions), where it was, until the
-        // selection moves, as Messages does: the core's rule, given the rows it showed last. Settings, General, Count
-        // Every Unread Conversation.
-        let wanted = account.conversations(order: order, manual: manualOrder, search: filter, show: show, open: selection ?? openToken,
-                                           shown: sections.shown.map(\.token), archivedBadgeAll: account.settings().countEveryUnread)
-        if pointerBusy {
-            // Rows keep their places under the pointer; the order catches up once it rests.
-            sections = ConversationSections(
-                favorites: held(sections.favorites, wanted.favorites),
-                conversations: held(sections.conversations, wanted.conversations),
-                shown: held(sections.shown, wanted.shown),
-                archivedBadge: wanted.archivedBadge, archivedAttention: wanted.archivedAttention, canArchive: wanted.canArchive)
-            resortWhenPointerRests()
-        } else {
-            sections = wanted
-        }
         if let open = openToken, removed.contains(open) {
             close()
+        }
+        refreshFound()
+    }
+
+    /// The feed's changes since the last take, applied to the rows delivered, then shown.
+    private func take() {
+        guard let feed else { return }
+        let changes = feed.take()
+        let before = delivered
+        delivered.apply(changes)
+        if delivered != before {
+            generation &+= 1
+            present()
+        }
+    }
+
+    /// The rows delivered, shown: under the pointer the rows keep their places, and the order catches up once it rests.
+    private func present() {
+        if pointerBusy {
+            sections = ListSections(
+                favorites: held(sections.favorites, delivered.favorites),
+                conversations: held(sections.conversations, delivered.conversations),
+                shown: held(sections.shown, delivered.shown),
+                archivedBadge: delivered.archivedBadge, archivedAttention: delivered.archivedAttention, canArchive: delivered.canArchive)
+            resortWhenPointerRests()
+        } else {
+            sections = delivered
         }
         refreshFound()
     }
@@ -221,7 +259,7 @@ final class ConversationList {
         pointerInList = false
         if resortPending {
             resortPending = false
-            reload()
+            present()
         }
     }
 
@@ -235,7 +273,7 @@ final class ConversationList {
                 guard self.resortPending else { return }
                 if !self.pointerBusy {
                     self.resortPending = false
-                    self.reload()
+                    self.present()
                     return
                 }
             }
@@ -298,8 +336,6 @@ final class ConversationList {
         guard let tag else { return }
         let hit = MessageHitTag(tag)
         let token = hit?.token ?? tag
-        // The read conversation Unread or Mentions kept goes once the selection leaves it.
-        if listShowHoldsOpenRow(show: show), sections.shown.contains(where: { $0.unread == 0 && $0.token != token }) { reload() }
         if windowTokens.contains(token) {
             bringForward(token)
             selection = openToken
@@ -374,11 +410,13 @@ final class ConversationList {
 
     // MARK: The row's actions
 
-    /// Runs a row action; the list is read again when the bridge says so, and a failure is said at the sidebar's top.
-    private func act(_ what: String, _ attempt: Attempt, _ work: @escaping @MainActor () async throws -> Void, done: (@MainActor () -> Void)? = nil) {
-        Task {
+    /// Runs an action on a conversation as an intent (`Account.act`): the row shows it at once through the feed, the
+    /// server's answer ends it, and a refusal puts the row back and is said at the sidebar's top.
+    private func act(_ what: String, _ attempt: Attempt, _ token: String, _ action: ListAction, gesture: ListGesture = .menu,
+                     done: (@MainActor () -> Void)? = nil) {
+        Task { [account] in
             do {
-                try await work()
+                try await account.act(token: token, action: action, gesture: gesture)
                 done?()
                 Log.app.info("list: \(what, privacy: .public) done")
             } catch {
@@ -389,17 +427,16 @@ final class ConversationList {
     }
 
     func setFavorite(_ token: String, _ favorite: Bool) {
-        act(favorite ? "adding to Favorites" : "removing from Favorites", .favorite) { [account] in try await account.setFavorite(token: token, favorite: favorite) }
+        act(favorite ? "adding to Favorites" : "removing from Favorites", .favorite, token, .favorite(favorite: favorite))
     }
 
     /// Archive and Unarchive, the same every time. Archived, Edit > Undo Archive brings it back, on the undo manager
     /// of the window it was archived in (Linux's toast's Undo), once the server took it; Redo archives it again. No
     /// note says so, as Mail says nothing after its Archive.
-    func setArchived(_ token: String, _ archived: Bool) {
+    func setArchived(_ token: String, _ archived: Bool, gesture: ListGesture = .menu) {
         let manager = archived ? UndoAction.manager : nil
-        act(archived ? "archiving" : "unarchiving", archived ? .archive : .unarchive, { [account] in
-            try await account.setArchived(token: token, archived: archived)
-        }, done: { [weak self] in if archived { self?.archived(token, manager: manager) } })
+        act(archived ? "archiving" : "unarchiving", archived ? .archive : .unarchive, token, .archive(archived: archived), gesture: gesture,
+            done: { [weak self] in if archived { self?.archived(token, manager: manager) } })
     }
 
     /// The Edit menu's Undo item's name after an archive: Undo Archive.
@@ -410,31 +447,31 @@ final class ConversationList {
     private func archived(_ token: String, manager: UndoManager?) {
         UndoAction.register(manager, name: Self.archiveUndoName) { [weak self] in
             guard let self else { return }
-            self.act("unarchiving", .unarchive) { [account] in try await account.setArchived(token: token, archived: false) }
+            self.act("unarchiving", .unarchive, token, .archive(archived: false), gesture: .undo)
             Log.app.info("list: undid Archive")
-            UndoAction.register(manager, name: Self.archiveUndoName) { [weak self] in self?.setArchived(token, true) }
+            UndoAction.register(manager, name: Self.archiveUndoName) { [weak self] in self?.setArchived(token, true, gesture: .undo) }
         }
     }
 
     func toggleRead(_ row: ConversationRow) {
         if row.unread > 0 {
-            act("marking as read", .markRead) { [account] in try await account.markRead(token: row.token) }
+            act("marking as read", .markRead, row.token, .markRead)
         } else {
-            act("marking as unread", .markUnread) { [account] in try await account.markUnread(token: row.token) }
+            act("marking as unread", .markUnread, row.token, .markUnread)
         }
     }
 
     /// Mark as Read by its token (a notification's action): its notifications go with it, here and on the server.
     func markRead(_ token: String) {
-        act("marking as read", .markRead) { [account] in try await account.markRead(token: token) }
+        act("marking as read", .markRead, token, .markRead, gesture: .notificationAction)
     }
 
     func setNotifications(_ token: String, _ level: Notifications) {
-        act("setting the notifications", .notifications) { [account] in try await account.setNotifications(token: token, level: level) }
+        act("setting the notifications", .notifications, token, .notifications(level: level))
     }
 
     func leave(_ token: String) {
-        act("leaving", .leave) { [account] in try await account.leave(token: token) }
+        act("leaving", .leave, token, .leave, gesture: .confirm)
     }
 
     func copyLink(_ row: ConversationRow) {
@@ -629,6 +666,52 @@ final class ConversationList {
         let conversations = quickSwitch(term).prefix(3).map { SearchToken.in(token: $0.token, name: $0.name) }
         let people = await people(term).prefix(3).map { SearchToken.from(userId: $0.userId, name: $0.name) }
         return people + conversations
+    }
+}
+
+/// The list in the sidebar's sections, as the core's feed delivers them (`ListChanges`).
+struct ListSections: Equatable {
+    var favorites: [ConversationRow] = []
+    /// The rest not archived; while searching, the archived matches after them (marked by their `archived`).
+    var conversations: [ConversationRow] = []
+    /// While the filter narrows the list (Unread, Mentions, Favorites, Archived), its rows alone; empty for All
+    /// Conversations and while searching.
+    var shown: [ConversationRow] = []
+    /// The Archived filter's badge: how many archived ones need the person; zero shows none.
+    var archivedBadge: UInt32 = 0
+    /// Something archived needs the person: the badge in the accent colour.
+    var archivedAttention = false
+    /// The server archives conversations: Archive in the row menu, and Archive Instead when leaving.
+    var canArchive = false
+
+    /// A take's changes applied: each section's rows in the core's order, the new and changed ones from the take, the
+    /// rest as they were.
+    mutating func apply(_ changes: ListChanges) {
+        favorites = Self.applied(changes.favorites, to: favorites, reset: changes.reset)
+        conversations = Self.applied(changes.conversations, to: conversations, reset: changes.reset)
+        shown = Self.applied(changes.shown, to: shown, reset: changes.reset)
+        archivedBadge = changes.archivedBadge
+        archivedAttention = changes.archivedAttention
+        canArchive = changes.canArchive
+    }
+
+    private static func applied(_ changes: SectionChanges, to rows: [ConversationRow], reset: Bool) -> [ConversationRow] {
+        var byToken = reset ? [:] : Dictionary(rows.map { ($0.token, $0) }, uniquingKeysWith: { first, _ in first })
+        for row in changes.rows { byToken[row.token] = row }
+        return changes.order.compactMap { byToken[$0] }
+    }
+}
+
+/// The feed's wake, from the core's thread to the main actor's take: at most one waits.
+private final class FeedWake: ListListener, @unchecked Sendable {
+    let continuation: AsyncStream<Void>.Continuation
+
+    init(_ continuation: AsyncStream<Void>.Continuation) {
+        self.continuation = continuation
+    }
+
+    func changed() {
+        continuation.yield()
     }
 }
 
