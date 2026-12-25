@@ -23,14 +23,8 @@ unread. What is left of a step is below under its area.
 ## Now: the way to 2.0.0
 
 Everything agreed for 2.0.0 is built; 2.0.0-beta.2 is out. Left:
-- **The adversarial review's findings** (B1 and B2, a sent message unarchiving and the Unarchive default; S1 to S3;
-  six nits), in a round of their own; then 2.0.0-beta.3, Sparkle from an earlier beta on the test VM, the packaging
-  matrix on its files (`lab/packaging/matrix.sh v2.0.0-beta.3`), and the stable 2.0.0 from its commit.
-- (both) **Answering a call from another conversation while in a call:** it rings (the core skips only the conversation
-  being called); what Answer does then is not checked. If it leaves two calls, Answer leaves the first (End &
-  Answer) for 2.0.0; call waiting with Hold is 3.0.0's.
-- (Mac) **An important conversation breaking through a Focus:** the Time Sensitive entitlement ships since
-  2.0.0-beta.1, not yet seen on the test VM.
+- **2.0.0-beta.3,** Sparkle from an earlier beta on the test VM, the packaging matrix on its files
+  (`lab/packaging/matrix.sh v2.0.0-beta.3`), and the stable 2.0.0 from its commit.
 - **2.0.0's release notes** telling what came since 1.2.0, as the commit subjects alone read as the developers'.
 
 ## 2.1: the Mac's group calls first
@@ -699,6 +693,14 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
   instead of giving it; (c) give it only where the account has no archived conversations yet, and ask where it has
   some, as an Off with archives in use is likely chosen. Recommend (c): the default stays on for the new accounts it
   is for, and nobody who archives finds the setting changed without being asked.
+
+- **An important conversation through a Focus, on the test VM.** Checked on 2026-12-25: the signed Dev build carries
+  the Time Sensitive entitlement (in its signature and its profile), System Settings lists Vox Nubis Dev with Time
+  Sensitive, and an important conversation's message is posted `timeSensitive` (an ordinary one `active`, the log
+  says). With Do Not Disturb on, neither showed a banner: the VM's Do Not Disturb has its own Time Sensitive
+  Notifications switch off (Allowed Apps), so macOS delivers them quietly. Whether that switch is macOS's default or
+  the VM's was not found out. To see one break through, the switch is turned on in the VM (a Focus setting, left to
+  the maintainer to allow), or it is seen on the maintainer's Mac. Recommend allowing it on the VM: it is throwaway.
 
 - **File the KDE bug on the notification portal.** Vox Nubis does not meet it for a ringing call, but its other
   notifications go through the portal, and every GTK app in a Flatpak meets it with an urgent one. The report, as
