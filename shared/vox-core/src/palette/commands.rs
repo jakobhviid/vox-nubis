@@ -235,9 +235,10 @@ pub const COMMANDS: &[Definition] = &[
     Definition { linux: Some("l"), mac: Some("⌥⌘1"), exclusive: Some("view"), ..command("grid-view", to_translate("Grid View"), |context| in_call(context, |call| call.speaker_view)) },
     Definition { linux: Some("l"), mac: Some("⌥⌘2"), exclusive: Some("view"), ..command("speaker-view", to_translate("Speaker View"), |context| in_call(context, |call| !call.speaker_view)) },
     Definition { mac: Some("⇧⌘0"), ..command("show-call", to_translate("Show Call"), |context| context.call.is_some()) },
-    // The call window's chat panel, on Linux; the Mac's Chat inspector is to come (ROADMAP.md, M4).
-    Definition { linux: Some("F9"), only: Some(Platform::Linux), exclusive: Some("chat"), ..command("show-chat", to_translate("Show Chat"), |context| in_call(context, |call| !call.chat_shown)) },
-    Definition { linux: Some("F9"), only: Some(Platform::Linux), exclusive: Some("chat"), ..command("hide-chat", to_translate("Hide Chat"), |context| in_call(context, |call| call.chat_shown)) },
+    // The call window's chat: Linux's panel (F9, as GNOME's side panes), the Mac's Chat inspector (⇧⌘C, among the
+    // call's ⇧⌘ keys).
+    Definition { linux: Some("F9"), mac: Some("⇧⌘C"), exclusive: Some("chat"), ..command("show-chat", to_translate("Show Chat"), |context| in_call(context, |call| !call.chat_shown)) },
+    Definition { linux: Some("F9"), mac: Some("⇧⌘C"), exclusive: Some("chat"), ..command("hide-chat", to_translate("Hide Chat"), |context| in_call(context, |call| call.chat_shown)) },
     Definition { aliases: crate::to_translate_in!("keywords", "hang up"), mac: Some("⇧⌘H"), ..command("leave-call", to_translate("Leave Call"), |context| context.call.is_some()) },
     Definition { destructive: true, ..command("end-call-for-everyone", to_translate("End Call for Everyone…"), |context| in_call(context, |call| call.moderator)) },
     Definition { exclusive: Some("status"), detail: Some(STATUS), ..command("status-online", to_translate("Online"), |context| status_is_not(context, "online")) },

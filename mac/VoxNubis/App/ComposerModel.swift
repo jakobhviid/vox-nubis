@@ -231,6 +231,22 @@ final class ComposerModel {
         }
     }
 
+    /// The conversation's other view changed the draft (the call window's Chat inspector, or the main window): this
+    /// field follows with its text and the reply being written, not kept again, as the other view kept it
+    /// (ARCHITECTURE.md, "One conversation in two places"). The bridge tells none while an edit is written here.
+    func followDraft(_ parts: [ComposerPart], bar: String?) {
+        guard restored, let textView else { return }
+        if ComposerText.parts(textView.attributedString()) != parts {
+            textView.setParts(parts)
+        }
+        // The text view's change would keep it again in a moment: it is kept already.
+        draftTask?.cancel()
+        draftTask = nil
+        self.bar = bar
+        textChanged(saving: false)
+        Log.app.info("composer: followed the other view's draft")
+    }
+
     /// A reply kept in the draft was named once its message came.
     func barChanged(_ bar: String?) {
         self.bar = bar

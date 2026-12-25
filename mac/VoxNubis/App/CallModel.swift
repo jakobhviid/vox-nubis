@@ -640,7 +640,7 @@ final class CallModel {
     var paletteCall: PaletteCall? {
         guard stage == .inCall else { return nil }
         return PaletteCall(muted: muted, cameraOn: cameraOn, handRaised: ownHand > 0, canShareScreen: sharing == nil,
-                           speakerView: layout == .speaker, moderator: canEndForEveryone)
+                           speakerView: layout == .speaker, moderator: canEndForEveryone, chatShown: false)
     }
 
     // MARK: The window

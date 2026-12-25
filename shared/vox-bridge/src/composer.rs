@@ -281,7 +281,9 @@ impl Conversation {
     /// The kept draft: its reply becomes the composer's, and its text comes back as parts, tokens and all. None
     /// when nothing was kept.
     pub fn restore_draft(&self) -> Option<Vec<ComposerPart>> {
-        let draft = self.inner.files.load(&self.inner.key(), &self.inner.token)?;
+        // Beside another view of the conversation, the draft as that view last wrote it (ARCHITECTURE.md, "One
+        // conversation in two places"); else the one kept.
+        let draft = self.driver.draft().or_else(|| self.inner.files.load(&self.inner.key(), &self.inner.token))?;
         let (context, parts) = Context::from_draft(&draft);
         *locked(&self.inner.composer) = context;
         self.inner.name_reply();
@@ -289,7 +291,8 @@ impl Conversation {
     }
 
     /// Keeps what is typed as the conversation's draft, with the reply it answers (not while editing), and tells the
-    /// list, whose row shows it.
+    /// list, whose row shows it, and the conversation's other view, whose composer follows
+    /// ([`crate::timeline::TimelineEvent::Draft`]).
     pub fn save_draft(&self, parts: Vec<ComposerPart>) {
         let Some(draft) = locked(&self.inner.composer).draft(&to_core(parts)) else { return };
         let before = self.inner.files.load(&self.inner.key(), &self.inner.token);
@@ -297,6 +300,7 @@ impl Conversation {
             return;
         }
         self.inner.files.save(&self.inner.key(), &self.inner.token, &draft);
+        self.driver.set_draft(draft);
         self.inner.account_listener.event(crate::account::AccountEvent::ListUpdated { removed: Vec::new() });
     }
 

@@ -424,6 +424,10 @@ pub enum TimelineEvent {
     MarkedUnread { done: bool, before: Option<i64> },
     /// The composer's bar says something new: a reply kept in a draft was named once its message came.
     ComposerBar { bar: Option<String> },
+    /// The conversation's other view (the main window's timeline, or the call window's Chat inspector) changed the
+    /// draft: this composer follows with its text, tokens and all, and its bar (the reply being written). Not told
+    /// while an edit is written here, as an edit is no draft (ARCHITECTURE.md, "One conversation in two places").
+    Draft { parts: Vec<crate::composer::ComposerPart>, bar: Option<String> },
 }
 
 /// The rows Swift shows, by identity, and what the layout needs again.
@@ -478,6 +482,9 @@ pub(crate) struct Inner {
     pub(crate) reading_places: Arc<Mutex<vox_core::reading_place::ReadingPlaces>>,
     /// Where the conversation opened (`vox_core::reading_place`), for the table's first placing.
     pub(crate) opening: crate::reading::ReadingOpening,
+    /// This view of the driver, for what an event moves in the other views (the line taken back after Mark Unread
+    /// from Here failed). Let go as the view closes, so the driver's platform does not keep its own driver.
+    line_mover: Mutex<Option<ConversationDriver>>,
 }
 
 impl Inner {
@@ -529,6 +536,14 @@ impl Inner {
         shown.members = laid.iter().map(members_of).collect();
         shown.rows = laid.into_iter().zip(identities).map(|(row, id)| (id, row.key, row.fingerprint)).collect();
         self.tell(TimelineEvent::Changed { change });
+    }
+
+    /// This view moved the "New Messages" line: the conversation's other views draw it there too.
+    fn move_line(&self, after: i64) {
+        let driver = locked(&self.line_mover).clone();
+        if let Some(driver) = driver {
+            driver.move_line(after);
+        }
     }
 
     fn unread_below(&self, shown: &Shown) -> u32 {
@@ -828,6 +843,30 @@ fn link_card(state: Option<PreviewState>) -> Option<LinkCard> {
     }
 }
 
+/// The server took the marker Mark Unread from Here put back, asked in this view or another: what this view shows
+/// does not read the conversation again until the person writes or comes back here (the hold), and the marker the
+/// server has is the one put back, so coming back reads it again. The marker it moved back from, for Undo, where this
+/// view asked.
+fn marked_unread(shown: &mut Shown, marker: i64) -> Option<i64> {
+    if shown.unread_before.is_none() {
+        shown.read.hold();
+    }
+    shown.read.moved_back(marker);
+    shown.unread_before.map(|(before, _)| before)
+}
+
+/// The other view's draft, for this composer to follow: its parts and its bar, the composer's reply taking the
+/// draft's. None while an edit is written here (an edit is no draft, and stays in its view), or where the composer
+/// holds that draft already.
+fn follow_draft(context: &mut vox_core::composer::Context, draft: &vox_core::drafts::Draft) -> Option<(Vec<crate::composer::ComposerPart>, Option<String>)> {
+    if context.editing.is_some() {
+        return None;
+    }
+    let (followed, parts) = vox_core::composer::Context::from_draft(draft);
+    *context = followed;
+    Some((parts.into_iter().map(crate::composer::ComposerPart::from).collect(), context.bar()))
+}
+
 /// The driver's platform: its events, through the rows, to Swift's listener.
 struct Platform {
     inner: Arc<Inner>,
@@ -851,11 +890,11 @@ impl ConversationPlatform for Platform {
                 return;
             }
             ConversationEvent::Done(text) => TimelineEvent::Done { text: text.to_string() },
-            ConversationEvent::MarkedUnread { conversation, .. } => {
+            ConversationEvent::MarkedUnread { marker, conversation } => {
                 if let Some(conversation) = conversation {
                     inner.account.hold_change(*conversation);
                 }
-                let before = locked(&inner.shown).unread_before.map(|(marker, _)| marker);
+                let before = marked_unread(&mut locked(&inner.shown), marker);
                 TimelineEvent::MarkedUnread { done: true, before }
             }
             ConversationEvent::MarkUnreadFailed => {
@@ -864,6 +903,9 @@ impl ConversationPlatform for Platform {
                     shown.unread_from = line;
                     shown.read.release();
                     inner.relayout(&mut shown, false, false);
+                    // The other view moved its line with this one's: it goes back too.
+                    drop(shown);
+                    inner.move_line(line);
                 }
                 TimelineEvent::MarkedUnread { done: false, before: None }
             }
@@ -879,9 +921,23 @@ impl ConversationPlatform for Platform {
             ConversationEvent::Progress { reference_id, done, total } => TimelineEvent::Progress { reference_id, done, total },
             ConversationEvent::Revealed { id, found } => TimelineEvent::Revealed { id, found },
             ConversationEvent::EditFailed { id, text, reason } => TimelineEvent::EditFailed { id, text, reason },
-            // Another view's draft or "New Messages" line: the Mac shows a conversation in one view until the call
-            // window's Chat inspector (ARCHITECTURE.md, "One conversation in two places").
-            ConversationEvent::Draft(_) | ConversationEvent::Line(_) => return,
+            // The conversation's other view changed the draft: this composer follows, unless an edit is written here.
+            ConversationEvent::Draft(draft) => {
+                let Some((parts, bar)) = follow_draft(&mut locked(&inner.composer), &draft) else { return };
+                inner.tell(TimelineEvent::Draft { parts, bar });
+                // A reply kept without its name is named once its message is held, as a restored draft's is.
+                inner.name_reply();
+                return;
+            }
+            // The other view moved the "New Messages" line (Mark Unread from Here, its Undo): this one draws it there.
+            ConversationEvent::Line(after) => {
+                let mut shown = locked(&inner.shown);
+                if shown.unread_from != after {
+                    shown.unread_from = after;
+                    inner.relayout(&mut shown, false, false);
+                }
+                return;
+            }
         };
         inner.tell(event);
     }
@@ -931,16 +987,56 @@ impl Account {
         files: Arc<dyn crate::composer::FileKeeper>,
         shown: bool,
     ) -> Result<Arc<Conversation>, BridgeError> {
+        self.open_view(token, listener, files, shown, false)
+    }
+
+    /// Opens the call's conversation in the call window's Chat inspector, as [`Account::open_conversation`] does,
+    /// but at the newest messages, as a call's chat is read as it goes, and without taking the place the main window
+    /// keeps. Where the conversation is open in the main window already, this is a second view of the same driver
+    /// (ARCHITECTURE.md, "One conversation in two places"): one timeline, outbox, wait and signaling session, the
+    /// draft and the "New Messages" line shared.
+    pub fn open_conversation_beside_call(
+        &self,
+        token: String,
+        listener: Arc<dyn TimelineListener>,
+        files: Arc<dyn crate::composer::FileKeeper>,
+        shown: bool,
+    ) -> Result<Arc<Conversation>, BridgeError> {
+        self.open_view(token, listener, files, shown, true)
+    }
+
+    /// The conversation shown beside a call, in the call window's Chat inspector while it shows in a window that
+    /// shows (none: none does): no notification alerts about it, as about the conversation open in the main window,
+    /// and showing it takes its notifications off the screen (`AccountDriver::set_beside`).
+    pub fn set_beside(&self, token: Option<String>) {
+        self.withdraw(self.driver.set_beside(token.as_deref()));
+    }
+}
+
+impl Account {
+    /// A view of `token`: the conversation's driver opened, or joined where another view has it open already.
+    fn open_view(
+        &self,
+        token: String,
+        listener: Arc<dyn TimelineListener>,
+        files: Arc<dyn crate::composer::FileKeeper>,
+        shown: bool,
+        beside_call: bool,
+    ) -> Result<Arc<Conversation>, BridgeError> {
         let Some(session) = self.driver.session() else { return Err(BridgeError::Unreachable { reason: "not connected".into() }) };
         let conversation = self.driver.conversation(&token);
         let unread_from = conversation.as_ref().filter(|conversation| conversation.unread_messages > 0).map_or(0, |conversation| conversation.last_read_message);
         // Opened again where it was left, in this session or before it (the place kept with the cache), unless unread
-        // messages open it at their line.
+        // messages open it at their line. Beside a call, at the newest.
         let has_unread = conversation.as_ref().is_some_and(|conversation| conversation.unread_messages > 0);
         let opening = {
             let mut places = locked(&self.reading_places);
             places.keep_in(self.files.clone(), &session.account.key());
-            crate::reading::ReadingOpening::from(places.open(&token, has_unread))
+            if beside_call {
+                crate::reading::ReadingOpening::Newest
+            } else {
+                crate::reading::ReadingOpening::from(places.open(&token, has_unread))
+            }
         };
         let read_from = conversation.as_ref().map_or(0, |conversation| conversation.last_read_message);
         let last_pinned = conversation.as_ref().map_or(0, |conversation| conversation.last_pinned_id);
@@ -978,11 +1074,25 @@ impl Account {
             settings: self.settings.clone(),
             reading_places: self.reading_places.clone(),
             opening,
+            line_mover: Mutex::new(None),
         });
         let platform = Arc::new(Platform { inner: inner.clone() });
         // Look Up Link Previews Here, as the conversation opens (Settings, General).
         let opening = Opening { local_previews: self.settings.get().local_link_previews, shown };
-        let driver = ConversationDriver::open(runtime().handle().clone(), platform, Arc::new(crate::composer::ForeignReferences(files)), self.files.clone(), &session, &token, opening);
+        // One driver for the main window's view and the Chat inspector's, when both show this conversation.
+        let driver = self.views.open(runtime().handle().clone(), platform, Arc::new(crate::composer::ForeignReferences(files)), self.files.clone(), &session, &token, opening);
+        // The "New Messages" line as the conversation's first view placed it.
+        {
+            let line = driver.line(unread_from);
+            let mut shown = locked(&inner.shown);
+            if shown.unread_from != line {
+                shown.unread_from = line;
+                if !shown.items.is_empty() {
+                    inner.relayout(&mut shown, false, false);
+                }
+            }
+        }
+        *locked(&inner.line_mover) = Some(driver.clone());
         if last_pinned != 0 {
             let (client, pins_inner) = (session.client.clone(), inner.clone());
             runtime().spawn(async move {
@@ -1000,14 +1110,22 @@ impl Account {
     }
 }
 
+impl Drop for Conversation {
+    fn drop(&mut self) {
+        locked(&self.inner.line_mover).take();
+    }
+}
+
 #[uniffi::export]
 impl Conversation {
     pub fn token(&self) -> String {
         self.inner.token.clone()
     }
 
-    /// Closes it: the waiting stops and the chat's signaling session leaves. Nothing is told after.
+    /// Closes this view: it hears nothing more. With the conversation's last view, the waiting stops and the chat's
+    /// signaling session leaves.
     pub fn close(&self) {
+        locked(&self.inner.line_mover).take();
         self.driver.close();
     }
 
@@ -1016,6 +1134,7 @@ impl Conversation {
     /// Otherwise Talk would list the person in the conversation until the session expires, and the next launch would
     /// open without the messages around the place.
     pub async fn close_for_quit(&self) {
+        locked(&self.inner.line_mover).take();
         self.driver.close();
         let left = self.driver.left();
         let _ = cancellable(None, async move {
@@ -1185,6 +1304,8 @@ impl Conversation {
             shown.unread_from = id - 1;
             self.inner.relayout(&mut shown, false, false);
         }
+        // The conversation's other view (the call window's Chat inspector, or the main window) moves it too.
+        self.driver.move_line(id - 1);
         self.driver.send(Command::MarkUnreadFrom { id });
     }
 
@@ -1205,6 +1326,8 @@ impl Conversation {
             shown.unread_from = line;
             shown.read.release();
             self.inner.relayout(&mut shown, false, false);
+            drop(shown);
+            self.driver.move_line(line);
             marker
         };
         self.driver.send(Command::MoveReadMarker { to: marker });
@@ -1341,6 +1464,67 @@ mod tests {
         assert_eq!(sanitized("../etc/passwd"), ".._etc_passwd");
         assert_eq!(sanitized(".."), "file");
         assert_eq!(sanitized("Report.pdf"), "Report.pdf");
+    }
+
+    fn shown(read_from: i64) -> Shown {
+        Shown {
+            rows: Vec::new(),
+            members: Vec::new(),
+            next_id: 0,
+            items: Vec::new(),
+            has_older: true,
+            last_common_read: None,
+            unread_from: 0,
+            read: ReadMarker::new(read_from),
+            unread_before: None,
+            pins: None,
+            pins_seen: 0,
+            pin_hidden: 0,
+            pin_shown: None,
+            who_reacted: vox_core::reactions::WhoReacted::new(),
+            settings_seen: 0,
+        }
+    }
+
+    #[test]
+    fn mark_unread_in_another_view_holds_this_ones_marks_too() {
+        // Seen up to 20 here; the other view marked it unread from 11, and the server took 10.
+        let mut other = shown(20);
+        assert_eq!(marked_unread(&mut other, 10), None, "no Undo here: the other view asked");
+        assert!(other.read.is_held() && other.read.to_send().is_none(), "what this view shows does not read it again");
+        other.read.release();
+        assert_eq!(other.read.to_send(), Some(20), "coming back reads it again");
+
+        let mut asking = shown(20);
+        asking.unread_before = Some((asking.read.hold(), 0));
+        assert_eq!(marked_unread(&mut asking, 10), Some(20), "Undo goes back to the marker before");
+    }
+
+    #[test]
+    fn a_draft_from_the_other_view_is_followed_but_not_into_an_edit() {
+        let draft = vox_core::drafts::Draft {
+            text: "Lunch @ben?".into(),
+            reply_to: Some(7143),
+            reply_label: Some("Ben: Plans".into()),
+            mentions: vec![vox_core::drafts::DraftMention { text: "@ben".into(), name: "Ben".into() }],
+            ..Default::default()
+        };
+        let mut context = vox_core::composer::Context::default();
+        let (parts, bar) = follow_draft(&mut context, &draft).unwrap();
+        assert_eq!(
+            parts,
+            [
+                crate::composer::ComposerPart::Text { text: "Lunch ".into() },
+                crate::composer::ComposerPart::Mention { text: "@ben".into(), name: "Ben".into() },
+                crate::composer::ComposerPart::Text { text: "?".into() },
+            ]
+        );
+        assert_eq!(context.reply.as_ref().map(|reply| reply.id), Some(7143), "the reply being written follows");
+        assert!(bar.is_some_and(|bar| bar.contains("Ben: Plans")));
+
+        let mut editing = vox_core::composer::Context { reply: None, editing: Some(7150) };
+        assert_eq!(follow_draft(&mut editing, &draft), None, "an edit stays in its view");
+        assert_eq!(editing.editing, Some(7150));
     }
 
     #[test]

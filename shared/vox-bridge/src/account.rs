@@ -547,6 +547,9 @@ pub struct Account {
     /// The conversations open in windows, by token: a reply from a notification goes through an open one's outbox
     /// (`crate::notifications`).
     pub(crate) open_conversations: Mutex<Vec<(String, Weak<crate::timeline::Conversation>)>>,
+    /// The conversations' drivers, one each however many views show it (the main window's timeline and the call
+    /// window's Chat inspector; ARCHITECTURE.md, "One conversation in two places").
+    pub(crate) views: vox_core::conversation::OpenConversations,
     /// The system's Focus, as Swift last told it (`Account::set_focused`).
     pub(crate) focused: Arc<AtomicBool>,
     /// This client's call while it runs (`crate::calls`).
@@ -610,6 +613,7 @@ impl Account {
             reading_places,
             settings,
             open_conversations: Mutex::new(Vec::new()),
+            views: Default::default(),
             focused,
             calls,
             keeper,

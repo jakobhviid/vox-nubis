@@ -239,6 +239,8 @@ pub struct PaletteCall {
     pub can_share_screen: bool,
     pub speaker_view: bool,
     pub moderator: bool,
+    /// The call window's Chat inspector shows: Go To offers Hide Chat, else Show Chat.
+    pub chat_shown: bool,
 }
 
 impl From<PaletteCall> for commands::CallContext {
@@ -250,8 +252,7 @@ impl From<PaletteCall> for commands::CallContext {
             can_share_screen: call.can_share_screen,
             speaker_view: call.speaker_view,
             moderator: call.moderator,
-            // The Mac's call window has no chat yet (ROADMAP.md, M4, "Where a call lives").
-            chat_shown: false,
+            chat_shown: call.chat_shown,
         }
     }
 }
@@ -1138,6 +1139,15 @@ mod tests {
         assert!(named("leave-conversation").unwrap().destructive);
         assert_eq!(named("raise-hand").unwrap().key.as_deref(), Some("⇧⌘Y"));
         assert_eq!(named("search-messages").unwrap().key.as_deref(), Some("⇧⌘K"));
+        let chat = named("show-chat").unwrap();
+        assert_eq!((chat.key.as_deref(), chat.group.as_deref()), (Some("⇧⌘C"), Some("chat")), "the call window's Chat inspector");
+    }
+
+    #[test]
+    fn the_chat_inspector_decides_show_or_hide_chat() {
+        let call = |chat_shown| PaletteCall { muted: false, camera_on: false, hand_raised: false, can_share_screen: true, speaker_view: false, moderator: false, chat_shown };
+        assert!(commands::CallContext::from(call(true)).chat_shown);
+        assert!(!commands::CallContext::from(call(false)).chat_shown);
     }
 
     #[test]

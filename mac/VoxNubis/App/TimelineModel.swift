@@ -176,6 +176,8 @@ final class TimelineModel {
             if done, let before { markedUnread(before: before) }
         case .composerBar(let bar):
             composer.barChanged(bar)
+        case .draft(let parts, let bar):
+            composer.followDraft(parts, bar: bar)
         }
     }
 
