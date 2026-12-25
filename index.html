@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vox Nubis for Nextcloud Talk</title>
+<meta name="description" content="A native client for Nextcloud Talk's chat and calls, on Linux and the Mac (unofficial).">
+<link rel="canonical" href="https://jakob.hviid.phd/vox-nubis/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root { color-scheme: light dark; --accent: #0082c9; }
+  body { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 46rem; margin: 0 auto;
+         padding: 2rem 1.25rem 3rem; }
+  header { display: flex; gap: 1rem; align-items: center; }
+  header img { width: 72px; height: 72px; }
+  h1 { font-size: 1.6rem; margin: 0; }
+  header p { margin: 0.2rem 0 0; opacity: 0.8; }
+  section { border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 12px;
+            padding: 0.4rem 1.2rem 0.8rem; margin-top: 1.5rem; }
+  h2 { font-size: 1.2rem; }
+  .when { font-weight: 600; margin-bottom: 0.3rem; }
+  pre { background: color-mix(in srgb, currentColor 8%, transparent); border-radius: 8px; padding: 0.6rem 0.8rem;
+        overflow-x: auto; }
+  code { font: 0.9em ui-monospace, monospace; }
+  a { color: var(--accent); }
+  .button { display: inline-block; background: var(--accent); color: white; border-radius: 8px;
+            padding: 0.45rem 1rem; text-decoration: none; font-weight: 600; }
+  footer { margin-top: 2rem; font-size: 0.85rem; opacity: 0.8; }
+</style>
+</head>
+<body>
+<header>
+  <img src="icon.svg" alt="">
+  <div>
+    <h1>Vox Nubis for Nextcloud Talk</h1>
+    <p>Chat and calls for Nextcloud Talk, as a native app on Linux and the Mac. Free and open source.</p>
+  </div>
+</header>
+
+<section>
+  <h2>Linux</h2>
+  <p class="when">Release 1.2.0, 25 December 2026: <a href="https://github.com/jakobhviid/vox-nubis/releases/tag/v1.2.0">its notes and files</a></p><p>With <a href="https://brew.sh">Homebrew</a>, which keeps it up to date:</p><pre><code>brew install --cask jakobhviid/tap/vox-nubis</code></pre><p>Or download it: <a href="https://github.com/jakobhviid/vox-nubis/releases/download/v1.2.0/vox-nubis-x86_64.tar.gz">the tarball</a> (x86_64), which needs Fedora 44, Ubuntu 26.04 or newer, or Arch, or <a href="https://github.com/jakobhviid/vox-nubis/releases/download/v1.2.0/vox-nubis-x86_64.flatpak">the Flatpak</a> for older systems.</p><p class="when">Beta 2.0.0 (build 202612252007), 25 December 2026: <a href="https://github.com/jakobhviid/vox-nubis/releases/tag/v2.0.0-build.202612252007">its notes and files</a></p><pre><code>brew install --cask jakobhviid/tap/vox-nubis@beta</code></pre>
+</section>
+
+<section>
+  <h2>Mac</h2>
+  <p class="when">Release 1.2.0, 25 December 2026: <a href="https://github.com/jakobhviid/vox-nubis/releases/tag/v1.2.0">its notes and files</a></p><p><a class="button" href="https://github.com/jakobhviid/vox-nubis/releases/download/v1.2.0/vox-nubis-1.2.0.dmg">Download for the Mac</a></p><p>For macOS 26 or later, on Apple silicon, signed and notarized. Open the disk image and drag Vox Nubis into Applications; it updates itself. Or with Homebrew:</p><pre><code>brew install --cask jakobhviid/tap/vox-nubis</code></pre><p class="when">Beta 2.0.0 (build 202612252007), 25 December 2026: <a href="https://github.com/jakobhviid/vox-nubis/releases/tag/v2.0.0-build.202612252007">its notes and files</a></p><p><a href="https://github.com/jakobhviid/vox-nubis/releases/download/v2.0.0-build.202612252007/vox-nubis-2.0.0-202612252007.dmg">The beta’s disk image</a>, or <code>brew install --cask jakobhviid/tap/vox-nubis@beta</code>. A beta updates itself to the next beta or release.</p>
+</section>
+
+<footer>
+  <p>The source, the issues and every release: <a href="https://github.com/jakobhviid/vox-nubis">github.com/jakobhviid/vox-nubis</a>.</p>
+  <p>Vox Nubis is an independent, unofficial project. It is not affiliated with, endorsed by, or sponsored by
+    Nextcloud GmbH. “Nextcloud” and “Nextcloud Talk” are used only to describe the server this software works with,
+    and remain the marks of their owner.</p>
+</footer>
+</body>
+</html>
