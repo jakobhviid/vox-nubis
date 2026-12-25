@@ -1141,8 +1141,11 @@ server before the next:
        them, as `SystemMessage::getFileFromShare` does), and the core's `forward::Forwarded` withholds a file without
        the share bit: the rest goes, and "{file} was not shared: its owner does not let it be shared." is said (a
        toast on Linux, the Mac's forward problems), alone when nothing else was to go; Linux's dragged file card
-       carries whether it may be shared. Checked by the tests (talk-api, the core, Linux's drag payload); not yet in
-       the apps against the lab (planned with the 1.2.0-beta.4 checks).
+       carries whether it may be shared. Checked by the tests (talk-api, the core, Linux's drag payload), and on Linux
+       against the lab in the internal build before 1.2.0-beta.4 (a read-only file withheld and said, a shareable
+       one forwarded; Linux's dragged bubble in the core sweep). The Mac's not checked against the lab. Open: Forward…
+       on a message whose only file is withheld opens the dialog with nothing named in it and says why only after
+       Forward is pressed; better said when the dialog opens.
      - **Not checked:** VoiceOver (a drop has no accessible path but Forward…, as on Linux), several files at once, a
        picture or link dragged from Safari, a row in a conversation window's sidebar (none has one), a drop while the
        account is signed out.
