@@ -270,6 +270,9 @@ struct FavoritesGrid: View {
     @Environment(\.appearsActive) private var appearsActive
     /// The grid's width, which sizes the pictures.
     @State private var width: CGFloat = 0
+    /// The tile the pointer last entered, whose menu a right click opens. The grid is one row of the sidebar's list,
+    /// and AppKit's table asks that row for one menu: a menu on each tile gave the first tile's for all of them.
+    @State private var pointed: String?
 
     /// The pictures' sizes: the narrowest sidebar's, the widest's, and the step between.
     static let pictureRange: ClosedRange<CGFloat> = 56...80
@@ -295,6 +298,11 @@ struct FavoritesGrid: View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Self.columnSpacing), count: 3), spacing: 10) {
             ForEach(favorites, id: \.token) { row in
                 tile(row, size: size)
+            }
+        }
+        .contextMenu {
+            if let row = favorites.first(where: { $0.token == pointed }) {
+                RowMenu(row: row, list: list, canArchive: canArchive, openInWindow: openInWindow, leave: leave)
             }
         }
         .padding(.horizontal, Self.horizontalPadding)
@@ -334,8 +342,9 @@ struct FavoritesGrid: View {
             list.selection = row.token
             focused.wrappedValue = true
         }
-        .contextMenu {
-            RowMenu(row: row, list: list, canArchive: canArchive, openInWindow: openInWindow, leave: leave)
+        // Only entering sets it: leaving as the menu opens would change the open menu's conversation.
+        .onHover { inside in
+            if inside { pointed = row.token }
         }
         .modifier(RowDrop(token: row.token, list: list, round: true))
         .draggable(row.token)
