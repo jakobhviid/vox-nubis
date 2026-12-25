@@ -209,9 +209,15 @@ impl Default for Alerting {
 }
 
 impl Alerting {
-    /// Whether an incoming call's ring plays, with the account's status as last known.
-    pub fn rings(&self, status: Option<StatusType>) -> bool {
-        self.call_sound.plays(status) && !(self.focused && self.call_sound == SoundChoice::UnlessDoNotDisturb)
+    /// Whether an incoming call's ring plays, with the account's status as last known. An important conversation's
+    /// rings through do not disturb and a Focus too, unless the ring is off (Never), as Talk makes its call
+    /// notification a priority one.
+    pub fn rings(&self, status: Option<StatusType>, important: bool) -> bool {
+        match self.call_sound {
+            SoundChoice::Never => false,
+            _ if important => true,
+            _ => self.call_sound.plays(status) && !(self.focused && self.call_sound == SoundChoice::UnlessDoNotDisturb),
+        }
     }
 }
 
@@ -564,10 +570,19 @@ mod tests {
     #[test]
     fn a_focus_silences_the_ring_only_where_do_not_disturb_would() {
         let focused = Alerting { focused: true, ..Alerting::default() };
-        assert!(!focused.rings(None), "Unless a Focus or Do Not Disturb");
-        assert!(Alerting { call_sound: SoundChoice::Always, ..focused }.rings(None));
-        assert!(Alerting::default().rings(Some(StatusType::Online)));
-        assert!(!Alerting::default().rings(Some(StatusType::Dnd)));
+        assert!(!focused.rings(None, false), "Unless a Focus or Do Not Disturb");
+        assert!(Alerting { call_sound: SoundChoice::Always, ..focused }.rings(None, false));
+        assert!(Alerting::default().rings(Some(StatusType::Online), false));
+        assert!(!Alerting::default().rings(Some(StatusType::Dnd), false));
+    }
+
+    #[test]
+    fn an_important_conversations_ring_sounds_through_do_not_disturb() {
+        let focused = Alerting { focused: true, ..Alerting::default() };
+        assert!(focused.rings(None, true), "through a Focus");
+        assert!(Alerting::default().rings(Some(StatusType::Dnd), true), "through do not disturb");
+        let never = Alerting { call_sound: SoundChoice::Never, ..Alerting::default() };
+        assert!(!never.rings(Some(StatusType::Online), true), "unless the ring is off");
     }
 
     #[test]

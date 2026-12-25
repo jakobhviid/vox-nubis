@@ -5,7 +5,8 @@
 //! **Rules.**
 //! - A call may ring when a conversation's call starts, after the first list (what was on before the app ran does not
 //!   ring), also when one call ended and the next began between two lists (its start time differs). Archived
-//!   conversations ring too.
+//!   conversations ring too. The chat's notification level does not matter, Off included: calls follow their own
+//!   switch (`notificationCalls`), as Talk's call notifications do.
 //! - **The gate** ([`ring_decision`]): a call does not ring when the account started it (on any device, also when it
 //!   left again), when the account is in it on another device, when it is silent, when it is a file's conversation,
 //!   when its calls are turned off, or when this client is in it. Talk makes no call notification for any of these.
@@ -84,7 +85,7 @@ pub enum Quiet {
     Silent,
     /// The conversation of a file: Talk never rings for those.
     FileConversation,
-    /// Its calls are turned off (`notificationCalls`), or its notifications are.
+    /// Its calls are turned off (`notificationCalls`).
     CallsOff,
     /// It ended before it could ring.
     Over,
@@ -95,7 +96,7 @@ pub enum Quiet {
 /// whether the chat shows the account started, joined or left this call ([`stopped_by_the_account`]), which a stop
 /// needs before it counts as "in it elsewhere". Unknown is no reason to hold a call back.
 pub fn ring_decision(conversation: &Conversation, own_user: &str, start: Option<&Message>, state: Option<Ringing>, account_acted: bool) -> Result<(), Quiet> {
-    if conversation.notification_calls == 0 || conversation.notification_level == 3 {
+    if conversation.notification_calls == 0 {
         return Err(Quiet::CallsOff);
     }
     if conversation.object_type == "file" {
@@ -517,14 +518,23 @@ mod tests {
         let mut ringer = Ringer::default();
         let now = Instant::now();
         listed(&mut ringer, &[conversation("quiet", false)], None, now, 0);
-        let mut off = conversation("off", true);
-        off.notification_level = 3;
         let mut no_calls = conversation("no-calls", true);
         no_calls.notification_calls = 0;
         let mut here = conversation("here", true);
         here.participant_flags = talk_api::signaling::flags::IN_CALL;
-        let changes = listed(&mut ringer, &[off, no_calls, here, conversation("mine", true)], Some("mine"), now, 0);
+        let changes = listed(&mut ringer, &[no_calls, here, conversation("mine", true)], Some("mine"), now, 0);
         assert!(rings(&changes).is_empty(), "{changes:?}");
+    }
+
+    #[test]
+    fn calls_ring_with_chat_notifications_off() {
+        let mut ringer = Ringer::default();
+        let now = Instant::now();
+        let mut off = conversation("off", false);
+        off.notification_level = 3;
+        listed(&mut ringer, std::slice::from_ref(&off), None, now, 0);
+        off.has_call = true;
+        assert_eq!(rings(&listed(&mut ringer, std::slice::from_ref(&off), None, now, 0)), ["off"], "Talk rings by the Calls switch alone");
     }
 
     #[test]

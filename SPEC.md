@@ -1008,7 +1008,11 @@ holds a status code, a URL, a library's words or an "Error:".
     Linux and the first own tone on the Mac, and the log says so. The ring loops (each own tone has its own pause)
     while the call rings, on the chosen speakers on the Mac, as the Ring setting and the status allow.
 - One sound for however many conversations alert at once.
-- A conversation marked important sounds through do not disturb too, unless sounds are off (Never).
+- A conversation marked important sounds through do not disturb too, unless sounds are off (Never); so does its
+  call's ring, through do not disturb and a Focus on the Mac, unless the ring is off (Never), as Talk makes an
+  important conversation's call notification a priority one.
+- Calls ring by the conversation's Calls switch alone, whatever its messages' level, Off included, as Talk's call
+  notifications do.
 - A call rings while its notification shows, until the person joins it here, dismisses it, or it ends; at most 45
   seconds. With its sound off it rings silently, ending the same way (its dialog goes with it). Where the server has `call-notification-state-api`, the app asks whether it should still
   ring every 2 seconds, as Talk's own clients do, and at once when the conversation's chat says someone joined or left

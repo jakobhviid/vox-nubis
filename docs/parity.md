@@ -27,15 +27,15 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 236 | 234 |
+| Built | 237 | 235 |
 | Partly | 1 | 12 |
 | Not built | 14 | 21 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 4 | 8 |
+| Of the built, unchecked | 5 | 9 |
 
-Of the 285 rows, 155 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+Of the 286 rows, 156 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 27 are **not yet** (a step brings it), 98 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
@@ -538,6 +538,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | A message's sound | Built (a setting) | Built [3] | on purpose |
 | The ring's sound: a ringtone | Built [4] | Built [4] | on purpose (the default) |
 | Do Not Disturb or a Focus | Built (the status) | Built (the Focus) | |
+| An important conversation's ring through Do Not Disturb | Built (unchecked) | Built (unchecked) | |
 | Messages and rings at once (Client Push) | Built | Built [8] | |
 | A notification while not running | Not built | Not built | (M1: push proxy) |
 

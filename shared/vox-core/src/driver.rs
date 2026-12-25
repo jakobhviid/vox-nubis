@@ -790,7 +790,7 @@ impl AccountDriver {
                 }
                 let calling = state.calls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string());
                 let change = state.ringer.checked(&conversation, &own_user, answer, account_acted, calling.as_deref(), Instant::now());
-                change.map(|change| (change, alerting.rings(state.own_status)))
+                change.map(|change| (change, alerting.rings(state.own_status, conversation.is_important)))
             };
             let Some((RingChange::Ring { conversation }, audible)) = ring else { return };
             driver.tell(vec![AccountEvent::Ring { conversation, audible }]);

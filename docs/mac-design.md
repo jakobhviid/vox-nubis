@@ -1114,7 +1114,7 @@ conversation, a sensitive conversation's without its text.
   Center until the ring ends.
 - **The Focus status** is asked for right after notifications, at the first connection, and a Dev build without the
   entitlement gets it (`INFocusStatusCenter` authorized on the VM): with Ring set to "unless Do Not Disturb", a Focus
-  keeps the ring quiet.
+  keeps the ring quiet, unless the conversation is important (the core's `Alerting::rings`).
 - **The account's name as subtitle** is not built: the Mac has one account.
 
 ### An incoming call
