@@ -69,7 +69,7 @@ impl Conversation {
     }
 
     /// A message dragged onto another conversation's row: all of it as Forward… sends it, or with `file` (its id)
-    /// that one file alone, dragged from its card (ROADMAP.md, "Drag and drop", cases 8 and 9).
+    /// that one file alone, dragged from its card (DESIGN.md, "Drag and drop": a bubble that is only a file).
     pub async fn pass_on(&self, id: i64, file: Option<String>, target: String) -> Result<ForwardOutcome, BridgeError> {
         if target == self.inner.token {
             return Ok(ForwardOutcome { said: None, problems: Vec::new(), reached: 0 });

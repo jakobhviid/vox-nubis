@@ -4,7 +4,7 @@ The design of the palette (⌘K / Ctrl+K), its message mode (⌘⇧K / Ctrl+Shif
 both apps, December 2026. Being built, Linux first; ROADMAP.md says how far. It works out what the maintainer agreed
 in conversation on 2026-12-23
 (ROADMAP.md, M3, step 5b, "The palette and keyboard areas (both apps)"); those decisions are taken as given here, and
-where this document thinks one is wrong it says so in ROADMAP.md's "For the maintainer" list, not by changing it.
+where this document thinks one is wrong it says so in ROADMAP.md's "Waiting for the maintainer" list, not by changing it.
 Each choice says why, so it can be argued with.
 
 Claims about other products are from their own documentation, fetched on 2026-12-23, unless marked otherwise.
@@ -437,8 +437,8 @@ can write) but match and rank the same way, so the same text never gives differe
 
 ### The Forget button
 
-- In Privacy (both apps): **Forget What Go To Has Learned** (the name follows the palette's, ROADMAP.md, "For the
-  maintainer"), subtitle "The order Go To learned from what you picked. Kept only on this device."
+- In Privacy (both apps): **Forget What Go To Has Learned** (the name follows the
+  palette's), subtitle "The order Go To learned from what you picked. Kept only on this device."
 - It asks first, then empties the store; the empty list shows the first-run order again.
 - The store is per device, not per account, in the app's own data folder. Sign Out keeps it, dropping the places of
   the account that left (their ids carry the account); Forget empties all of it.

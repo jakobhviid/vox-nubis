@@ -128,6 +128,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo check -p talk-api -p vox-core --no-default-features --target aarch64-apple-darwin   # the core stays portable
 python3 -I po/i18n.py check                                                                # the translations
+python3 -I ci/docs-check.py                                                                # the docs' references
 ```
 
 The third line needs `rustup`, which Fedora's Rust lacks; a build runs it in a `rust:1` container (`ci/release.sh

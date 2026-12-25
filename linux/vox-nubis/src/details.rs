@@ -891,7 +891,7 @@ impl Details {
         );
     }
 
-    /// A picture dropped on the avatar becomes the conversation's (ROADMAP.md, "Drag and drop").
+    /// A picture dropped on the avatar becomes the conversation's (DESIGN.md, "Drag and drop").
     fn accept_picture_drops(self: &Rc<Self>, overlay: &gtk::Overlay) {
         let target = gtk::DropTarget::new(glib::Type::INVALID, gtk::gdk::DragAction::COPY);
         target.set_types(&[gtk::gdk::FileList::static_type(), gtk::gdk::Texture::static_type()]);

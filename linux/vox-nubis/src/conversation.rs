@@ -1411,7 +1411,7 @@ impl ConversationView {
         self.root.set_content(Some(&column));
         self.pins_from(&conversation);
 
-        // Dropped on the conversation (ROADMAP.md, "Drag and drop"): files are sent; a link, or text, goes into the
+        // Dropped on the conversation (DESIGN.md, "Drag and drop"): files are sent; a link, or text, goes into the
         // composer, never as a file; a picture dragged as image data (no file) is sent as a picture. Text dropped on
         // the composer itself is GTK's text view's to insert where it lands.
         let formats = gdk::ContentFormatsBuilder::new().add_type(gdk::FileList::static_type()).add_type(gdk::Texture::static_type()).add_type(glib::Type::STRING).build();

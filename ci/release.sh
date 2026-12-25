@@ -316,7 +316,7 @@ gate_in() {
   local work=$1 engine
   echo "clippy, the tests and the catalogs, in the toolbox"
   (cd "$work" && CARGO_TARGET_DIR="$root/target/release-cache/check" in_build_environment bash -c \
-    'cargo clippy -q --workspace --all-targets -- -D warnings && cargo test -q --workspace && python3 -I po/i18n.py check') ||
+    'cargo clippy -q --workspace --all-targets -- -D warnings && cargo test -q --workspace && python3 -I po/i18n.py check && python3 -I ci/docs-check.py') ||
     die "the gate failed"
   echo "the portable crates for macOS (aarch64-apple-darwin), in a container with rustup"
   engine=$(command -v podman || command -v docker) || die "podman or docker checks the portable crates for macOS"

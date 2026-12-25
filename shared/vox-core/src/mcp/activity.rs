@@ -1,8 +1,8 @@
-//! What each agent did, for the AI Agents page (ROADMAP.md: "a list of what each connected agent did, not only how
-//! many are connected"): each connection as an agent, named by its client (the handshake's `clientInfo`, or a
-//! stateless request's), when it came and left, and each tool it called, when, and how it ended. Kept in memory for
-//! this run, the newest agents and their newest calls: the store's agent log (docs/store.md, 10) is where it will be
-//! kept across runs.
+//! What each agent did, for the AI Agents page (SPEC.md, "Vox Nubis for AI agents": a list of what each connected agent
+//! did, not only how many are connected): each connection as an agent, named by its client (the handshake's
+//! `clientInfo`, or a stateless request's), when it came and left, and each tool it called, when, and how it ended.
+//! Kept in memory for this run, the newest agents and their newest calls: the store's agent log (docs/store.md, 10) is
+//! where it will be kept across runs.
 //!
 //! One list for the process, as one app serves one socket; each change counts up [`generation`], so a page that shows
 //! it knows when to draw again without polling.

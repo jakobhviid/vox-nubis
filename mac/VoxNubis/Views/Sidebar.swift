@@ -571,9 +571,9 @@ enum KeyboardNavigation {
     }
 }
 
-/// What a conversation's row takes when something is dropped on it (ROADMAP.md, "Drag and drop", cases 2, 8 and 9), as
-/// Linux's rows do: a message or a file dragged from a timeline is passed on to this conversation (the message as
-/// Forward… sends it, a file shared from the account's files; `Conversation.passOn`, on the core's `forward`), where
+/// What a conversation's row takes when something is dropped on it (DESIGN.md, "Drag and drop", on a conversation's
+/// row), as Linux's rows do: a message or a file dragged from a timeline is passed on to this conversation (the message
+/// as Forward… sends it, a file shared from the account's files; `Conversation.passOn`, on the core's `forward`), where
 /// it went said in passing in the conversation it came from; files, a picture, a link or text from elsewhere open this
 /// conversation and go in as a drop on it would (`ComposerModel.drop`: files sent, a link or text into the
 /// composer). The row lights up in the accent while a drop is over it.

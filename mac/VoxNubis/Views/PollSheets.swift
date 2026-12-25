@@ -1,7 +1,7 @@
 import SwiftUI
 import VoxCore
 
-/// A poll (docs/mac-design.md, "Polls, Breakout Rooms"), as Linux's poll dialog: its question and who made it, the
+/// A poll (docs/mac-design.md, "Polls"), as Linux's poll dialog: its question and who made it, the
 /// options to vote for (one, or several up to its maximum), Vote, and Change Vote once voted; the results as Talk lets
 /// them show (once voted in a public poll, or once it ended), each option's count and share and, where the poll is not
 /// anonymous, who picked it; End Poll for its author or a moderator. Opened from the poll's card, the message's menus

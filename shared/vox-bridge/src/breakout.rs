@@ -1,4 +1,4 @@
-//! Breakout rooms on the Mac (ROADMAP.md, M3, step 8; docs/mac-design.md, "Polls, Breakout Rooms"): the moderator's
+//! Breakout rooms on the Mac (ROADMAP.md, M3, step 8; docs/mac-design.md, "Breakout Rooms"): the moderator's
 //! sheet (make the rooms, place people, open and close them, message them all, see who asks for help, rename and
 //! remove them) and the participant's bar (go to one's room, back to the main room, ask for help), as Linux's dialog
 //! and banner have them.

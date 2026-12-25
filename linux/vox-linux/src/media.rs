@@ -1373,7 +1373,7 @@ mod tests {
         assert_eq!(frame.data.len(), (frame.width * frame.height * 3 / 2) as usize);
     }
 
-    // The cameras people have, as their caps say what they send (the sanity matrix, ROADMAP.md, "First release").
+    // The cameras people have, as their caps say what they send (the first release's sanity matrix of cameras).
 
     fn caps(text: &str) -> gst::Caps {
         init().unwrap();

@@ -397,7 +397,7 @@ The rows behind each are marked **gap** in the tables below.
    the Mac the sidebar's field shows the same engine's rows in place, and ⌘K opens the card. ⌥⌘F focuses the field,
    or message mode where the field does not show.
 2. The Mac's sidebar takes Mail's tokens, both at once; message mode takes the first.
-3. The Mac lacks a row's Details (step 8, ROADMAP.md, "The palette and keyboard areas"); it opens the conversation
+3. The Mac lacks a row's Details (step 8, docs/palette.md); it opens the conversation
    meanwhile. A message found has Show in Conversation and Reply Privately on both (the core's
    `palette::messages::actions`, through the bridge's `Palette.actions` on the Mac).
 4. On the Mac `MenuCommand.notBuilt` would name a missing command's step; it is empty, the call's commands run from Go

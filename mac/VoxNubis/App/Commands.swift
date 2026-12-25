@@ -366,7 +366,7 @@ struct FormatCommands: Commands {
             Button(tr("Bulleted List", comment: "A Format menu item: the selected lines as a bulleted list.")) { composer?.format(.bulletedList) }.disabled(off)
             Button(tr("Numbered List", comment: "A Format menu item: the selected lines as a numbered list.")) { composer?.format(.numberedList) }.disabled(off)
             Divider()
-            // No key: ⌘K is Go To (docs/mac-design.md, "Why these keys").
+            // No key: ⌘K is Go To (docs/mac-design.md, "Go To").
             Button(tr("Link…", comment: "A Format menu item: makes the selected text a link.")) { composer?.format(.link) }.disabled(off)
         }
     }

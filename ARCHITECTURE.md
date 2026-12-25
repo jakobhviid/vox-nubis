@@ -1858,7 +1858,7 @@ in, where the server has a Talk feature, and so on). The Mac's Settings takes th
 Preferences, Appearance offers one of the app icon's four drawings for the desktop's light style (`appIcon`, `tile`
 by default) and one for its dark style (`appIconDark`, `tile-night`), freely: on its tile or without it (`cloud`), by
 day or by night (`-night`) (DESIGN.md, "The icon"), as Verso's App Icon offers a look for each style (Verso's
-ARCHITECTURE.md, "The app icon's designs on Linux", where the alternatives below were weighed). GNOME Shell shows an
+ARCHITECTURE.md, "The app icon's choice", where the alternatives below were weighed). GNOME Shell shows an
 app's icon from its launcher entry, in the dash, the window switcher, the overview and the app grid, and knows the
 window by its app ID, `dev.hviid.VoxNubis`, as that entry's; on Wayland a window has no icon of its own. So the choice
 is made in the entry's `Icon` line (`vox_linux::app_icon`), which names the drawing of the desktop's current style: a
@@ -2190,7 +2190,7 @@ that reaches outside the window has a portal (AGENTS.md, "Keep a Flatpak possibl
 `linux/packaging/flatpak/dev.hviid.VoxNubis.yml`, built as WORKFLOWS.md, "The Flatpak" has it. It is the manifest for
 our own builds, for testing and for the bundle on each release (`vox-nubis-VERSION-BUILD-x86_64.flatpak`,
 "Releases"); Flathub's rules (2026-11) want the maintainer to write the one submitted
-there, and forbid AI tools for it (ROADMAP.md, "First release").
+there, and forbid AI tools for it (ROADMAP.md, "Waiting for the maintainer").
 
 - **The runtime is GNOME's** (`org.gnome.Platform` 51) with the `rust-stable` SDK extension: it has GTK 4.24,
   libadwaita 1.10, GtkSourceView 5, enchant 2 with hunspell's English dictionaries, GStreamer with its PipeWire,

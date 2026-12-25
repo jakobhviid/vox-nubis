@@ -720,7 +720,7 @@ Settings' results, and KDE Plasma's KRunner the same (`search_provider.rs`; docs
 
 ### Drag and drop
 
-What a drag carries (ROADMAP.md, "Drag and drop", lists each case and whether it is checked):
+What a drag carries:
 
 - **On the open conversation:** files are sent, several at once as one dropped (pictures made smaller where that is
   on); a link or text goes into the composer, never as a file; a picture dragged as image data, with no file, is

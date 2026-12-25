@@ -1,7 +1,7 @@
 import SwiftUI
 import VoxCore
 
-/// Breakout Rooms… (Conversation > Breakout Rooms…, Go To; docs/mac-design.md, "Polls, Breakout Rooms"), the
+/// Breakout Rooms… (Conversation > Breakout Rooms…, Go To; docs/mac-design.md, "Breakout Rooms"), the
 /// moderators' sheet, as Linux's dialog: before any rooms, how many and how they are filled (with who goes where when
 /// the moderator places people); once made, open or close them, the rooms asking for help (Dismiss, Join), each room
 /// with who is in it (Rename…, Join), a message to every room, who goes where with Apply Changes, and Remove Breakout
@@ -279,8 +279,8 @@ struct BreakoutRoomsSheet: View {
     }
 }
 
-/// The bar over a breakout room, or over a main room whose rooms are open (docs/mac-design.md, "Polls, Breakout
-/// Rooms"; Linux's banner): what the account's place is, Ask for Help (or Withdraw Request) for a participant in a room,
+/// The bar over a breakout room, or over a main room whose rooms are open (docs/mac-design.md, "Breakout Rooms";
+/// Linux's banner): what the account's place is, Ask for Help (or Withdraw Request) for a participant in a room,
 /// and Back to Main Room, Go to Your Room or Choose a Room. Its words and what it offers are the core's
 /// (`vox_core::breakout::Place::banner`), kept on the timeline's model by `BreakoutBannerLoader`.
 struct BreakoutBar: View {

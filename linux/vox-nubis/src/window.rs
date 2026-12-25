@@ -2707,7 +2707,7 @@ impl Window {
         row.add_controller(source);
     }
 
-    /// What a conversation's row takes when dropped on it (ROADMAP.md, "Drag and drop"): another row, in Manual
+    /// What a conversation's row takes when dropped on it (DESIGN.md, "Drag and drop"): another row, in Manual
     /// order; a file or message from a timeline, passed on to this conversation; and from outside, files, pictures,
     /// links and text, which open the conversation and go in as a drop on it would.
     fn accept_drops(self: &Rc<Self>, row: &gtk::Widget) {

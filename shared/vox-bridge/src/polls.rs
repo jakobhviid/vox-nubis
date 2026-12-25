@@ -1,4 +1,4 @@
-//! Polls on the Mac (ROADMAP.md, M3, step 8; docs/mac-design.md, "Polls, Breakout Rooms"): a poll as the account may
+//! Polls on the Mac (ROADMAP.md, M3, step 8; docs/mac-design.md, "Polls"): a poll as the account may
 //! see it, voting and changing one's vote, ending it, and making one, as Linux's poll dialogs do.
 //!
 //! **The rules are the core's** (`vox_core::polls`): what shows when (results once voted in a public poll, or once

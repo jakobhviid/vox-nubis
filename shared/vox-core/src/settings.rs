@@ -1,4 +1,4 @@
-//! The app's own settings, kept on this device (SPEC.md, "Settings"): one file, `settings.json` in the platform's
+//! The app's own settings, kept on this device (SPEC.md, "Preferences"): one file, `settings.json` in the platform's
 //! config folder, which Linux's Preferences and the Mac's Settings both read and write through here, so a setting the
 //! two apps share is one field with one meaning. A setting only one app has is a field the other leaves alone.
 //!
