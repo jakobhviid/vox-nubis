@@ -9,7 +9,7 @@
 #                                 Comment and Keywords in every language (po/i18n.py desktop)
 #   share/metainfo/               the AppStream metadata
 #   share/gnome-shell/, dbus-1/   GNOME Shell's search provider, and the D-Bus service that starts the app for it
-#   share/krunner/                KRunner's D-Bus runner (the same answers)
+#   share/krunner/                KRunner's D-Bus runner (the same answers), its Comment in every language
 #   share/icons/hicolor/          the app icon and the symbolic one, for the icon theme
 #   share/vox-nubis/icons/        the app's own icons, which the window looks for beside its folder (`add_icon_folders`),
 #                                 and the top bar icon's
@@ -133,8 +133,10 @@ install -D -m 0644 linux/packaging/dev.hviid.VoxNubis.metainfo.xml "$stage/share
 install -D -m 0644 linux/packaging/dev.hviid.VoxNubis.search-provider.ini \
     "$stage/share/gnome-shell/search-providers/dev.hviid.VoxNubis.search-provider.ini"
 install -D -m 0644 linux/packaging/dev.hviid.VoxNubis.service "$stage/share/dbus-1/services/dev.hviid.VoxNubis.service"
-# KRunner's D-Bus runner, the same answers; KRunner reads the user's data folder too.
-install -D -m 0644 linux/packaging/dev.hviid.VoxNubis.krunner.desktop "$stage/share/krunner/dbusplugins/dev.hviid.VoxNubis.desktop"
+# KRunner's D-Bus runner, the same answers, its description in every language; KRunner reads the user's data folder
+# too.
+python3 -I po/i18n.py desktop linux/packaging/dev.hviid.VoxNubis.krunner.desktop "$stage/share/krunner/dbusplugins/dev.hviid.VoxNubis.desktop"
+grep -q '^Comment\[da\]=' "$stage/share/krunner/dbusplugins/dev.hviid.VoxNubis.desktop"
 install -D -m 0644 linux/packaging/icons/dev.hviid.VoxNubis.svg "$stage/share/icons/hicolor/scalable/apps/dev.hviid.VoxNubis.svg"
 install -D -m 0644 linux/packaging/icons/dev.hviid.VoxNubis-symbolic.svg \
     "$stage/share/icons/hicolor/symbolic/apps/dev.hviid.VoxNubis-symbolic.svg"

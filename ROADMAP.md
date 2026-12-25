@@ -723,8 +723,8 @@ Built (`feat/linux-sweep-7`):
   - **The casks could install it** (KRunner reads `~/.local/share/krunner/dbusplugins`, and the bus
     `~/.local/share/dbus-1/services`), with the service's `Exec` written as the desktop entry's is. Recommend: add both
     artifacts to the tap's casks at the next release (the tap is outside this repository).
-  - **Its Comment is English only** (`po/i18n.py desktop` translates the launcher entry alone); it shows in Plasma's
-    search settings. Recommend: run it through `po/i18n.py desktop` too.
+  - **Its Comment goes through `po/i18n.py desktop`** in the tarball and the Flatpak, as the launcher entry's does,
+    with a comment for translators of its own; Danish has it. Not checked: Plasma's search settings showing it.
 - **A tile's name lifts above the controls** while they show over video (DESIGN.md, "The call window"): each tile's
   name, one's own too when it is not the corner tile, rises just above the bar where the bar would cover it, and goes
   back to the tile's foot when the bar hides. Checked in the GNOME VM with a browser peer's camera: the name above the

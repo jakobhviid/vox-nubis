@@ -2741,7 +2741,8 @@ ARCHITECTURE.md says why these). How a translation is made, and the terms, are i
   `po/i18n.py mo` compiles the catalogs; the tarball's script and the Flatpak's manifest both run it, and
   `layout-check.py` holds the two to the same files. The Flatpak keeps its catalogs in the app
   (`separate-locales: false`), as a single-file bundle leaves out the `.Locale` extension they would go to. The desktop
-  entry is written by `po/i18n.py desktop` with its `Comment` and `Keywords` in every language; the metainfo stays
+  entry is written by `po/i18n.py desktop` with its `Comment` and `Keywords` in every language, and KRunner's runner
+  with its `Comment` (which Plasma's search settings show); the metainfo stays
   English, as Verso's does. GTK's and libadwaita's own texts (a search entry's, the About window's headings) come from
   their own catalogs on the system or in the GNOME runtime.
 - **Dates on Linux:** a date's order and marks are a text translated with the others, in GLib's strftime codes (`%e %B

@@ -13,7 +13,8 @@ every platform: one `<language>.po` per language, made from `vox-nubis.pot`, whi
     po/i18n.py apple DIRECTORY    write the Mac's tables into DIRECTORY, <language>.lproj/VoxNubis.strings,
                                   .stringsdict and InfoPlist.strings, for the languages offered and English (the
                                   Mac's build, mac/build-rust.sh)
-    po/i18n.py desktop IN OUT     write the desktop entry IN with its Comment and Keywords in every language, as OUT
+    po/i18n.py desktop IN OUT     write the desktop entry IN with its Comment (and the launcher's Keywords) in every
+                                  language, as OUT: the launcher entry, and KRunner's runner
 
 The text in English is the key (gettext's msgid) on every platform, with a context where one English text has two
 meanings, and `{name}` marks a value filled in at run time. Texts are marked so, with a comment for whoever translates
@@ -91,11 +92,17 @@ SWIFT_LABELS = {"context": "context", "comment": "comment", "one": "text", "othe
 # Names, never translated.
 UNTRANSLATED = {"Vox Nubis", "Vox Nubis for Nextcloud Talk", "Nextcloud", "Nextcloud Talk", "Talk", "RNNoise"}
 
-# The launcher entry, whose Comment and Keywords the tarball and the Flatpak carry in every language (`desktop`).
-DESKTOP_ENTRIES = [ROOT / "linux/packaging/dev.hviid.VoxNubis.desktop"]
-DESKTOP_ENTRY_COMMENTS = {
-    "Comment": "The app's one-line description in the desktop's list of apps and its search, under the name Vox Nubis.",
-    "Keywords": "Words the desktop's app search finds Vox Nubis by. Keep the semicolons: each ends one word or phrase.",
+# The desktop entries the tarball and the Flatpak carry in every language (`desktop`), each with the fields translated
+# and a comment for translators per field: the launcher entry, and KRunner's runner, whose Comment Plasma's search
+# settings show.
+DESKTOP_ENTRIES = {
+    ROOT / "linux/packaging/dev.hviid.VoxNubis.desktop": {
+        "Comment": "The app's one-line description in the desktop's list of apps and its search, under the name Vox Nubis.",
+        "Keywords": "Words the desktop's app search finds Vox Nubis by. Keep the semicolons: each ends one word or phrase.",
+    },
+    ROOT / "linux/packaging/dev.hviid.VoxNubis.krunner.desktop": {
+        "Comment": "KDE Plasma's search settings: what Vox Nubis's search plugin finds, under its name Vox Nubis.",
+    },
 }
 
 # The Mac's Info.plist texts macOS shows itself: its questions for the camera, microphone, Focus and local network, and
@@ -292,10 +299,10 @@ def extract():
         for path in sorted(ROOT.glob(pattern)):
             if not skipped(path):
                 extract_calls(path, kind, found, problems)
-    for entry in DESKTOP_ENTRIES:
+    for entry, comments in DESKTOP_ENTRIES.items():
         for line in desktop_entry_lines(entry):
             key, _, value = line.partition("=")
-            add(found, problems, value, None, None, DESKTOP_ENTRY_COMMENTS[key], f"{entry.relative_to(ROOT)} ({key})")
+            add(found, problems, value, None, None, comments[key], f"{entry.relative_to(ROOT)} ({key})")
     for key, value in info_plist_texts():
         add(found, problems, value, None, None, INFO_PLIST_COMMENTS[key], f"{INFO_PLIST.relative_to(ROOT)} ({key})")
     return found, problems
@@ -308,8 +315,14 @@ def info_plist_texts():
     return [(key, info[key]) for key in info if key in INFO_PLIST_COMMENTS]
 
 
+def desktop_entry_fields(path):
+    """The fields translated in the desktop entry at `path`: its own, else the launcher entry's."""
+    return DESKTOP_ENTRIES.get(Path(path).resolve(), DESKTOP_ENTRIES[ROOT / "linux/packaging/dev.hviid.VoxNubis.desktop"])
+
+
 def desktop_entry_lines(path):
-    return [line for line in path.read_text(encoding="utf-8").splitlines() if line.split("=")[0] in DESKTOP_ENTRY_COMMENTS]
+    fields = desktop_entry_fields(path)
+    return [line for line in path.read_text(encoding="utf-8").splitlines() if line.split("=")[0] in fields]
 
 
 # The catalogs on disk.
@@ -586,11 +599,12 @@ def stringsdict(dictionary):
 
 def command_desktop(source, target):
     translated = catalogs()
+    fields = desktop_entry_fields(source)
     out = []
     for line in Path(source).read_text(encoding="utf-8").splitlines():
         out.append(line)
         key, _, value = line.partition("=")
-        if key in DESKTOP_ENTRY_COMMENTS:
+        if key in fields:
             out += [f"{key}[{language}]={translations[value][0]}"
                     for language, translations in sorted(translated.items()) if translations.get(value)]
     Path(target).parent.mkdir(parents=True, exist_ok=True)

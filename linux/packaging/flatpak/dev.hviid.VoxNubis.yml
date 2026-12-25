@@ -94,8 +94,8 @@ modules:
       # writes the service's Exec as `flatpak run --command=vox-nubis dev.hviid.VoxNubis --search-provider`).
       - install -Dm644 linux/packaging/dev.hviid.VoxNubis.search-provider.ini /app/share/gnome-shell/search-providers/dev.hviid.VoxNubis.search-provider.ini
       - install -Dm644 linux/packaging/dev.hviid.VoxNubis.service /app/share/dbus-1/services/dev.hviid.VoxNubis.service
-      # KRunner's D-Bus runner, exported too.
-      - install -Dm644 linux/packaging/dev.hviid.VoxNubis.krunner.desktop /app/share/krunner/dbusplugins/dev.hviid.VoxNubis.desktop
+      # KRunner's D-Bus runner, exported too, its description in every language.
+      - python3 -I po/i18n.py desktop linux/packaging/dev.hviid.VoxNubis.krunner.desktop /app/share/krunner/dbusplugins/dev.hviid.VoxNubis.desktop
       - desktop-file-validate /app/share/applications/dev.hviid.VoxNubis.desktop
       - appstreamcli validate --no-net /app/share/metainfo/dev.hviid.VoxNubis.metainfo.xml
       - install -Dm644 linux/packaging/icons/dev.hviid.VoxNubis.svg /app/share/icons/hicolor/scalable/apps/dev.hviid.VoxNubis.svg
