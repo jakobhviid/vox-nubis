@@ -67,7 +67,7 @@ msgstr "Ikke logget ind"
 #: shared/vox-core/src/palette/commands.rs:229
 #: mac/VoxNubis/Views/CallWindow.swift:168
 #: mac/VoxNubis/Views/CallWindow.swift:256
-#: mac/VoxNubis/Views/MiniWindow.swift:419
+#: mac/VoxNubis/Views/MiniWindow.swift:425
 msgid "Unmute"
 msgstr "Slå lyden til"
 
@@ -80,7 +80,7 @@ msgstr "Slå lyden til"
 #: linux/vox-nubis/src/prejoin.rs:101
 #: shared/vox-core/src/palette/commands.rs:228
 #: mac/VoxNubis/Views/CallWindow.swift:168
-#: mac/VoxNubis/Views/MiniWindow.swift:419
+#: mac/VoxNubis/Views/MiniWindow.swift:425
 msgid "Mute"
 msgstr "Slå lyden fra"
 
@@ -490,7 +490,7 @@ msgstr "Kameraet kunne ikke starte"
 #: linux/vox-nubis/src/compact.rs:71
 #: linux/vox-nubis/src/compact.rs:208
 #: shared/vox-core/src/mini_call.rs:334
-#: mac/VoxNubis/Views/MiniWindow.swift:400
+#: mac/VoxNubis/Views/MiniWindow.swift:406
 msgid "Recording"
 msgstr "Optager"
 
@@ -563,7 +563,7 @@ msgstr "Livetransskription"
 #: linux/vox-nubis/src/call_window.rs:614
 #: linux/vox-nubis/src/compact.rs:86
 #: linux/vox-nubis/src/preferences.rs:654
-#: mac/VoxNubis/Views/MiniWindow.swift:430
+#: mac/VoxNubis/Views/MiniWindow.swift:436
 #: mac/VoxNubis/Views/SettingsWindow.swift:207
 #: mac/VoxNubis/Views/SettingsWindow.swift:208
 msgid "Stop"
@@ -575,7 +575,7 @@ msgstr "Stop"
 #: linux/vox-nubis/src/call_window.rs:614
 #: linux/vox-nubis/src/compact.rs:86
 #: mac/VoxNubis/App/Commands.swift:500
-#: mac/VoxNubis/Views/MiniWindow.swift:434
+#: mac/VoxNubis/Views/MiniWindow.swift:440
 msgid "Stop Sharing"
 msgstr "Stop deling"
 
@@ -3743,7 +3743,7 @@ msgstr "Mikrofonniveau"
 #: shared/vox-core/src/palette/commands.rs:231
 #: mac/VoxNubis/Views/CallBar.swift:84
 #: mac/VoxNubis/Views/CallWindow.swift:181
-#: mac/VoxNubis/Views/MiniWindow.swift:421
+#: mac/VoxNubis/Views/MiniWindow.swift:427
 msgid "Turn Camera Off"
 msgstr "Slå kameraet fra"
 
@@ -3752,7 +3752,7 @@ msgstr "Slå kameraet fra"
 #: shared/vox-core/src/palette/commands.rs:230
 #: mac/VoxNubis/Views/CallBar.swift:84
 #: mac/VoxNubis/Views/CallWindow.swift:181
-#: mac/VoxNubis/Views/MiniWindow.swift:421
+#: mac/VoxNubis/Views/MiniWindow.swift:427
 msgid "Turn Camera On"
 msgstr "Slå kameraet til"
 
@@ -4453,7 +4453,7 @@ msgstr "Arkiver i stedet"
 #: linux/vox-nubis/src/window.rs:1825
 #: mac/VoxNubis/Views/CallWindow.swift:215
 #: mac/VoxNubis/Views/MainWindow.swift:407
-#: mac/VoxNubis/Views/MiniWindow.swift:449
+#: mac/VoxNubis/Views/MiniWindow.swift:455
 msgid "Leave"
 msgstr "Forlad"
 
@@ -6025,13 +6025,13 @@ msgstr "Del skærm…"
 
 #. A call's button: ask to speak.
 #: shared/vox-core/src/palette/commands.rs:233
-#: mac/VoxNubis/Views/MiniWindow.swift:425
+#: mac/VoxNubis/Views/MiniWindow.swift:431
 msgid "Raise Hand"
 msgstr "Ræk hånden op"
 
 #. A call's button: put one's raised hand down.
 #: shared/vox-core/src/palette/commands.rs:234
-#: mac/VoxNubis/Views/MiniWindow.swift:425
+#: mac/VoxNubis/Views/MiniWindow.swift:431
 msgid "Lower Hand"
 msgstr "Tag hånden ned"
 
@@ -7300,7 +7300,7 @@ msgstr "Søg efter opdateringer…"
 #: mac/VoxNubis/Views/CallWindow.swift:22
 #: mac/VoxNubis/Views/MiniWindow.swift:86
 #: mac/VoxNubis/Views/MiniWindow.swift:89
-#: mac/VoxNubis/Views/MiniWindow.swift:331
+#: mac/VoxNubis/Views/MiniWindow.swift:337
 msgctxt "window"
 msgid "Call"
 msgstr "Opkald"
@@ -7480,7 +7480,7 @@ msgstr "Vis minivindue"
 
 #. The tooltip of a call's red button that leaves the call, with its key.
 #: mac/VoxNubis/Views/CallWindow.swift:214
-#: mac/VoxNubis/Views/MiniWindow.swift:448
+#: mac/VoxNubis/Views/MiniWindow.swift:454
 msgid "Leave (⇧⌘H)"
 msgstr "Forlad (⇧⌘H)"
 
@@ -7882,7 +7882,7 @@ msgid "Leave {name}?"
 msgstr "Forlad {name}?"
 
 #. The small call window's button that opens the call window again.
-#: mac/VoxNubis/Views/MiniWindow.swift:436
+#: mac/VoxNubis/Views/MiniWindow.swift:442
 msgid "Back to Call"
 msgstr "Tilbage til opkaldet"
 

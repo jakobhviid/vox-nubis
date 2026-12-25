@@ -194,10 +194,16 @@ final class CallWindowWatch {
         let names: [Notification.Name] = [NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
                                           NSWindow.didChangeOcclusionStateNotification, NSWindow.didChangeScreenNotification]
         for name in names {
+            // Delivered on the main queue (`queue: .main`), so on the main actor, where a window's identifier is read;
+            // the notification itself stays behind, the window passed over by its identity.
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { note in
-                let isCall = (note.object as? NSWindow)?.identifier?.rawValue.hasPrefix("call") == true
-                guard isCall else { return }
-                Task { @MainActor in CallWindowWatch.shared.update() }
+                guard let window = note.object as? NSWindow else { return }
+                let sender = ObjectIdentifier(window)
+                MainActor.assumeIsolated {
+                    let isCall = NSApp.windows.first { ObjectIdentifier($0) == sender }?.identifier?.rawValue.hasPrefix("call") == true
+                    guard isCall else { return }
+                    CallWindowWatch.shared.update()
+                }
             })
         }
         for name in [NSApplication.didHideNotification, NSApplication.didUnhideNotification] {

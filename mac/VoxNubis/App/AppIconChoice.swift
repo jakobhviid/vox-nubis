@@ -45,7 +45,8 @@ enum AppIconChoice {
         }
     }
 
-    static var isDark: Bool {
+    /// The app's appearance, which AppKit keeps on the main actor.
+    @MainActor static var isDark: Bool {
         NSApplication.shared.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
     }
 
