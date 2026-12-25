@@ -1020,6 +1020,11 @@ list") and in M2 and M4, for the maintainer to decide.
    at the Mac (planned for the maintainer's next session there); then a signed build on the test VM (step 11's
    "Entitlements").
 5. **Built: accessibility, VoiceOver** (step 14, `feat/mac-voiceover`, 2026-12-25): below, step 14, with what is open.
+
+**Released: 1.2.0** (2026-12-25, from `9e6cf8b`, 1.2.0-beta.5's commit), with items 1, 2, 3 and 5; item 4 goes to
+1.2.1, as the maintainer's portal step at the Mac had not happened (agreed beforehand: release without it). Step 15
+has how it was checked.
+
 After 1.2.0: step 13, threads' titles and following, recording a voice message, a preview of one's own screen share.
 
 Each step below says what of it is built and what is still open. The design is `docs/mac-design.md` (second draft, December 2026, after the UX review; its open
@@ -1793,6 +1798,26 @@ server before the next:
       20261224.2106, where Check for Updates is enabled in the app menu. The first launch after `install-release` still
       asked Gatekeeper's "created by the app Safari" question once, although the quarantine was removed; a click on
       Open went on.
+    - **1.2.0 released** (2026-12-25). 1.2.0-beta.4's `macos` job stopped after attaching its disk image: macOS's awk
+      in a UTF-8 locale refused the subject "⌘⌫ forgets a Go To row" in `ci/release-notes.sh`, so `publish` was held
+      back; fixed (awk in the C locale, checked on the build Mac), its draft deleted, its tag left. 1.2.0-beta.5 passed
+      every job. Before it: the internal build on the GNOME VM against the lab (sign-in, a withheld forward and a
+      shared one, a group's ring named, a call with its Chat panel, leaving and 40 s on). On the test VM, 1.2.0-beta.3
+      from `install-release` was offered 1.2.0-beta.5 with the Mac's notes since 1.2.0-beta.3, installed it,
+      relaunched, and About read "Version 1.2.0-beta.5 (20261225.0634)"; Check for Updates enabled. Then 1.2.0 from
+      the same commit: Latest on GitHub, both casks on 1.2.0 with the stable cask's first `on_macos` part, the page's
+      pages job "the Mac 1.2.0, 1 update(s)". The casks then took KRunner's plugin and the search's D-Bus service
+      (Exec rewritten to the prefix's `vox-nubis --search-provider`), checked in the GNOME VM from a tap of the
+      change: installed, the README's GNOME provider file added, GNOME's and KRunner's D-Bus calls both found a
+      conversation through the activated provider, and uninstall took both files away. They reach a 1.2.0 already
+      installed only at the next release or a reinstall.
+    - **Found on the way, open:** `install-release` copies the app by shell, so the first run is translocated
+      (quarantine without a Finder move): `vm.sh quit` and `start` miss it (three instances ran) and Sparkle's Check
+      for Updates is greyed; the check cleared the VM copy's quarantine first. Recommend: `judge` clears the
+      quarantine once Gatekeeper accepted the image, or `quit` matches the translocated path. The update window's
+      and the release's notes are the commit subjects, and some read as the developers' ("Every text of the app
+      through tr()", "One open conversation shown in two places runs on one driver"); recommend subjects written for
+      users where they reach the notes, or a scope that keeps them out.
     - **Not proven yet:** signing in and a conversation on the released build (only the Dev build has); the login item from
       the released build; the stable cask's `on_macos` part (written at the first stable release with the Mac). A
       `workflow_dispatch` dry run needs the workflow on `main`, which it reaches with the next stable release.
