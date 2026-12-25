@@ -43,6 +43,16 @@ struct State {
     filter_shown: Vec<String>,
 }
 
+/// What the window shows, for AI agents (`Window::agents_shown`).
+pub struct AgentsShown {
+    pub open: Option<String>,
+    pub rows: Vec<String>,
+    pub filter: String,
+    pub order: String,
+    pub panels: Vec<String>,
+    pub connection: &'static str,
+}
+
 pub struct Window {
     pub window: adw::ApplicationWindow,
     stack: gtk::Stack,
@@ -227,6 +237,7 @@ impl Window {
         this.add_actions(app);
         crate::search_provider::attach(&this);
         crate::restart::attach(&this);
+        crate::mcp::attach(&this);
         // Times follow the desktop's clock format, redrawn where they show when it changes.
         let weak = Rc::downgrade(&this);
         util::follow_clock_format(move || {
@@ -1393,6 +1404,50 @@ impl Window {
 
     pub fn conversations(&self) -> Vec<Conversation> {
         self.driver.list().all().cloned().collect()
+    }
+
+    /// What AI agents are told the window shows (`crate::mcp`, `vox_core::mcp::views`): the conversation open, the
+    /// rows the sidebar lists in their order, its filter and order, and the panels open beside the conversation.
+    pub fn agents_shown(&self) -> AgentsShown {
+        let state = self.state.borrow();
+        let mut panels = Vec::new();
+        if let Some(details) = state.open.as_ref().and_then(|(_, view)| view.details()) {
+            if details.split().shows_sidebar() {
+                panels.push("details".to_owned());
+                // A page opened from the details (participants, shared items) besides their own first page.
+                if let Some(tag) = details.navigation().visible_page().and_then(|page| page.tag()).filter(|tag| tag != "details") {
+                    panels.push(tag.to_string());
+                }
+            }
+        }
+        AgentsShown {
+            open: state.open.as_ref().map(|(token, _)| token.clone()),
+            rows: state.filter_shown.clone(),
+            filter: state.show.key().to_owned(),
+            order: self.sort_order().key().to_owned(),
+            panels,
+            connection: if self.session().is_none() {
+                "signed-out"
+            } else if self.driver.is_ready() {
+                "connected"
+            } else {
+                "connecting"
+            },
+        }
+    }
+
+    /// The sensitive conversations' rows and favourites' tiles on show, which a picture of the window covers.
+    pub fn sensitive_widgets(&self) -> Vec<gtk::Widget> {
+        let list = self.driver.list();
+        let sensitive = |token: &str| list.get(token).is_some_and(|conversation| conversation.is_sensitive);
+        let rows = self.rows.borrow();
+        let tiles = self.tiles.borrow();
+        rows.iter()
+            .filter(|(token, _)| sensitive(token))
+            .map(|(_, row)| row.row.clone().upcast::<gtk::Widget>())
+            .chain(tiles.iter().filter(|(token, _)| sensitive(token)).map(|(_, tile)| tile.child.clone().upcast::<gtk::Widget>()))
+            .filter(|widget| widget.is_drawable())
+            .collect()
     }
 
     /// Opens a conversation fetched on its own (a breakout room the list has not brought yet): into the list, then

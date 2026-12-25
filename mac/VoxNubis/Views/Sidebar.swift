@@ -192,6 +192,7 @@ struct Sidebar: View {
         ForEach(rows, id: \.token) { row in
             ConversationRowView(row: row, showArchived: searching && row.archived, selected: list.selection == row.token)
                 .tag(row.token)
+                .modifier(AgentCover(token: row.token, sensitive: row.sensitive))
                 .modifier(RowDrop(token: row.token, list: list))
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
                     // As in Mail: a swipe right marks it read or unread.
@@ -326,6 +327,7 @@ struct FavoritesGrid: View {
         .padding(.top, Self.tileInset).padding(.bottom, Self.tileInset - 1)
         .background(RoundedRectangle(cornerRadius: Self.selectionRadius, style: .continuous)
             .fill(emphasized ? Color.accentColor : chosen ? Color(nsColor: .unemphasizedSelectedContentBackgroundColor) : .clear))
+        .modifier(AgentCover(token: row.token, sensitive: row.sensitive))
         .contentShape(.rect)
         .onTapGesture(count: 2) { openInWindow(row.token) }
         .onTapGesture {

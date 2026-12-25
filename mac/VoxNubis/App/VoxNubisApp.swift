@@ -9,7 +9,16 @@ enum Log {
     static let app = Logger(subsystem: "dev.hviid.VoxNubis", category: "app")
 }
 
+/// Vox Nubis's start: the app, or with `--mcp` the stdio server an AI agent starts, which passes its lines to the app
+/// (AgentBridge) and shows no window.
 @main
+enum VoxNubisLaunch {
+    static func main() {
+        if CommandLine.arguments.contains("--mcp") { AgentBridge.run() }
+        VoxNubisApp.main()
+    }
+}
+
 struct VoxNubisApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model = AppModel.shared
@@ -96,6 +105,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Background.shared.start()
         AppIconChoice.applyAtLaunch()
         TextSize.followCommandEquals()
+        // AI agents (Settings, AI Agents): served while it is on. A Dev build's `-aiAgents YES` turns it on, with Allow
+        // Using the Window, as a checking agent's test profile does.
+        if LaunchArguments.current.aiAgents {
+            SettingsModel.shared.change { $0.aiAgents = true; $0.aiAgentsInterface = true }
+        }
+        AgentServer.shared.update()
         // Files fetched to open elsewhere (Open With of a large video fetches it whole) kept to the core's limits.
         let files = TimelineTable.filesFolder
         Task.detached(priority: .background) {

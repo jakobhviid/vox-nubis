@@ -1103,6 +1103,16 @@ says it is `Passive`, which GNOME's AppIndicator extension hides at once.
     same on every device; then Forget What Go To Has Learned ("The order Go To learned from what you picked. Kept only
     on this device.") with a red Forget… button, which asks first ("Forget What Go To Has Learned?", Cancel the
     default) and says it is done in a toast.
+  - **AI Agents** (`applications-science-symbolic`, as Verso's AI page): Let AI Agents Use Vox Nubis, a switch row
+    ("An AI agent you run on this computer, Claude Code for one, can use Vox Nubis through MCP. Sensitive conversations
+    stay hidden from it."), alone while off. On, three groups follow: Allow, with Allow Using the Window (off; what it
+    lets an agent do on its line); Connect an Agent, the command for Claude Code and for any MCP client, each in
+    monospace in a property row with a flat Copy button (a toast, "Command copied"); and Activity ("What each agent
+    did since Vox Nubis started, the newest first. Kept only until it quits."), Connected Now (None, or "{count}
+    agent(s)"), then an expander row per agent, its name and "Connected since 14:05 · 3 calls" or "Came at 14:05, left
+    · 3 calls", opening to its calls, each the tool's name over its time, Failed or Refused at the end where it was.
+    An expander stays open as new calls come. Read and Act are not shown: only switches that do something are
+    (SPEC.md, "Vox Nubis for AI agents").
 
   A page with nothing to show is left out of the sidebar (Privacy always has Forget). It opens on Account with the focus on
   Account in the sidebar, never on Sign Out; Escape closes it, and asked for again while open, it comes to the front.

@@ -104,6 +104,12 @@ struct MainWindow: View {
             }
         })
         .onAppear { KeyboardNavigation.start() }
+        // What AI agents' tools reach (AgentTools): Settings' opener, and whether the details show.
+        .onAppear {
+            AgentControl.shared.openSettings = openSettings
+            AgentControl.shared.detailsShown = detailsShown
+        }
+        .onChange(of: detailsShown) { _, shown in AgentControl.shared.detailsShown = shown }
         // Go To, the glass card over the window (⌘K, ⇧⌘K), in place of a sheet.
         .overlay {
             if goTo.showing { GoToCard(model: goTo) }
@@ -217,6 +223,8 @@ struct ConversationDetail: View {
         .onReceive(NotificationCenter.default.publisher(for: .showThreads)) { note in
             if let row, row.here.threads, note.object as? String == row.token { threadsShown = true }
         }
+        // The main window's Threads popover, for AI agents' get_state (AgentTools).
+        .onChange(of: threadsShown) { _, shown in if !inOwnWindow { AgentControl.shared.threadsShown = shown } }
         // A conversation window's toolbar has other items than the main window's (no sidebar), so it is its own
         // family: AppKit keeps the toolbars of one identifier alike across windows, and asserts when they differ.
         // Three groups, each its own glass (HIG, "Toolbars", item groupings): Threads; the call, whose two buttons

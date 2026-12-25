@@ -450,20 +450,21 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### Vox Nubis for AI agents (MCP), both apps, after 2.0.0
 
-Decided by the maintainer (2026-12-25): Vox Nubis gets MCP; how much is to settle. The plan: Verso's design
-(`verso_core::mcp`, the app serving on its own Unix socket, `vox-nubis --mcp` the stdio server an agent starts;
-Verso's ARCHITECTURE.md, "Verso for AI agents"), our own code, widened:
-- **Off until switched on** in Settings and Preferences, on a page of its own, with tools in groups, each behind its
-  switch:
-  - **Read** (with the main switch): what is open and unread, the list, a conversation's messages before or since a
-    point, search, threads, participants, shared items. Sensitive conversations never reach an agent.
-  - **Act** (its own switch, off): send (into a thread too), react, mark read, set status. Each send confirmed in the
-    app ("Claude Code wants to send to Design review: ... Send / Cancel"), as clients' own confirmation (elicitation)
-    varies. An agent that reads other people's messages and can send is a path for prompt injection to leak a chat,
-    so messages go to the agent marked as untrusted content.
-  - **Interface** (as Verso's): open a conversation, a picture of the window, the log, settings. It also lets our own
-    agents check the Mac app, where Apple events over SSH are forbidden.
-  - A list of what each connected agent did, not only how many are connected.
+Decided by the maintainer (2026-12-25): Vox Nubis gets MCP. The server, the `--mcp` bridge, the AI Agents page with its
+activity list and the Interface group are built on both apps (ARCHITECTURE.md, "Vox Nubis for AI agents"; SPEC.md, the
+same). Left:
+- **Read** (with the main switch, no switch of its own): a conversation's messages before or since a point, search,
+  threads, participants, shared items. Sensitive conversations stay out (`mcp::views`), and messages go marked as
+  untrusted content, as titles do. Learned: the core builds every answer from what each app says it shows
+  (`views::Shown`), so Read's answers belong in the core too, from the account's driver, with the apps only saying
+  which conversation is open.
+- **Act** (its own switch, off): send (into a thread too), react, mark read, set status. Each send confirmed in the
+  app ("Claude Code wants to send to Design review: ... Send / Cancel"), as clients' own confirmation (elicitation)
+  varies. An agent that reads other people's messages and can send is a path for prompt injection to leak a chat.
+  `set_setting` (Verso's) comes with it, behind the same switch, never for the AI Agents page's own settings or the
+  account's; `get_settings` reads only.
+- **The page's switches for those:** Read and Act are not shown until they do something (HIG on both); the page grows a
+  switch for Act then, under Allow.
 - **Add and Remove per client** on that page: the clients found on this computer, each Added, Not added or Added with
   an old path (the app moved), with Add or Remove; only our own `vox-nubis` entry is touched, the file's form and
   comments kept, a backup first. Where a client has its own command, it may do it (`claude mcp add -s user`, `codex mcp
@@ -485,19 +486,28 @@ Verso's ARCHITECTURE.md, "Verso for AI agents"), our own code, widened:
   Developer ID (not the App Store) allows temporary-exception entitlements for each client's configuration path, and
   a deep link or `.mcpb` where a client has one. The Flatpak cannot reach them either: copyable commands, or one file
   through the file chooser portal. The tarball and Homebrew edit directly.
-- **The protocol's revisions:** 2025-11-25 and 2026-07-28 (stateless; HTTP with SSE deprecated), beside the older
-  ones Verso answers (up to 2025-06-18).
 - **Meetings, the maintainer's wish:** an agent can follow a call: its live transcript, where Talk's live
   transcription runs on the server (the conversation's `liveTranscriptionLanguageId`, through the HPB), or one Vox
   Nubis makes from the call's audio; and people ask the agent questions from the conversation (a mention, or a
-  thread), which it answers there through Act.
-- **To settle:** how much of the above (the groups, Add and Remove per client, meetings); a transcript is a recording
-  in all but name, so it follows the recording's consent and shows to everyone in the call (a chat line "Ann's Vox
-  Nubis is transcribing", at least); a local transcript's model (Whisper-class, on the device) and its cost; how an
-  agent waits for questions (a tool that waits for the next message, or MCP resources with subscriptions, which few
-  clients support yet).
-- **Size:** the server and socket from Verso small; Read moderate; Act with confirmation moderate; Add and Remove per
-  client the largest (entitlements, form-keeping edits, tests per client); meetings large, after the rest.
+  thread), which it answers there through Act. To settle: a transcript is a recording in all but name, so it follows
+  the recording's consent and shows to everyone in the call (a chat line "Ann's Vox Nubis is transcribing", at least);
+  a local transcript's model (Whisper-class, on the device) and its cost; how an agent waits for questions (a tool
+  that waits for the next message, or MCP resources with subscriptions, which few clients support yet).
+- **Learned from the first part:**
+  - **Linux's log is thin:** the app writes only errors and warnings to its standard error, so `get_log` there has
+    little (two lines in a check where the Mac had eighty). A log facade in the core (the `log` crate, as the bridge
+    uses), kept in `mcp::log`'s ring at info level, would give Linux what the Mac's unified log gives; the redaction
+    is there already.
+  - **The bridge starting the app answers early:** on the Mac a `get_state` through a bridge that had just started
+    Vox Nubis said `signedIn: false` and `connecting`, as the account was still loading. An answer could wait for the
+    account's first state (a few seconds) before it says signed out.
+  - **The activity list fills with one-call agents** where a client starts a bridge for each call (the lab's
+    `mcp.py` without `+`); real agents keep one. If a client turns out to do that, the page could fold an agent's
+    runs under one name.
+  - **The command shown is the program's own path** (`/opt/vox-nubis/libexec/vox-nubis` from the tarball), which
+    breaks when the app moves or updates to another path; Add and Remove per client is where an old path shows.
+- **Size:** Read moderate; Act with confirmation moderate; Add and Remove per client the largest (entitlements,
+  form-keeping edits, tests per client); meetings large, after the rest.
 
 ## To check
 
@@ -602,6 +612,9 @@ Built, not yet seen where it matters.
 
 ### In the GNOME VM
 
+- AI agents: `vox-nubis --mcp` starting Vox Nubis when it is not running (checked on the Mac only; in the VM the
+  bridge's `incus exec` would end the app it starts: run it from a detached `run-in-session.sh -d`), and a real
+  client (Claude Code) added with the page's command.
 - Breakout rooms: a participant's call following into their room as the rooms open.
 - Threads: one renamed while open in place; going to a message on a server without `chat-get-context` (the place
   dropped, opening at the newest); a reply by someone else seen live in an open thread; a rename the server refuses
@@ -681,6 +694,8 @@ Built, not yet seen where it matters.
 - A Flatpak update leaves the running app as the old version: Flatpak restarts nothing (SPEC.md, "A new version
   installed"). The portal's update monitor (`org.freedesktop.portal.Flatpak`, `CreateUpdateMonitor`, its
   `UpdateAvailable` signal) would let it restart as the cask's does; not built.
+- AI agents: `flatpak run dev.hviid.VoxNubis --mcp` reaching the app's socket in its runtime folder, and saying to
+  open Vox Nubis first where it is not running (SPEC.md, "Vox Nubis for AI agents").
 - Playing videos (whether the codecs extension arrives with the runtime and plays H.264 and VP9), an MJPEG camera, an
   imported ringtone (the file chooser portal), spell checking on a system installation whose languages leave Danish
   out (`flatpak config --set languages`).

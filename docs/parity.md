@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 241 | 241 |
+| Built | 250 | 250 |
 | Partly | 1 | 11 |
-| Not built | 14 | 21 |
+| Not built | 18 | 25 |
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 8 |
 
-Of the 291 rows, 161 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-26 are **not yet** (a step brings it), 99 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
+Of the 304 rows, 168 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+30 are **not yet** (a step brings it), 101 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
 ### The gaps, with a recommendation
@@ -624,8 +624,10 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Stay in the Dock without a Window | N/A | Built | on purpose |
 | Read status, typing privacy | Built | Built | |
 | A language setting | Not built | N/A [7] | on purpose |
+| AI Agents: the switch, Allow Using the Window, the command with Copy | Built | Built | |
+| AI Agents: what each agent did | Built [12] | Built [12] | on purpose |
 
-1. Six tabs in the toolbar (General, Accounts, Notifications, Audio and Video, Appearance, Privacy), the window's
+1. Seven tabs in the toolbar (General, Accounts, Notifications, Audio and Video, Appearance, Privacy, AI Agents), the window's
    height following the tab, the last tab remembered; the rows named by the core's catalog, as Linux's pages are.
 2. The Mac offers Open at Login once, in an alert after the first sign-in, and General has its switch (SMAppService);
    it starts without a window.
@@ -651,6 +653,8 @@ Both take what notifies from the core (`vox_core::notifications`).
 11. Linux's Notifications page and the Mac's Notifications tab list the same own tones under the same identifiers; the
    sound file (at most 30 seconds, refused with the reason otherwise) is copied into the app's data and kept through
    Sign Out. Linux lists the sound theme's first, the Mac the system's ringtones (`docs/mac-design.md`, "Settings").
+12. The core keeps 20 agents and each one's last 100 calls; Linux's page lists them all with 30 calls each, the Mac's
+   the 6 newest with 12 calls each, to keep a Settings pane short (`docs/mac-design.md`, "Settings").
 
 ## Accounts and sign-in
 
@@ -855,3 +859,29 @@ Each platform's own; a row only one platform can have is N/A on the other.
    app's icon opening Go To with the words (DESIGN.md, "The desktop's search"). KRunner has the same answers through
    its D-Bus runner, called on the GNOME VM but not seen in Plasma. Not checked: the Flatpak (its exported files),
    Ubuntu's and Arch's sessions.
+
+## AI agents (MCP)
+
+The running app serves AI agents on its own socket, through `--mcp` (SPEC.md, "Vox Nubis for AI agents"). The core
+holds the protocol, the tools' table and their answers, so both offer the same tools under the same names.
+
+| Feature | Linux | Mac | Why they differ |
+|---|---|---|---|
+| The server in the running app, the `--mcp` bridge starting it | Built [1] | Built | |
+| The protocol: 2026-07-28, and 2025-11-25 to 2024-11-05 | Built | Built | |
+| `get_state`, `list_conversations`, `open_conversation`, `open_settings`, `get_settings` | Built | Built | |
+| `screenshot`, the window alone, sensitive rows covered | Built [2] | Built [2] | |
+| `get_log`, secrets and sensitive tokens taken out | Built [3] | Built [3] | on purpose |
+| Sensitive conversations kept from agents | Built | Built | |
+| Titles marked as untrusted content | Built | Built | |
+| Read: a conversation's messages, search, threads, participants | Not built | Not built | not yet (ROADMAP.md, "Vox Nubis for AI agents") |
+| Act: send, react, mark read, set status, each send confirmed | Not built | Not built | not yet (ROADMAP.md, "Vox Nubis for AI agents") |
+| Add and Remove per client | Not built | Not built | not yet (ROADMAP.md, "Vox Nubis for AI agents") |
+| Meetings: a call's transcript, questions answered | Not built | Not built | not yet (ROADMAP.md, "Vox Nubis for AI agents") |
+
+1. In the Flatpak the bridge starts no window (it would end with the bridge's sandbox) and asks for Vox Nubis to be
+   opened first. Not checked: the Flatpak, and the bridge starting the app on Linux (checked on the Mac).
+2. Linux's is GTK's drawing of the window, the Mac's ScreenCaptureKit's content of the app's own process; neither
+   shows anything else on the screen.
+3. The Mac's is Vox Nubis's unified log of this run, with its info lines; Linux's is what it wrote to its standard
+   error since AI agents were switched on (errors and warnings), as it has no log of its own to read back.

@@ -26,6 +26,9 @@ struct LaunchArguments: Equatable {
     var testCamera = false
     /// The video codecs a call offers in place of the chosen ones (`-codecs h264,vp8`), as Linux's `VOX_NUBIS_CODECS`.
     var codecs: String?
+    /// AI agents on, with Allow Using the Window, kept in the settings as their switches keep them (`-aiAgents YES`):
+    /// a checking agent's test profile (AGENTS.md, "Checking the apps through MCP").
+    var aiAgents = false
 
     /// Reads `arguments`, the process's from the program's path on.
     init(_ arguments: [String]) {
@@ -52,6 +55,7 @@ struct LaunchArguments: Equatable {
         testTone = values["testTone"].flatMap(Double.init).flatMap { $0 > 0 && $0 < 20_000 ? $0 : nil }
         testCamera = yes("testCamera")
         codecs = values["codecs"].flatMap { $0.isEmpty ? nil : $0 }
+        aiAgents = yes("aiAgents")
     }
 
     /// This process's: a Debug build's arguments, nothing in a release.

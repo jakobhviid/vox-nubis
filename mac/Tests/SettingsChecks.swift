@@ -49,7 +49,7 @@ struct SettingsChecks {
 
         // The tabs, in the Mac's order, by its names; the window tags them by the same keys.
         let tabs = settingsTabs()
-        expect(tabs.map(\.title) == ["General", "Accounts", "Notifications", "Audio and Video", "Appearance", "Privacy"], "the tabs: \(tabs.map(\.title))")
+        expect(tabs.map(\.title) == ["General", "Accounts", "Notifications", "Audio and Video", "Appearance", "Privacy", "AI Agents"], "the tabs: \(tabs.map(\.title))")
         let window = (try? String(contentsOfFile: "VoxNubis/Views/SettingsWindow.swift", encoding: .utf8)) ?? ""
         for tab in tabs {
             expect(window.contains(".tag(\"\(tab.key)\")"), "the window has the \(tab.title) tab as \(tab.key)")

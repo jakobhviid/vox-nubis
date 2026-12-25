@@ -1,9 +1,10 @@
 //! Preferences (DESIGN.md, "Sign-in and preferences"): a window with a sidebar of pages beside them, as Verso's and
 //! GNOME Settings have it: Account (the account and Sign Out, the trusted certificates), General (running in the
 //! background, messages), Notifications (with the sounds), Calls, Appearance (the app icon, and the top bar icon's
-//! group) and Privacy (the account's own Talk settings, and forgetting what Go To learned). A page with nothing to
-//! show in this build is left out of the sidebar. It opens on Account with the focus in the sidebar, never on Sign
-//! Out, which asks first (`Window::sign_out`). One at a time: asked again, the open one comes to the front.
+//! group), Privacy (the account's own Talk settings, and forgetting what Go To learned) and AI Agents
+//! (`crate::agents_page`). A page with nothing to show in this build is left out of the sidebar. It opens on Account
+//! with the focus in the sidebar, never on Sign Out, which asks first (`Window::sign_out`). One at a time: asked
+//! again, the open one comes to the front.
 //!
 //! Every row Go To finds is named by its id in `vox_core::settings_rows`, which also gives its title, so the two
 //! cannot drift apart (`every_row_is_in_the_catalog_and_back`). `show_row` opens the window at one: its page, scrolled
@@ -39,7 +40,7 @@ thread_local! {
 }
 
 /// A brief message in the Preferences window while it is open, else in the main window.
-fn toast(window: &Window, message: &str) {
+pub fn toast(window: &Window, message: &str) {
     match TOASTS.with_borrow(glib::WeakRef::upgrade) {
         Some(toasts) => toasts.add_toast(adw::Toast::new(message)),
         None => window.toast(message),
@@ -55,6 +56,7 @@ fn icon(page: Page) -> &'static str {
         Page::Calls => "call-start-symbolic",
         Page::Appearance => "preferences-desktop-appearance-symbolic",
         Page::Privacy => "preferences-system-privacy-symbolic",
+        Page::Agents => "applications-science-symbolic",
     }
 }
 
@@ -115,6 +117,7 @@ pub fn show(window: &Rc<Window>) {
         pages.push((Page::Appearance, page));
     }
     pages.push((Page::Privacy, privacy_page(window)));
+    pages.push((Page::Agents, crate::agents_page::page(window)));
 
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Browse).css_classes(["navigation-sidebar"]).build();
     let stack = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).build();
@@ -1077,7 +1080,7 @@ mod tests {
     /// compiler holds each id written to be one the catalog has.
     #[test]
     fn every_row_is_in_the_catalog_and_back() {
-        let sources = [include_str!("preferences.rs"), include_str!("tray.rs"), include_str!("certificates.rs")];
+        let sources = [include_str!("preferences.rs"), include_str!("tray.rs"), include_str!("certificates.rs"), include_str!("agents_page.rs")];
         let mut named = BTreeSet::new();
         for source in sources {
             let code = source.split("\n#[cfg(test)]").next().unwrap_or_default();

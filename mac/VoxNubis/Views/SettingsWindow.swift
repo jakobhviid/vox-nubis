@@ -32,6 +32,8 @@ struct SettingsWindow: View {
                 .tabItem { Label(settings.tab(.appearance), systemImage: "paintpalette") }.tag("appearance")
             page("privacy") { PrivacySettings(model: model) }
                 .tabItem { Label(settings.tab(.privacy), systemImage: "hand.raised") }.tag("privacy")
+            page("agents") { AgentsSettings() }
+                .tabItem { Label(settings.tab(.aiAgents), systemImage: "sparkles") }.tag("agents")
         }
         .frame(width: 640, height: heights[tab] ?? 420, alignment: .top)
         .onAppear { settings.refresh() }

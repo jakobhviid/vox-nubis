@@ -947,8 +947,8 @@ Why these keys:
 A Settings window (`Settings` scene, ⌘,), made as Verso's is (`AccountSettingsTabs`): tabs in its toolbar, each a
 grouped form with a few settings to a box, each row a title and, where the title says too little, a line under it;
 the window's height following the tab, animated, as the system's settings windows do; the last tab remembered
-(`settings-general.png`, `settings-accounts.png`, `settings-audio-video.png`, `settings-appearance.png`). Six tabs, Linux's pages, in Mac order (General first): General,
-Accounts, Notifications, Audio and Video, Appearance, Privacy.
+(`settings-general.png`, `settings-accounts.png`, `settings-audio-video.png`, `settings-appearance.png`). Seven tabs, Linux's pages, in Mac order (General first): General,
+Accounts, Notifications, Audio and Video, Appearance, Privacy, AI Agents.
 
 - **General:** Background: **Open at Login** ("Messages and calls reach this Mac only while Vox Nubis runs", off until
   the person says yes, in the alert after the first sign-in or here) and **Stay in the Dock without a Window** (on;
@@ -986,6 +986,14 @@ Accounts, Notifications, Audio and Video, Appearance, Privacy.
   rather than the menu bar's black or white).
 - **Privacy:** Share Read Status and Share When You Are Typing, under the line that they are the account's settings in
   Talk, the same on every device. Hidden where the server has neither, and while signed out.
+- **AI Agents** (`sparkles`): Let AI Agents Use Vox Nubis ("An AI agent you run on this Mac, Claude Code for one, can
+  use Vox Nubis through MCP. Sensitive conversations stay hidden from it."), alone while off. On: Allow, with **Allow
+  Using the Window** (off); Connect an Agent, the Claude Code command in a monospaced, selectable line with Copy (which
+  says Copied for a moment), and under it that any agent starts the same program with `--mcp`; Activity, Connected Now
+  (None or the count) and a disclosure group per agent, its name and when it came, whether it left and how many calls,
+  opening to its calls, each the tool's name over its time, Failed or Refused at the end where it was. The six newest
+  agents and each one's twelve newest calls, to keep a Settings pane short (Linux lists all the core keeps). Read and
+  Act are not shown until they do something (SPEC.md, "Vox Nubis for AI agents").
 
 **App Icon,** as Verso's Mac does it (`AppIconChoice`): one look for light mode and one for dark mode, a row each
 (Light Mode, Dark Mode). A row shows the designs side by side at 48 points, **Grey** first and **Sky**, as drawn by the
@@ -1027,7 +1035,7 @@ yet" before the app has asked; the camera's preview says "No camera connected" w
 measured height, in the tab's animated transaction.
 
 Why tabs and not a sidebar: Verso's Settings, which the maintainer holds up, is tabs, and Apple's own apps use tabs up
-to about eight pages; six fit. Accounts is a list inside its tab, as in Mail, so a second account adds no tab. A sidebar, as System Settings has, is for when pages grow past that, as Verso plans
+to about eight pages; seven fit. Accounts is a list inside its tab, as in Mail, so a second account adds no tab. A sidebar, as System Settings has, is for when pages grow past that, as Verso plans
 for its own.
 
 ## More than one account

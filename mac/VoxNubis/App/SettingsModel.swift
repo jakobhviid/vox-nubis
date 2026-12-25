@@ -57,8 +57,9 @@ final class SettingsModel {
             problem = failureFound(.changeSetting, .local)
         }
         Log.app.info("settings: kept")
-        // Stay in the Dock and the menu bar item take effect at once.
+        // Stay in the Dock and the menu bar item take effect at once, and so do AI Agents' switches.
         Background.shared.windowsChanged()
+        AgentServer.shared.update()
     }
 
     /// Reads what may have changed elsewhere: the account's Talk settings and certificates, the login item, whether

@@ -2891,6 +2891,83 @@ windows and does what the design says with them:
 
 ## Across the platforms
 
+### Vox Nubis for AI agents
+
+An AI agent the person runs (Claude Code, or any client of the Model Context Protocol) can use Vox Nubis's window as
+the person does: see what it shows, list the conversations as the sidebar does, open one, open the settings, read the
+settings and the log, and take a picture of a window (SPEC.md, "Vox Nubis for AI agents"). It is Verso's design
+(Verso's ARCHITECTURE.md, "Verso for AI agents"; same maintainer, MIT), our own code. It is also how our own agents
+check the apps where they cannot reach the window: the Mac, where Apple events over SSH are forbidden, and the lab's
+desktop VMs. This first part is the Interface group; Read, Act, Add and
+Remove per client and meetings are the ROADMAP's.
+- **One protocol, the core's:** `vox_core::mcp` answers each line from the agent (JSON-RPC 2.0) and hands a tool's
+  call to the app (`Handled::Call`, with an opaque `Request` the app answers through), whose result it stamps and
+  writes back; the tools' names, descriptions and arguments are its table (`TOOLS`), so both apps offer the same tools
+  under the same names, and each only runs them (`linux/vox-nubis/src/mcp.rs`, the Mac's `AgentTools`, through the
+  bridge's `McpConnection`). What a tool answers is built in the core too (`mcp::views`: the state, the list, the
+  settings), from what each app says it shows (`views::Shown`), so the two answer in one shape.
+- **Two eras of the protocol on one connection:** 2026-07-28 is stateless: a request carries its revision, client and
+  capabilities in `_meta` (`io.modelcontextprotocol/...`), `server/discover` replaces the handshake, results say
+  `resultType: "complete"` and carry the server's identity, and `tools/list` may be cached (`ttlMs` 0 and
+  `cacheScope: private`, as the list changes with the switches). An `initialize` instead makes the connection a
+  2025-11-25 (down to 2024-11-05) one, negotiated as those revisions do. A request with neither is served as the newest
+  of those, leniently, as older clients send. HTTP with SSE is not served: the socket and standard input and output
+  are the only ways in, so nothing listens on the network.
+- **The app serves, and `--mcp` passes lines:** while AI agents are on, the running app (on Linux the application's
+  primary instance; on the Mac the app) listens on a Unix socket of its own, and `vox-nubis --mcp` (on the Mac the
+  app's own binary with `--mcp`) is the stdio server an agent starts: it passes the agent's lines to the socket and the
+  app's back, starting Vox Nubis in the background first where it is not running, and says how to switch it on where
+  it is off. The tools act in the running window; the agent's process holds no account and no state.
+  - **Where the socket is:** on Linux `$XDG_RUNTIME_DIR/vox-nubis/mcp.sock`, the folder 0700 and the socket 0600; in
+    the Flatpak `$XDG_RUNTIME_DIR/app/dev.hviid.VoxNubis/mcp.sock`. On the Mac, `mcp.sock` in the App Group container
+    (`VoxAppGroup` in the Info.plist): the app is sandboxed, and the group container is the one place both the app and
+    its own binary run from a shell reach, with no entitlement added; the socket is 0600 and the app accepts this
+    user's processes alone (`getpeereid`).
+  - **Not chosen: a port on the loopback,** which every local process and user reach, so it would need a token, and
+    on the Mac the network server entitlement.
+- **Off until switched on, and each group behind its switch:** `aiAgents` (Let AI Agents Use Vox Nubis) starts and
+  stops the server; `aiAgentsInterface` (Allow Using the Window) gives the tools. The core decides per request from the
+  switches as they are (`Allowed`), so a switch turned off refuses the next call of an agent already connected, with
+  which switch allows it, and leaves its tools out of the list. Linux follows `settings.json` with a file monitor, so
+  an edit to the file (a checking agent's test profile) switches it as the page does; the Mac follows its settings
+  model, and `-aiAgents YES` turns both on in a Debug build.
+- **Sensitive conversations never reach an agent** (Talk's own mark, the conversation's `isSensitive`): the core
+  leaves them out of the list and counts them (`hidden`), shows one open as hidden, answers opening one as it answers
+  a token it does not list (so an agent cannot tell one from a wrong token), and replaces their tokens in the log. A
+  picture is not taken of the main window while one is open or in the call, and their rows (the list's and the
+  favourites' tiles) are painted over grey where they show: on Linux the window's own `sensitive_widgets`, on the Mac
+  the rows' frames, which each row reports (`AgentCover`).
+- **Untrusted content:** a conversation's title is someone else's words, and a path for prompt injection once agents
+  read and act. An answer holding titles says so first, in a text item, and its data carries `_meta`
+  `dev.hviid.voxnubis/untrusted: true`; the server's instructions say the same. Messages, when Read brings them, go
+  the same way.
+- **A picture is the window alone:** on Linux GTK draws the window into a PNG at its size in points
+  (`WidgetPaintable`). A window keeps no drawing of itself to read (Preferences' came out empty, while the main
+  window's did not), so the picture attaches its paintable, has the window drawn again and reads it once drawn. On the
+  Mac ScreenCaptureKit's content of the current process (`SCShareableContent.currentProcess`), which needs no screen
+  recording permission. Nothing else on the screen is in it.
+- **The log is this run's, with secrets taken out:** on the Mac the unified log of the current process
+  (`OSLogStore`), Vox Nubis's own subsystem; on Linux what the app writes to its standard error, kept in a ring of
+  2000 lines (`mcp::log`) from when AI agents are switched on: the standard error becomes a pipe a thread reads and
+  passes on, which is not done while they are off, as a crash's last words could be left in the pipe. Linux logs
+  little (errors and warnings); the Mac's has the app's info lines too. The core redacts both before an agent reads
+  them (`log::redact`): an `Authorization` header, `password=`, `token=`, `secret=`, a bearer token, JSON password and
+  token fields, a URL's password, an app password's 5x5 form and any run of 32 letters and digits become `[secret]`,
+  and sensitive conversations' tokens `[hidden]`.
+- **The activity is the core's, in memory:** each connection is an agent (`mcp::activity`), named by the client it
+  gives (`clientInfo`'s title or name, cut to 60 characters, control characters dropped), with its calls, their times
+  and how each ended; at most 20 agents (those gone first) and each one's last 100 calls. A counter that moves with
+  every change (`generation`) is what the pages watch to redraw. Not kept on disk: what an agent did belongs to the
+  run that let it, and a log of it on disk would be one more place a title lands.
+- **Where Verso differs, and why:** the page is AI Agents, not AI (it names who uses it); one switch for the window's
+  tools, where Verso has Allow Pictures and Allow Changing Settings, as none of its tools changes anything; no
+  `set_setting` yet, which goes with Act behind its own switch; the 2026-07-28 revision and 2025-11-25 beside Verso's
+  older ones; an activity list per agent, where Verso counts connections; untrusted content marked; sensitive
+  conversations kept out, which Verso has no counterpart of.
+- **Flatpak impact:** none beyond the socket's place: the app's own runtime folder, which `flatpak run
+  dev.hviid.VoxNubis --mcp` reaches from its own sandbox. There the bridge starts no window: one it started would run
+  in the bridge's own sandbox and end with it, so it asks for Vox Nubis to be opened first.
+
 ### Translations
 
 From Verso: gettext catalogs in `po/`, one source for Linux and the Mac, in English and Verso's nine languages

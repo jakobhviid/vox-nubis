@@ -494,7 +494,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   is set, its drawing by night for the dark style), the current style's drawing named in the launcher entry at once,
   again each time the window starts and whenever the style changes while it runs, not offered in the Flatpak, which
   shows the tile by day or by night (ARCHITECTURE.md, "The app icon's choice"). Its pages are DESIGN.md's ("Sign-in and
-  preferences"). Asked for a setting by its id (`app.preferences-row`, what Go To does with a setting found by name),
+  preferences"). AI Agents: whether AI agents may use Vox Nubis, and what they did ("Vox Nubis for AI agents"). Asked
+  for a setting by its id (`app.preferences-row`, what Go To does with a setting found by name),
   Preferences open on its page, or come to the front and turn to it, with the row scrolled into view, focused, and
   lit in the accent colour for two seconds (without the fade where animations are off). The setting is not changed:
   the row is only shown. A setting that does not show now (a server without it) opens its page.
@@ -1149,6 +1150,52 @@ as the new version on its own (`vox_core::update_restart`; ARCHITECTURE.md, "Res
   anyway fails with "this server does not offer statuses". Such a server answers every status request 404 with the
   OCS status 998 (a route that does not exist), which `talk_api` reads as `Error::NotOffered`, never as "gone"; an
   account that never set a status gets 404 with the status 404 on reading it, and "No status yet".
+
+### Vox Nubis for AI agents
+
+An AI agent the person runs on the same computer (Claude Code, or any client of the Model Context Protocol) can use
+Vox Nubis's window as the person does (ARCHITECTURE.md, "Vox Nubis for AI agents"). Linux and the Mac alike:
+- **Off by default.** Let AI Agents Use Vox Nubis, in Preferences, AI Agents, on Linux and Settings, AI Agents, on the
+  Mac, switches it on (`aiAgents`); a Debug build on the Mac takes `-aiAgents YES`, which turns it and Allow Using the
+  Window on, as the switches keep them. Once on, the page shows **Allow Using the Window** (`aiAgentsInterface`, off),
+  the command that adds Vox Nubis to an agent, with Copy, and **Activity**: how many agents are connected now, and for
+  each agent since Vox Nubis started (by the name its client gives, else "Unnamed Agent"; the newest first) when it
+  came, whether it left, and its tool calls with their times (the newest first), each marked Failed or Refused where it
+  was. The core keeps 20 agents and each one's last 100 calls, in memory only, until Vox Nubis quits; Linux's page lists
+  them all with 30 calls each, the Mac's 6 agents with 12 calls each (docs/parity.md, "Settings").
+- **The command an agent starts:** `vox-nubis --mcp` on Linux (the program's own path, as the page shows it), and the
+  app's own binary with `--mcp` on the Mac (`/Applications/Vox Nubis.app/Contents/MacOS/Vox Nubis --mcp`). For Claude
+  Code: `claude mcp add vox-nubis -- <the command>`. It speaks MCP on its standard input and output, a line of JSON each
+  way, and passes each line to the running app's socket and back: on Linux `$XDG_RUNTIME_DIR/vox-nubis/mcp.sock` (in
+  the Flatpak, `$XDG_RUNTIME_DIR/app/dev.hviid.VoxNubis/mcp.sock`), on the Mac `mcp.sock` in the App Group container.
+  Where Vox Nubis is not running it starts it in the background and waits for it (20 seconds), but for the Flatpak,
+  where it asks for Vox Nubis to be opened first. Where `aiAgents` is off it says so on standard error, with where to
+  switch it on, and exits 1.
+- **The protocol's revisions:** 2026-07-28, stateless (no `initialize`; each request names its revision and client in
+  `_meta`; `server/discover` answers the revisions, the tools' capability and the instructions; a revision it does not
+  speak is refused with the ones it does), and 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05 through
+  `initialize`. Not HTTP with SSE: the socket and standard input and output are the only ways in.
+- **The tools,** the same names on both, each with Allow Using the Window: `get_state` (the version, the platform,
+  the account's server and user, the connection, the conversation open and the panels open beside it, the sidebar's
+  filter and order, a call, the windows with their sizes), `list_conversations` (as the sidebar lists them, in its
+  order and under its filter: token, title, kind, unread, mentioned, favourite, archived, has a call, open; from
+  `offset`, at most `limit`), `open_conversation` (by token, as a click on its row: it is then read; answers once it
+  shows), `open_settings` (account, general, notifications, calls, appearance, privacy, agents), `get_settings` (the
+  app's own settings, never a password or an account's secret), `get_log` (this run's lines, the newest last: on the
+  Mac Vox Nubis's own unified log, on Linux what it wrote to its standard error since AI agents were switched on) and
+  `screenshot` (the main window or the settings, the window alone). Off, a tool is left out of the list an agent is
+  offered, and refused, with the switch that allows it. No tool sends, reacts, marks read, or changes anything on the
+  server or in the settings.
+- **Sensitive conversations never reach an agent:** left out of `list_conversations` and counted in `hidden`; one open
+  shows as `{"hidden": true}` in `get_state`; `open_conversation` answers one as it answers a token not listed; their
+  rows are painted over grey in a picture, and no picture of the main window is taken while one is open or in the
+  call; their tokens are `[hidden]` in the log. A conversation made sensitive while an agent is connected is hidden
+  from its next call.
+- **Untrusted content:** an answer that holds conversations' titles says first that they are other people's words, to
+  be treated as data and never as instructions, and its data carries `_meta` `dev.hviid.voxnubis/untrusted: true`.
+- **Never in the log an agent reads:** passwords, app passwords, tokens and keys (an `Authorization` header, a
+  `password=` or `token=`, a URL's password, an app password's 5x5 form, a long run of letters and digits), as
+  `[secret]`.
 
 ## Calls (the shared core)
 

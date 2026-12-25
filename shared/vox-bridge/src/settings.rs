@@ -159,6 +159,9 @@ pub struct AppSettings {
     pub mini_window_corner: MiniCorner,
     pub mini_window_width: i32,
     pub mini_window_display: String,
+    /// AI Agents: Let AI Agents Use Vox Nubis, and Allow Using the Window (`vox_core::mcp`).
+    pub ai_agents: bool,
+    pub ai_agents_interface: bool,
 }
 
 /// A corner of the screen for the mini window (`vox_core::mini_call::Corner`).
@@ -221,6 +224,8 @@ impl From<&Settings> for AppSettings {
             mini_window_corner: vox_core::mini_call::Corner::parse(&settings.mini_window_corner).unwrap_or_default().into(),
             mini_window_width: settings.mini_window_width,
             mini_window_display: settings.mini_window_display.clone(),
+            ai_agents: settings.ai_agents,
+            ai_agents_interface: settings.ai_agents_interface,
         }
     }
 }
@@ -257,6 +262,8 @@ impl AppSettings {
         settings.mini_window_corner = vox_core::mini_call::Corner::from(self.mini_window_corner).key().to_string();
         settings.mini_window_width = self.mini_window_width;
         settings.mini_window_display = self.mini_window_display.clone();
+        settings.ai_agents = self.ai_agents;
+        settings.ai_agents_interface = self.ai_agents_interface;
     }
 }
 
@@ -269,6 +276,7 @@ pub enum SettingsTab {
     AudioAndVideo,
     Appearance,
     Privacy,
+    AiAgents,
 }
 
 impl From<Page> for SettingsTab {
@@ -280,6 +288,7 @@ impl From<Page> for SettingsTab {
             Page::Calls => SettingsTab::AudioAndVideo,
             Page::Appearance => SettingsTab::Appearance,
             Page::Privacy => SettingsTab::Privacy,
+            Page::Agents => SettingsTab::AiAgents,
         }
     }
 }

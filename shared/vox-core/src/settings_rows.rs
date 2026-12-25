@@ -30,12 +30,14 @@ pub enum Page {
     Calls,
     Appearance,
     Privacy,
+    /// AI Agents: whether AI agents the person runs may use Vox Nubis (`crate::mcp`), and what each did.
+    Agents,
 }
 
 impl Page {
-    pub const ALL: [Page; 6] = [Page::Account, Page::General, Page::Notifications, Page::Calls, Page::Appearance, Page::Privacy];
+    pub const ALL: [Page; 7] = [Page::Account, Page::General, Page::Notifications, Page::Calls, Page::Appearance, Page::Privacy, Page::Agents];
     /// The Mac's tabs, in their order: General first, as on the Mac (docs/mac-design.md, "Settings").
-    pub const MAC: [Page; 6] = [Page::General, Page::Account, Page::Notifications, Page::Calls, Page::Appearance, Page::Privacy];
+    pub const MAC: [Page; 7] = [Page::General, Page::Account, Page::Notifications, Page::Calls, Page::Appearance, Page::Privacy, Page::Agents];
 
     /// Its stable name: Linux's stack page and the toast's "Change…" (`preferences::show_page`).
     pub fn key(self) -> &'static str {
@@ -46,6 +48,7 @@ impl Page {
             Page::Calls => "calls",
             Page::Appearance => "appearance",
             Page::Privacy => "privacy",
+            Page::Agents => "agents",
         }
     }
 
@@ -59,6 +62,9 @@ impl Page {
             Page::Calls => to_translate("Calls"),
             Page::Appearance => to_translate("Appearance"),
             Page::Privacy => to_translate("Privacy"),
+            // Translators: the page of Preferences (the Mac's Settings tab) about AI agents, programs such as Claude
+            // Code that the person runs, using Vox Nubis.
+            Page::Agents => to_translate("AI Agents"),
         }
     }
 
@@ -194,6 +200,8 @@ setting_ids! {
     ShareReadStatus = "share-read-status",
     ShareTyping = "share-typing",
     ForgetGoTo = "forget-go-to",
+    AiAgents = "ai-agents",
+    AiAgentsInterface = "ai-agents-interface",
 }
 
 /// A setting Go To finds: its id, page, title, keywords and platforms.
@@ -703,6 +711,34 @@ pub const ROWS: &[SettingRow] = &[
         platforms: BOTH,
         shown: Shown::Always,
     },
+    SettingRow {
+        id: SettingId::AiAgents,
+        page: Page::Agents,
+        // Translators: the main switch of Preferences, AI Agents: AI agents the person runs on this computer (Claude
+        // Code, say) may use Vox Nubis. Vox Nubis is the app's name.
+        title: to_translate("Let AI Agents Use Vox Nubis"),
+        plasma_title: None,
+        mac_title: None,
+        group: None,
+        // Translators: words that find Let AI Agents Use Vox Nubis in Go To, comma separated, as for Sign Out…. MCP
+        // is the Model Context Protocol, by which AI agents use apps.
+        keywords: Some(crate::to_translate_in!("keywords", "mcp, claude, automation")),
+        platforms: BOTH,
+        shown: Shown::Always,
+    },
+    SettingRow {
+        id: SettingId::AiAgentsInterface,
+        page: Page::Agents,
+        // Translators: a switch in Preferences, AI Agents: an AI agent may look at Vox Nubis's window and move about
+        // it (open a conversation, take a picture of the window, read the log).
+        title: to_translate("Allow Using the Window"),
+        plasma_title: None,
+        mac_title: None,
+        group: None,
+        keywords: None,
+        platforms: BOTH,
+        shown: Shown::Always,
+    },
 ];
 
 #[cfg(test)]
@@ -770,7 +806,7 @@ mod tests {
     #[test]
     fn the_macs_titles_and_tabs() {
         let tabs: Vec<&str> = Page::MAC.iter().map(|page| page.title_on(Platform::Mac)).collect();
-        assert_eq!(tabs, ["General", "Accounts", "Notifications", "Audio and Video", "Appearance", "Privacy"]);
+        assert_eq!(tabs, ["General", "Accounts", "Notifications", "Audio and Video", "Appearance", "Privacy", "AI Agents"]);
         assert_eq!(Page::Calls.title_on(Platform::Linux), "Calls");
         assert_eq!(SettingRow::of(SettingId::StartAtLogin).mac(), "Open at Login");
         assert_eq!(SettingRow::of(SettingId::SendPicturesSmaller).mac(), "Send Pictures Smaller");

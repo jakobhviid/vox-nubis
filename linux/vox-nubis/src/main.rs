@@ -1,6 +1,7 @@
 //! Vox Nubis's window on GNOME (DESIGN.md, "The GNOME interface"): GTK 4 and libadwaita over `vox-core`,
 //! `vox-call` and `vox-linux`.
 
+mod agents_page;
 mod app_icon;
 mod application;
 mod areas;
@@ -21,6 +22,7 @@ mod new_conversation;
 mod palette;
 mod people_picker;
 mod person_composer;
+mod mcp;
 mod platform;
 mod player;
 mod poll_dialog;
@@ -52,6 +54,11 @@ use gtk::{gio, glib};
 use vox_core::product;
 
 fn main() -> glib::ExitCode {
+    // The stdio server an AI agent starts (`mcp::pump`): it passes lines to the running window's socket, and is no
+    // application of its own, so it never takes the app's name on the bus.
+    if std::env::args().skip(1).any(|argument| argument == "--mcp") {
+        return mcp::pump();
+    }
     // The person's language for every text, before the first is looked up (ARCHITECTURE.md, "Translations").
     vox_linux::i18n::install();
     // The name desktops show for the app where they do not look it up by its ID: GLib's freedesktop.org notification
@@ -66,6 +73,8 @@ fn main() -> glib::ExitCode {
     app.add_main_option("version", glib::Char::from(0), glib::OptionFlags::NONE, glib::OptionArg::None, "Print the version and exit", None);
     app.add_main_option("restart-for-update", glib::Char::from(0), glib::OptionFlags::NONE, glib::OptionArg::None, "Ask a running Vox Nubis to restart as this version, after its call where one is going, and exit", None);
     app.add_main_option("replacing", glib::Char::from(0), glib::OptionFlags::HIDDEN, glib::OptionArg::Int, "Wait for the version this one replaces to end", Some("PID"));
+    // Taken before the application starts (`mcp::pump`); listed for --help.
+    app.add_main_option("mcp", glib::Char::from(0), glib::OptionFlags::NONE, glib::OptionArg::None, "Be the stdio MCP server an AI agent starts, passing its lines to the running Vox Nubis", None);
     app.connect_handle_local_options(glib::clone!(
         #[strong]
         start_hidden,
@@ -129,6 +138,7 @@ fn main() -> glib::ExitCode {
     });
     app.connect_open(|app, _, _| app.activate());
     let code = app.run();
+    mcp::shut_down();
     // A player closed or a camera that failed just before may still be stopping on a thread of its own
     // (`vox_linux::teardown`): `exit` would run GStreamer's and its drivers' destructors under it, which can abort.
     // It is waited for, briefly; one still stopping then (a camera that went away takes half a minute) is left behind
