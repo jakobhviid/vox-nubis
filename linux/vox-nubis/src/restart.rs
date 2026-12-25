@@ -144,8 +144,13 @@ pub fn ask_running(program: &str) -> glib::ExitCode {
         return glib::ExitCode::SUCCESS;
     }
     let path = object_path();
-    let described = bus.call_sync(Some(product::APP_ID), &path, "org.gtk.Actions", "Describe", Some(&(ACTION,).to_variant()), None, gio::DBusCallFlags::NONE, 5000, gio::Cancellable::NONE);
-    if described.is_ok() {
+    // The app's actions by name: `Describe` answers for one the app does not have too.
+    let has_action = bus
+        .call_sync(Some(product::APP_ID), &path, "org.gtk.Actions", "List", None, None, gio::DBusCallFlags::NONE, 5000, gio::Cancellable::NONE)
+        .ok()
+        .and_then(|reply| reply.child_value(0).get::<Vec<String>>())
+        .is_some_and(|names| names.iter().any(|name| name == ACTION));
+    if has_action {
         let activated = bus.call_sync(
             Some(product::APP_ID),
             &path,

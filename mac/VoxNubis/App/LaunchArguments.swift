@@ -12,6 +12,9 @@ struct LaunchArguments: Equatable {
     var updateFeed: URL?
     /// Look for an update at once, as Check for Updates… does.
     var checkForUpdates = false
+    /// Look for an update at once as Sparkle's scheduled check does, downloading it and installing it on its own
+    /// (`-checkForUpdates background`): the path where an update restarts the app (`UpdateRestart`).
+    var checkInBackground = false
     /// Forget every Keychain item this build kept, and quit: the test VM's reset (`vm.sh reset`).
     var forgetKeychain = false
     /// A folder where each call records its far end, microphone and what it sent, for the echo test plan
@@ -43,6 +46,7 @@ struct LaunchArguments: Equatable {
         updateFeed = values["updateFeed"].flatMap(URL.init(string:)).flatMap { ["http", "https"].contains($0.scheme) ? $0 : nil }
         let yes = { (name: String) in ["yes", "true", "1"].contains(values[name]?.lowercased() ?? "") }
         checkForUpdates = yes("checkForUpdates")
+        checkInBackground = values["checkForUpdates"]?.lowercased() == "background"
         forgetKeychain = yes("forgetKeychain")
         audioDump = values["audioDump"].flatMap { $0.isEmpty ? nil : $0 }
         testTone = values["testTone"].flatMap(Double.init).flatMap { $0 > 0 && $0 < 20_000 ? $0 : nil }

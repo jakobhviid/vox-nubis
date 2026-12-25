@@ -28,6 +28,11 @@ enum Updates {
         if LaunchArguments.current.checkForUpdates {
             controller?.checkForUpdates(nil)
         }
+        if LaunchArguments.current.checkInBackground, let updater = controller?.updater {
+            updater.automaticallyChecksForUpdates = true
+            updater.automaticallyDownloadsUpdates = true
+            updater.checkForUpdatesInBackground()
+        }
     }
 
     /// Reads the feed without a window, where Get Beta Versions has no value yet, so Settings shows its default

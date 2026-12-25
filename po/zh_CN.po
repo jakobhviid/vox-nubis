@@ -3742,27 +3742,27 @@ msgid "Turn Camera On"
 msgstr ""
 
 #. Said by `vox-nubis --restart-for-update` in Homebrew's output after an update, then the error.
-#: linux/vox-nubis/src/restart.rs:162
+#: linux/vox-nubis/src/restart.rs:167
 msgid "Vox Nubis could not be asked to restart"
 msgstr ""
 
 #. Homebrew's output after an update, while the running app is in a call.
-#: linux/vox-nubis/src/restart.rs:172
+#: linux/vox-nubis/src/restart.rs:177
 msgid "Vox Nubis restarts as the new version once the call ends."
 msgstr ""
 
 #. Homebrew's output after an update, the running app restarting.
-#: linux/vox-nubis/src/restart.rs:175
+#: linux/vox-nubis/src/restart.rs:180
 msgid "Vox Nubis is restarting as the new version."
 msgstr ""
 
 #. Homebrew's output after an update, then the error: the old version quit, the new did not start.
-#: linux/vox-nubis/src/restart.rs:191
+#: linux/vox-nubis/src/restart.rs:196
 msgid "Vox Nubis quit, but the new version could not be started"
 msgstr ""
 
 #. Homebrew's output after an update from an older version, which was quit and started again.
-#: linux/vox-nubis/src/restart.rs:199
+#: linux/vox-nubis/src/restart.rs:204
 msgid "Vox Nubis was restarted as the new version."
 msgstr ""
 
@@ -4382,7 +4382,7 @@ msgstr "键盘快捷键"
 
 #. {app} is Vox Nubis.
 #: linux/vox-nubis/src/window.rs:1573
-#: mac/VoxNubis/App/Updates.swift:235
+#: mac/VoxNubis/App/Updates.swift:240
 msgid "About {app}"
 msgstr ""
 
@@ -7548,7 +7548,7 @@ msgid "{date} at {time}"
 msgstr ""
 
 #. The app menu's item, as Sparkle and macOS apps name it.
-#: mac/VoxNubis/App/Updates.swift:241
+#: mac/VoxNubis/App/Updates.swift:246
 msgid "Check for Updates…"
 msgstr ""
 
