@@ -73,8 +73,9 @@ a crate of its own; per account a data and a cache file; `settings.json` stays; 
 memory up to 10 minutes; attendee changes shown at once; the feed as a wake and a take; no HPB room list events in
 3.0; sensitive conversations cached but out of search and agents; Linux's cached list built in stage 2 for both apps;
 the non-person writes as listed; rings from the call notification, Decline local; a federated pair's row chosen per
-pair; messages of a conversation unopened for 90 days dropped from the cache). Stage 0 starts after 2.0.0, beside
-MCP's interface tools (the order below). Where this section and the design differ,
+pair; messages of a conversation unopened for 90 days dropped from the cache). Stage 0, the groundwork, is in
+(ARCHITECTURE.md, "The store"); stage 1, the list and archive state, is next, beside MCP's interface tools (the order
+below). Where this section and the design differ,
 the design is the later word: Client Push names no conversation (only the notifications list's diff does), and the 30
 s list poll stays with Client Push too.
 - **Bugs the design found in the code, fixed by its stage 1** (read, not reproduced): F1, a favourite applied before
@@ -82,6 +83,16 @@ s list poll stays with Client Push too.
   the call, not from the change's end); F2, a held conversation drops the open row's read mark and thread count after
   a setting change, Mark Unread's answer or a fetch after a refusal; F5, a refused change is undone with a full
   list. Details in `docs/store.md`, 1.3.
+- **Left open by stage 0, for the stages that follow:**
+  - *A ticket can be made anywhere* (`IntentTicket::person`): the type makes each write say why, it does not prove
+    who may write. Stage 1, with `act`, makes the intent runner the one place the list's writes get theirs, and
+    `mac/check.py` gains its check for `act(` inside `onChange`, `didSet`, `.task` and observers (Linux's stays a
+    review item).
+  - *`observing_never_writes` covers the account's driver,* not yet the open conversation's (`ConversationDriver`:
+    chat pages, typing and signaling events), whose output moves into the store in stage 4a; add its events there.
+    The HPB's WebSocket messages carry no ticket (signaling, not `talk_api` writes).
+  - *A second list counter:* `CallControls::list_requested` counts lists for the call's end beside the request clock;
+    it becomes the clock with the call manager (stage 4b).
 - **The rest of the plan, below, is the agreed scope the design follows.**
 
 Why: many of the bugs fixed in the
@@ -762,6 +773,11 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
 
 ## Waiting for the maintainer
 
+- **The store's list of writes that are not a gesture's (D11) gained two in stage 0,** both behaviour Vox Nubis had
+  already, found when every write took a ticket (ARCHITECTURE.md, "The store"): the read marker moved after the
+  person sent a message ("sending a message reads the whole conversation"), and a call's own session (joining the
+  conversation for it, its signaling, joining again after its connection came back, letting it go), beside the
+  chat's that the list named. Confirm both, or say which behaviour should go.
 - **File the KDE bug on the notification portal.** Vox Nubis does not meet it for a ringing call, but its other
   notifications go through the portal, and every GTK app in a Flatpak meets it with an urgent one. The report, as
   drafted:

@@ -4,7 +4,8 @@ The design of 3.0.0's first part: one state for each account in the core, which 
 change the person makes as a typed intent, targeted refresh, one persistence layer and the bridge as a feed of
 changes; and what the second part, more than one account, needs from it. Written on 2026-12-25 from the code on
 `develop` (c528c89), Talk's server code (nextcloud/spreed `main`, 26.0.0-dev, read for behaviour only) and the lab's
-Nextcloud 35.0.4. Nothing here is built yet; ROADMAP.md, "3.0.0", says how far it has got.
+Nextcloud 35.0.4. Stage 0 is built (ARCHITECTURE.md, "The store"), with the refinements its section in 11 names;
+ROADMAP.md, "3.0.0", says how far the rest has got.
 
 The scope, the requirements and the order are ROADMAP.md's, agreed with the maintainer on 2026-12-25, and are taken
 as given. Where this document thinks one of them is wrong it says so in section 12 and the report to the
@@ -412,6 +413,10 @@ server has messages newer than the timeline had when it was set (today's `ReadMa
 the leave finished; one made here is present the same way. This is today's `gone_here` and `changed_here`
 (`account_list.rs:68-71`) without holding a whole conversation.
 
+**Built as `Field<T>`** (stage 0): the server's value with the clock its fetch left at, and a `Pending` over it, with
+`change`, `sent`, `answered` (with the answer's value where it carries the field), `failed` and `fetched`. A fetch
+older than the server's value already held does not replace it either.
+
 **Why per field.** Holding a whole conversation (today's `hold_change`) keeps an old unread count, last message and
 call state along with the one field changed (F2), and needs every overlay re-applied after it. Per field, the server's
 snapshot keeps moving under the pending field.
@@ -552,17 +557,20 @@ The non-person writes, the whole list, each written down in ARCHITECTURE.md with
 | Write | Origin | Why it is allowed |
 |---|---|---|
 | Unarchive after the person wrote in an archived conversation, also once a message scheduled here is posted | `Consequence` of the send | SPEC.md, "Archived conversations": writing says it is in use again |
+| The read marker moved to the newest message after the person sent one, from the conversation or a notification's reply | `Consequence` of the send | Sending a message reads the whole conversation (ARCHITECTURE.md, "Chat"); found in stage 0, missing from the first list |
 | Dismissing a conversation's notifications once the person read it | `Consequence` of the read | History and waiting never mark them read |
 | The read marker following what the person has seen | `Person(Seen)` | Seeing on screen while the window is active is the person's act (SPEC.md, "The read marker") |
-| Session state (active, inactive), joining the conversation's room for chat signaling, the status heartbeat, leaving a call on quit, leaves tried again | `Protocol` | Presence and protocol, not state the person changes |
+| Session state (active, inactive), joining the conversation's room for chat signaling and its typing messages, a call's own session (joining the conversation for it, its signaling messages, joining again after its connection came back, letting it go), the status heartbeat, leaving a call on quit, leaves tried again | `Protocol` | Presence and protocol, not state the person changes; a call's join and leave themselves are the person's |
 | Unarchive on New Messages given at connect (B2) | `Protocol(UnarchiveDefault)` | Decided with the maintainer; told once, with Undo (ROADMAP.md, "Waiting for the maintainer") |
 
 **How it is enforced.**
 - **Types.** Server snapshots enter through `apply_*` functions that take `&mut AccountStore` and the answer and
   return what changed; they get no `Client` and no intent queue, so they cannot write. Only `act` enqueues, and only
   the driver's intent runner holds the client's write methods. Talk-api's write methods take an `&IntentTicket`
-  (made by the runner from the intent being sent), so a write without an intent does not compile; the protocol
-  writes have tickets of their own kinds.
+  (made by the runner from the intent being sent), so a write without a ticket does not compile; the protocol
+  writes have tickets of their own kinds. A ticket can be made anywhere (Rust has no visibility across crates
+  narrower than public), so the type makes each write say why, in code a review can grep, rather than proving who
+  may write; stage 1 makes the runner the one place the list's writes get theirs.
 - **Tests.** `observing_never_writes`: the driver against the `counting_server` harness (`driver.rs` tests) fed
   lists, room answers, notifications, push events, chat pages and signaling events, random and recorded, with no
   intent; the server must see no `POST`, `PUT` or `DELETE` but the protocol's (session state, heartbeat), which the
@@ -897,6 +905,12 @@ user, as the analysis did.
   `observing_never_writes` (section 5).
 - **Lab:** `driver_contract` and `conversation_contract` against the lab's Nextcloud.
 - **Risk:** low; the tickets touch many call sites. **Back out:** revert the merge.
+- **As built:** `AccountList`'s `Request.number` stays a count, its reading given by `Request::sent`, so its tests
+  pass byte for byte (a `Clock` in their tuple comparisons would not compile). The tickets are `talk_api::ticket`
+  (`IntentTicket`, `Why`, `ConsequenceRule`, `ProtocolWrite`), which `Origin` maps onto; `Call::start`,
+  `Call::leave` and `Call::leave_answered` take the person's ticket. The replay harness is `driver::replay`, on the
+  account's driver: the conversation's driver joins it in stage 4a. `CallControls` keeps its own list counter until
+  stage 4b.
 
 ### Stage 1: the conversation list and archive state
 

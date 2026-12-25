@@ -1533,6 +1533,9 @@ impl AccountDriver {
 }
 
 #[cfg(test)]
+mod replay;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

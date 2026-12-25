@@ -359,6 +359,12 @@ event never causes a write.
 | A leave the server has not confirmed, told again | `protocol(LeaveAgain)` | The same leave, until Talk confirms it |
 | Unarchive on New Messages given at connect | `protocol(UnarchiveDefault)` | Decided with the maintainer (the review's B2); told once, with the way to the setting |
 
+- **Tested** by the replay harness (`driver::replay`): `observing_never_writes` feeds the account's driver what it
+  observes (lists, conversations fetched again, notifications, Client Push's events, the open conversation's newest
+  messages, the window, the network, the heartbeat's timer) with no intent, in a fixed trace and seeded random ones,
+  while the server's state moves as other devices would move it, against a server that notes every request and a
+  client that notes every ticket: nothing writes but the protocol's (the heartbeat, the Unarchive default), which the
+  test names, each with its ticket. It runs again in every stage, with every new kind of event.
 - **Reviewed:** the adversarial review before each release checks the list above against the tickets made, and that
   the apps make `IntentTicket::person` only in a gesture's handler, never in `onChange`, `didSet`, `.task`, an
   observer or a GTK `notify` signal.
