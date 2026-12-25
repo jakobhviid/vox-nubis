@@ -975,7 +975,11 @@ holds a status code, a URL, a library's words or an "Error:".
   a sensitive conversation); where the platform names the sender itself (the Mac), "Reacted with 👍 to “See you at
   5”" under Ben's name. Talk's notification of a reaction carries the account's own text as its message, never shown
   as if the reactor wrote it. Anything else (an invitation, a reminder) is the server's subject over its message.
-- A notification read or dismissed elsewhere is withdrawn from the desktop, at the next fetch of the list.
+- A notification read or dismissed elsewhere is withdrawn from the desktop, at the next fetch of the list. A
+  conversation read or written in on another device drops its notifications from the server unannounced: once the
+  conversation list shows its read marker moved further (with Client Push, within seconds), the notifications are
+  fetched at once and those at or before the marker withdrawn. A reaction's stays until the conversation is opened,
+  as Talk keeps it.
 - Opening a conversation takes its alerts off the desktop. Reading it dismisses its notifications about what was
   read on the server, on every device.
 - A server without Nextcloud's notifications app alerts nothing.

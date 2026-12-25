@@ -159,7 +159,9 @@ hover bar on two rows.
 - **Move Here** for a call the account is in on another device, Vox to Vox: a signaling message to the account's own
   old session telling it to leave, after Join Here. Talk's phone and web clients cannot follow it, so they keep Join
   Here alone (what 2.0.0 offers, as Talk does). Optional.
-- **The rules that move into the store unchanged,** pure and tested: the ring's gate (`ringing::ring_decision`).
+- **The rules that move into the store unchanged,** pure and tested: the ring's gate (`ringing::ring_decision`), and
+  the notifications a read marker moved elsewhere settles (`notifications::Inbox::settled_by_read`, with
+  `ListChanges::read_further`).
 - **Out of scope:** Talk's own limits (one read marker, no version per conversation, polling where Client Push does
   not run), and decisions of what Vox Nubis may change on the server (the review's B2).
 - **Design requirements, decided with the store:**

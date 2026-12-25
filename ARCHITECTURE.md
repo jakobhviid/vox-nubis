@@ -765,6 +765,11 @@ about what it marked read when it marks the conversation read. What a notificati
 its object type and rich parameters, never from the subject's words, which the server translates into the account's
 language; a reply reads as a message, as Talk gives nothing else to tell it by. A reaction's notification carries the
 account's own text as its message, so it is worded as a reaction and alerts by its own id.
+A read marker moved on another device (read or written in there) drops the notifications at or before it from the
+server's list the next time it is read, with no Client Push event, so Client Push's notifications would stay on the
+desktop until the next timed fetch, 15 minutes on. The conversation list does show the marker
+(`ListChanges::read_further`), so a list whose marker moved further fetches the notifications at once where it
+settles one this device holds (`Inbox::settled_by_read`, a pure rule, which moves into 3.0.0's store unchanged).
 
 **Settings answer the conversation.** Every conversation setting answers the conversation as it is after the change,
 so an app replaces what it holds rather than fetching again. Talk's reasons for a refusal are the error's message

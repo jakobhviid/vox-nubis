@@ -676,12 +676,14 @@ impl AccountDriver {
         };
         let mut events = Vec::new();
         let mut unarchive_due = None;
-        let (capabilities_changed, checks, retries) = {
+        let (capabilities_changed, checks, retries, settled) = {
             let mut state = self.state();
             if state.connection.answered() {
                 events.push(AccountEvent::Banner(state.connection.banner()));
             }
             let changes = state.list.answered(request, fetched);
+            // A read marker moved elsewhere: the server drops the notifications it settles, unannounced.
+            let settled = !state.inbox.settled_by_read(&changes.read_further).is_empty();
             let list = state.list.list();
             // The rings, read off the list: each new call is checked before it rings (`ringing`, "The gate").
             let calling = state.calls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string());
@@ -719,10 +721,13 @@ impl AccountDriver {
                 let archived = list.all().any(|conversation| conversation.is_archived);
                 unarchive_due = state.session.clone().map(|session| (session, archived));
             }
-            (changes.capabilities_changed, checks, retries)
+            (changes.capabilities_changed, checks, retries, settled)
         };
         if capabilities_changed {
             self.refresh_capabilities();
+        }
+        if settled {
+            self.fetch_notifications();
         }
         for (generation, token, client) in retries {
             let driver = self.clone();
@@ -1859,6 +1864,57 @@ mod tests {
         assert!(log.contains(&"GET /ocs/v2.php/apps/spreed/api/v1/chat/mine".to_string()), "the chat read for who started it");
         assert!(!log[..at("event Ring")].contains(&"GET /ocs/v2.php/apps/spreed/api/v1/chat/ben".to_string()), "the list said who started it (the wait on its chat follows the ring)");
         assert_eq!(driver.ringing(), ["ben"]);
+        driver.sign_out();
+    }
+
+    #[tokio::test]
+    async fn a_list_with_a_newer_read_marker_fetches_the_notifications() {
+        fn answer(line: &str) -> (u16, serde_json::Value) {
+            match line {
+                "GET /ocs/v2.php/apps/notifications/api/v2/notifications" => (200, serde_json::json!([])),
+                _ => (404, serde_json::json!({})),
+            }
+        }
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let server = scripted_server(log.clone(), answer).await;
+        let driver = AccountDriver::new(Handle::current(), Arc::new(Noting(log.clone())), Arc::new(MemoryCredentials::default()), "test");
+        let client = Client::new(&server, "test").unwrap().signed_in(talk_api::Credentials { login_name: "ann".into(), app_password: "none".into() });
+        let server_version = talk_api::capabilities::ServerVersion { major: 35, minor: 0, micro: 0, string: "35.0.0".into() };
+        let capabilities = Capabilities { server: server_version, talk: None, reference_api: false, push: None, user_status: None };
+        let account = Account { server: server.clone(), login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), trusted_certificates: Vec::new() };
+        let chat = |id: i64, message: i64| -> talk_api::notifications::Notification {
+            serde_json::from_value(serde_json::json!({
+                "notification_id": id, "app": "spreed", "user": "ann", "datetime": "2026-12-25T15:04:19+00:00", "object_type": "chat",
+                "object_id": format!("t/{message}"), "shouldNotify": true
+            }))
+            .unwrap()
+        };
+        {
+            let mut state = driver.state();
+            state.session = Some(Session { account, client, capabilities, network: NetworkWatch::default() });
+            state.inbox.apply(talk_api::notifications::NotificationsPage::Changed { notifications: vec![chat(1, 11), chat(2, 12)], etag: None }, None);
+        }
+        let read_to = |marker: i64| -> Conversation {
+            serde_json::from_value(serde_json::json!({
+                "id": 1, "token": "t", "type": 2, "displayName": "t", "participantType": 3, "lastActivity": 1, "lastReadMessage": marker
+            }))
+            .unwrap()
+        };
+        let answered = |conversations: Vec<Conversation>| {
+            let request = driver.state().list.request(crate::now_seconds()).unwrap();
+            driver.state().list.back();
+            driver.list_answered(request, request.number, Ok(talk_api::conversations::ConversationList { conversations, talk_hash: None, modified_before: None }));
+        };
+        let fetches = || log.lock().unwrap().iter().filter(|line| *line == "GET /ocs/v2.php/apps/notifications/api/v2/notifications").count();
+        answered(vec![read_to(10)]);
+        answered(vec![read_to(10)]);
+        settle().await;
+        assert_eq!(fetches(), 0, "nothing moved");
+        // Read on another device up to 11: the notification about 11 is settled, and the list is fetched at once.
+        answered(vec![read_to(11)]);
+        settle().await;
+        assert_eq!(fetches(), 1);
+        assert!(log.lock().unwrap().contains(&"event Withdraw".to_string()), "gone from the server: withdrawn here");
         driver.sign_out();
     }
 

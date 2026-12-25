@@ -362,6 +362,10 @@ pub struct ListChanges {
     pub capabilities_changed: bool,
     /// Conversations gone (left, removed, deleted), by token.
     pub removed: Vec<String>,
+    /// Conversations whose read marker the server moved further than the list had it (read or written in on another
+    /// device), with the new marker: the notifications it settles are fetched again
+    /// ([`crate::notifications::Inbox::settled_by_read`]).
+    pub read_further: Vec<(String, i64)>,
 }
 
 impl ConversationList {
@@ -397,6 +401,13 @@ impl ConversationList {
             changes.capabilities_changed = self.talk_hash.as_ref().is_some_and(|known| known != hash);
             self.talk_hash = Some(hash.clone());
         }
+        changes.read_further = fetched
+            .conversations
+            .iter()
+            .filter(|conversation| self.by_token.get(&conversation.token).is_some_and(|known| conversation.last_read_message > known.last_read_message))
+            .map(|conversation| (conversation.token.clone(), conversation.last_read_message))
+            .collect();
+        changes.read_further.sort();
         if since.is_none() {
             let fresh: HashMap<String, Conversation> =
                 fetched.conversations.into_iter().map(|conversation| (conversation.token.clone(), conversation)).collect();
@@ -527,6 +538,18 @@ mod tests {
 
     fn fetched(conversations: Vec<Conversation>, hash: &str) -> Fetched {
         Fetched { conversations, talk_hash: Some(hash.into()), modified_before: Some(1000) }
+    }
+
+    #[test]
+    fn a_read_marker_the_server_moved_further_is_told() {
+        let mut list = ConversationList::default();
+        let read_to = |token: &str, marker: i64| Conversation { last_read_message: marker, ..conversation(token, 1, false) };
+        let first = list.apply(fetched(vec![read_to("a", 10), read_to("b", 10)], "h"), None, 0);
+        assert!(first.read_further.is_empty(), "the first list moves nothing");
+        let changes = list.apply(fetched(vec![read_to("a", 14), read_to("b", 10), read_to("c", 3)], "h"), Some(1), 1);
+        assert_eq!(changes.read_further, vec![("a".to_string(), 14)], "read or written in elsewhere; a new conversation is not");
+        let back = list.apply(fetched(vec![read_to("a", 12)], "h"), None, 2);
+        assert!(back.read_further.is_empty(), "a marker moved back (Mark Unread) settles nothing");
     }
 
     #[test]

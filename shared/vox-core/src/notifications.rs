@@ -126,6 +126,27 @@ impl Inbox {
             .collect()
     }
 
+    /// The notifications that read markers moved elsewhere settle (`read_further`: conversations by token, with their
+    /// new marker, [`crate::conversations::ListChanges::read_further`]): those about a message at or before the marker,
+    /// which the server drops from the list the next time it is read, though no Client Push event says so. Not a
+    /// reaction's, which Talk keeps until the conversation is opened, nor a call's or an invitation's. Where there are
+    /// any, the list is fetched again at once, so they leave the desktop within seconds.
+    pub fn settled_by_read(&self, read_further: &[(String, i64)]) -> Vec<i64> {
+        if read_further.is_empty() {
+            return Vec::new();
+        }
+        self.known
+            .values()
+            .filter(|notification| matches!(notification.kind(), NotificationKind::Message | NotificationKind::Mention))
+            .filter(|notification| {
+                notification.talk_target().is_some_and(|target| {
+                    read_further.iter().any(|(token, marker)| target.token == *token && target.message_id.is_some_and(|message| message <= *marker))
+                })
+            })
+            .map(|notification| notification.notification_id)
+            .collect()
+    }
+
     /// Forgets one dismissed here, so the next list does not withdraw it again.
     pub fn dismissed(&mut self, id: i64) {
         self.known.remove(&id);
@@ -508,6 +529,26 @@ mod tests {
         assert_eq!(inbox.read_up_to("a", 12), vec![1, 2, 3]);
         inbox.dismissed(1);
         assert_eq!(inbox.read_up_to("a", 12), vec![2, 3]);
+    }
+
+    #[test]
+    fn a_read_marker_moved_elsewhere_names_its_notifications() {
+        let mut inbox = Inbox::default();
+        inbox.apply(
+            page(vec![
+                notification(1, "chat", "a/10", true),
+                notification(2, "chat", "a/12", true),
+                notification(3, "room", "a", true),
+                notification(4, "call", "a", true),
+                notification(5, "chat", "b/9", true),
+                reaction(6, "Ben", "👍"),
+            ]),
+            None,
+        );
+        assert_eq!(inbox.settled_by_read(&[("a".into(), 11)]), vec![1], "at or before the marker");
+        assert_eq!(inbox.settled_by_read(&[("a".into(), 12), ("b".into(), 9)]), vec![1, 2, 5]);
+        assert!(inbox.settled_by_read(&[("abc".into(), 700)]).is_empty(), "Talk keeps a reaction's until the conversation is opened");
+        assert!(inbox.settled_by_read(&[]).is_empty());
     }
 
     #[test]
