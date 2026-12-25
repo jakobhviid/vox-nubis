@@ -24,6 +24,7 @@ use vox_core::mcp::{self, views, Allowed, Connection, Handled, Request};
 use vox_core::product;
 use vox_linux::store::Store;
 
+use crate::tasks;
 use crate::window::Window;
 
 thread_local! {
@@ -127,6 +128,7 @@ pub fn sync() {
         follow_stderr(true);
         match start() {
             Ok(server) => {
+                mcp::serving();
                 log::info!("AI agents served at {}", server.path.display());
                 SERVER.with(|slot| slot.replace(Some(server)));
             }
@@ -254,16 +256,22 @@ async fn settle(milliseconds: u64) {
 /// Runs a tool and makes its result for `request`.
 async fn run(request: &Request, tool: &str, arguments: &Value) -> String {
     let Some(window) = window() else { return request.text("Vox Nubis's window is not made yet.", true) };
-    let list = window.driver.list();
     match tool {
-        "get_state" => request.data(&views::state(&shown(&window), &list, product::VERSION), true),
+        "get_state" => {
+            // Right after a start, the account's first state rather than "signed out" while it loads.
+            let driver = window.driver.clone();
+            let _ = tasks::runtime().spawn(async move { mcp::first_state(&driver).await.is_some() }).await;
+            request.data(&views::state(&shown(&window), &window.driver.list(), product::VERSION), true)
+        }
         "list_conversations" => {
+            let list = window.driver.list();
             let shown = window.agents_shown();
             let offset = arguments.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
             let limit = arguments.get("limit").and_then(Value::as_u64).unwrap_or(100) as usize;
             request.data(&views::conversations(&list, &shown.rows, shown.open.as_deref(), offset, limit), true)
         }
         "open_conversation" => {
+            let list = window.driver.list();
             let token = arguments.get("token").and_then(Value::as_str).unwrap_or_default();
             let conversation = match views::openable(&list, token) {
                 Ok(conversation) => conversation.clone(),
@@ -292,7 +300,7 @@ async fn run(request: &Request, tool: &str, arguments: &Value) -> String {
         "get_settings" => request.data(&views::settings(&window.store.settings()), false),
         "get_log" => {
             let lines = arguments.get("lines").and_then(Value::as_u64).unwrap_or(100) as usize;
-            request.text(&mcp::log::text(&mcp::log::kept(), lines, &views::sensitive_tokens(&list)), false)
+            request.text(&mcp::log::text(&mcp::log::kept(), lines, &views::sensitive_tokens(&window.driver.list())), false)
         }
         "screenshot" => screenshot(request, &window, arguments.get("window").and_then(Value::as_str).unwrap_or("main")).await,
         other => request.text(&format!("Vox Nubis on Linux has no tool {other}."), true),

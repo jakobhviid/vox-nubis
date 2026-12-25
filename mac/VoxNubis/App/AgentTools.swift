@@ -54,6 +54,8 @@ struct AgentCover: ViewModifier {
         do {
             switch tool {
             case "get_state":
+                // Right after a start, the account's first state rather than "signed out" while it loads.
+                _ = await account.mcpFirstState()
                 return mcpDataResult(request: request, json: account.mcpState(shown: shown(), version: AgentServer.version), untrusted: true)
             case "list_conversations":
                 let json = account.mcpConversations(shown: list.allRows.map(\.token), open: list.openToken,

@@ -79,6 +79,13 @@ pub fn mcp_log(lines: Vec<String>, count: u32, hidden: Vec<String>) -> String {
     mcp::log::text(&lines, count as usize, &hidden)
 }
 
+/// The app started serving agents: answers in the next seconds wait for the account to load
+/// (`vox_core::mcp::first_state`).
+#[uniffi::export]
+pub fn mcp_serving() {
+    mcp::serving();
+}
+
 /// How a call ended, as the AI Agents page shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum McpOutcome {
@@ -189,6 +196,13 @@ impl Account {
             windows: shown.windows.into_iter().map(|window| views::WindowShown { kind: window.kind, width: window.width, height: window.height, focused: window.focused, conversation: window.conversation }).collect(),
         };
         views::state(&shown, &self.driver.list(), &version).to_string()
+    }
+
+    /// Waits for the account's first state, a few seconds at most (`vox_core::mcp::first_state`): `get_state` right
+    /// after the bridge started the app says signed out only once it is. Whether a session is there.
+    pub async fn mcp_first_state(&self) -> bool {
+        let driver = self.driver.clone();
+        crate::cancellable(None, async move { Ok(mcp::first_state(&driver).await.is_some()) }).await.unwrap_or(false)
     }
 
     /// `list_conversations`' data, as JSON: `shown`, the tokens the sidebar lists now in its order; `open` the one

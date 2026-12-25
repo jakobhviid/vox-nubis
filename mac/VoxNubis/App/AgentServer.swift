@@ -87,6 +87,7 @@ final class AgentServer {
             return
         }
         Log.agents.info("AI agents served at \(path, privacy: .public)")
+        mcpServing()
         _ = fcntl(socket, F_SETFL, fcntl(socket, F_GETFL) | O_NONBLOCK)
         listener = socket
         accepting = Self.accepting(on: socket, queue: queue)

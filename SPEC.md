@@ -1177,7 +1177,9 @@ Vox Nubis's window as the person does (ARCHITECTURE.md, "Vox Nubis for AI agents
   `initialize`. Not HTTP with SSE: the socket and standard input and output are the only ways in.
 - **The tools,** the same names on both, each with Allow Using the Window: `get_state` (the version, the platform,
   the account's server and user, the connection, the conversation open and the panels open beside it, the sidebar's
-  filter and order, a call, the windows with their sizes), `list_conversations` (as the sidebar lists them, in its
+  filter and order, a call, the windows with their sizes; while the account is connecting, or in the first 10
+  seconds after Vox Nubis started serving, it waits up to 5 seconds for the account's first state before it says
+  signed out), `list_conversations` (as the sidebar lists them, in its
   order and under its filter: token, title, kind, unread, mentioned, favourite, archived, has a call, open; from
   `offset`, at most `limit`), `open_conversation` (by token, as a click on its row: it is then read; answers once it
   shows), `open_settings` (account, general, notifications, calls, appearance, privacy, agents), `get_settings` (the

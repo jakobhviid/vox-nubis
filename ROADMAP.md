@@ -498,9 +498,6 @@ same). Left:
   a local transcript's model (Whisper-class, on the device) and its cost; how an agent waits for questions (a tool
   that waits for the next message, or MCP resources with subscriptions, which few clients support yet).
 - **Learned from the first part:**
-  - **The bridge starting the app answers early:** on the Mac a `get_state` through a bridge that had just started
-    Vox Nubis said `signedIn: false` and `connecting`, as the account was still loading. An answer could wait for the
-    account's first state (a few seconds) before it says signed out.
   - **The activity list fills with one-call agents** where a client starts a bridge for each call (the lab's
     `mcp.py` without `+`); real agents keep one. If a client turns out to do that, the page could fold an agent's
     runs under one name.

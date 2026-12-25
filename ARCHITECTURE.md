@@ -2923,6 +2923,10 @@ Remove per client and meetings are the ROADMAP's.
     (`VoxAppGroup` in the Info.plist): the app is sandboxed, and the group container is the one place both the app and
     its own binary run from a shell reach, with no entitlement added; the socket is 0600 and the app accepts this
     user's processes alone (`getpeereid`).
+  - **An answer about the account waits for its first state** (`mcp::first_state`), up to 5 seconds: while
+    connecting is under way, or for 10 seconds after the app starts serving (`mcp::serving`), when the account may
+    not have started yet (the Mac loads it as the app comes up). A bridge that has just started the app otherwise
+    gets `signedIn: false` while the account loads. Signed out for long, it answers at once.
   - **Not chosen: a port on the loopback,** which every local process and user reach, so it would need a token, and
     on the Mac the network server entitlement.
 - **Off until switched on, and each group behind its switch:** `aiAgents` (Let AI Agents Use Vox Nubis) starts and
