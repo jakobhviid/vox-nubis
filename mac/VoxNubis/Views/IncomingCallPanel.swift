@@ -136,7 +136,9 @@ private struct IncomingCallView: View {
             .buttonStyle(.plain)
             .modifier(RoundFill(tint: tint))
             .accessibilityLabel(words)
+            // The button says it: VoiceOver would read the word twice.
             Text(words).font(.caption2).lineLimit(1).fixedSize()
+                .accessibilityHidden(true)
         }
     }
 }

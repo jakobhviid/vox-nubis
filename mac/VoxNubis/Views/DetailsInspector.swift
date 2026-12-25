@@ -71,6 +71,7 @@ private struct DetailsHeader: View {
                 .font(.title3.bold())
                 .multilineTextAlignment(.center)
                 .textSelection(.enabled)
+                .accessibilityAddTraits(.isHeader)
             if !details.description.isEmpty {
                 let isShort = details.description.count <= Self.short && !details.description.contains("\n")
                 Text(details.description)

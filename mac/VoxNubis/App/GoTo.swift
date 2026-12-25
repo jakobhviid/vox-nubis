@@ -185,6 +185,9 @@ final class GoToModel {
     private(set) var announcement: (text: String, serial: Int) = ("", 0)
     /// Asks the field to take the focus.
     var focusSerial = 0
+    /// What had the focus as the card opened: it has it again after the card closes with nothing chosen (Escape), as
+    /// a menu gives the focus back, so VoiceOver and the keyboard go on where they were rather than at the toolbar.
+    @ObservationIgnored private weak var focusBefore: NSResponder?
 
     @ObservationIgnored private let palette: Palette
     @ObservationIgnored private let account: AccountModel
@@ -232,6 +235,7 @@ final class GoToModel {
         aside = nil
         self.filter = filter
         self.mode = mode
+        if !showing { focusBefore = NSApp.keyWindow?.firstResponder }
         showing = true
         if self.text == text { refresh() } else { self.text = text }
         focusSerial += 1
@@ -243,6 +247,14 @@ final class GoToModel {
         showing = false
         stopAsking()
         account.account.paletteSave()
+        // Once the card has gone: where nothing took the focus (the window holds it), it goes back.
+        let before = focusBefore
+        focusBefore = nil
+        DispatchQueue.main.async {
+            guard let view = before as? NSView, let window = view.window, window.isKeyWindow,
+                  window.firstResponder === window || window.firstResponder == nil else { return }
+            window.makeFirstResponder(view)
+        }
     }
 
     // MARK: Ranking

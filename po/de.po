@@ -39,8 +39,8 @@ msgstr ""
 #: linux/vox-nubis/src/call_window.rs:1614
 #: linux/vox-nubis/src/prejoin.rs:135
 #: shared/vox-core/src/settings_rows.rs:546
-#: mac/VoxNubis/Views/CallWindow.swift:402
-#: mac/VoxNubis/Views/CallWindow.swift:544
+#: mac/VoxNubis/Views/CallWindow.swift:405
+#: mac/VoxNubis/Views/CallWindow.swift:549
 msgid "Camera"
 msgstr ""
 
@@ -65,7 +65,7 @@ msgstr ""
 #: linux/vox-nubis/src/prejoin.rs:101
 #: shared/vox-core/src/palette/commands.rs:229
 #: mac/VoxNubis/Views/CallWindow.swift:229
-#: mac/VoxNubis/Views/CallWindow.swift:317
+#: mac/VoxNubis/Views/CallWindow.swift:318
 #: mac/VoxNubis/Views/MiniWindow.swift:438
 msgid "Unmute"
 msgstr ""
@@ -307,7 +307,7 @@ msgstr ""
 #: mac/VoxNubis/Views/BreakoutRooms.swift:56
 #: mac/VoxNubis/Views/BreakoutRooms.swift:62
 #: mac/VoxNubis/Views/CallWindow.swift:67
-#: mac/VoxNubis/Views/CallWindow.swift:579
+#: mac/VoxNubis/Views/CallWindow.swift:584
 #: mac/VoxNubis/Views/CertificateSheet.swift:60
 #: mac/VoxNubis/Views/Composer.swift:189
 #: mac/VoxNubis/Views/ComposerTextView.swift:299
@@ -340,7 +340,7 @@ msgstr "Abbrechen"
 #: linux/vox-nubis/src/certificates.rs:196
 #: linux/vox-nubis/src/details.rs:1307
 #: mac/VoxNubis/Views/BreakoutRooms.swift:59
-#: mac/VoxNubis/Views/DetailsInspector.swift:329
+#: mac/VoxNubis/Views/DetailsInspector.swift:330
 #: mac/VoxNubis/Views/DetailsSheets.swift:21
 #: mac/VoxNubis/Views/NewConversation.swift:270
 #: mac/VoxNubis/Views/SettingsAccounts.swift:146
@@ -375,7 +375,7 @@ msgstr "Umbenennen"
 #: mac/VoxNubis/Views/BreakoutRooms.swift:148
 #: mac/VoxNubis/Views/BreakoutRooms.swift:152
 #: mac/VoxNubis/Views/CallBar.swift:29
-#: mac/VoxNubis/Views/CallWindow.swift:581
+#: mac/VoxNubis/Views/CallWindow.swift:586
 #: mac/VoxNubis/Views/NewConversation.swift:450
 #: mac/VoxNubis/Views/NewConversation.swift:454
 msgid "Join"
@@ -540,7 +540,7 @@ msgstr ""
 #. the subtitle of a call's window while it joins.
 #. The green toolbar button while joining a call.
 #: linux/vox-nubis/src/call_window.rs:574
-#: mac/VoxNubis/App/CallModel.swift:434
+#: mac/VoxNubis/App/CallModel.swift:441
 #: mac/VoxNubis/Views/CallBar.swift:117
 #: mac/VoxNubis/Views/CallWindow.swift:140
 msgid "Joining"
@@ -592,13 +592,13 @@ msgstr ""
 
 #. The call window's subtitle before one has joined the call.
 #: linux/vox-nubis/src/call_window.rs:685
-#: mac/VoxNubis/App/CallModel.swift:433
+#: mac/VoxNubis/App/CallModel.swift:440
 msgid "Not Joined Yet"
 msgstr ""
 
 #. The call window's subtitle when the call could not be joined.
 #: linux/vox-nubis/src/call_window.rs:816
-#: mac/VoxNubis/App/CallModel.swift:435
+#: mac/VoxNubis/App/CallModel.swift:442
 msgid "Could not join"
 msgstr ""
 
@@ -645,9 +645,9 @@ msgstr ""
 #: linux/vox-nubis/src/message.rs:1112
 #: shared/vox-core/src/labels.rs:63
 #: shared/vox-core/src/reactions.rs:59
-#: mac/VoxNubis/App/CallModel.swift:591
-#: mac/VoxNubis/Views/CallWindow.swift:482
-#: mac/VoxNubis/Views/CallWindow.swift:486
+#: mac/VoxNubis/App/CallModel.swift:598
+#: mac/VoxNubis/Views/CallWindow.swift:487
+#: mac/VoxNubis/Views/CallWindow.swift:491
 #: mac/VoxNubis/Views/ThreadPane.swift:385
 msgid "You"
 msgstr ""
@@ -660,7 +660,8 @@ msgstr ""
 #. the tooltip of the button beside Mute that chooses the microphone and the speakers.
 #. The tooltip of the call window's menu of microphones and speakers.
 #: linux/vox-nubis/src/call_window.rs:1068
-#: mac/VoxNubis/Views/CallWindow.swift:386
+#: mac/VoxNubis/Views/CallWindow.swift:387
+#: mac/VoxNubis/Views/CallWindow.swift:389
 msgid "Microphone and Speakers"
 msgstr ""
 
@@ -746,12 +747,12 @@ msgstr ""
 #: linux/vox-nubis/src/call_window.rs:1602
 #: linux/vox-nubis/src/preferences.rs:794
 #: linux/vox-nubis/src/prejoin.rs:251
-#: mac/VoxNubis/Views/CallWindow.swift:369
-#: mac/VoxNubis/Views/CallWindow.swift:375
-#: mac/VoxNubis/Views/CallWindow.swift:403
-#: mac/VoxNubis/Views/CallWindow.swift:546
+#: mac/VoxNubis/Views/CallWindow.swift:370
+#: mac/VoxNubis/Views/CallWindow.swift:376
+#: mac/VoxNubis/Views/CallWindow.swift:406
 #: mac/VoxNubis/Views/CallWindow.swift:551
-#: mac/VoxNubis/Views/CallWindow.swift:567
+#: mac/VoxNubis/Views/CallWindow.swift:556
+#: mac/VoxNubis/Views/CallWindow.swift:572
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:114
 msgid "System Default"
 msgstr ""
@@ -760,8 +761,8 @@ msgstr ""
 #: linux/vox-nubis/src/call_window.rs:1611
 #: linux/vox-nubis/src/prejoin.rs:133
 #: shared/vox-core/src/settings_rows.rs:522
-#: mac/VoxNubis/Views/CallWindow.swift:368
-#: mac/VoxNubis/Views/CallWindow.swift:550
+#: mac/VoxNubis/Views/CallWindow.swift:369
+#: mac/VoxNubis/Views/CallWindow.swift:555
 msgid "Microphone"
 msgstr ""
 
@@ -769,8 +770,8 @@ msgstr ""
 #: linux/vox-nubis/src/call_window.rs:1612
 #: linux/vox-nubis/src/prejoin.rs:134
 #: shared/vox-core/src/settings_rows.rs:534
-#: mac/VoxNubis/Views/CallWindow.swift:374
-#: mac/VoxNubis/Views/CallWindow.swift:566
+#: mac/VoxNubis/Views/CallWindow.swift:375
+#: mac/VoxNubis/Views/CallWindow.swift:571
 msgid "Speakers"
 msgstr ""
 
@@ -824,7 +825,8 @@ msgstr ""
 #. a toast in a call when one speaks while muted.
 #. The notice in the call window when one speaks while muted.
 #: linux/vox-nubis/src/call_window.rs:2428
-#: mac/VoxNubis/Views/CallWindow.swift:316
+#: mac/VoxNubis/App/CallModel.swift:390
+#: mac/VoxNubis/Views/CallWindow.swift:317
 msgid "You are muted"
 msgstr ""
 
@@ -837,7 +839,7 @@ msgstr ""
 
 #. The call window's subtitle while the call connects again.
 #: linux/vox-nubis/src/call_window.rs:2601
-#: mac/VoxNubis/App/CallModel.swift:438
+#: mac/VoxNubis/App/CallModel.swift:445
 msgid "Reconnecting"
 msgstr ""
 
@@ -855,7 +857,7 @@ msgstr ""
 #. the subtitle of a call's window after the call ended.
 #. The call window's subtitle once the call ended.
 #: linux/vox-nubis/src/call_window.rs:2726
-#: mac/VoxNubis/App/CallModel.swift:436
+#: mac/VoxNubis/App/CallModel.swift:443
 msgid "Ended"
 msgstr ""
 
@@ -919,7 +921,7 @@ msgstr ""
 
 #. The call window's subtitle while nobody else is in the call.
 #: linux/vox-nubis/src/call_window.rs:3399
-#: mac/VoxNubis/App/CallModel.swift:439
+#: mac/VoxNubis/App/CallModel.swift:446
 msgid "Waiting for Others"
 msgstr ""
 
@@ -927,7 +929,7 @@ msgstr ""
 #. The call window's subtitle while the call connects.
 #: linux/vox-nubis/src/call_window.rs:3399
 #: linux/vox-nubis/src/window.rs:623
-#: mac/VoxNubis/App/CallModel.swift:440
+#: mac/VoxNubis/App/CallModel.swift:447
 msgid "Connecting"
 msgstr ""
 
@@ -1117,7 +1119,7 @@ msgstr ""
 #: linux/vox-nubis/src/person_composer.rs:30
 #: linux/vox-nubis/src/shortcuts.rs:77
 #: shared/vox-core/src/notifications.rs:325
-#: mac/VoxNubis/App/ComposerModel.swift:304
+#: mac/VoxNubis/App/ComposerModel.swift:307
 #: mac/VoxNubis/Views/BreakoutRooms.swift:160
 #: mac/VoxNubis/Views/Composer.swift:140
 #: mac/VoxNubis/Views/PersonComposer.swift:43
@@ -1174,7 +1176,7 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:437
 #: linux/vox-nubis/src/palette.rs:515
 #: linux/vox-nubis/src/preferences.rs:407
-#: mac/VoxNubis/Views/DetailsInspector.swift:196
+#: mac/VoxNubis/Views/DetailsInspector.swift:197
 #: mac/VoxNubis/Views/GoToCard.swift:63
 #: mac/VoxNubis/Views/SettingsWindow.swift:115
 msgid "Messages"
@@ -1212,7 +1214,7 @@ msgstr ""
 #: linux/vox-nubis/src/conversation.rs:1206
 #: linux/vox-nubis/src/details.rs:694
 #: mac/VoxNubis/Views/Composer.swift:76
-#: mac/VoxNubis/Views/DetailsInspector.swift:111
+#: mac/VoxNubis/Views/DetailsInspector.swift:112
 msgid "Paste from Clipboard"
 msgstr ""
 
@@ -1555,13 +1557,13 @@ msgstr "Löschen"
 #: linux/vox-nubis/src/details.rs:374
 #: linux/vox-nubis/src/details.rs:383
 #: linux/vox-nubis/src/details.rs:561
-#: mac/VoxNubis/Views/DetailsInspector.swift:84
+#: mac/VoxNubis/Views/DetailsInspector.swift:85
 msgid "Show More"
 msgstr ""
 
 #. The details inspector: shows less of a long description.
 #: linux/vox-nubis/src/details.rs:383
-#: mac/VoxNubis/Views/DetailsInspector.swift:84
+#: mac/VoxNubis/Views/DetailsInspector.swift:85
 msgid "Show Less"
 msgstr ""
 
@@ -1570,7 +1572,7 @@ msgstr ""
 #. Scheduled Messages: the button that changes a scheduled message's text or time.
 #. Settings, Accounts: the button that changes one's status message.
 #: linux/vox-nubis/src/details.rs:389
-#: mac/VoxNubis/Views/DetailsInspector.swift:91
+#: mac/VoxNubis/Views/DetailsInspector.swift:92
 #: mac/VoxNubis/Views/ScheduledMessages.swift:72
 #: mac/VoxNubis/Views/ScheduledMessages.swift:83
 #: mac/VoxNubis/Views/SettingsAccounts.swift:136
@@ -1595,7 +1597,7 @@ msgstr "Einstellungen"
 #: linux/vox-nubis/src/window.rs:2796
 #: shared/vox-core/src/settings_rows.rs:58
 #: mac/VoxNubis/App/Commands.swift:278
-#: mac/VoxNubis/Views/DetailsInspector.swift:194
+#: mac/VoxNubis/Views/DetailsInspector.swift:195
 #: mac/VoxNubis/Views/Sidebar.swift:390
 msgid "Notifications"
 msgstr ""
@@ -1603,41 +1605,41 @@ msgstr ""
 #. The details inspector, Notifications: a switch.
 #: linux/vox-nubis/src/details.rs:455
 #: shared/vox-core/src/settings_rows.rs:59
-#: mac/VoxNubis/Views/DetailsInspector.swift:204
+#: mac/VoxNubis/Views/DetailsInspector.swift:205
 msgid "Calls"
 msgstr ""
 
 #. The details inspector, Notifications, under Calls.
 #: linux/vox-nubis/src/details.rs:455
-#: mac/VoxNubis/Views/DetailsInspector.swift:205
+#: mac/VoxNubis/Views/DetailsInspector.swift:206
 msgid "Ring when a call starts"
 msgstr ""
 
 #. a conversation marked important notifies even when one's status is Do not disturb.
 #. The details inspector, Notifications: a switch, Talk's important conversation.
 #: linux/vox-nubis/src/details.rs:473
-#: mac/VoxNubis/Views/DetailsInspector.swift:210
+#: mac/VoxNubis/Views/DetailsInspector.swift:211
 msgid "Important"
 msgstr ""
 
 #. a conversation marked important notifies even when one's status is Do not disturb.
 #. The details inspector, Notifications, under Important.
 #: linux/vox-nubis/src/details.rs:473
-#: mac/VoxNubis/Views/DetailsInspector.swift:211
+#: mac/VoxNubis/Views/DetailsInspector.swift:212
 msgid "Notify even on Do Not Disturb"
 msgstr ""
 
 #. a conversation marked sensitive does not show its messages' text in notifications and in the conversation list.
 #. The details inspector, Notifications: a switch, Talk's sensitive conversation.
 #: linux/vox-nubis/src/details.rs:481
-#: mac/VoxNubis/Views/DetailsInspector.swift:216
+#: mac/VoxNubis/Views/DetailsInspector.swift:217
 msgid "Sensitive"
 msgstr ""
 
 #. a conversation marked sensitive does not show its messages' text in notifications and in the conversation list.
 #. The details inspector, Notifications, under Sensitive.
 #: linux/vox-nubis/src/details.rs:481
-#: mac/VoxNubis/Views/DetailsInspector.swift:217
+#: mac/VoxNubis/Views/DetailsInspector.swift:218
 msgid "Hide message previews in notifications and the list"
 msgstr ""
 
@@ -1676,21 +1678,21 @@ msgstr ""
 
 #. The details inspector, Conversation Settings, under Start Time, while none is set.
 #: linux/vox-nubis/src/details.rs:584
-#: mac/VoxNubis/Views/DetailsInspector.swift:313
+#: mac/VoxNubis/Views/DetailsInspector.swift:314
 msgid "None: a moderator turns the lobby off"
 msgstr ""
 
 #. the password guests type to join a conversation: whether one is set.
 #. The details inspector, Guests, under Password.
 #: linux/vox-nubis/src/details.rs:612
-#: mac/VoxNubis/Views/DetailsInspector.swift:335
+#: mac/VoxNubis/Views/DetailsInspector.swift:336
 msgid "Set: guests type it to join"
 msgstr ""
 
 #. the password guests type to join a conversation: whether one is set.
 #. The details inspector, Guests, under Password.
 #: linux/vox-nubis/src/details.rs:612
-#: mac/VoxNubis/Views/DetailsInspector.swift:335
+#: mac/VoxNubis/Views/DetailsInspector.swift:336
 msgid "Not set"
 msgstr ""
 
@@ -1699,7 +1701,7 @@ msgstr ""
 #. The note after the first archive: opens Settings where the setting is.
 #: linux/vox-nubis/src/details.rs:615
 #: linux/vox-nubis/src/window.rs:1785
-#: mac/VoxNubis/Views/DetailsInspector.swift:331
+#: mac/VoxNubis/Views/DetailsInspector.swift:332
 #: mac/VoxNubis/Views/Sidebar.swift:346
 msgid "Change…"
 msgstr ""
@@ -1708,8 +1710,8 @@ msgstr ""
 #. The details inspector, Guests: sets a password.
 #: linux/vox-nubis/src/details.rs:615
 #: linux/vox-nubis/src/details.rs:1951
-#: mac/VoxNubis/Views/DetailsInspector.swift:287
-#: mac/VoxNubis/Views/DetailsInspector.swift:331
+#: mac/VoxNubis/Views/DetailsInspector.swift:288
+#: mac/VoxNubis/Views/DetailsInspector.swift:332
 msgid "Set…"
 msgstr ""
 
@@ -1720,20 +1722,20 @@ msgstr ""
 
 #. The details inspector's picture menu: makes the picture from an emoji.
 #: linux/vox-nubis/src/details.rs:697
-#: mac/VoxNubis/Views/DetailsInspector.swift:119
+#: mac/VoxNubis/Views/DetailsInspector.swift:120
 msgid "Choose Emoji…"
 msgstr ""
 
 #. The details inspector's picture menu: takes the conversation's picture away.
 #: linux/vox-nubis/src/details.rs:700
-#: mac/VoxNubis/Views/DetailsInspector.swift:122
+#: mac/VoxNubis/Views/DetailsInspector.swift:123
 msgid "Remove Picture"
 msgstr ""
 
 #. The details inspector: the conversation's picture, a menu; its tooltip and name for VoiceOver.
 #: linux/vox-nubis/src/details.rs:706
-#: mac/VoxNubis/Views/DetailsInspector.swift:136
 #: mac/VoxNubis/Views/DetailsInspector.swift:137
+#: mac/VoxNubis/Views/DetailsInspector.swift:138
 msgid "Change Picture"
 msgstr ""
 
@@ -1842,7 +1844,7 @@ msgstr ""
 
 #. The details inspector, People, when they could not be read.
 #: linux/vox-nubis/src/details.rs:1068
-#: mac/VoxNubis/Views/DetailsInspector.swift:421
+#: mac/VoxNubis/Views/DetailsInspector.swift:422
 msgid "Cannot Show the Participants"
 msgstr ""
 
@@ -1871,48 +1873,48 @@ msgstr[1] ""
 #. people banned from a conversation, who cannot join again until a moderator lifts the ban (Unban).
 #. The details inspector, People: the heading over the banned.
 #: linux/vox-nubis/src/details.rs:1124
-#: mac/VoxNubis/Views/DetailsInspector.swift:402
+#: mac/VoxNubis/Views/DetailsInspector.swift:403
 msgid "Banned"
 msgstr ""
 
 #. The details inspector, People: lifts a ban.
 #: linux/vox-nubis/src/details.rs:1128
-#: mac/VoxNubis/Views/DetailsInspector.swift:412
+#: mac/VoxNubis/Views/DetailsInspector.swift:413
 msgid "Unban"
 msgstr ""
 
 #. The details inspector, People: the mark of someone in the call.
 #: linux/vox-nubis/src/details.rs:1210
-#: mac/VoxNubis/Views/DetailsInspector.swift:448
-#: mac/VoxNubis/Views/DetailsInspector.swift:448
+#: mac/VoxNubis/Views/DetailsInspector.swift:449
+#: mac/VoxNubis/Views/DetailsInspector.swift:449
 msgid "In the Call"
 msgstr ""
 
 #. a participant's menu, for a moderator.
 #. A participant's menu item.
 #: linux/vox-nubis/src/details.rs:1219
-#: mac/VoxNubis/Views/DetailsInspector.swift:472
+#: mac/VoxNubis/Views/DetailsInspector.swift:473
 msgid "Make Moderator"
 msgstr ""
 
 #. A participant's menu item.
 #: linux/vox-nubis/src/details.rs:1222
-#: mac/VoxNubis/Views/DetailsInspector.swift:473
+#: mac/VoxNubis/Views/DetailsInspector.swift:474
 msgid "Remove as Moderator"
 msgstr ""
 
 #. The details inspector: opens what participants may do.
 #. A participant's menu item: what that person may do.
 #: linux/vox-nubis/src/details.rs:1225
-#: mac/VoxNubis/Views/DetailsInspector.swift:271
-#: mac/VoxNubis/Views/DetailsInspector.swift:474
+#: mac/VoxNubis/Views/DetailsInspector.swift:272
+#: mac/VoxNubis/Views/DetailsInspector.swift:475
 msgid "Permissions…"
 msgstr ""
 
 #. for someone invited by email who has not joined yet.
 #. A participant's menu item, for someone invited by email.
 #: linux/vox-nubis/src/details.rs:1229
-#: mac/VoxNubis/Views/DetailsInspector.swift:475
+#: mac/VoxNubis/Views/DetailsInspector.swift:476
 msgid "Send Invitation Again"
 msgstr ""
 
@@ -1922,14 +1924,14 @@ msgstr ""
 
 #. A participant's menu item: bans them, after asking.
 #: linux/vox-nubis/src/details.rs:1237
-#: mac/VoxNubis/Views/DetailsInspector.swift:479
+#: mac/VoxNubis/Views/DetailsInspector.swift:480
 msgid "Ban…"
 msgstr ""
 
 #. The details inspector, People: a participant's menu; its tooltip and name for VoiceOver.
 #: linux/vox-nubis/src/details.rs:1240
-#: mac/VoxNubis/Views/DetailsInspector.swift:456
 #: mac/VoxNubis/Views/DetailsInspector.swift:457
+#: mac/VoxNubis/Views/DetailsInspector.swift:458
 msgid "Participant Actions"
 msgstr ""
 
@@ -1938,7 +1940,7 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:1290
 #: linux/vox-nubis/src/details.rs:1766
 #: linux/vox-nubis/src/details.rs:1783
-#: mac/VoxNubis/Views/DetailsInspector.swift:273
+#: mac/VoxNubis/Views/DetailsInspector.swift:274
 #: mac/VoxNubis/Views/DetailsSheets.swift:279
 msgid "Permissions"
 msgstr ""
@@ -1993,19 +1995,19 @@ msgstr ""
 
 #. The details inspector, Shared, when they could not be read.
 #: linux/vox-nubis/src/details.rs:1397
-#: mac/VoxNubis/Views/DetailsInspector.swift:563
+#: mac/VoxNubis/Views/DetailsInspector.swift:564
 msgid "Cannot Show the Shared Items"
 msgstr ""
 
 #. The details inspector, Shared, while nothing was shared.
 #: linux/vox-nubis/src/details.rs:1402
-#: mac/VoxNubis/Views/DetailsInspector.swift:540
+#: mac/VoxNubis/Views/DetailsInspector.swift:541
 msgid "Nothing Shared Yet"
 msgstr ""
 
 #. The details inspector, Shared, under Nothing Shared Yet.
 #: linux/vox-nubis/src/details.rs:1402
-#: mac/VoxNubis/Views/DetailsInspector.swift:541
+#: mac/VoxNubis/Views/DetailsInspector.swift:542
 msgid "Pictures, files, links and polls shared here show up here."
 msgstr ""
 
@@ -2015,13 +2017,13 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:1408
 #: linux/vox-nubis/src/message.rs:915
 #: shared/vox-core/src/labels.rs:71
-#: mac/VoxNubis/Views/DetailsInspector.swift:548
+#: mac/VoxNubis/Views/DetailsInspector.swift:549
 msgid "Pinned"
 msgstr ""
 
 #. The details inspector, Shared: shows all of a kind of item.
 #: linux/vox-nubis/src/details.rs:1417
-#: mac/VoxNubis/Views/DetailsInspector.swift:581
+#: mac/VoxNubis/Views/DetailsInspector.swift:582
 msgid "Show All"
 msgstr ""
 
@@ -2033,8 +2035,8 @@ msgstr ""
 
 #. The details inspector, Shared: goes to the message an item was shared in.
 #: linux/vox-nubis/src/details.rs:1562
-#: mac/VoxNubis/Views/DetailsInspector.swift:604
-#: mac/VoxNubis/Views/DetailsInspector.swift:725
+#: mac/VoxNubis/Views/DetailsInspector.swift:605
+#: mac/VoxNubis/Views/DetailsInspector.swift:726
 msgid "Go to the Message"
 msgstr ""
 
@@ -2048,8 +2050,8 @@ msgstr ""
 #: linux/vox-nubis/src/player.rs:133
 #: linux/vox-nubis/src/viewer.rs:87
 #: mac/VoxNubis/App/Commands.swift:89
-#: mac/VoxNubis/Views/DetailsInspector.swift:679
-#: mac/VoxNubis/Views/DetailsInspector.swift:708
+#: mac/VoxNubis/Views/DetailsInspector.swift:680
+#: mac/VoxNubis/Views/DetailsInspector.swift:709
 #: mac/VoxNubis/Views/PlayerWindow.swift:243
 #: mac/VoxNubis/Views/PlayerWindow.swift:323
 #: mac/VoxNubis/Views/TimelineTable.swift:752
@@ -2071,8 +2073,8 @@ msgstr ""
 #: linux/vox-nubis/src/player.rs:345
 #: linux/vox-nubis/src/preferences.rs:561
 #: linux/vox-nubis/src/preferences.rs:583
-#: mac/VoxNubis/Views/DetailsInspector.swift:703
-#: mac/VoxNubis/Views/DetailsInspector.swift:707
+#: mac/VoxNubis/Views/DetailsInspector.swift:704
+#: mac/VoxNubis/Views/DetailsInspector.swift:708
 #: mac/VoxNubis/Views/SettingsWindow.swift:207
 #: mac/VoxNubis/Views/SettingsWindow.swift:208
 #: mac/VoxNubis/Views/TimelineTable.swift:749
@@ -2089,8 +2091,8 @@ msgstr ""
 #: linux/vox-nubis/src/message.rs:2014
 #: linux/vox-nubis/src/viewer.rs:88
 #: shared/vox-core/src/palette/commands.rs:217
-#: mac/VoxNubis/Views/DetailsInspector.swift:714
-#: mac/VoxNubis/Views/DetailsInspector.swift:729
+#: mac/VoxNubis/Views/DetailsInspector.swift:715
+#: mac/VoxNubis/Views/DetailsInspector.swift:730
 #: mac/VoxNubis/Views/Sidebar.swift:397
 #: mac/VoxNubis/Views/TimelineTable.swift:761
 msgid "Open in Browser"
@@ -2109,73 +2111,73 @@ msgstr ""
 
 #. The details inspector, Conversation Settings: a switch.
 #: linux/vox-nubis/src/details.rs:1671
-#: mac/VoxNubis/Views/DetailsInspector.swift:227
+#: mac/VoxNubis/Views/DetailsInspector.swift:228
 msgid "Read-Only"
 msgstr ""
 
 #. The details inspector, Conversation Settings, under Read-Only.
 #: linux/vox-nubis/src/details.rs:1671
-#: mac/VoxNubis/Views/DetailsInspector.swift:228
+#: mac/VoxNubis/Views/DetailsInspector.swift:229
 msgid "Nobody can write until it is turned off"
 msgstr ""
 
 #. The details inspector, Conversation Settings: how long until messages disappear.
 #: linux/vox-nubis/src/details.rs:1689
-#: mac/VoxNubis/Views/DetailsInspector.swift:242
+#: mac/VoxNubis/Views/DetailsInspector.swift:243
 msgid "Message Expiration"
 msgstr ""
 
 #. The details inspector, Conversation Settings, under Message Expiration.
 #: linux/vox-nubis/src/details.rs:1689
-#: mac/VoxNubis/Views/DetailsInspector.swift:243
+#: mac/VoxNubis/Views/DetailsInspector.swift:244
 msgid "Messages disappear after this long"
 msgstr ""
 
 #. a conversation's lobby: while it is on, others wait until a moderator lets them in.
 #. The details inspector, Conversation Settings: a switch.
 #: linux/vox-nubis/src/details.rs:1708
-#: mac/VoxNubis/Views/DetailsInspector.swift:248
+#: mac/VoxNubis/Views/DetailsInspector.swift:249
 msgid "Lobby"
 msgstr ""
 
 #. a conversation's lobby: while it is on, others wait until a moderator lets them in.
 #. The details inspector, Conversation Settings, under Lobby.
 #: linux/vox-nubis/src/details.rs:1708
-#: mac/VoxNubis/Views/DetailsInspector.swift:249
+#: mac/VoxNubis/Views/DetailsInspector.swift:250
 msgid "Only moderators can chat and call until it is turned off"
 msgstr ""
 
 #. @all is what one types to mention everyone; keep it as it is.
 #. The details inspector, Conversation Settings: a switch.
 #: linux/vox-nubis/src/details.rs:1728
-#: mac/VoxNubis/Views/DetailsInspector.swift:257
+#: mac/VoxNubis/Views/DetailsInspector.swift:258
 msgid "Only Moderators Mention Everyone"
 msgstr ""
 
 #. @all is what one types to mention everyone; keep it as it is.
 #. The details inspector, Conversation Settings, under Only Moderators Mention Everyone.
 #: linux/vox-nubis/src/details.rs:1728
-#: mac/VoxNubis/Views/DetailsInspector.swift:258
+#: mac/VoxNubis/Views/DetailsInspector.swift:259
 msgid "Others cannot write @all"
 msgstr ""
 
 #. Talk's open conversations, which people can find and join without an invitation (not the verb).
 #. The details inspector, Conversation Settings: who may join without an invitation.
 #: linux/vox-nubis/src/details.rs:1748
-#: mac/VoxNubis/Views/DetailsInspector.swift:265
+#: mac/VoxNubis/Views/DetailsInspector.swift:266
 msgid "Open Conversation"
 msgstr ""
 
 #. Talk's open conversations, which people can find and join without an invitation (not the verb).
 #. The details inspector, Conversation Settings, under Open Conversation.
 #: linux/vox-nubis/src/details.rs:1748
-#: mac/VoxNubis/Views/DetailsInspector.swift:266
+#: mac/VoxNubis/Views/DetailsInspector.swift:267
 msgid "Who can join without an invitation"
 msgstr ""
 
 #. The details inspector, Conversation Settings, under Permissions.
 #: linux/vox-nubis/src/details.rs:1767
-#: mac/VoxNubis/Views/DetailsInspector.swift:274
+#: mac/VoxNubis/Views/DetailsInspector.swift:275
 msgid "What participants may do"
 msgstr ""
 
@@ -2204,7 +2206,7 @@ msgstr ""
 #. The details inspector, Conversation Settings, the lobby's start time: removes it.
 #. The button that clears a conversation's history, in its question.
 #: linux/vox-nubis/src/details.rs:1808
-#: mac/VoxNubis/Views/DetailsInspector.swift:285
+#: mac/VoxNubis/Views/DetailsInspector.swift:286
 #: mac/VoxNubis/Views/DetailsSheets.swift:17
 msgid "Clear"
 msgstr ""
@@ -2232,14 +2234,14 @@ msgstr ""
 #. when the lobby opens by itself.
 #. The details inspector, Conversation Settings: when the lobby opens by itself.
 #: linux/vox-nubis/src/details.rs:1852
-#: mac/VoxNubis/Views/DetailsInspector.swift:294
-#: mac/VoxNubis/Views/DetailsInspector.swift:309
+#: mac/VoxNubis/Views/DetailsInspector.swift:295
+#: mac/VoxNubis/Views/DetailsInspector.swift:310
 msgid "Start Time"
 msgstr ""
 
 #. The details inspector, Conversation Settings: sets when the lobby opens by itself.
 #: linux/vox-nubis/src/details.rs:1859
-#: mac/VoxNubis/Views/DetailsInspector.swift:297
+#: mac/VoxNubis/Views/DetailsInspector.swift:298
 msgid "Set Start Time"
 msgstr ""
 
@@ -2256,7 +2258,7 @@ msgstr ""
 #. people without an account, who join a conversation by its link.
 #. The details inspector: the heading over the settings for guests.
 #: linux/vox-nubis/src/details.rs:1908
-#: mac/VoxNubis/Views/DetailsInspector.swift:319
+#: mac/VoxNubis/Views/DetailsInspector.swift:320
 msgid "Guests"
 msgstr ""
 
@@ -2265,14 +2267,14 @@ msgstr ""
 #. The title of the sheet that asks for a password before guests are allowed.
 #: linux/vox-nubis/src/details.rs:1910
 #: linux/vox-nubis/src/details.rs:1987
-#: mac/VoxNubis/Views/DetailsInspector.swift:322
+#: mac/VoxNubis/Views/DetailsInspector.swift:323
 #: mac/VoxNubis/Views/DetailsSheets.swift:239
 msgid "Allow Guests"
 msgstr ""
 
 #. The details inspector, Guests, under Allow Guests.
 #: linux/vox-nubis/src/details.rs:1910
-#: mac/VoxNubis/Views/DetailsInspector.swift:323
+#: mac/VoxNubis/Views/DetailsInspector.swift:324
 msgid "Anyone with the link can join"
 msgstr ""
 
@@ -2280,7 +2282,7 @@ msgstr ""
 #. The field for a conversation's password for guests.
 #: linux/vox-nubis/src/details.rs:1941
 #: linux/vox-nubis/src/details.rs:1990
-#: mac/VoxNubis/Views/DetailsInspector.swift:334
+#: mac/VoxNubis/Views/DetailsInspector.swift:335
 #: mac/VoxNubis/Views/DetailsSheets.swift:236
 msgid "Password"
 msgstr "Passwort"
@@ -2298,7 +2300,7 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:1967
 #: linux/vox-nubis/src/window.rs:2993
 #: shared/vox-core/src/palette/commands.rs:216
-#: mac/VoxNubis/Views/DetailsInspector.swift:341
+#: mac/VoxNubis/Views/DetailsInspector.swift:342
 #: mac/VoxNubis/Views/Sidebar.swift:396
 msgid "Copy Link"
 msgstr "Link kopieren"
@@ -3203,7 +3205,7 @@ msgstr ""
 #. The name of a search field for VoiceOver.
 #. The sidebar's search field, empty.
 #: linux/vox-nubis/src/people_picker.rs:75
-#: mac/VoxNubis/Views/DetailsInspector.swift:379
+#: mac/VoxNubis/Views/DetailsInspector.swift:380
 #: mac/VoxNubis/Views/DetailsSheets.swift:334
 #: mac/VoxNubis/Views/ForwardSheet.swift:30
 #: mac/VoxNubis/Views/MainWindow.swift:54
@@ -4495,7 +4497,7 @@ msgstr[1] ""
 #. A conversation's menu item: leaves it, after asking.
 #: linux/vox-nubis/src/window.rs:2814
 #: shared/vox-core/src/palette/commands.rs:222
-#: mac/VoxNubis/Views/DetailsInspector.swift:185
+#: mac/VoxNubis/Views/DetailsInspector.swift:186
 #: mac/VoxNubis/Views/Sidebar.swift:404
 msgid "Leave Conversation…"
 msgstr ""
@@ -5933,8 +5935,8 @@ msgstr ""
 
 #. The details inspector, People: adds people to the conversation.
 #: shared/vox-core/src/palette/commands.rs:205
-#: mac/VoxNubis/Views/DetailsInspector.swift:382
-#: mac/VoxNubis/Views/DetailsInspector.swift:384
+#: mac/VoxNubis/Views/DetailsInspector.swift:383
+#: mac/VoxNubis/Views/DetailsInspector.swift:385
 msgid "Add People…"
 msgstr ""
 
@@ -6006,7 +6008,7 @@ msgstr ""
 
 #. The details inspector: deletes the conversation for everyone, after asking.
 #: shared/vox-core/src/palette/commands.rs:223
-#: mac/VoxNubis/Views/DetailsInspector.swift:186
+#: mac/VoxNubis/Views/DetailsInspector.swift:187
 msgid "Delete Conversation…"
 msgstr ""
 
@@ -6373,7 +6375,7 @@ msgstr ""
 #. a toast: {when} is a date with its time of day.
 #. Said once a message is scheduled. {when} is the date and time it will be sent.
 #: shared/vox-core/src/send_later.rs:81
-#: mac/VoxNubis/App/ComposerModel.swift:332
+#: mac/VoxNubis/App/ComposerModel.swift:335
 #: mac/VoxNubis/Views/ScheduledMessages.swift:28
 msgid "Scheduled for {when}"
 msgstr ""
@@ -6652,7 +6654,7 @@ msgstr ""
 #. The call window's menu item that opens macOS's Video Effects, as macOS names them.
 #: shared/vox-core/src/settings_rows.rs:560
 #: mac/VoxNubis/Views/CallWindow.swift:257
-#: mac/VoxNubis/Views/CallWindow.swift:409
+#: mac/VoxNubis/Views/CallWindow.swift:412
 msgid "Video Effects…"
 msgstr ""
 
@@ -6941,40 +6943,45 @@ msgstr ""
 msgid "Sky"
 msgstr ""
 
+#. What VoiceOver says when one's own microphone is turned on in a call.
+#: mac/VoxNubis/App/CallModel.swift:289
+msgid "Unmuted"
+msgstr ""
+
 #. The call window's subtitle: how long the call has run (12:34) and how many are in it, oneself included.
-#: mac/VoxNubis/App/CallModel.swift:445
+#: mac/VoxNubis/App/CallModel.swift:452
 msgid "{length} · {count} person"
 msgid_plural "{length} · {count} people"
 msgstr[0] ""
 msgstr[1] ""
 
 #. The call window's subtitle while the call is recorded. {line} is how long it has run and how many are in it.
-#: mac/VoxNubis/App/CallModel.swift:447
+#: mac/VoxNubis/App/CallModel.swift:454
 msgid "{line} · Recording"
 msgstr ""
 
 #. In the call window, when the camera is not allowed: where macOS allows it, as its System Settings names the places.
-#: mac/VoxNubis/App/CallModel.swift:463
+#: mac/VoxNubis/App/CallModel.swift:470
 msgid "The camera is not allowed: System Settings, Privacy & Security, Camera"
 msgstr ""
 
 #. In the call window, when the camera was asked for and the Mac has none.
 #. Settings, Audio and Video, where the camera's preview would be.
-#: mac/VoxNubis/App/CallModel.swift:490
+#: mac/VoxNubis/App/CallModel.swift:497
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:66
 msgid "No camera connected"
 msgstr ""
 
 #. In the call window, when the camera stopped by itself.
-#: mac/VoxNubis/App/CallModel.swift:491
+#: mac/VoxNubis/App/CallModel.swift:498
 msgid "The camera stopped: it may have been unplugged or taken by another app"
 msgstr ""
 
 #. A File menu item: saves the focused message's file in the Downloads folder.
 #. The player's toolbar button, and a File menu item: saves the file in the Downloads folder.
 #: mac/VoxNubis/App/Commands.swift:87
-#: mac/VoxNubis/Views/DetailsInspector.swift:680
-#: mac/VoxNubis/Views/DetailsInspector.swift:709
+#: mac/VoxNubis/Views/DetailsInspector.swift:681
+#: mac/VoxNubis/Views/DetailsInspector.swift:710
 #: mac/VoxNubis/Views/PlayerWindow.swift:241
 #: mac/VoxNubis/Views/TimelineTable.swift:751
 msgid "Save to Downloads"
@@ -7123,9 +7130,9 @@ msgstr ""
 
 #. A Message menu item, as Finder names it: a preview of the message's file.
 #: mac/VoxNubis/App/Commands.swift:434
-#: mac/VoxNubis/Views/DetailsInspector.swift:678
-#: mac/VoxNubis/Views/DetailsInspector.swift:703
-#: mac/VoxNubis/Views/DetailsInspector.swift:707
+#: mac/VoxNubis/Views/DetailsInspector.swift:679
+#: mac/VoxNubis/Views/DetailsInspector.swift:704
+#: mac/VoxNubis/Views/DetailsInspector.swift:708
 #: mac/VoxNubis/Views/TimelineTable.swift:753
 msgid "Quick Look"
 msgstr ""
@@ -7180,12 +7187,12 @@ msgid "Copy Troubleshooting Information"
 msgstr ""
 
 #. When an edit was refused and its text was copied. {failure} is the sentence that says why.
-#: mac/VoxNubis/App/ComposerModel.swift:230
+#: mac/VoxNubis/App/ComposerModel.swift:233
 msgid "{failure} Its text is on the clipboard."
 msgstr ""
 
 #. The line at the top of the panel that chooses files to send. {name} is the conversation's name.
-#: mac/VoxNubis/App/ComposerModel.swift:305
+#: mac/VoxNubis/App/ComposerModel.swift:308
 msgid "Choose files to send to {name}."
 msgstr ""
 
@@ -7418,6 +7425,7 @@ msgstr ""
 #. A moderator's way to end a call, for every participant.
 #: mac/VoxNubis/Views/CallWindow.swift:66
 #: mac/VoxNubis/Views/CallWindow.swift:286
+#: mac/VoxNubis/Views/CallWindow.swift:287
 msgid "End Call for Everyone"
 msgstr ""
 
@@ -7504,57 +7512,58 @@ msgid "Leave (⇧⌘H)"
 msgstr ""
 
 #. The tooltip of the call window's menu of cameras.
-#: mac/VoxNubis/Views/CallWindow.swift:416
+#: mac/VoxNubis/Views/CallWindow.swift:419
+#: mac/VoxNubis/Views/CallWindow.swift:421
 msgid "Cameras and Video Effects"
 msgstr ""
 
 #. What VoiceOver adds after a call tile's name while that person's microphone is off.
-#: mac/VoxNubis/Views/CallWindow.swift:469
+#: mac/VoxNubis/Views/CallWindow.swift:474
 msgid "muted"
 msgstr ""
 
 #. What VoiceOver adds after a call tile's name while that person speaks.
-#: mac/VoxNubis/Views/CallWindow.swift:470
+#: mac/VoxNubis/Views/CallWindow.swift:475
 msgid "speaking"
 msgstr ""
 
 #. The title of the sheet before joining a call, with the camera and microphone.
-#: mac/VoxNubis/Views/CallWindow.swift:526
+#: mac/VoxNubis/Views/CallWindow.swift:531
 msgid "Join the Call"
 msgstr ""
 
 #. The join sheet's preview while the camera is off.
-#: mac/VoxNubis/Views/CallWindow.swift:536
+#: mac/VoxNubis/Views/CallWindow.swift:541
 msgid "Camera Off"
 msgstr ""
 
 #. What VoiceOver calls the camera's picture in Settings, Audio and Video.
-#: mac/VoxNubis/Views/CallWindow.swift:542
+#: mac/VoxNubis/Views/CallWindow.swift:547
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:70
 msgid "Camera Preview"
 msgstr ""
 
 #. The join sheet's choice of camera.
-#: mac/VoxNubis/Views/CallWindow.swift:545
+#: mac/VoxNubis/Views/CallWindow.swift:550
 msgid "Camera Device"
 msgstr ""
 
 #. Settings, Audio and Video: the microphone's level meter, and its name for VoiceOver.
-#: mac/VoxNubis/Views/CallWindow.swift:555
-#: mac/VoxNubis/Views/CallWindow.swift:563
+#: mac/VoxNubis/Views/CallWindow.swift:560
+#: mac/VoxNubis/Views/CallWindow.swift:568
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:25
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:31
 msgid "Input Level"
 msgstr ""
 
 #. Settings, Audio and Video, when the microphone is not allowed: where macOS allows it, as its System Settings names the places.
-#: mac/VoxNubis/Views/CallWindow.swift:557
+#: mac/VoxNubis/Views/CallWindow.swift:562
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:130
 msgid "Not allowed: System Settings, Privacy & Security, Microphone"
 msgstr ""
 
 #. The join sheet's switch: join the call with the microphone off.
-#: mac/VoxNubis/Views/CallWindow.swift:571
+#: mac/VoxNubis/Views/CallWindow.swift:576
 msgid "Join Muted"
 msgstr ""
 
@@ -7756,53 +7765,53 @@ msgid "No Details"
 msgstr ""
 
 #. The details inspector's picture menu: chooses a picture file.
-#: mac/VoxNubis/Views/DetailsInspector.swift:107
+#: mac/VoxNubis/Views/DetailsInspector.swift:108
 msgid "Change Picture…"
 msgstr ""
 
 #. The details inspector's picture menu: chooses a picture in the Photos library.
-#: mac/VoxNubis/Views/DetailsInspector.swift:108
+#: mac/VoxNubis/Views/DetailsInspector.swift:109
 msgid "Choose from Photos…"
 msgstr ""
 
 #. The details inspector: deletes every message, after asking.
-#: mac/VoxNubis/Views/DetailsInspector.swift:184
+#: mac/VoxNubis/Views/DetailsInspector.swift:185
 msgid "Clear History…"
 msgstr ""
 
 #. The details inspector: the heading over the conversation's settings.
-#: mac/VoxNubis/Views/DetailsInspector.swift:224
+#: mac/VoxNubis/Views/DetailsInspector.swift:225
 msgid "Conversation Settings"
 msgstr ""
 
 #. The details inspector, Conversation Settings, under Start Time. {when} is a date and time.
-#: mac/VoxNubis/Views/DetailsInspector.swift:311
+#: mac/VoxNubis/Views/DetailsInspector.swift:312
 msgid "Opens by itself on {when}"
 msgstr ""
 
 #. The details inspector, Guests: the conversation's link.
-#: mac/VoxNubis/Views/DetailsInspector.swift:346
+#: mac/VoxNubis/Views/DetailsInspector.swift:347
 msgid "Link"
 msgstr ""
 
 #. The details inspector, People: the search field's name.
-#: mac/VoxNubis/Views/DetailsInspector.swift:379
+#: mac/VoxNubis/Views/DetailsInspector.swift:380
 msgid "Search People"
 msgstr ""
 
 #. A participant's menu item: removes them from the conversation, after asking.
-#: mac/VoxNubis/Views/DetailsInspector.swift:477
+#: mac/VoxNubis/Views/DetailsInspector.swift:478
 msgid "Remove…"
 msgstr ""
 
 #. The tooltip of a poll in the timeline.
-#: mac/VoxNubis/Views/DetailsInspector.swift:720
+#: mac/VoxNubis/Views/DetailsInspector.swift:721
 #: mac/VoxNubis/Views/TimelineRows.swift:822
 msgid "Open the Poll"
 msgstr ""
 
 #. A poll message's menu item: opens the poll's sheet.
-#: mac/VoxNubis/Views/DetailsInspector.swift:724
+#: mac/VoxNubis/Views/DetailsInspector.swift:725
 #: mac/VoxNubis/Views/TimelineRows.swift:1047
 #: mac/VoxNubis/Views/TimelineTable.swift:737
 msgid "Open Poll"

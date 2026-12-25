@@ -284,6 +284,7 @@ struct CallWindowView: View {
                     .buttonStyle(.plain)
                     .menuIndicator(.hidden)
                     .help(tr("End Call for Everyone", comment: "A moderator's way to end a call, for every participant."))
+                    .accessibilityLabel(tr("End Call for Everyone", comment: "A moderator's way to end a call, for every participant."))
                 }
             }
             .glassEffect(.regular.tint(.red).interactive(), in: .capsule)
@@ -384,6 +385,8 @@ private struct DevicesMenu: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .help(tr("Microphone and Speakers", comment: "The tooltip of the call window's menu of microphones and speakers."))
+        // Its symbol's name would be its name ("Go Up").
+        .accessibilityLabel(tr("Microphone and Speakers", comment: "The tooltip of the call window's menu of microphones and speakers."))
     }
 
     private func device(_ name: String, chosen: Bool, choose: @escaping () -> Void) -> some View {
@@ -414,6 +417,8 @@ private struct CamerasMenu: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .help(tr("Cameras and Video Effects", comment: "The tooltip of the call window's menu of cameras."))
+        // Its symbol's name would be its name ("Go Up").
+        .accessibilityLabel(tr("Cameras and Video Effects", comment: "The tooltip of the call window's menu of cameras."))
     }
 }
 

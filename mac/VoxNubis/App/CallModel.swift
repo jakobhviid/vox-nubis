@@ -284,6 +284,10 @@ final class CallModel {
     // MARK: The microphone
 
     func setMuted(_ muted: Bool) {
+        // Said, as the key and the menu change it with the focus elsewhere; the button's own name follows too.
+        if muted != self.muted {
+            VoiceOver.say(muted ? miniMutedLabel() : tr("Unmuted", comment: "What VoiceOver says when one's own microphone is turned on in a call."))
+        }
         self.muted = muted
         forceMuted = false
         audio.setMuted(muted)
@@ -382,6 +386,9 @@ final class CallModel {
             }
             rearrange()
         case .mutedNotice(let shown):
+            if shown && !mutedNoticeShown {
+                VoiceOver.say(tr("You are muted", comment: "The notice in the call window when one speaks while muted."))
+            }
             mutedNoticeShown = shown
         case .muted(let muted):
             self.muted = muted

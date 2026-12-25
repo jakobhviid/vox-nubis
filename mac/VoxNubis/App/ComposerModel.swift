@@ -132,6 +132,7 @@ final class ComposerModel {
         bar = conversation?.composerBar()
         saveDraft()
         focus()
+        sayBar()
     }
 
     /// Reply Privately, in this one-to-one: a reply to the group's message `start` names, its bar "Replying privately
@@ -141,6 +142,7 @@ final class ComposerModel {
         bar = conversation?.composerBar()
         saveDraft()
         focus()
+        sayBar()
     }
 
     func startEdit(_ message: Int64) {
@@ -151,6 +153,7 @@ final class ComposerModel {
         bar = conversation.composerBar()
         if let parts { setText(parts) }
         focus()
+        sayBar()
     }
 
     /// The bar's cross: the reply or the edit ends; an edit's text leaves the field, and the draft comes back.
@@ -483,6 +486,13 @@ final class ComposerModel {
     func focus() {
         guard let textView else { return }
         textView.window?.makeFirstResponder(textView)
+    }
+
+    /// A reply or an edit started: VoiceOver says the bar over the field ("Replying to Ben: ..."), after the field
+    /// it moved to, as the bar is drawn but not focused.
+    private func sayBar() {
+        guard let bar, let window = textView?.window else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { VoiceOver.say(bar, from: window) }
     }
 
     /// The Format menu: Talk's Markdown on the field's selection (`ComposerTextView.format`).
