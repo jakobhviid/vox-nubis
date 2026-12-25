@@ -316,7 +316,7 @@ msgstr ""
 #: mac/VoxNubis/Views/DetailsSheets.swift:217
 #: mac/VoxNubis/Views/DetailsSheets.swift:249
 #: mac/VoxNubis/Views/ForwardSheet.swift:77
-#: mac/VoxNubis/Views/MainWindow.swift:491
+#: mac/VoxNubis/Views/MainWindow.swift:497
 #: mac/VoxNubis/Views/NewConversation.swift:90
 #: mac/VoxNubis/Views/NewConversation.swift:473
 #: mac/VoxNubis/Views/PollSheets.swift:76
@@ -862,8 +862,8 @@ msgstr ""
 #: linux/vox-nubis/src/call_window.rs:3007
 #: shared/vox-core/src/palette/commands.rs:218
 #: mac/VoxNubis/Views/Sidebar.swift:214
-#: mac/VoxNubis/Views/Sidebar.swift:333
-#: mac/VoxNubis/Views/Sidebar.swift:494
+#: mac/VoxNubis/Views/Sidebar.swift:352
+#: mac/VoxNubis/Views/Sidebar.swift:513
 msgid "Open in New Window"
 msgstr ""
 
@@ -1118,7 +1118,7 @@ msgstr ""
 #. The conversation's toolbar button that starts a call without the camera.
 #: linux/vox-nubis/src/conversation.rs:443
 #: linux/vox-nubis/src/conversation.rs:3697
-#: mac/VoxNubis/Views/MainWindow.swift:280
+#: mac/VoxNubis/Views/MainWindow.swift:286
 msgid "Start Audio Call"
 msgstr ""
 
@@ -1128,7 +1128,7 @@ msgstr ""
 #: linux/vox-nubis/src/conversation.rs:3508
 #: linux/vox-nubis/src/conversation.rs:3698
 #: shared/vox-core/src/palette/commands.rs:226
-#: mac/VoxNubis/Views/MainWindow.swift:284
+#: mac/VoxNubis/Views/MainWindow.swift:290
 msgid "Start Video Call"
 msgstr ""
 
@@ -1250,8 +1250,8 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:443
 #: linux/vox-nubis/src/threads_panel.rs:69
 #: shared/vox-core/src/palette/commands.rs:202
-#: mac/VoxNubis/Views/MainWindow.swift:236
-#: mac/VoxNubis/Views/MainWindow.swift:251
+#: mac/VoxNubis/Views/MainWindow.swift:242
+#: mac/VoxNubis/Views/MainWindow.swift:257
 #: mac/VoxNubis/Views/ThreadPane.swift:29
 msgid "Threads"
 msgstr ""
@@ -1271,7 +1271,7 @@ msgstr ""
 #: linux/vox-nubis/src/conversation.rs:1522
 #: linux/vox-nubis/src/window.rs:2810
 #: shared/vox-core/src/palette/commands.rs:208
-#: mac/VoxNubis/Views/Sidebar.swift:496
+#: mac/VoxNubis/Views/Sidebar.swift:515
 msgid "Mark as Unread"
 msgstr ""
 
@@ -1280,7 +1280,7 @@ msgstr ""
 #: linux/vox-nubis/src/conversation.rs:1523
 #: linux/vox-nubis/src/window.rs:2822
 #: linux/vox-nubis/src/window.rs:3585
-#: mac/VoxNubis/Views/Sidebar.swift:497
+#: mac/VoxNubis/Views/Sidebar.swift:516
 msgid "Favorite"
 msgstr ""
 
@@ -1291,7 +1291,7 @@ msgstr ""
 #: shared/vox-core/src/palette/commands.rs:214
 #: mac/VoxNubis/App/ConversationList.swift:407
 #: mac/VoxNubis/Views/Sidebar.swift:206
-#: mac/VoxNubis/Views/Sidebar.swift:508
+#: mac/VoxNubis/Views/Sidebar.swift:527
 msgctxt "verb"
 msgid "Archive"
 msgstr ""
@@ -1303,7 +1303,7 @@ msgstr ""
 #: shared/vox-core/src/palette/commands.rs:215
 #: mac/VoxNubis/Views/CallBar.swift:151
 #: mac/VoxNubis/Views/Sidebar.swift:206
-#: mac/VoxNubis/Views/Sidebar.swift:508
+#: mac/VoxNubis/Views/Sidebar.swift:527
 msgid "Unarchive"
 msgstr ""
 
@@ -1590,7 +1590,7 @@ msgstr ""
 #: shared/vox-core/src/settings_rows.rs:58
 #: mac/VoxNubis/App/Commands.swift:292
 #: mac/VoxNubis/Views/DetailsInspector.swift:210
-#: mac/VoxNubis/Views/Sidebar.swift:498
+#: mac/VoxNubis/Views/Sidebar.swift:517
 msgid "Notifications"
 msgstr ""
 
@@ -1681,7 +1681,7 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:683
 #: linux/vox-nubis/src/window.rs:1653
 #: mac/VoxNubis/Views/DetailsInspector.swift:382
-#: mac/VoxNubis/Views/Sidebar.swift:393
+#: mac/VoxNubis/Views/Sidebar.swift:412
 msgid "Change…"
 msgstr ""
 
@@ -2007,7 +2007,7 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:1488
 #: linux/vox-nubis/src/window.rs:510
 #: mac/VoxNubis/Views/DetailsInspector.swift:632
-#: mac/VoxNubis/Views/Sidebar.swift:349
+#: mac/VoxNubis/Views/Sidebar.swift:368
 msgid "Show All"
 msgstr ""
 
@@ -2077,7 +2077,7 @@ msgstr ""
 #: shared/vox-core/src/palette/commands.rs:217
 #: mac/VoxNubis/Views/DetailsInspector.swift:765
 #: mac/VoxNubis/Views/DetailsInspector.swift:780
-#: mac/VoxNubis/Views/Sidebar.swift:505
+#: mac/VoxNubis/Views/Sidebar.swift:524
 #: mac/VoxNubis/Views/TimelineTable.swift:844
 msgid "Open in Browser"
 msgstr ""
@@ -2089,7 +2089,7 @@ msgstr ""
 #: linux/vox-nubis/src/palette.rs:1939
 #: shared/vox-bridge/src/palette.rs:392
 #: mac/VoxNubis/App/VoxNubisApp.swift:32
-#: mac/VoxNubis/Views/MainWindow.swift:484
+#: mac/VoxNubis/Views/MainWindow.swift:490
 msgid "Conversation"
 msgstr ""
 
@@ -2273,7 +2273,7 @@ msgstr ""
 #: linux/vox-nubis/src/window.rs:3063
 #: shared/vox-core/src/palette/commands.rs:216
 #: mac/VoxNubis/Views/DetailsInspector.swift:392
-#: mac/VoxNubis/Views/Sidebar.swift:504
+#: mac/VoxNubis/Views/Sidebar.swift:523
 msgid "Copy Link"
 msgstr ""
 
@@ -2832,13 +2832,13 @@ msgstr ""
 msgid "More"
 msgstr ""
 
-#. The sidebar's toolbar button that starts a conversation.
+#. The toolbar button that starts a conversation.
 #. The title of the sheet that starts a conversation.
 #: linux/vox-nubis/src/new_conversation.rs:60
 #: linux/vox-nubis/src/new_conversation.rs:151
 #: linux/vox-nubis/src/window.rs:412
 #: linux/vox-nubis/src/window.rs:3445
-#: mac/VoxNubis/Views/MainWindow.swift:42
+#: mac/VoxNubis/Views/MainWindow.swift:58
 #: mac/VoxNubis/Views/NewConversation.swift:71
 msgid "New Conversation"
 msgstr ""
@@ -3078,7 +3078,7 @@ msgstr ""
 #: shared/vox-bridge/src/palette.rs:414
 #: mac/VoxNubis/Views/DetailsInspector.swift:27
 #: mac/VoxNubis/Views/DetailsInspector.swift:55
-#: mac/VoxNubis/Views/MainWindow.swift:266
+#: mac/VoxNubis/Views/MainWindow.swift:272
 msgid "Details"
 msgstr ""
 
@@ -3195,7 +3195,7 @@ msgstr ""
 #: mac/VoxNubis/Views/DetailsInspector.swift:430
 #: mac/VoxNubis/Views/DetailsSheets.swift:334
 #: mac/VoxNubis/Views/ForwardSheet.swift:48
-#: mac/VoxNubis/Views/MainWindow.swift:58
+#: mac/VoxNubis/Views/MainWindow.swift:64
 #: mac/VoxNubis/Views/NewConversation.swift:435
 msgid "Search"
 msgstr ""
@@ -3479,7 +3479,7 @@ msgstr ""
 #: shared/vox-core/src/threads.rs:109
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:41
 #: mac/VoxNubis/Views/SettingsWindow.swift:131
-#: mac/VoxNubis/Views/Sidebar.swift:501
+#: mac/VoxNubis/Views/Sidebar.swift:520
 msgid "Off"
 msgstr ""
 
@@ -3491,7 +3491,7 @@ msgstr ""
 #: shared/vox-core/src/details.rs:28
 #: shared/vox-core/src/threads.rs:108
 #: mac/VoxNubis/Views/SettingsWindow.swift:132
-#: mac/VoxNubis/Views/Sidebar.swift:500
+#: mac/VoxNubis/Views/Sidebar.swift:519
 msgid "Mentions Only"
 msgstr ""
 
@@ -3506,8 +3506,8 @@ msgstr ""
 #: shared/vox-core/src/details.rs:28
 #: shared/vox-core/src/threads.rs:107
 #: mac/VoxNubis/Views/SettingsWindow.swift:133
-#: mac/VoxNubis/Views/Sidebar.swift:390
-#: mac/VoxNubis/Views/Sidebar.swift:499
+#: mac/VoxNubis/Views/Sidebar.swift:409
+#: mac/VoxNubis/Views/Sidebar.swift:518
 msgid "All Messages"
 msgstr ""
 
@@ -3586,8 +3586,8 @@ msgstr ""
 #: mac/VoxNubis/Views/ContentView.swift:56
 #: mac/VoxNubis/Views/ConversationPane.swift:144
 #: mac/VoxNubis/Views/ConversationPane.swift:211
-#: mac/VoxNubis/Views/Sidebar.swift:384
-#: mac/VoxNubis/Views/Sidebar.swift:386
+#: mac/VoxNubis/Views/Sidebar.swift:403
+#: mac/VoxNubis/Views/Sidebar.swift:405
 msgid "Close"
 msgstr ""
 
@@ -3933,7 +3933,7 @@ msgstr ""
 #. A hidden button for Command-L, which goes to the message field.
 #: linux/vox-nubis/src/shortcuts.rs:75
 #: shared/vox-core/src/palette/commands.rs:257
-#: mac/VoxNubis/Views/MainWindow.swift:175
+#: mac/VoxNubis/Views/MainWindow.swift:181
 msgid "Go to Message Field"
 msgstr ""
 
@@ -4420,7 +4420,7 @@ msgstr ""
 #. a toast once, after signing in, when Vox Nubis turned on the Talk setting that brings an archived conversation back with each new message. "Unarchive on New Messages" and "All Messages" are the setting's name and choice in Preferences.
 #. A note in the sidebar once, after signing in, when Vox Nubis turned on the Talk setting that brings an archived conversation back with each new message. The setting's name and choice as Settings, General shows them.
 #: linux/vox-nubis/src/window.rs:1653
-#: mac/VoxNubis/Views/Sidebar.swift:380
+#: mac/VoxNubis/Views/Sidebar.swift:399
 msgid "Unarchive on New Messages is set to All Messages"
 msgstr ""
 
@@ -4435,7 +4435,7 @@ msgstr ""
 #. the answers to the question about Unarchive on New Messages: keep the setting at Off, or set it to All Messages.
 #. The note about Unarchive on New Messages in the sidebar: leaves it off.
 #: linux/vox-nubis/src/window.rs:1680
-#: mac/VoxNubis/Views/Sidebar.swift:391
+#: mac/VoxNubis/Views/Sidebar.swift:410
 msgid "Keep Off"
 msgstr ""
 
@@ -4451,13 +4451,13 @@ msgstr ""
 #. the dialog before leaving a conversation.
 #. Below the question before leaving a conversation.
 #: linux/vox-nubis/src/window.rs:1831
-#: mac/VoxNubis/Views/MainWindow.swift:494
+#: mac/VoxNubis/Views/MainWindow.swift:500
 msgid "You can only come back if someone adds you, or it is open to join. Archived instead, it stays yours, out of the list."
 msgstr ""
 
 #. Below the question before leaving a conversation.
 #: linux/vox-nubis/src/window.rs:1833
-#: mac/VoxNubis/Views/MainWindow.swift:495
+#: mac/VoxNubis/Views/MainWindow.swift:501
 msgid "You can only come back if someone adds you, or it is open to join."
 msgstr ""
 
@@ -4468,7 +4468,7 @@ msgstr ""
 
 #. The button in the question before leaving that archives the conversation instead.
 #: linux/vox-nubis/src/window.rs:1841
-#: mac/VoxNubis/Views/MainWindow.swift:488
+#: mac/VoxNubis/Views/MainWindow.swift:494
 msgid "Archive Instead"
 msgstr ""
 
@@ -4476,7 +4476,7 @@ msgstr ""
 #. The button that leaves the conversation, in its question.
 #: linux/vox-nubis/src/window.rs:1843
 #: mac/VoxNubis/Views/CallWindow.swift:282
-#: mac/VoxNubis/Views/MainWindow.swift:486
+#: mac/VoxNubis/Views/MainWindow.swift:492
 #: mac/VoxNubis/Views/MiniWindow.swift:473
 msgid "Leave"
 msgstr ""
@@ -4512,24 +4512,24 @@ msgstr ""
 #: linux/vox-nubis/src/window.rs:1904
 #: mac/VoxNubis/App/Commands.swift:178
 #: mac/VoxNubis/App/Commands.swift:181
-#: mac/VoxNubis/Views/Sidebar.swift:414
-#: mac/VoxNubis/Views/Sidebar.swift:415
+#: mac/VoxNubis/Views/Sidebar.swift:433
+#: mac/VoxNubis/Views/Sidebar.swift:434
 msgid "Show"
 msgstr ""
 
 #. The sidebar filter's section over the orders of the conversations.
 #: linux/vox-nubis/src/window.rs:1905
-#: mac/VoxNubis/Views/Sidebar.swift:425
-#: mac/VoxNubis/Views/Sidebar.swift:426
+#: mac/VoxNubis/Views/Sidebar.swift:444
+#: mac/VoxNubis/Views/Sidebar.swift:445
 msgid "Sort By"
 msgstr ""
 
 #. the tooltip of the conversation list's filter button, and its name for a screen reader.
 #. The sidebar's filter button: what the list shows; its tooltip and name for VoiceOver.
 #: linux/vox-nubis/src/window.rs:1928
-#: mac/VoxNubis/Views/Sidebar.swift:435
-#: mac/VoxNubis/Views/Sidebar.swift:446
-#: mac/VoxNubis/Views/Sidebar.swift:455
+#: mac/VoxNubis/Views/Sidebar.swift:454
+#: mac/VoxNubis/Views/Sidebar.swift:465
+#: mac/VoxNubis/Views/Sidebar.swift:474
 msgid "Filter"
 msgstr ""
 
@@ -4541,7 +4541,7 @@ msgstr ""
 #. what a screen reader says for the conversation list's filter button with the Archived badge on it: how many archived conversations have unread messages, or need one (a mention, a direct message, a call).
 #. What VoiceOver calls the sidebar's filter with unread archived conversations.
 #: linux/vox-nubis/src/window.rs:1946
-#: mac/VoxNubis/Views/Sidebar.swift:459
+#: mac/VoxNubis/Views/Sidebar.swift:478
 msgid "Filter, Archived: {count} unread"
 msgid_plural "Filter, Archived: {count} unread"
 msgstr[0] ""
@@ -4549,7 +4549,7 @@ msgstr[1] ""
 
 #. What VoiceOver calls the sidebar's filter when archived conversations mention one or ring.
 #: linux/vox-nubis/src/window.rs:1947
-#: mac/VoxNubis/Views/Sidebar.swift:458
+#: mac/VoxNubis/Views/Sidebar.swift:477
 msgid "Filter, Archived: {count} needs attention"
 msgid_plural "Filter, Archived: {count} need attention"
 msgstr[0] ""
@@ -4573,7 +4573,7 @@ msgstr ""
 #: linux/vox-nubis/src/window.rs:2810
 #: shared/vox-core/src/notifications.rs:392
 #: shared/vox-core/src/palette/commands.rs:207
-#: mac/VoxNubis/Views/Sidebar.swift:496
+#: mac/VoxNubis/Views/Sidebar.swift:515
 msgid "Mark as Read"
 msgstr ""
 
@@ -4581,7 +4581,7 @@ msgstr ""
 #: linux/vox-nubis/src/window.rs:2879
 #: shared/vox-core/src/palette/commands.rs:222
 #: mac/VoxNubis/Views/DetailsInspector.swift:202
-#: mac/VoxNubis/Views/Sidebar.swift:512
+#: mac/VoxNubis/Views/Sidebar.swift:531
 msgid "Leave Conversation…"
 msgstr ""
 
@@ -4649,7 +4649,7 @@ msgstr ""
 
 #. The main window's right side while no conversation is chosen.
 #: linux/vox-nubis/src/window.rs:3448
-#: mac/VoxNubis/Views/MainWindow.swift:204
+#: mac/VoxNubis/Views/MainWindow.swift:210
 msgid "No Conversation Open"
 msgstr ""
 
@@ -4663,7 +4663,7 @@ msgstr ""
 #: linux/vox-nubis/src/window.rs:3584
 #: linux/vox-nubis/src/window.rs:3721
 #: shared/vox-core/src/conversations.rs:276
-#: mac/VoxNubis/Views/MainWindow.swift:319
+#: mac/VoxNubis/Views/MainWindow.swift:325
 msgid "A call is on"
 msgstr ""
 
@@ -5181,7 +5181,7 @@ msgstr ""
 #. What VoiceOver says at the end of a conversation's row when its notifications are off.
 #: shared/vox-core/src/conversations.rs:227
 #: mac/VoxNubis/Views/ConversationRowView.swift:62
-#: mac/VoxNubis/Views/Sidebar.swift:329
+#: mac/VoxNubis/Views/Sidebar.swift:348
 msgid "Notifications off"
 msgstr ""
 
@@ -5190,7 +5190,7 @@ msgstr ""
 #. A conversation's tooltip in the sidebar while it has unread messages.
 #: shared/vox-core/src/conversations.rs:249
 #: shared/vox-core/src/mini_call.rs:359
-#: mac/VoxNubis/Views/UnreadMark.swift:37
+#: mac/VoxNubis/Views/UnreadMark.swift:39
 msgid "{count} unread message"
 msgid_plural "{count} unread messages"
 msgstr[0] ""
@@ -5199,7 +5199,7 @@ msgstr[1] ""
 #. what a screen reader says for a conversation's unread badge when one was mentioned. {words} is "4 unread messages".
 #. A conversation's tooltip in the sidebar when one was mentioned. {words} is 4 unread messages.
 #: shared/vox-core/src/conversations.rs:252
-#: mac/VoxNubis/Views/UnreadMark.swift:39
+#: mac/VoxNubis/Views/UnreadMark.swift:41
 msgid "{words}, mentioned"
 msgstr ""
 
@@ -6198,7 +6198,7 @@ msgstr ""
 #. A VoiceOver action on a favourite conversation.
 #: shared/vox-core/src/palette/commands.rs:210
 #: mac/VoxNubis/Views/Sidebar.swift:213
-#: mac/VoxNubis/Views/Sidebar.swift:332
+#: mac/VoxNubis/Views/Sidebar.swift:351
 msgid "Remove from Favorites"
 msgstr ""
 
@@ -7308,7 +7308,7 @@ msgstr ""
 
 #. A View menu submenu: the order of the sidebar's conversations.
 #: mac/VoxNubis/App/Commands.swift:170
-#: mac/VoxNubis/Views/Sidebar.swift:522
+#: mac/VoxNubis/Views/Sidebar.swift:541
 msgid "Sort Conversations By"
 msgstr ""
 
@@ -8168,38 +8168,38 @@ msgstr ""
 msgid "Space"
 msgstr ""
 
-#. The tooltip of the sidebar's new conversation button, with its key.
-#: mac/VoxNubis/Views/MainWindow.swift:44
+#. The tooltip of the toolbar's new conversation button, with its key.
+#: mac/VoxNubis/Views/MainWindow.swift:60
 msgid "New Conversation (⌘N)"
 msgstr ""
 
 #. Under No Conversation Open.
-#: mac/VoxNubis/Views/MainWindow.swift:205
+#: mac/VoxNubis/Views/MainWindow.swift:211
 msgid "Choose one from the list, or press ⌘K to go to one."
 msgstr ""
 
 #. The tooltip of the details button, with its key.
-#: mac/VoxNubis/Views/MainWindow.swift:268
+#: mac/VoxNubis/Views/MainWindow.swift:274
 msgid "Hide Details (⌥⌘I)"
 msgstr ""
 
 #. The tooltip of the details button, with its key.
-#: mac/VoxNubis/Views/MainWindow.swift:268
+#: mac/VoxNubis/Views/MainWindow.swift:274
 msgid "Show Details (⌥⌘I)"
 msgstr ""
 
 #. The tooltip of the conversation's name in the toolbar, which shows the details, with its key.
-#: mac/VoxNubis/Views/MainWindow.swift:340
+#: mac/VoxNubis/Views/MainWindow.swift:346
 msgid "Details (⌥⌘I)"
 msgstr ""
 
 #. What VoiceOver says of the conversation's name in the toolbar.
-#: mac/VoxNubis/Views/MainWindow.swift:343
+#: mac/VoxNubis/Views/MainWindow.swift:349
 msgid "Shows or hides the details"
 msgstr ""
 
 #. The question before leaving a conversation. {name} is its name.
-#: mac/VoxNubis/Views/MainWindow.swift:484
+#: mac/VoxNubis/Views/MainWindow.swift:490
 msgid "Leave {name}?"
 msgstr ""
 
@@ -8621,12 +8621,12 @@ msgid "Searching messages…"
 msgstr ""
 
 #. A note in the sidebar once, after signing in, where the account has archived conversations and the Talk setting that brings one back with each new message is off. The setting's name and choice as Settings, General shows them.
-#: mac/VoxNubis/Views/Sidebar.swift:379
+#: mac/VoxNubis/Views/Sidebar.swift:398
 msgid "Unarchive on New Messages is Off. Bring an archived conversation back when someone writes in it?"
 msgstr ""
 
 #. What VoiceOver says of a message found by the sidebar's search. {title} is its conversation, {time} when it was written, {text} its words.
-#: mac/VoxNubis/Views/Sidebar.swift:479
+#: mac/VoxNubis/Views/Sidebar.swift:498
 msgid "{title}, {time}: {text}"
 msgstr ""
 

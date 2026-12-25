@@ -79,8 +79,9 @@ they and Apple differ on look, the app follows Apple, as listed here.
 - **The timeline runs under the toolbar,** so the toolbar's scroll edge effect blurs what scrolls under it, as in Mail
   and Notes (HIG, Materials: "Scroll edge effects further enhance legibility"). The table takes the toolbar's height as
   a content inset, so the first row can still be scrolled clear, and the inset's change keeps the view at the foot.
-- **The toolbar over a conversation is three groups:** Threads; Start Audio Call with Start Video Call; Details
-  (HIG, Toolbars: "Minimize the number of groups ... aim for a maximum of three"; `ToolbarSpacer`, macOS 26). The two
+- **The toolbar over a conversation is three groups at its trailing end:** Threads; Start Audio Call with Start
+  Video Call; Details (HIG, Toolbars: "Minimize the number of groups ... aim for a maximum of three"; `ToolbarSpacer`,
+  macOS 26), with New Conversation alone at its leading end. The two
   call buttons are separate toolbar items sharing one glass capsule; as a `ControlGroup` they drew an empty capsule
   on macOS 27.2 (on develop too). They carry `visibilityPriority(.high)` (macOS 26.1), so they fold into the overflow
   menu last.
@@ -134,21 +135,25 @@ conversations in its sidebar and the open conversation in its detail, and the co
 
 The toolbar is unified with the title bar, as Mail's and Messages' are, its buttons in glass capsules over the content.
 
-- **Over the sidebar:** New Conversation (`square.and.pencil`) at its trailing end, as Messages and Mail put New
-  Message, and the system's sidebar button. The search field sits under it at the top of the sidebar
+- **Over the sidebar:** the filter alone at its trailing end, in a glass circle of its own, as Messages has it: it
+  acts on the list under it. No sidebar button, as Messages shows none: View's Show Sidebar (⌃⌘S) and dragging the
+  divider bring a hidden sidebar back. The search field sits under it at the top of the sidebar
   (`searchable(placement: .sidebar)`), as in Messages.
-- **Over the conversation:** in the centre, the conversation's picture (40 points) and, just under it, touching it,
-  a glass pill with the name (semibold, 13 points, a tertiary chevron after it) and under the name the header's line,
-  smaller (11 points) and secondary: a one-to-one's status message or status, "A call is on". One line is a capsule;
-  two, a rounded rectangle (12 points, continuous corners); both lines are cut at 280 points. This is how Messages
-  heads a conversation, its second line the contact's place (the maintainer's reference shots, `ref-02` and
-  `ref-03`). The unified toolbar is 52 points, shorter than picture and pill: the picture sits in it and the pill
-  hangs below it over the conversation's top, where room is kept for it (`TitleHang`), so the call bar and the first
-  rows sit under it and a click on it still reaches it. A one-to-one's picture carries the other person's presence
-  dot, in the core's roles, a group's none. A click on it opens or closes the details, as Messages' opens the
-  contact's card; its tooltip is Details (⌥⌘I), and VoiceOver hears the line as its value. The window's title stays
-  the conversation's name (`navigationTitle`), so the Window menu, Mission Control and VoiceOver's window name keep
-  it. At the trailing end, in this order: Threads (a popover of the recent threads); the call group
+- **Over the conversation:** New Conversation (`square.and.pencil`, ⌘N) at its leading edge, by the divider, in a
+  glass circle of its own, as Messages puts it: what it makes fills this side, so it sits there, the same with no
+  conversation open and while writing to a person. A conversation's own window has none. In the centre, the
+  conversation's picture (40 points) and, just under it, touching it, a glass pill with the name (semibold, 13 points,
+  a tertiary chevron after it) and under the name the header's line, smaller (11 points) and secondary: a one-to-one's
+  status message or status, "A call is on". One line is a capsule; two, a rounded rectangle (12 points, continuous
+  corners); both lines are cut at 280 points. This is how Messages heads a conversation, its second line the contact's
+  place (the maintainer's reference shots, `ref-02` and `ref-03`). The unified toolbar is 52 points, shorter than
+  picture and pill: the picture sits in it and the pill hangs below it over the conversation's top, where room is kept
+  for it (`TitleHang`), so the call bar and the first rows sit under it and a click on it still reaches it. A
+  one-to-one's picture carries the other person's presence dot, in the core's roles, a group's none. A click on it
+  opens or closes the details, as Messages' opens the contact's card; its tooltip is Details (⌥⌘I), and VoiceOver
+  hears the line as its value. The window's title stays the conversation's name (`navigationTitle`), so the Window
+  menu, Mission Control and VoiceOver's window name keep it. At the trailing end, in this order: Threads (a popover of
+  the recent threads); the call group
   (Start Audio Call and Start Video Call, which join a call that is on, the call bar below holding the one green
   Join; in the call, a green capsule with the call's length, which shows the call window, and a red Leave Call); then
   Details (`sidebar.trailing`, ⌥⌘I). No More menu: its items are the Conversation menu's and the row's, and a menu of
@@ -197,8 +202,8 @@ its own window) opens a conversation in a window of its own: its timeline, compo
 ### Narrow sizes
 
 - **Below about 760 points** the sidebar hides by itself (the split view's column visibility goes to detail only)
-  and the sidebar button brings it back. Linux's phone layout, one page at a time, has no Mac equivalent and is not
-  copied.
+  and View's Show Sidebar (⌃⌘S) brings it back. Linux's phone layout, one page at a time, has no Mac equivalent
+  and is not copied.
 - **The inspector** is 300 points wide, beside the conversation. Where the conversation would be left narrower than
   420 points, opening the inspector hides the sidebar first, as Notes and Mail make room (unverified that
   `inspector` does this by itself; else the app does).
@@ -210,14 +215,17 @@ its own window) opens a conversation in a window of its own: its timeline, compo
 A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars are (`main-window-light.png`).
 
 - **Favorites as a grid** at the top, with no header, as Messages on macOS 27 shows its pinned conversations (`ref-02`):
-  three across, each a round picture of 56 points with the name under it in 11 points. The open one sits on a
-  rounded rectangle (10 points, continuous corners) behind picture and name, as Messages marks a chosen pin and as
-  Linux's tile is drawn: the accent, its name white and semibold and its unread mark white, while the list has the
-  keyboard focus in the window in front; the system's unemphasized selection, the name in the primary colour,
-  otherwise, as the list's rows go grey then. A one-to-one's presence dot sits at the picture's lower right, 18 points with its mark (a check, a
-  clock, a handset, the bar; DESIGN.md, "Presence and unread"); an unread one has Messages' unread dot at its upper
-  left, 14 points cut into the picture as the presence dot is (filled in the accent while it alerts, a hollow grey
-  ring otherwise, "@" for a mention; `UnreadMark`, `UnreadOnPicture`); a call on, a small green handset at its upper
+  three across, each a round picture with the name under it in 11 points. The pictures fill the sidebar's width as
+  Messages' pinned ones do: a third of it less the tile's inset, 56 points in the narrowest sidebar to 80 in the
+  widest, in steps of 8 (so a picture is drawn again at a few sizes only), the marks on them growing with them. The
+  open one sits on a rounded rectangle (10 points, continuous corners) behind picture and name, as Messages marks a
+  chosen pin and as Linux's tile is drawn: the accent, its name white and semibold and its unread mark white, while
+  the list has the keyboard focus in the window in front; the system's unemphasized selection, the name in the
+  primary colour, otherwise, as the list's rows go grey then. A one-to-one's presence dot sits at the picture's lower
+  right, about a third of the picture (18 points at 56) with its mark (a check, a clock, a handset, the bar;
+  DESIGN.md, "Presence and unread"); an unread one has Messages' unread dot at its upper left, a quarter of the
+  picture (14 points at 56) cut into the picture as the presence dot is (filled in the accent while it alerts, a
+  hollow grey ring otherwise, "@" for a mention; `UnreadMark`, `UnreadOnPicture`); a call on, a small green handset at its upper
   right. A click opens, a double click opens in a window of its
   own, the context menu is the row's; with Manual sorting, dragging one onto another moves it, as rows are dragged.
   VoiceOver reads each as the row reads (below), with Remove from Favorites and Open in New Window as its actions. Talk's favourites are the same on every device, as Messages' pins are not; the grid is how they show here.

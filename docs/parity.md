@@ -360,7 +360,9 @@ The rows behind each are marked **gap** in the tables below.
    a one-to-one's status message or status or "A call is on", a click opening the details, as Messages heads a
    conversation; a group's people and who is online are not there (the details have them). Linux's header bar
    centres the conversation's picture beside the name and the subtitle. On both the picture carries a one-to-one's
-   presence dot from the core's roles (a group's has none).
+   presence dot from the core's roles (a group's has none). New Conversation is on purpose in each platform's place:
+   the Mac's at the leading edge of the toolbar over the conversation, as Messages', with the filter alone over the
+   sidebar and no sidebar button; Linux's in the sidebar's header bar beside the filter, as GNOME's sidebars have it.
 13. Both step through the core's `sidebar::step`. Linux: Alt+↑ and Alt+↓, with Shift for the unread ones; the Mac's
    Conversation menu: ⌃Tab and ⌃⇧Tab, ⌥⌘↓ and ⌥⌘↑ for the unread ones.
 14. The Mac's swipe actions (Read or Unread, Archive with its Undo) were checked on the test VM through each row's

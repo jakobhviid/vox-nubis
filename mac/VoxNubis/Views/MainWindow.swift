@@ -3,9 +3,10 @@ import SwiftUI
 import VoxCore
 
 /// The main window, signed in (docs/mac-design.md, "The main window"): a `NavigationSplitView` with the conversations
-/// in its sidebar and the open conversation in its detail; the toolbar unified with the title, the filter and New
-/// Conversation over the sidebar and, over the conversation, Threads, the call group and Details. The buttons whose steps are to come
-/// are there but dimmed, so their places are learned.
+/// in its sidebar and the open conversation in its detail; the toolbar unified with the title, the filter alone over the
+/// sidebar (no sidebar button, as Messages has none: View's Show Sidebar and the divider bring it back) and, over the
+/// conversation, New Conversation at its leading edge and Threads, the call group and Details at its trailing edge.
+/// The buttons whose steps are to come are there but dimmed, so their places are learned.
 struct MainWindow: View {
     let account: AccountModel
     @Bindable var list: ConversationList
@@ -33,15 +34,11 @@ struct MainWindow: View {
             }
                 .focusSection()
                 .navigationSplitViewColumnWidth(min: 220, ideal: 290, max: 400)
+                .toolbar(removing: .sidebarToggle)
                 .toolbar {
-                    // What the list shows, as Messages' filter over its sidebar.
+                    // What the list shows, as Messages' filter over its sidebar: alone, as it acts on the list.
                     ToolbarItem(placement: .primaryAction) {
                         SidebarFilter(list: list)
-                    }
-                    ToolbarItem(placement: .primaryAction) {
-                        Button(tr("New Conversation", comment: "The sidebar's toolbar button that starts a conversation."), systemImage: "square.and.pencil") { list.starting = .people }
-                            .disabled(!account.connected)
-                            .help(tr("New Conversation (⌘N)", comment: "The tooltip of the sidebar's new conversation button, with its key."))
                     }
                 }
         } detail: {
@@ -54,6 +51,15 @@ struct MainWindow: View {
                 }
             }
             .focusSection()
+            // New Conversation over the conversation's leading edge, by the divider, as Messages has it: what it
+            // makes fills this side. Here, not in ConversationDetail, so a conversation's own window has none.
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button(tr("New Conversation", comment: "The toolbar button that starts a conversation."), systemImage: "square.and.pencil") { list.starting = .people }
+                        .disabled(!account.connected)
+                        .help(tr("New Conversation (⌘N)", comment: "The tooltip of the toolbar's new conversation button, with its key."))
+                }
+            }
         }
         .searchable(text: $list.filter, tokens: $list.tokens, placement: .sidebar, prompt: Text(tr("Search", comment: "The sidebar's search field, empty."))) { token in
             Text(token.title)
@@ -81,7 +87,7 @@ struct MainWindow: View {
             guard !Task.isCancelled else { return }
             await list.searchMessages()
         }
-        // Below about 760 points the sidebar hides by itself; the sidebar button brings it back.
+        // Below about 760 points the sidebar hides by itself; View's Show Sidebar (⌃⌘S) brings it back.
         .onGeometryChange(for: Bool.self) { $0.size.width < 760 } action: { narrow in
             columns = narrow ? .detailOnly : .automatic
         }

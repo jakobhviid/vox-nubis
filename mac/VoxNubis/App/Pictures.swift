@@ -132,7 +132,7 @@ struct ConversationPicture: View {
         let dark = colorScheme == .dark
         PictureCircle(drawn: drawn, fallback: fallback, size: size)
             .presence(row.presence, size: size * dotShare)
-            .task(id: "\(row.token):\(row.avatarVersion):\(dark)") {
+            .task(id: "\(row.token):\(row.avatarVersion):\(dark):\(Int(size))") {
                 drawn = Pictures.shared.cached("\(row.token):\(row.avatarVersion):\(dark):\(Int(size))")
                 guard drawn == nil else { return }
                 drawn = await Pictures.shared.conversation(row, dark: dark, points: size, account: AppModel.shared.account.account)

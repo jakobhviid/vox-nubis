@@ -246,10 +246,11 @@ struct Sidebar: View {
     }
 }
 
-/// The favourites as Messages shows its pinned conversations: a grid three across of round pictures at 56 points, each
-/// name truncated under its picture, a one-to-one's presence dot with its mark at the picture's lower trailing edge,
-/// the unread mark at its upper leading edge (`UnreadOnPicture`), and a green handset at its upper trailing edge while
-/// a call is on. The open one sits on a rounded
+/// The favourites as Messages shows its pinned conversations: a grid three across of round pictures filling the
+/// sidebar's width (56 points in the narrowest sidebar, to 80 in the widest, in steps of 8 so a picture is drawn again
+/// only at a few sizes), each name truncated under its picture, a one-to-one's presence dot with its mark at the
+/// picture's lower trailing edge, the unread mark at its upper leading edge (`UnreadOnPicture`), and a green handset at
+/// its upper trailing edge while a call is on, the three growing with the picture. The open one sits on a rounded
 /// rectangle behind picture and name, as Messages marks a chosen pin and as the list's rows show theirs: the accent with
 /// the name white and semibold while the list has the focus in the active window, the system's unemphasized selection
 /// otherwise. A click opens it (and gives the list the focus, as a click on a row does), a double click opens it in its
@@ -266,33 +267,51 @@ struct FavoritesGrid: View {
     var focused: FocusState<Bool>.Binding
 
     @Environment(\.appearsActive) private var appearsActive
+    /// The grid's width, which sizes the pictures.
+    @State private var width: CGFloat = 0
 
-    static let pictureSize: CGFloat = 56
-    /// The presence dot's share of the picture: 18 points, large enough for its mark (`vox_core::statuses::MARKS_FROM`).
+    /// The pictures' sizes: the narrowest sidebar's, the widest's, and the step between.
+    static let pictureRange: ClosedRange<CGFloat> = 56...80
+    static let pictureStep: CGFloat = 8
+    /// Around a picture inside its tile, so the chosen one's rectangle frames it.
+    static let tileInset: CGFloat = 7
+    static let columnSpacing: CGFloat = 2
+    static let horizontalPadding: CGFloat = 2
+    /// The presence dot's share of the picture: 18 points at 56, large enough for its mark (`vox_core::statuses::MARKS_FROM`).
     static let dotShare: CGFloat = 0.32
     /// The chosen tile's rounded rectangle's corners, as Messages' pinned selection has them.
     static let selectionRadius: CGFloat = 10
 
-    var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 10) {
-            ForEach(favorites, id: \.token) { row in
-                tile(row)
-            }
-        }
-        .padding(.horizontal, 2)
+    /// A third of the width less the tile's inset, in steps, within the range.
+    static func pictureSize(width: CGFloat) -> CGFloat {
+        let column = (width - horizontalPadding * 2 - columnSpacing * 2) / 3 - tileInset * 2
+        let stepped = (column / pictureStep).rounded(.down) * pictureStep
+        return min(max(stepped, pictureRange.lowerBound), pictureRange.upperBound)
     }
 
-    private func tile(_ row: ConversationRow) -> some View {
+    var body: some View {
+        let size = Self.pictureSize(width: width)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Self.columnSpacing), count: 3), spacing: 10) {
+            ForEach(favorites, id: \.token) { row in
+                tile(row, size: size)
+            }
+        }
+        .padding(.horizontal, Self.horizontalPadding)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    private func tile(_ row: ConversationRow, size: CGFloat) -> some View {
         let chosen = list.selection == row.token
         // As the list draws its own selection: the accent only where the keyboard is, in the window in front.
         let emphasized = chosen && appearsActive && focused.wrappedValue
+        let scale = size / Self.pictureRange.lowerBound
         let time = ConversationRowView.time(row.lastActivity)
         return VStack(spacing: 5) {
-            ConversationPicture(row: row, size: Self.pictureSize, dotShare: Self.dotShare)
-                .modifier(UnreadOnPicture(row: row, selected: emphasized))
+            ConversationPicture(row: row, size: size, dotShare: Self.dotShare)
+                .modifier(UnreadOnPicture(row: row, scale: scale, selected: emphasized))
                 .overlay(alignment: .topTrailing) {
                     if row.hasCall {
-                        Image(systemName: "phone.circle.fill").font(.system(size: 16)).symbolRenderingMode(.palette)
+                        Image(systemName: "phone.circle.fill").font(.system(size: 16 * scale)).symbolRenderingMode(.palette)
                             .foregroundStyle(.white, .green)
                     }
                 }
@@ -304,7 +323,7 @@ struct FavoritesGrid: View {
                 .padding(.horizontal, 4)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 6).padding(.bottom, 5)
+        .padding(.top, Self.tileInset).padding(.bottom, Self.tileInset - 1)
         .background(RoundedRectangle(cornerRadius: Self.selectionRadius, style: .continuous)
             .fill(emphasized ? Color.accentColor : chosen ? Color(nsColor: .unemphasizedSelectedContentBackgroundColor) : .clear))
         .contentShape(.rect)
