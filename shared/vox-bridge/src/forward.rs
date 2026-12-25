@@ -27,6 +27,21 @@ pub struct ForwardOutcome {
     pub reached: u32,
 }
 
+/// What Forward… says as its sheet opens for a message: the words for the files that will not go (`None` when every
+/// one goes), and whether anything goes at all, so the sheet says why at once and Forward stays dim with nothing to
+/// send.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ForwardPreview {
+    pub withheld: Option<String>,
+    pub sends: bool,
+}
+
+impl From<&Forwarded> for ForwardPreview {
+    fn from(forwarded: &Forwarded) -> Self {
+        Self { withheld: forwarded.withheld_words(), sends: !forwarded.is_empty() }
+    }
+}
+
 #[uniffi::export]
 impl Account {
     /// The conversations a message from `from` may be forwarded to, for what is typed (`filter`; empty for all), in
@@ -45,6 +60,13 @@ impl Conversation {
     /// fails does not stop the rest; the list is fetched after.
     pub async fn forward(&self, id: i64, targets: Vec<String>, note: String) -> Result<ForwardOutcome, BridgeError> {
         self.forward_part(id, None, targets, note).await
+    }
+
+    /// What forwarding message `id` would leave out, said as Forward…'s sheet opens ([`ForwardPreview`]). A message
+    /// no longer shown sends nothing and says nothing.
+    pub fn forward_preview(&self, id: i64) -> ForwardPreview {
+        let message = held_messages(&locked(&self.inner.shown).items).find(|message| message.id == id).cloned();
+        message.map_or(ForwardPreview { withheld: None, sends: false }, |message| ForwardPreview::from(&Forwarded::of(&message)))
     }
 
     /// A message dragged onto another conversation's row: all of it as Forward… sends it, or with `file` (its id)
@@ -84,5 +106,22 @@ impl Conversation {
         inner.account.refresh();
         let (said, problems) = forward::said(&forwarded, &reached, &failures);
         Ok(ForwardOutcome { said, problems, reached: reached.len() as u32 })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use talk_api::rich::FileRef;
+
+    #[test]
+    fn the_sheet_says_a_withheld_file_as_it_opens() {
+        let withheld = FileRef { id: "43".into(), name: "Talk recording.mp3".into(), path: "Talk/Talk recording.mp3".into(), permissions: Some(1), ..FileRef::default() };
+        let own = FileRef { id: "44".into(), name: "notes.pdf".into(), path: "Talk/notes.pdf".into(), permissions: Some(27), ..FileRef::default() };
+        let alone = ForwardPreview::from(&Forwarded::files([withheld.clone()]));
+        assert_eq!(alone, ForwardPreview { withheld: Some("Talk recording.mp3 was not shared: its owner does not let it be shared.".into()), sends: false });
+        let mixed = ForwardPreview::from(&Forwarded::files([own.clone(), withheld]));
+        assert!(mixed.sends && mixed.withheld.is_some(), "the rest goes, and the left out file is said");
+        assert_eq!(ForwardPreview::from(&Forwarded::files([own])), ForwardPreview { withheld: None, sends: true });
     }
 }

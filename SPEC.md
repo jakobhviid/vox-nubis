@@ -706,7 +706,8 @@ conversation. A drag onto a row forwards to that conversation alone, with no not
 letting it be shared on (Talk gives each file's permissions; a voice message sent through Talk's attachments comes to
 the others read only) is not sent: the rest goes, and it is said so ("Talk recording.mp3 was not shared: its owner
 does not let it be shared."), on its own when nothing else was to go, rather than the server's refusal read as "you
-cannot write in this conversation".
+cannot write in this conversation". Forward… says it as it opens, under what goes, and its Forward stays dim when
+nothing else would go; a drag says it as it drops.
 
 ### Threads
 

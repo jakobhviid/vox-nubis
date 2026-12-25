@@ -411,11 +411,12 @@ half-screen window), the split view collapses to one page at a time, with the ba
   a menu leaves the text's selection as it was.
 
 **Forward Message** (Forward… on a message): Cancel and Forward in the header bar, then the message's text (or its
-files' names) in two dim lines, a search field, the conversations as a boxed list, each row with a check box and the
+files' names) in two dim lines, under it in the warning colour a file that will not go ("Talk recording.mp3 was not
+shared: its owner does not let it be shared.", the dialog's description for a screen reader), a search field, the conversations as a boxed list, each row with a check box and the
 conversation's picture, ranked as Go To ranks them (`vox_core::forward::targets`), and at the foot a Note (Optional)
 field. Several may be ticked; what is ticked stays ticked as the search changes. Enter in the search ticks the first
-match (or unticks it), Down goes into the list, Escape closes. Forward is dim until one is ticked and reads "Forward
-to 3" for several; it and Enter in the note forward to each in turn, the note first, and close the dialog. One toast
+match (or unticks it), Down goes into the list, Escape closes. Forward is dim until one is ticked, and stays dim when
+nothing but such a file would go; it reads "Forward to 3" for several; it and Enter in the note forward to each in turn, the note first, and close the dialog. One toast
 says where it went ("Forwarded to Design", "Forwarded to 3 conversations") and, after it, each failure in words
 ("Cannot forward to Design: the server cannot be reached.").
 

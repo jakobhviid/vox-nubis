@@ -1148,9 +1148,10 @@ server before the next:
        toast on Linux, the Mac's forward problems), alone when nothing else was to go; Linux's dragged file card
        carries whether it may be shared. Checked by the tests (talk-api, the core, Linux's drag payload), and on Linux
        against the lab in the internal build before 1.2.0-beta.4 (a read-only file withheld and said, a shareable
-       one forwarded; Linux's dragged bubble in the core sweep). The Mac's not checked against the lab. Open: Forward…
-       on a message whose only file is withheld opens the dialog with nothing named in it and says why only after
-       Forward is pressed; better said when the dialog opens.
+       one forwarded; Linux's dragged bubble in the core sweep). The Mac's not checked against the lab. Fixed for
+       1.2.1: Forward… on a message whose only file is withheld opened the dialog with nothing named in it and said
+       why only after Forward; both apps say the withheld words under the preview as the dialog or sheet opens,
+       and Forward stays dim while nothing else would go.
      - **Not checked:** VoiceOver (a drop has no accessible path but Forward…, as on Linux), several files at once, a
        picture or link dragged from Safari, a row in a conversation window's sidebar (none has one), a drop while the
        account is signed out.

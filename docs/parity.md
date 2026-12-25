@@ -131,7 +131,8 @@ The rows behind each are marked **gap** in the tables below.
    conversation at the message, as Go To's do; "Search messages for" goes on in Go To's message mode. Linux's search
    is Go To's (decision 7), so it has no sidebar hits.
 9. Both apps forward through the core's `forward::send_each`, to several conversations at once, with an optional note
-   sent first. Linux says the outcome in one toast, the Mac in the conversation.
+   sent first. Linux says the outcome in one toast, the Mac in the conversation. Both say a file that will not go (its
+   owner did not let it be shared on) as the dialog or sheet opens, Forward dim when nothing else would go.
 10. Linux starts a thread from the composer's + menu (Thread…), the Threads dialog's plus and Go To's New Thread…,
    on a page of the Threads dialog; the Mac from its + menu, Message > New Thread…, the popover's foot and Go To.
 11. Both keep the place across starts, with the cache: the core's reading places get the account's files

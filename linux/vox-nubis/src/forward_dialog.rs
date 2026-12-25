@@ -3,6 +3,8 @@
 //! To ranks them (`vox_core::forward::targets`), each a row with a check box; what is chosen stays chosen while the
 //! search changes. Forward, in the header bar, is dim until one is chosen and says how many; it forwards to each in
 //! turn, the note first, and closes the dialog; one toast says where it went and what failed (`Window::forward_to`).
+//! A file its owner did not let be shared on is said under the preview as the dialog opens (the core's withheld
+//! words); when nothing else would go, Forward stays dim.
 
 use crate::conversation::ConversationView;
 use adw::prelude::*;
@@ -23,7 +25,14 @@ pub fn show(view: &Rc<ConversationView>, author: &str, forwarded: Forwarded) {
     header.pack_end(&send);
     // What goes: its text, else its files' names.
     let preview_text = forwarded.text.clone().unwrap_or_else(|| forwarded.files.iter().map(|file| file.name.as_str()).collect::<Vec<_>>().join(", "));
-    let preview = gtk::Label::builder().label(&preview_text).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).justify(gtk::Justification::Center).css_classes(["dim-label"]).build();
+    let preview = gtk::Label::builder().label(&preview_text).wrap(true).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).justify(gtk::Justification::Center).css_classes(["dim-label"]).visible(!preview_text.is_empty()).build();
+    // The files that will not go, said now rather than after Forward; with nothing else to send, Forward stays dim.
+    let sends = !forwarded.is_empty();
+    let withheld = forwarded.withheld_words();
+    let withheld_label = gtk::Label::builder().label(withheld.as_deref().unwrap_or_default()).wrap(true).justify(gtk::Justification::Center).css_classes(["warning"]).visible(withheld.is_some()).build();
+    if let Some(words) = &withheld {
+        dialog.upcast_ref::<gtk::Widget>().update_property(&[gtk::accessible::Property::Description(words)]);
+    }
     let search = gtk::SearchEntry::builder().placeholder_text(tr("Search conversations")).hexpand(true).build();
     let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).valign(gtk::Align::Start).build();
     list.update_property(&[gtk::accessible::Property::Label(tr("Conversations"))]);
@@ -38,6 +47,7 @@ pub fn show(view: &Rc<ConversationView>, author: &str, forwarded: Forwarded) {
     note_list.append(&note);
     let top = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).margin_start(12).margin_end(12).margin_top(6).margin_bottom(6).build();
     top.append(&preview);
+    top.append(&withheld_label);
     top.append(&search);
     let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
     column.append(&top);
@@ -57,7 +67,7 @@ pub fn show(view: &Rc<ConversationView>, author: &str, forwarded: Forwarded) {
         chosen,
         move || {
             let count = chosen.borrow().len();
-            send.set_sensitive(count > 0);
+            send.set_sensitive(sends && count > 0);
             let label = if count > 1 {
                 // Translators: the Forward button once several conversations are chosen: {count} of them.
                 fill(tr_n("Forward to {count}", "Forward to {count}", count as u64), &[("count", &count)])
@@ -180,7 +190,7 @@ pub fn show(view: &Rc<ConversationView>, author: &str, forwarded: Forwarded) {
         chosen,
         move || {
             let targets = chosen.borrow().clone();
-            if targets.is_empty() {
+            if targets.is_empty() || forwarded.is_empty() {
                 return;
             }
             window.forward_to(&targets, &author, forwarded.clone(), &note.text());

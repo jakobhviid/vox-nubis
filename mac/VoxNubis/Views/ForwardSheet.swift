@@ -5,10 +5,19 @@ import VoxCore
 /// conversations, searched as Go To searches them, favourites and the most recent first with nothing typed
 /// (`vox_core::forward::targets`), with an optional note, sent first. The message's files go as files, shared from the
 /// account's files, and its text quoted under its author, as on Linux. Where it went, and what failed, is said in the
-/// conversation in the core's words.
+/// conversation in the core's words. A file its owner did not let be shared on is said under the preview as the sheet
+/// opens, and Forward stays dim when nothing else would go.
 struct ForwardSheet: View {
     let model: TimelineModel
     let message: MessageView
+    /// The files that will not go, in the core's words, and whether anything does; read once, as the sheet opens.
+    private let leftOut: ForwardPreview
+
+    init(model: TimelineModel, message: MessageView) {
+        self.model = model
+        self.message = message
+        leftOut = model.forwardPreview(message)
+    }
     @Environment(\.dismiss) private var dismiss
     @State private var filter = ""
     /// The conversations chosen, by token, in the order chosen.
@@ -27,6 +36,15 @@ struct ForwardSheet: View {
                 .frame(maxWidth: .infinity)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 16)
+            if let withheld = leftOut.withheld {
+                Text(withheld)
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+                    .frame(maxWidth: .infinity)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16)
+            }
             TextField(tr("Search", comment: "The name of a search field for VoiceOver."), text: $filter, prompt: Text(tr("Search conversations", comment: "Forward Message: the field that narrows the conversations shown.")))
                 .textFieldStyle(.roundedBorder)
                 .focused($searchFocused)
@@ -62,7 +80,7 @@ struct ForwardSheet: View {
                     model.forward(message, to: chosen, note: note)
                     dismiss()
                 }
-                .disabled(chosen.isEmpty)
+                .disabled(chosen.isEmpty || !leftOut.sends)
             }
         }
         .onAppear { searchFocused = true }

@@ -743,8 +743,8 @@ and the core makes them square; another image (HEIC from Photos, TIFF) becomes a
 - **Open at Login is offered once,** after the first sign-in, in an alert: "Open Vox Nubis at login? Messages and calls
   reach this Mac only while Vox Nubis runs.", with Open at Login and Not Now. Settings keeps the switch.
 - **Forward…** (the message menu, the hover bar and Message > Forward…, ⇧⌘F): a sheet with the message's first line,
-  a search, the conversations one may write in (recent first, the message's own left out) with a checkbox each, an
-  optional note, and Forward, named "Forward to 3" for several. Return in the search ticks the first while none is
+  under it a file that will not go, in orange (the core's words, from the bridge's `forward_preview`), a search, the conversations one may write in (recent first, the message's own left out) with a checkbox each, an
+  optional note, and Forward, named "Forward to 3" for several, dim while nothing but such a file would go. Return in the search ticks the first while none is
   ticked. The core sends (`vox_core::forward::send`): the note first as its own message, then the files as files and
   the text quoted, to each conversation in turn; the notice says "Forwarded to 2 conversations", and one that failed
   is said in the problem bar with why.

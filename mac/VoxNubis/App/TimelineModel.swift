@@ -319,6 +319,11 @@ final class TimelineModel {
         account.forwardTargets(from: token, filter: filter)
     }
 
+    /// What forwarding `message` would leave out, said as Forward…'s sheet opens, and whether anything goes.
+    func forwardPreview(_ message: MessageView) -> ForwardPreview {
+        conversation?.forwardPreview(id: message.id) ?? ForwardPreview(withheld: nil, sends: false)
+    }
+
     /// Forwards `message` to each of `targets`, with `note` first: where it went said in passing, what failed in the
     /// problem bar, each in the core's words.
     func forward(_ message: MessageView, to targets: [String], note: String) {
