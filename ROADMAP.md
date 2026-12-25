@@ -1031,6 +1031,19 @@ has how it was checked.
 
 After 1.2.0: step 13, threads' titles and following, recording a voice message, a preview of one's own screen share.
 
+**The way to 2.0.0** (agreed with the maintainer on 2026-12-25): item 4 above, the fixes the maintainer found (the
+hover bar left on an earlier message, Unarchive on New Messages and the large favourites on by default, the Mac's
+app icon picker as Verso's), and the design review's approved items
+(`Default/shots/design-review-2026-12-25.md` outside the repo): threads' attention, following and look (1.1 to 1.5,
+2.1 to 2.3), then archived conversations and the details sidebar (4.1 to 4.4, 3.1 to 3.3). Then 2.0.0-beta.2 and the
+stable 2.0.0. Left for later from the review, not started:
+- 1.6: a conversation row's preview names the thread ("Carol in Release date: Friday works"), both apps.
+- 2.4: a Threads view across conversations (followed threads, the API wrapped), both apps; large.
+- 3.4: a one-to-one's details show the person (status, status message, profile), not "Participants · 2", both apps.
+- 3.5: the newest shared pictures and the first avatars on the details' first page, Linux mainly.
+- The search field on the Mac stays fixed above the list (Messages and Mail do so; the HIG puts a sidebar's search
+  there); a pull-down field was considered and dropped.
+
 Each step below says what of it is built and what is still open. The design is `docs/mac-design.md` (second draft, December 2026, after the UX review; its open
 question, the merged accounts, is to be settled before the steps it touches). The steps, in order; each is checked on the macOS test VM against the lab
 server before the next:
