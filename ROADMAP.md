@@ -30,37 +30,49 @@ Everything agreed for 2.0.0 is built; 2.0.0-beta.2 is out. Left:
 ## 2.1: the Mac's group calls first
 
 Agreed with the maintainer on 2026-12-25, after 2.0.0, in this order:
-- (lab) **Three kinds of build, all made here, published with `gh`** (decided 2026-12-25, first after 2.0.0, as every
-  later release gains from it; GitHub's release workflow takes about 27 minutes, of which the Mac 25).
-  - **Dev:** any commit or branch, never published; for agents, the lab's VMs and the maintainer trying a branch.
-    Its own identity so it never touches the installed app's settings, Keychain or sign-in: the Mac's Vox Nubis Dev
-    (`dev.hviid.VoxNubis.Dev`, the DEV icon, as now) and, new, Linux's `dev.hviid.VoxNubis.Devel` with GNOME's
-    `devel` style (the striped header bar). No updates. `ci/release.sh internal` becomes `ci/release.sh dev [--vm
-    linux|mac]`, and "internal" leaves the scripts and docs.
-  - **Beta:** a commit on develop, tagged `vX.Y.Z-beta.N`, published as a pre-release, the `vox-nubis@beta` cask and
-    Sparkle's beta channel. The same identity as stable, so moving between them keeps everything.
-  - **Stable:** the last beta's commit (or develop's head where only what does not ship changed), on main, tagged
-    `vX.Y.Z`, GitHub's Latest, both casks, Sparkle's default channel.
-  - (Mac) **Beta updates as a setting** (Settings, Updates: "Get Beta Versions"), its default from the build
-    (`VoxUpdateChannel`), so a tester leaves the betas without reinstalling.
-  - **Where each part is built:** Linux x86_64's tarball and Flatpak in the Fedora 44 toolbox here, from a fresh
-    worktree of the tag (never the working tree), the toolchains' versions recorded. The Mac's signed and notarized
-    disk image on the maintainer's Mac (releases allowed there, the maintainer, 2026-12-25; later the Mac mini) with
-    `mac/release.sh`, which exists (Verso's); the Developer ID identity and the profiles must be in its keychain
-    (`security find-identity -v -p codesigning` says), and the notary key goes over for the run alone, never kept
-    there. Sparkle's signature stays here (`~/.config/vox-release/sparkle-ed25519.pem`, `ci/release.sh mac`).
-  - **Linux aarch64:** no ARM machine here, and emulation is slower than GitHub. Until the Mac mini runs an ARM Fedora
-    VM, `release.yml` shrinks to that one job, started by the script; the release does not wait for it, the Linux
-    cask does (it needs both architectures). The workflow goes when the Mac mini builds it.
-  - **Publishing:** the draft, the uploads, `SHA256SUMS`, the casks, the appcast and the page move from `release.yml`'s
-    `draft`, `publish` and `pages` into the script. The page by pushing the built site to a `gh-pages` branch, Pages
-    set to deploy from it, and `pages.yml` deleted (which also ends the trap of a stable keeping its beta's page).
-  - **GitHub workflows kept:** `ci.yml` alone, for pull requests from others and the weekly contract run that catches
-    a change in Talk; its `macos` job goes (the Mac is here). The rule of running CI by hand before a store stage
-    merges goes too: the local gate, the Mac's build and the lab's contract tests cover it.
-  - **Done when** a beta and a stable come out of the script with the same files, digests, casks and appcast as the
-    workflow's (checked with `lab/packaging/matrix.sh` and Sparkle on the test VM); then the workflows above are
-    deleted in the same change.
+- (lab) **Releases: build once, publish the same files to beta or stable** (decided 2026-12-25, first after 2.0.0;
+  today's flow builds a stable again from its beta's commit, 27 minutes on GitHub each time, and the stable's files
+  were never the ones tested).
+  - **A build** is a candidate: from a clean worktree of a commit, numbered, signed and notarized, its files and a
+    manifest (commit, version, build number, toolchains, digests) in `target/builds/<version>-<build>/`. Most builds
+    are never published; they are what the lab's VMs and the test VM run. `ci/release.sh build` replaces `internal`
+    and the tag-started workflow.
+  - **The version in the files has no channel in it:** `2.1.0 (build 202612251530)`, the version being the release it
+    is a candidate for (ci/version.sh, counted from the last stable tag alone), the build number as today (UTC to the
+    minute, so Sparkle's order holds for the installs out there). The apps show both.
+  - **Publishing** puts one build's files, unchanged, on a channel. Beta: a GitHub pre-release tagged
+    `vX.Y.Z-beta.N` (N counts the version's published betas), the `vox-nubis@beta` cask, an appcast item in Sparkle's
+    beta channel, short notes from the commits. Stable: the same build (normally one that was on beta; straight to
+    stable only by an explicit choice), tag `vX.Y.Z` on its commit, a release of its own with the same files (same
+    digests) as GitHub's Latest, both casks, the appcast item without a channel, the story notes the maintainer
+    approves; main moves to its commit. No rebuild, no second notarization: minutes.
+  - **Before beta:** the gate at the commit (from the build), the build on the GNOME VM and the test VM (sign in, list,
+    a message), the packaging matrix on its files. **Before stable:** time on beta without a blocking report, the
+    adversarial review (AGENTS.md), Sparkle from the last stable to it on the test VM, approved notes.
+  - **Development runs are not builds:** running from the tree (Xcode's Debug, `cargo run`) keeps its own identity on
+    the Mac (Vox Nubis Dev, `dev.hviid.VoxNubis.Dev`) so it never touches the installed app's settings, Keychain or
+    sign-in; it is never published and never updates.
+  - **Small app changes this needs:** the version without "-beta.N" and the build shown beside it (About, `--version`,
+    Sparkle's window); (Mac) Sparkle's channel as a setting, Settings, Updates, "Get Beta Versions", since the same
+    file now serves both channels and `VoxUpdateChannel` can no longer be baked in; its default on where the running
+    build is newer than the feed's newest stable item (a beta tester), off otherwise.
+  - **Where each part is built:** Linux x86_64's tarball and Flatpak in the Fedora 44 toolbox here; the Mac's disk
+    image on the maintainer's Mac over SSH (releases allowed there, the maintainer, 2026-12-25; the Mac mini later)
+    with `mac/release.sh` (exists, Verso's): the Developer ID identity and profiles in its keychain (`security
+    find-identity -v -p codesigning`), the notary key sent for the run alone, never kept there; Sparkle's signature
+    here (`~/.config/vox-release/sparkle-ed25519.pem`). Linux aarch64: no ARM machine yet and emulation is slower
+    than GitHub, so until the Mac mini runs an ARM Fedora VM, a one-job workflow on GitHub's ARM runner builds it,
+    started by the script; publishing waits for it only for the Linux cask.
+  - **Publishing is the script's,** with `gh`: releases, uploads, `SHA256SUMS`, the tap's casks, the appcast, and the
+    page pushed to a `gh-pages` branch (Pages deploying from it), which ends the trap of a stable showing its beta's
+    page.
+  - **GitHub workflows afterwards:** `ci.yml` (pull requests from others; the weekly contract run that catches a change
+    in Talk) without its `macos` job; the ARM job until the Mac mini. `release.yml` and `pages.yml` are deleted in the
+    change that makes the script publish. Each store stage goes through the local gate, the Mac's build and the lab's
+    contract tests, not CI.
+  - **Done when** one build has gone to beta and then to stable through the script, with the files, digests, casks
+    and appcast checked (`lab/packaging/matrix.sh`, Sparkle on the test VM), and AGENTS.md's "Versioning" and
+    ARCHITECTURE.md's "Releases" describe it.
 - (Mac) **The rest of calls on the Mac** (step 12): reactions in a call; the raised hand's toast (the core's
   `HandToast`); the grid's pages (the bridge hands the page and the count; the window shows the first page); a share in
   a window of its own with zoom; calls following breakout rooms; live transcription; the controls hiding over video
