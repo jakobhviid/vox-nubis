@@ -963,10 +963,13 @@ with a recommendation each, are at its top; those proposed as items are below ("
 list") and in M2 and M4, for the maintainer to decide.
 
 **The way to 1.2.0** (the first stable release with the Mac; agreed with the maintainer on 2026-12-25), in order:
-1. **The Mac's texts in Danish from the shared catalog** ("Translations" below): `tr()` over the Mac's texts, `po/i18n.py
-   apple`, the bridge's translator. About 200 of the Mac's 351 plain texts are already in `po/da.po` word for word; only
-   the Mac's own wording needs new Danish. After the round now open on the Mac's Swift (the parity gaps 2), not beside
-   it.
+1. **Built: the Mac's texts in Danish from the shared catalog** (`feat/mac-translations`, 2026-12-25; ARCHITECTURE.md,
+   "Translations"): the bridge's translator, Swift's `tr()` over every text of the app, `po/i18n.py apple` in the
+   build with `InfoPlist.strings`, and Danish for the Mac's own 302 texts (349 of its 651 reuse Linux's). Checked on
+   the test VM under `-AppleLanguages (da)`, dark and light: the menu bar's menus, the sidebar, a conversation, the
+   composer and its + menu, the message menu, the conversation menu, Settings' six panes, the details inspector, Go
+   To, the New Poll and status message sheets, the sign-out question, the ringing panel, the call window, a missed
+   call's notification, the sign-in page and About; then English without the argument. Open: "Translations" below.
 2. **A round on the test VM over the Mac's rows marked "(unchecked)"** in docs/parity.md (30), with the full version
    in Sparkle's window and About (step 15).
 3. **The call window's chat panel on both apps** (M4, "Where a call lives").
@@ -1470,8 +1473,8 @@ server before the next:
      pane is where the thread is); (5) New Thread… on both apps, on the same core call; (6) the poll sheet and the breakout sheet read the server every 10 seconds while open
      (recommended: keep until Talk's signalling events are followed); (7) a vote fetches the poll first so the core
      can check the choice (one request more; recommended: keep); (8) the breakout sheet's summary lines ("2 rooms ·
-     Manual", "Nobody yet", what was done) are Swift's English (recommended: into the core with the Mac's
-     translations).
+     Manual", "Nobody yet", what was done) are Swift's texts, translated with the Mac's others (recommended: into
+     the core when the breakout rooms move there).
 9. **The Mac's app icons, drawn** (`feat/mac-icons`, 2026-12-24; DESIGN.md, "The icon"): `mac/make-icons.py`
    writes `AppIcon.icon` and `AppIconDev.icon` from the Linux cloud, rendered with Icon Composer's `ictool` in all six
    looks (light, dark, tinted and clear); the light fill (grey, or the sky alternative) is the maintainer's to
@@ -1521,8 +1524,7 @@ server before the next:
      from Settings and from the sidebar's foot, dark and light, each read from the server and still so after 40 s.
      Not checked: No Emoji, VoiceOver on the sheet.
    - **Not built:** Go To's settings rows and Forget row on
-     the Mac; the certificates as a table (they are rows with Remove); the Mac's Swift strings are English until the
-     Mac's `tr()` is wired (the core's titles are translated).
+     the Mac; the certificates as a table (they are rows with Remove).
    - **The microphone and camera prompts:** a denial kept by the VM's privacy database from an earlier build outlives
      `vm.sh reset`; `tccutil reset Microphone dev.hviid.VoxNubis.Dev` on the VM asks again.
 10. **Running in the background, built** (`feat/mac-background`; docs/mac-design.md, "Running in the background"):
@@ -1591,8 +1593,6 @@ server before the next:
     - **Not seen on the VM:** a ring silenced by a Focus, the Reply notice for a reply that could not go, a sensitive
       conversation's notification, a guest sender. Once, right after the first sign-in, two notifications came two
       minutes late; not seen again.
-    - **The Mac's Swift strings** are English until the Mac's `tr()` is wired; the core's words (titles, actions,
-      the missed call) are translated.
 12. **Calls on the Mac.** First half, audio calls, built (`feat/mac-calls-audio`; docs/mac-design.md, "Calls";
     ARCHITECTURE.md, "Audio on the Mac"): the bridge runs `vox-call` (`shared/vox-bridge/src/calls.rs`: `CallSession`
     with 10 ms frames in and out, `CallListener` for what changes) on the core's `CallControls` and `call_basics`, as
@@ -1729,8 +1729,7 @@ server before the next:
     - **The app's icon** was the blank placeholder in 1.2.0-beta.1; the drawn icons (M3 step 9, Grey and Sky) ship from
       1.2.0-beta.2.
     - **Not built:** a smoke test that signs the release in on the test VM, as Verso's `vm.sh smoke`; `SHA256SUMS`
-      holds Linux's files alone (the disk image is signed and notarized, and its digest is on the release); the Mac's
-      translations (below, "Proposed from the feature parity list").
+      holds Linux's files alone (the disk image is signed and notarized, and its digest is on the release).
 16. **Built: videos and sound files** in a player of the app's own (docs/mac-design.md, "Videos"; ARCHITECTURE.md,
     "Playing videos"): an `AVPlayerView` window opened by a click or Space on the card or Play in the message menu,
     with Save to Downloads, Save As… and Open With… in its toolbar; an `AVURLAsset` on `vox-file://` whose resource
@@ -1857,9 +1856,6 @@ the test VM (macOS 27.2.1) against the lab server (Talk 25), with a second lab u
 ### Proposed from the feature parity list
 
 Gaps `docs/parity.md` found, each proposed for a step, **for the maintainer to decide**:
-- **The Mac** (designed or open, owned by no step):
-  - A step for the Mac's translations before its first stable release: the catalogs, `tr(_:comment:)` and
-    `po/i18n.py apple` ("Translations", below "First release").
 - **Both apps:**
   - Threads: a thread's title in the timeline, and following it (`talk-api` has it), for both.
   - Recording a voice message (MP3 or WAV), after the video player, the recording's rules in the core.
@@ -2218,9 +2214,7 @@ Not done:
   Reflection by default since 2017, so the maintainer may prefer that one.
 - **Apple's names for its tones** come from the file names, in English. ToneLibrary keeps localized names (Danish
   too) in its private tables, not read; a system of another language shows the English names.
-- **The Mac's new texts are in English,** as all its texts until it has catalogs ("Translations", below); the
-  names of the own tones and the import's refusals come translated from the core. Linux's Danish is complete but was
-  not looked at in the app.
+- **Linux's Danish of the ringtones' texts** is complete but was not looked at in the app.
 - **A long menu on the Mac:** macOS 27 has 78 ringtones, so the Ringtone menu scrolls. A sheet with a list, as
   iPhone's Sounds settings have, would fit better if it bothers.
 - **Not checked:** an import in the Flatpak (the file chooser portal; the GNOME VM runs the plain build); the Mac's
@@ -2672,34 +2666,41 @@ Still open:
 
 Built (ARCHITECTURE.md, "Translations"): the catalogs in `po/`, Verso's tool (`po/i18n.py`) and reader
 (`vox_linux::i18n`), the hook in the core (`vox_core::i18n`), every text of the Linux app and the core's display
-texts marked (818), the desktop entry's description and search words, the catalogs compiled into the tarball and the
+texts marked, the desktop entry's description and search words, the catalogs compiled into the tarball and the
 Flatpak and held to each other by `layout-check.py`, and `po/i18n.py check` (with `msgfmt --check`) in the gate and
-CI. The glossary and the guides are `po/glossary.md` and `po/style/`.
+CI. The Mac reads the same catalogs: every text of its app through `tr()` (651, of which 349 are Linux's too), the
+bridge's translator for the core's texts, the tables and `InfoPlist.strings` written by its build. 1477 texts in all.
+The glossary and the guides are `po/glossary.md` and `po/style/`.
 
 - **Danish needs review.** `po/da.po` is translated in full, by a model following the glossary and `po/style/da.md`;
   no Danish speaker has read it yet (its header says so). A person who speaks Danish reads it in the app, and fixes
   come as a pull request to `po/da.po`.
 - **The other eight languages** (German, Spanish, French, Italian, Japanese, Dutch, Portuguese, Chinese (Simplified))
-  hold only the texts that are Verso's glossary terms, as Verso's catalogs translate them (22 of 818); the rest shows
+  hold only the texts that are Verso's glossary terms, as Verso's catalogs translate them (22 of 1477); the rest shows
   in English. They wait for translators, not for a model: a full translation by a model goes in only with the
   maintainer's say, and is then marked for review as Danish is.
 - **How a translator contributes:** `po/style/README.md` says how a translation is made and sent (a pull request to
   `po/<language>.po`, `po/i18n.py check` passing); a language that has none of its own follows Verso's style guide
   for it. A translation platform (Weblate) is not set up.
-- **Comments for translators** are on the texts whose words alone do not say what they mean or where they show; 424
-  texts have none (`po/i18n.py check` counts them). Verso fails its check on a text without one; Vox Nubis does not
+- **Comments for translators** are on the texts whose words alone do not say what they mean or where they show; 406
+  texts have none (every Mac text has one) (`po/i18n.py check` counts them). Verso fails its check on a text without one; Vox Nubis does not
   yet.
 - **Dates:** the months' and days' names follow `LC_TIME`, the system's region, not the texts' language, so a
   desktop in English with a Danish region writes Danish months in English sentences. Verso's way
   (`pure-rust-locales`, the locale of the texts' language) would fix it.
-- **No language setting** in Preferences (Verso has one); `LANGUAGE` in the environment chooses.
+- **No language setting** in Preferences (Verso has one); `LANGUAGE` in the environment chooses. The Mac follows
+  macOS's per-app language (System Settings, Language & Region, Applications), with no setting of its own.
 - **The core's errors are English** inside translated sentences (`{error}`); Verso words its errors as kinds in each
   app. The metainfo is English, as Verso's is.
-- **The Mac** reads the same catalogs, once it has texts to show: the bridge installs a translator into
-  `vox_core::i18n` (`set_translator`) that asks the Mac's lookup through a uniffi callback, keeping each translated
-  text once so it can hand out `&'static str`; the Mac's build runs `po/i18n.py apple` into the app's resources (the
-  offered languages' `.lproj` tables); and the Mac app has a `tr(_:comment:)` and `tr(one:other:count:comment:)` that
-  read them, which `po/i18n.py extract` already finds in `mac/**/*.swift`, as Verso's Mac app does.
+- **The Mac, not seen in Danish:** macOS's own questions for the camera, the microphone, Focus and the local network
+  (`InfoPlist.strings`) follow the language of the whole Mac, not the app's launch argument, so the test VM in English
+  showed them in English; a check with the VM's language set to Danish would show them. Not opened in Danish either:
+  the threads pane, the breakout rooms sheet, the certificate sheet, the Keyboard Shortcuts window, the player, the
+  mini window, Scheduled Messages, the menu bar item's menu, VoiceOver's words.
+- **Apple's names for its ringtones** are its file names, in English ("Opening"), in every language.
+- **Linux's sign-in page shows the non-affiliation notice in English:** `product::NOTICE` goes to the label without
+  `tr()` (`linux/vox-nubis/src/window.rs`); the Mac's had the same fault and looks it up. The About window translates
+  it.
 
 ## Parked on purpose
 

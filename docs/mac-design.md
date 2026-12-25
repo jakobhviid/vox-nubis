@@ -61,6 +61,10 @@ against macOS 27 itself: claims about macOS that are not from Apple's documentat
 - **The time format** is the Mac's own (`Date.FormatStyle`, which follows System Settings' 24-hour choice), where Linux
   reads GNOME's `clock-format`.
 - **Words** are Talk's and Linux's, in Apple's title case for menus and buttons, as the GNOME app already writes them.
+- **The texts this document quotes are the English.** The app shows them in macOS's per-app language, from the same
+  catalogs as Linux (ARCHITECTURE.md, "Translations"): a text with Linux's English takes Linux's translation, and in
+  Danish a thing macOS names takes macOS's own word (Indstillinger, menulinjen, Kvikvis, Overførsler), as its menus
+  (Arkiv, Rediger, Vindue, Hjælp) do. The menu bar's own menus are nouns as Apple's are (Samtale, Besked, Opkald).
 
 ## macOS 27's look
 

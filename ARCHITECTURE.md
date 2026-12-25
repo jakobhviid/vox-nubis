@@ -2708,10 +2708,23 @@ ARCHITECTURE.md says why these). How a translation is made, and the terms, are i
   24-hour or 12-hour setting.
 - **No language setting:** the app follows the desktop's language, as GNOME has no language per app; `LANGUAGE=da
   vox-nubis` in a terminal chooses one.
-- **The Mac (later):** the bridge installs a translator that asks Swift's lookup, and the Mac's build writes the
-  tables from the same catalogs (`po/i18n.py apple`: `<language>.lproj/VoxNubis.strings` and `.stringsdict`, for the
-  languages with 95% of their texts translated), which Swift's `tr` reads, as Verso's Mac app does (ROADMAP.md,
-  "Translations").
+- **The Mac** reads the same catalogs, as Verso's Mac app does. `mac/build-rust.sh` writes them as the app's tables
+  (`po/i18n.py apple build/Localization`): `<language>.lproj/VoxNubis.strings` and `VoxNubis.stringsdict` with every
+  text by its key, and `InfoPlist.strings` with the Info.plist's texts macOS shows itself (its questions for the
+  camera, the microphone, Focus and the local network, and the About panel's line), for English and the languages
+  with 95% of their texts translated. The app target carries the folder as its resources (`project.yml`), so its
+  `.lproj` folders are the languages the bundle declares. Swift's `tr` (`mac/VoxCore/Translation.swift`) looks a text
+  up in `Bundle.main` and fills its `{name}` values in one pass: `tr(_:context:comment:)`, `tr(_:_:context:comment:)`
+  with values, and `tr(one:other:count:...)`, whose forms are the catalog's in the `.stringsdict`. A text the table
+  lacks is its English. The core's texts come through the same tables: `AppModel.shared` installs the bridge's
+  translator first thing (`Translation.install()`, `vox_bridge::translations`), a uniffi callback to Swift's lookup
+  whose answers the bridge keeps once each as `&'static str`, for `vox_core::i18n`'s hook. A Mac text with the same
+  English as Linux's takes its translation (349 of the Mac's 651 texts; the Mac's own words, as macOS names a thing,
+  are its own texts beside Linux's). The language is macOS's per-app choice (System Settings, General, Language &
+  Region, Applications, or `-AppleLanguages (da)` as a launch argument), else the Mac's own order, else English.
+  macOS's own menu items (the app menu's, Edit's, Window's) come from the system in the same language. `mac/check.py`'s
+  `translations` check runs under `-AppleLanguages (da)` and `(en)`: Swift's texts, a context, a value, the plurals,
+  and the core's texts and plurals through the bridge.
 
 ### Releases
 

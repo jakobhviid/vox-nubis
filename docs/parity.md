@@ -27,17 +27,17 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 226 | 218 |
+| Built | 226 | 219 |
 | Partly | 1 | 14 |
-| Not built | 17 | 28 |
+| Not built | 17 | 27 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 30 |
 
-Of the 278 rows, 144 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-30 are **not yet** (a step brings it), 95 **on purpose**, 7 **gaps** and 2 **unclear**, counted from the rows' first
-words and last column. The 7 gap rows make the 6 items below.
+Of the 278 rows, 145 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+30 are **not yet** (a step brings it), 95 **on purpose**, 6 **gaps** and 2 **unclear**, counted from the rows' first
+words and last column. The 6 gap rows make the 5 items below.
 
 ### The gaps, with a recommendation
 
@@ -58,9 +58,6 @@ Linux only:
    record as on purpose (GNOME's chat apps keep one window).
 
 Mac only (open items or designed parts that no step owns):
-6. **The Mac's texts in other languages:** planned in ROADMAP.md, "Translations", with no M3 step, while Linux has
-    Danish in full. Recommend: a step of its own before the first stable release with the Mac.
-
 The rows behind each are marked **gap** in the tables below.
 
 ## Chat: the timeline
@@ -558,8 +555,8 @@ Both take what notifies from the core (`vox_core::notifications`).
 5. Push to talk on the Mac is ⌥Space held in the call window, always there; the catalog's switch is Linux's only.
 6. Not offered in the Flatpak (ARCHITECTURE.md, "The app icon's choice"). The Mac's offers Grey and Sky, each in the
    light and dark appearance, in the Dock while it runs (`docs/mac-design.md`, "Settings").
-7. Linux has none (`LANGUAGE` chooses; ROADMAP.md, "Translations"); the Mac gets the system's per-app language once it
-   has catalogs.
+7. Linux has none (`LANGUAGE` chooses; ROADMAP.md, "Translations"); the Mac follows macOS's per-app language (System
+   Settings, Language & Region, Applications).
 8. The Mac says whether macOS allows its notifications, with Open Notification Settings…; the switch is the system's.
 9. The pickers (System Default first, the microphone's level meter, the camera's preview, Play Test Sound) are built;
    a call uses the microphone and speakers chosen, the camera and People Strip with step 12's second half.
@@ -677,19 +674,21 @@ Both take what notifies from the core (`vox_core::notifications`).
 
 | Feature | Linux | Mac | Why they differ |
 |---|---|---|---|
-| The app's texts translated | Built [1] | Not built | gap |
+| The app's texts translated | Built [1] | Built [1] | |
 | Launcher entry translated | Built | N/A | on purpose |
 | Clock format followed | Built [2] | Built (the system's) | on purpose |
 | Dates in the texts' language | Partly [3] | Built (unchecked) [3] | not yet (Linux: "Translations") |
 | What the server says, in its language | Built | Built | |
 
-1. Danish in full, not yet read by a Danish speaker; eight more languages hold Verso's 22 glossary terms (ROADMAP.md,
-   "Translations"). The Mac's English only: the catalogs and `tr(_:comment:)` are designed there, with no M3 step;
-   the core's texts it shows (Settings' titles, the notifications' actions) are translated.
+1. From one catalog (`po/`): Danish in full on both, not yet read by a Danish speaker; eight more languages hold
+   Verso's 22 glossary terms (ROADMAP.md, "Translations"). Of the Mac's 651 texts, 349 are Linux's too and take their
+   translation; the Mac's own 302 are its own words, as macOS names a thing. The Mac also translates macOS's questions
+   for the camera and the rest (`InfoPlist.strings`); those follow the whole Mac's language and were not seen in
+   Danish.
 2. GNOME's clock format, Plasma's clock or region; in the Flatpak on Plasma, the region's.
 3. Linux's month and day names follow `LC_TIME`, not the texts' language (ROADMAP.md, "Translations"). The Mac's
-   come from Foundation's formats in the app's language with the Mac's region, so English while its texts are;
-   not looked at under another language.
+   come from Foundation's formats in the app's language with the Mac's region: Danish under Danish ("torsdag den 24.
+   december 2026 kl. 16.21" in the message menu), though not checked across a week's dates.
 
 ## Packaging and updates
 
