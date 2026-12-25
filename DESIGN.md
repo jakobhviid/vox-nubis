@@ -160,8 +160,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   Go To ("Search", below), and so does typing a letter while the list has the focus (GNOME's type to search), the
   letter already in it; the list has no filter of its own. The list itself, favourites first under a "Favorites" heading (and the rest under "Conversations"), each with a
   small star, then in the chosen order (`vox_core::conversations`). With Show Favorites as a Grid (Preferences,
-  Appearance, off by default, as a list is GNOME's usual sidebar) the favourites are tiles at the top instead, as the
-  Mac's sidebar has them: a 56 px round picture with its presence dot and unread capsule (the same as a row's), a
+  Appearance, on by default, as the Mac always shows them; off, they are rows, as a list is GNOME's usual sidebar) the
+  favourites are tiles at the top instead, as the Mac's sidebar has them: a 56 px round picture with its presence dot and unread capsule (the same as a row's), a
   call icon while a call is on, and the name under it in caption size, bold while unread; three across, fewer when
   the sidebar is narrow (a `GtkFlowBox` in libadwaita's `navigation-sidebar` style, so hover, focus and the selected
   tile look as a row does). Tab reaches the grid, the arrows move between tiles and on into the list, Enter opens,
@@ -1049,7 +1049,7 @@ says it is `Passive`, which GNOME's AppIndicator extension hides at once.
   - **General:** Background (Run in Background, Start at Login), Messages (Send Pictures Smaller, Look Up Link
     Previews Here, Check Spelling: "Underline misspelt words in the message field, with corrections in its menu", on
     by default, where the system has libspelling) and Archived Conversations (Unarchive on New Messages: Off, Mentions Only, All Messages, where the
-    server has it, "on every device"; Count Every Unread Conversation, for the Archived badge, off by default).
+    server has it, "on every device", All Messages unless chosen (SPEC.md, "Archived conversations"); Count Every Unread Conversation, for the Archived badge, off by default).
   - **Notifications:** Show Notifications, and Sounds: New Messages ("From the desktop's sound theme") and Incoming
     Calls (Always, Unless Do Not Disturb, Never); Ringtone, a combo row (From the Sound Theme, Driftwood, Lantern,
     Meadow, Landline, and the sound file chosen, by its name) with a flat Play button at its end that turns to Stop

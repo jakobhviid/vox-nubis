@@ -259,7 +259,7 @@ The rows behind each are marked **gap** in the tables below.
 
 | Feature | Linux | Mac | Why they differ |
 |---|---|---|---|
-| The list: favourites, sections | Built (rows, a grid as an option) [11] | Built (a grid) [11] | on purpose |
+| The list: favourites, sections | Built (a grid by default, rows as an option) [11] | Built (a grid) [11] | on purpose |
 | Sort orders, Manual by dragging | Built | Built | |
 | Rows hold still under the pointer | Built | Built | |
 | Presence dots | Built | Built [10] | |
@@ -341,9 +341,9 @@ The rows behind each are marked **gap** in the tables below.
 11. The Mac shows the favourites as Messages shows its pinned conversations: a grid three across of round pictures
    with names, a one-to-one's presence dot with its mark at the lower right and the unread capsule at the upper right
    as an app's badge, no section headers above them or the other conversations; Archived stays
-   a folded section. Linux keeps titled sections and rows by default, as GNOME's sidebars do; with Show Favorites as
-   a Grid (Preferences, Appearance, off by default) its favourites are such tiles at the top too, under the Favorites
-   heading, with the core's dot and capsule as on a row. The row menu, VoiceOver's actions and Manual
+   a folded section. Linux keeps titled sections, as GNOME's sidebars do, and with Show Favorites as a Grid
+   (Preferences, Appearance, on by default) its favourites are such tiles at the top too, under the Favorites
+   heading, with the core's dot and capsule as on a row; off, they are rows. The row menu, VoiceOver's actions and Manual
    sorting by dragging are the same on both.
 12. The Mac's toolbar centres the conversation's picture and name, a click opening the details, as Messages heads a
    conversation; the subtitle (people, online, a status, "In a call") is its tooltip and VoiceOver's value. Linux's

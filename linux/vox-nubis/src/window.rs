@@ -1717,15 +1717,17 @@ impl Window {
 
     /// Archives a conversation, or brings it back, wherever it is asked (a row's menu, the header's, the details,
     /// the Leave dialog). Archiving only tidies the list: the notifications stay as set. The first archive here on an
-    /// account whose Talk setting "Unarchive on New Messages" is still the server's default (Off), and not chosen in
-    /// Preferences, turns it to All Messages, so an archived conversation comes back when someone writes; its toast
-    /// says so, with the way to the setting. Later ones say "Archived", with Undo; bringing one back says where it
-    /// went. `quiet` (an Undo) shows nothing.
+    /// account whose Talk setting "Unarchive on New Messages" is still the server's default (Off), and neither chosen
+    /// in Preferences nor given Vox Nubis's default as the account connected, turns it to All Messages. Where the
+    /// setting is All Messages (turned on now or before), the first archive's toast says that an archived conversation
+    /// comes back when someone writes, with the way to the setting. Later ones say "Archived", with Undo; bringing one
+    /// back says where it went. `quiet` (an Undo) shows nothing.
     pub fn set_archived(self: &Rc<Self>, token: &str, archived: bool, quiet: bool) {
         use vox_core::talk_api::settings::{TalkSetting, Unarchive};
         let Some(session) = self.session() else { return };
         let account = session.account.key();
         let first = archived && !quiet && self.store.settings().first_archive(&account, session.talk().unarchive());
+        let says = archived && !quiet && self.store.settings().first_archive_says_it_comes_back(&account, session.talk().unarchive());
         let client = session.client.clone();
         let asked = token.to_string();
         let work = async move {
@@ -1739,7 +1741,7 @@ impl Window {
             #[weak(rename_to = this)]
             self,
             move |result| {
-                let (conversation, comes_back) = match result {
+                let (conversation, turned_on) = match result {
                     Ok(done) => done,
                     Err(error) => {
                         this.toast(&failure::say(if archived { Action::Archive } else { Action::Unarchive }, &error));
@@ -1752,7 +1754,7 @@ impl Window {
                         let _ = this.store.save_settings(&settings);
                     }
                 }
-                if comes_back {
+                if turned_on {
                     this.refresh_capabilities();
                 }
                 this.apply_conversation(conversation);
@@ -1766,7 +1768,7 @@ impl Window {
                 }
                 let undo_token = token.clone();
                 let undo = move |this: &Rc<Self>| this.set_archived(&undo_token, false, true);
-                if comes_back {
+                if turned_on || says {
                     this.first_archive_toast(undo);
                 } else {
                     // Translators: a toast after a conversation was archived.

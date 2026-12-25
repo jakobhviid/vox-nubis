@@ -529,6 +529,16 @@ impl AccountPlatform for Platform {
             focused: self.focused.load(Ordering::Relaxed),
         }
     }
+
+    fn unarchive_default_due(&self, key: &str, unarchive: Option<talk_api::settings::Unarchive>) -> bool {
+        self.settings.get().unarchive_default_due(key, unarchive)
+    }
+
+    fn unarchive_default_given(&self, key: &str) {
+        self.settings.change(|settings| {
+            settings.unarchive_default_given(key);
+        });
+    }
 }
 
 /// The account: signing in, the account while it runs, and signing out. One for the app, made once and kept.

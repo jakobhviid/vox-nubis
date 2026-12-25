@@ -397,9 +397,10 @@ impl Account {
     }
 
     /// Archive or Unarchive. The first archive in Vox Nubis on an account whose Unarchive on New Messages is still Off,
-    /// and not chosen in Settings, turns it to All Messages, as Linux's does (`Settings::first_archive`): true when
-    /// this archive did, so the app says an archived conversation comes back when someone writes. Failing, the setting
-    /// is left and the archive stands.
+    /// and neither chosen in Settings nor given Vox Nubis's default as it connected, turns it to All Messages, as
+    /// Linux's does (`Settings::first_archive`). True when this is the first archive here and the setting is All
+    /// Messages (turned on now, or before: `Settings::first_archive_says_it_comes_back`), so the app says an archived
+    /// conversation comes back when someone writes. Failing, the setting is left and the archive stands.
     pub async fn set_archived(&self, token: String, archived: bool) -> Result<bool, BridgeError> {
         let driver = self.driver.clone();
         let session = self.driver.session();
@@ -409,6 +410,11 @@ impl Account {
                 .as_ref()
                 .zip(key.as_ref())
                 .is_some_and(|(session, key)| self.settings.get().first_archive(key, session.talk().unarchive()));
+        let says = archived
+            && session
+                .as_ref()
+                .zip(key.as_ref())
+                .is_some_and(|(session, key)| self.settings.get().first_archive_says_it_comes_back(key, session.talk().unarchive()));
         let result = cancellable(None, async move {
             driver.set_archived(&token, archived).await?;
             // The setting is a help, not the archive's part.
@@ -420,7 +426,7 @@ impl Account {
                 // The capabilities carry the setting: Settings shows it at once.
                 driver.capabilities_now().await;
             }
-            Ok(comes_back)
+            Ok(comes_back || says)
         })
         .await;
         if let Some(key) = key.filter(|key| archived && result.is_ok() && !self.settings.get().archived_before.contains(key)) {

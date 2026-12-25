@@ -90,13 +90,18 @@ pub struct Settings {
     /// person (`vox_core::conversations::archived_attention`).
     pub archived_badge_all: bool,
     /// Linux's Show Favorites as a Grid: the favourites as round pictures at the top of the conversation list, three
-    /// across, as the Mac always shows them; off by default, as GNOME's lists keep rows.
+    /// across, as the Mac always shows them; on by default. Until it is chosen in Preferences
+    /// (`favorites_grid_chosen`), the default stands, whatever a file written before kept.
     pub favorites_grid: bool,
+    pub favorites_grid_chosen: bool,
     /// Conversations have been archived in Vox Nubis before, by account key: the first archive may turn on Talk's
     /// Unarchive on New Messages and says so.
     pub archived_before: Vec<String>,
     /// The person chose Unarchive on New Messages in Preferences, by account key: the first archive leaves it be.
     pub unarchive_chosen: Vec<String>,
+    /// Vox Nubis's default for Unarchive on New Messages, All Messages, was given on the account, by key
+    /// ([`Settings::unarchive_default_due`]): not again, so Off chosen later, anywhere, stays.
+    pub unarchive_given: Vec<String>,
     /// Where a call's strip of people goes (`vox_core::call_layout::StripPlacement::key`): `auto`, `side` or `below`.
     pub call_strip: String,
     /// Holding Space in the call's window unmutes the microphone (`vox_core::call_basics::PushToTalk`); on by default.
@@ -142,11 +147,43 @@ impl Settings {
     /// first archive that turns that setting to All Messages (SPEC.md, "Conversations"): nothing archived in Vox Nubis
     /// on the account before, the setting not chosen in the app, and still the server's default (Off). Its outcome
     /// says so, with the way to the setting.
+    /// Not where Vox Nubis's default was already given on the account (`unarchive_default_due`): the first archive
+    /// then catches an account whose default could not be given as it connected.
     pub fn first_archive(&self, key: &str, unarchive: Option<talk_api::settings::Unarchive>) -> bool {
         let key = key.to_string();
         !self.archived_before.contains(&key)
             && !self.unarchive_chosen.contains(&key)
+            && !self.unarchive_given.contains(&key)
             && unarchive == Some(talk_api::settings::Unarchive::Never)
+    }
+
+    /// Whether the first archive in Vox Nubis on the account `key` says that an archived conversation comes back when
+    /// someone writes, with the way to the setting, its setting being `unarchive`: nothing archived here before, and
+    /// the setting at All Messages (Vox Nubis's default, given as the account connected, or the person's own).
+    pub fn first_archive_says_it_comes_back(&self, key: &str, unarchive: Option<talk_api::settings::Unarchive>) -> bool {
+        !self.archived_before.iter().any(|kept| kept == key) && unarchive == Some(talk_api::settings::Unarchive::Always)
+    }
+
+    /// Whether Vox Nubis's default for Talk's Unarchive on New Messages, All Messages, is still to be given on the
+    /// account `key`, whose setting is `unarchive` (SPEC.md, "Archived conversations"): once per account, as it
+    /// connects, where the setting is still the server's default (Off), was not chosen in the app, and the first
+    /// archive did not already decide it. Mentions Only or All Messages chosen anywhere stays, and so does Off chosen
+    /// after the default was given.
+    pub fn unarchive_default_due(&self, key: &str, unarchive: Option<talk_api::settings::Unarchive>) -> bool {
+        let kept = |list: &[String]| list.iter().any(|kept| kept == key);
+        !kept(&self.unarchive_given)
+            && !kept(&self.unarchive_chosen)
+            && !kept(&self.archived_before)
+            && unarchive == Some(talk_api::settings::Unarchive::Never)
+    }
+
+    /// Vox Nubis's default for Unarchive on New Messages was given on the account `key`. Whether that changed.
+    pub fn unarchive_default_given(&mut self, key: &str) -> bool {
+        if self.unarchive_given.iter().any(|kept| kept == key) {
+            return false;
+        }
+        self.unarchive_given.push(key.to_string());
+        true
     }
 
     /// A conversation was archived on the account `key`: its next archive is not the first. Whether that changed.
@@ -198,9 +235,11 @@ impl Default for Settings {
             app_icon: AppIcon::DEFAULT_LIGHT.key().into(),
             app_icon_dark: AppIcon::DEFAULT_DARK.key().into(),
             archived_badge_all: false,
-            favorites_grid: false,
+            favorites_grid: true,
+            favorites_grid_chosen: false,
             archived_before: Vec::new(),
             unarchive_chosen: Vec::new(),
+            unarchive_given: Vec::new(),
             call_strip: "auto".into(),
             push_to_talk: true,
             check_spelling: true,
@@ -226,6 +265,7 @@ pub fn path(config: &Path) -> PathBuf {
 pub fn read(config: &Path, platform: Platform) -> Settings {
     let defaults = Settings::defaults(platform);
     let tray_default = defaults.tray_show;
+    let grid_default = defaults.favorites_grid;
     let Some(serde_json::Value::Object(kept)) = read_json::<serde_json::Value>(&path(config)) else { return defaults };
     let mut merged = match serde_json::to_value(&defaults) {
         Ok(serde_json::Value::Object(merged)) => merged,
@@ -240,6 +280,11 @@ pub fn read(config: &Path, platform: Platform) -> Settings {
     }
     if platform == Platform::Mac && !settings.tray_show_chosen {
         settings.tray_show = tray_default;
+    }
+    // Files written before the grid was on by default kept it off without anyone choosing: the default stands until
+    // it is chosen.
+    if !settings.favorites_grid_chosen {
+        settings.favorites_grid = grid_default;
     }
     settings
 }
@@ -305,6 +350,49 @@ mod tests {
         assert!(settings.first_archive("ben@lab", Some(Unarchive::Never)), "each account has its first");
         settings.unarchive_chosen.push("ben@lab".into());
         assert!(!settings.first_archive("ben@lab", Some(Unarchive::Never)), "chosen in the app, Off stays");
+        assert!(settings.unarchive_default_given("cid@lab"));
+        assert!(!settings.first_archive("cid@lab", Some(Unarchive::Never)), "Off chosen after the default was given stays");
+    }
+
+    #[test]
+    fn unarchive_is_turned_on_once_per_account_where_nobody_chose() {
+        use talk_api::settings::Unarchive;
+        let mut settings = Settings::default();
+        assert!(settings.unarchive_default_due("ann@lab", Some(Unarchive::Never)), "the server's default, Off, is not a choice");
+        assert!(!settings.unarchive_default_due("ann@lab", Some(Unarchive::Mention)), "chosen on the server, it stays");
+        assert!(!settings.unarchive_default_due("ann@lab", Some(Unarchive::Always)));
+        assert!(!settings.unarchive_default_due("ann@lab", None), "a server without the setting");
+        assert!(settings.unarchive_default_given("ann@lab"));
+        assert!(!settings.unarchive_default_given("ann@lab"), "kept once");
+        assert!(!settings.unarchive_default_due("ann@lab", Some(Unarchive::Never)), "Off chosen after it was given stays");
+        settings.unarchive_chosen.push("ben@lab".into());
+        assert!(!settings.unarchive_default_due("ben@lab", Some(Unarchive::Never)), "Off chosen in the app stays");
+        settings.archived_on("cid@lab");
+        assert!(!settings.unarchive_default_due("cid@lab", Some(Unarchive::Never)), "the first archive decided it already");
+        assert!(settings.unarchive_default_due("dan@lab", Some(Unarchive::Never)), "each account has its own");
+    }
+
+    #[test]
+    fn the_first_archive_says_it_comes_back_where_the_setting_is_all_messages() {
+        use talk_api::settings::Unarchive;
+        let mut settings = Settings::default();
+        assert!(settings.first_archive_says_it_comes_back("ann@lab", Some(Unarchive::Always)));
+        assert!(!settings.first_archive_says_it_comes_back("ann@lab", Some(Unarchive::Mention)));
+        assert!(!settings.first_archive_says_it_comes_back("ann@lab", Some(Unarchive::Never)));
+        settings.archived_on("ann@lab");
+        assert!(!settings.first_archive_says_it_comes_back("ann@lab", Some(Unarchive::Always)), "only the first archive");
+    }
+
+    #[test]
+    fn the_favourites_grid_is_on_until_chosen_off() {
+        let folder = folder();
+        assert!(read(&folder, Platform::Linux).favorites_grid, "on by default");
+        // As every file before was written: the grid off, never chosen.
+        std::fs::write(path(&folder), r#"{"favoritesGrid": false, "sendSmallerPictures": false}"#).unwrap();
+        let linux = read(&folder, Platform::Linux);
+        assert!(linux.favorites_grid && !linux.send_smaller_pictures);
+        std::fs::write(path(&folder), r#"{"favoritesGrid": false, "favoritesGridChosen": true}"#).unwrap();
+        assert!(!read(&folder, Platform::Linux).favorites_grid, "turned off, it stays off");
     }
 
     #[test]

@@ -128,6 +128,14 @@ pub trait AccountPlatform: Send + Sync + 'static {
     fn event(&self, event: AccountEvent);
     /// What the person chose about alerts, read as a notification or a call comes.
     fn alerting(&self) -> Alerting;
+    /// Whether Vox Nubis's default for Talk's Unarchive on New Messages (All Messages) is still to be given on the
+    /// account `key`, whose setting is `unarchive`: the platform's settings decide
+    /// (`Settings::unarchive_default_due`). Never, where a platform keeps no settings.
+    fn unarchive_default_due(&self, _key: &str, _unarchive: Option<talk_api::settings::Unarchive>) -> bool {
+        false
+    }
+    /// The default was given on the account `key`: kept, so it is not given again (`Settings::unarchive_default_given`).
+    fn unarchive_default_given(&self, _key: &str) {}
 }
 
 /// How long telling the server that this client left a call may take before it counts as unconfirmed.
@@ -418,6 +426,7 @@ impl AccountDriver {
                 self.fetch_notifications();
                 self.follow_updates(&session);
                 self.keep_status_alive();
+                self.give_unarchive_default(&session);
                 return;
             }
             Err(talk_api::Error::UntrustedCertificate(certificate)) => {
@@ -1320,6 +1329,26 @@ impl AccountDriver {
             }
         }
         state.session.as_ref().and_then(|session| session.capabilities.talk.clone())
+    }
+
+    /// Vox Nubis's default for Talk's Unarchive on New Messages, All Messages (SPEC.md, "Archived conversations"),
+    /// given once per account as it connects, where the platform says it is still due; the capabilities, which carry
+    /// the setting, fetched again after, so Preferences show it. Failing, it is tried at the next connection, and the
+    /// first archive catches it too.
+    fn give_unarchive_default(&self, session: &Session) {
+        let key = session.account.key();
+        let unarchive = session.capabilities.talk.as_ref().and_then(TalkCapabilities::unarchive);
+        if !self.inner.platform.unarchive_default_due(&key, unarchive) {
+            return;
+        }
+        let (driver, client) = (self.clone(), session.client.clone());
+        self.spawn(async move {
+            let always = talk_api::settings::TalkSetting::Unarchive(talk_api::settings::Unarchive::Always);
+            if client.set_talk_setting(always).await.is_ok() {
+                driver.inner.platform.unarchive_default_given(&key);
+                driver.capabilities_now().await;
+            }
+        });
     }
 
     /// Fetches the capabilities again (a setting changed); the session has them once in.

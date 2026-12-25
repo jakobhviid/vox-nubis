@@ -855,7 +855,8 @@ fn appearance_page(window: &Rc<Window>) -> Option<adw::PreferencesPage> {
     Some(page)
 }
 
-/// The conversation list: Show Favorites as a Grid, off by default (DESIGN.md, "The main window"), redrawn at once.
+/// The conversation list: Show Favorites as a Grid, on by default (DESIGN.md, "The main window"), redrawn at once;
+/// once flipped here, the choice holds over the default.
 fn conversations_group(window: &Rc<Window>) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder().title(tr("Conversations")).build();
     let grid = setting_switch(
@@ -864,7 +865,10 @@ fn conversations_group(window: &Rc<Window>) -> adw::PreferencesGroup {
         // Translators: the line under Show Favorites as a Grid in Preferences.
         to_translate("Favorite conversations as pictures at the top of the list"),
         window.store.settings().favorites_grid,
-        |settings, on| settings.favorites_grid = on,
+        |settings, on| {
+            settings.favorites_grid = on;
+            settings.favorites_grid_chosen = true;
+        },
     );
     grid.connect_active_notify(glib::clone!(
         #[weak]

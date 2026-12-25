@@ -6,6 +6,7 @@ use std::sync::Arc;
 use vox_core::driver::{AccountDriver, AccountEvent, AccountPlatform};
 use vox_core::notifications::Alerting;
 use vox_core::sounds::SoundChoice;
+use vox_core::talk_api::settings::Unarchive;
 use vox_linux::store::Store;
 
 struct Platform {
@@ -21,6 +22,22 @@ impl AccountPlatform for Platform {
     fn alerting(&self) -> Alerting {
         let settings = self.store.settings();
         Alerting { show: settings.notifications, message_sound: SoundChoice::parse(&settings.message_sound), call_sound: SoundChoice::parse(&settings.call_sound), focused: false }
+    }
+
+    fn unarchive_default_due(&self, key: &str, unarchive: Option<Unarchive>) -> bool {
+        self.store.settings().unarchive_default_due(key, unarchive)
+    }
+
+    fn unarchive_default_given(&self, key: &str) {
+        // Kept on the main loop, where every other change to the settings is made, so none is lost between a read
+        // and a write.
+        let (store, key) = (self.store.clone(), key.to_string());
+        gtk::glib::MainContext::default().invoke(move || {
+            let mut settings = store.settings();
+            if settings.unarchive_default_given(&key) {
+                let _ = store.save_settings(&settings);
+            }
+        });
     }
 }
 

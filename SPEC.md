@@ -268,9 +268,12 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   row menu, the conversation's menu, its details (a switch) and the Leave dialog. Archiving says "Archived" with
   Undo; bringing one back says "Moved to Conversations". Talk's "Unarchive on New Messages" (Off, Mentions Only, All
   Messages; the account's setting, the same on every device) is in Preferences, General, where the server has it
-  (Talk 25.0.6). The first archive in Vox Nubis on an account whose setting is still Off, and not chosen in
-  Preferences, turns it to All Messages, so an archived conversation comes back when someone writes, and its toast
-  says so ("Archived. It comes back when someone writes.") with Change… (Preferences, General) and Undo. The Mac,
+  (Talk 25.0.6). Vox Nubis's default is All Messages, so an archived conversation comes back when someone writes:
+  the first time an account connects with the setting still at the server's default (Off), not chosen in Preferences
+  and not decided by an earlier first archive, Vox Nubis turns it to All Messages, once per account
+  (`unarchiveGiven`), so Off or Mentions Only chosen anywhere after stays. Where that could not be done as it
+  connected, the first archive in Vox Nubis does it. The first archive on an account whose setting is then All
+  Messages says so ("Archived. It comes back when someone writes.") with Change… (Preferences, General) and Undo. The Mac,
   which has no toasts, says it in a note at the sidebar's top with Change… (Settings, General) and Undo, until
   closed; Edit > Undo Archive takes any archive back there.
 - **The account menu** sets one's status: Online, Away, Do Not Disturb, Invisible.
@@ -435,7 +438,7 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   each on by default and each changing from the next call; the microphone, speakers and camera, by name, or the system's default
   (a device that is gone falls back to the default); read status and typing privacy, where the server has
   `chat-read-status` and `typing-privacy`, each changing Talk's user setting (`read_status_privacy`,
-  `typing_privacy`) at once, put back with a toast if the server refuses; where a call's strip of people goes (`callStrip`: `auto`, `side` or `below`); push to talk (`pushToTalk`, on by default); spell checking (`checkSpelling`, on by default, where the system has libspelling: "Spell checking"); the app icon, one for the desktop's light style
+  `typing_privacy`) at once, put back with a toast if the server refuses; where a call's strip of people goes (`callStrip`: `auto`, `side` or `below`); push to talk (`pushToTalk`, on by default); spell checking (`checkSpelling`, on by default, where the system has libspelling: "Spell checking"); the favourites as a grid of pictures at the top of the list (`favoritesGrid`, on by default, as the Mac always shows them; a file that kept it off before it was chosen in Preferences, `favoritesGridChosen`, shows the default); the app icon, one for the desktop's light style
   (`appIcon`) and one for its dark style (`appIconDark`), each on its tile or without it, by day or by night (`tile`,
   `cloud`, `tile-night`, `cloud-night`; the tile by day and the tile by night unless chosen, and where only `appIcon`
   is set, its drawing by night for the dark style), the current style's drawing named in the launcher entry at once,
