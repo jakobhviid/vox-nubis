@@ -442,7 +442,7 @@ fn general_page(window: &Rc<Window>) -> adw::PreferencesPage {
 }
 
 /// Archived Conversations: whether one comes back to the list when someone writes (Talk's own setting, the same on
-/// every device, where the server has it), and what the Archived row's badge counts.
+/// every device, where the server has it), and what the Archived badge on the list's filter counts.
 fn archived_group(window: &Rc<Window>) -> adw::PreferencesGroup {
     use vox_core::talk_api::settings::{TalkSetting, Unarchive};
     let group = adw::PreferencesGroup::builder().title(tr("Archived Conversations")).build();

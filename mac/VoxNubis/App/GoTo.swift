@@ -56,7 +56,7 @@ struct WindowCommands {
     /// in the sidebar as shown, among the unread ones for `unread`, wrapping round (`vox_core::sidebar::step`, as on
     /// Linux).
     func step(by: Int32, unread: Bool) {
-        // The favourites lead the whole list; Unread and Archived list their rows alone.
+        // The favourites lead the whole list; a filter lists its rows alone.
         let rows = list.show == .all ? list.sections.favorites + list.shownRows : list.shownRows
         let shown = rows.filter { !unread || $0.unread > 0 }.map(\.token)
         if let next = stepConversation(shown: shown, open: ownToken ?? list.openToken, by: by) {

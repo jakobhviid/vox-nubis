@@ -79,6 +79,7 @@ pub mod forward;
 pub mod i18n;
 pub mod labels;
 pub mod links;
+pub mod list_filter;
 pub mod mini_call;
 pub mod notifications;
 pub mod palette;

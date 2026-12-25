@@ -133,6 +133,7 @@ modules:
       - install -Dm644 linux/packaging/icons/vox-list-symbolic.svg /app/share/vox-nubis/icons/vox-list-symbolic.svg
       - install -Dm644 linux/packaging/icons/vox-pin-symbolic.svg /app/share/vox-nubis/icons/vox-pin-symbolic.svg
       - install -Dm644 linux/packaging/icons/vox-calendar-symbolic.svg /app/share/vox-nubis/icons/vox-calendar-symbolic.svg
+      - install -Dm644 linux/packaging/icons/vox-filter-symbolic.svg /app/share/vox-nubis/icons/vox-filter-symbolic.svg
     sources:
       - type: archive
         path: vox-nubis-source.tar.gz

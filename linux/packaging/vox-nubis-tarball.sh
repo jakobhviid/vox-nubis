@@ -154,7 +154,7 @@ done
 for icon in vox-send-symbolic system-users-symbolic web-browser-symbolic preferences-system-notifications-symbolic \
     preferences-desktop-appearance-symbolic preferences-system-privacy-symbolic vox-read-symbolic vox-raise-hand-symbolic \
     vox-speaker-view-symbolic vox-chat-symbolic vox-sidebar-right-symbolic vox-camera-off-symbolic vox-microphone-off-symbolic \
-    vox-display-symbolic vox-chat-new-symbolic vox-list-symbolic vox-pin-symbolic vox-calendar-symbolic; do
+    vox-display-symbolic vox-chat-new-symbolic vox-list-symbolic vox-pin-symbolic vox-calendar-symbolic vox-filter-symbolic; do
     install -D -m 0644 "linux/packaging/icons/$icon.svg" "$stage/share/vox-nubis/icons/$icon.svg"
 done
 install -D -m 0644 LICENSE "$stage/share/doc/vox-nubis/LICENSE"

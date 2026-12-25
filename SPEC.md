@@ -94,13 +94,12 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   account before the rest, then by latest activity), or Manual (`vox_core::conversations::SortOrder`). Manual is the
   person's own order, kept per account on this computer: dragging a row onto another puts it before that one, the
   list as shown becoming the order; choosing Manual starts from the order shown; a conversation not placed yet comes
-  first. Dragging works over the whole list only, not the archived ones. While the
+  first. Dragging works over All Conversations only, not a filter's part of the list. While the
   pointer is over the list and has moved there in the last 4 seconds, rows keep their places, and move once it
   leaves or rests; a conversation that comes meanwhile (someone added the account) comes in at the list's foot
   until then, so nothing under the pointer moves down. Deleting a conversation, as leaving it, takes it out of the
   list and closes it as soon as the server says it is done. The sidebar's Search, and a letter typed in the list,
-  open Go To ("Go To", below); the list has no filter of its own (the Mac's sidebar has one: All Conversations,
-  Unread, Archived, docs/mac-design.md). The open conversation's row is the
+  open Go To ("Go To", below), which finds every conversation whatever the filter shows (below). The open conversation's row is the
   selected one, also while the keyboard moves through the list (Enter opens the row with the focus); collapsed to
   one page at a time, no row is selected. Notifications come from the account's notification list
   ("Notifications"): Talk's own, as the server sends them for the conversation's notification level, archived
@@ -115,6 +114,22 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   something else, such as someone joining before the list came, from its chat's newest messages, read first for 3
   seconds at most; "A call has started." where neither says), with the conversation's picture where it is loaded.
   The missed call names the same person.
+- **The conversation list's filter** (`vox_core::list_filter`, the same rule on the Mac, docs/mac-design.md, "The
+  sidebar"): one button at the sidebar's top whose menu has Show and Sort By. Show is one of All Conversations (every
+  conversation not archived; the favourites as the app draws them), Unread (those with something unread, a breakout
+  room's alerting messages counted in its main conversation), Mentions (unread mentions, and unread messages in
+  one-to-ones and in conversations marked important, as Talk web's "unread mentions" filter), Favorites (as ordinary
+  rows, Show Favorites as a Grid aside) and Archived (where the server archives, `archived-conversations-v2`, or while
+  it shows); one at a time, never combined. Unread, Mentions and Favorites leave archived conversations out. Sort By
+  is the orders above, for every filter. While a filter other than All Conversations is on, the button is filled, the
+  list is headed by the filter's name with Show All, and a filter that keeps nothing says so ("No Unread
+  Conversations", "No Unread Mentions", "No Favorites", "No Archived Conversations", each with a line under it). The
+  row one opened stays in Unread and Mentions once it is read, in its place, until another is opened (Linux) or the
+  selection moves (the Mac). A search always finds every conversation, archived ones marked. Archived's badge rides
+  on the button (below, "Archived conversations"), but while Archived shows. The filter is remembered across
+  launches (Linux's `conversationFilter`, the Mac's `sidebar.show`), except Archived: the app always opens on
+  conversations not archived, the filter chosen before Archived. With more than one account (ROADMAP.md), a section
+  of accounts joins the menu.
 - **An incoming call while Vox Nubis has the focus** shows a dialog over the focused window instead of the
   notification, whose banner GNOME and Plasma would show beside it (the notification is not sent, or is withdrawn as
   the dialog shows when the window comes to the front while the call rings): the caller's picture (in a group, theirs; in a one-to-one, the conversation's),
@@ -126,7 +141,7 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   when the window comes to the front shows it then. One dialog at a time.
 - **The connection:** while the network is down ("Offline"), the server cannot be reached ("Cannot reach the
   server") or is in maintenance ("The server is in maintenance"), a banner at the top of the sidebar says so, with
-  Retry, which fetches at once; it goes at the server's next answer. The Archived page shows it too. Collapsed to
+  Retry, which fetches at once; it goes at the server's next answer. Collapsed to
   one page at a time, the open conversation shows it under its header too. Connecting at the start is tried again after 10 seconds, doubling to
   5 minutes, at once when the network comes back, and on Retry.
 - **A conversation** shows its messages as last seen at once, from `$XDG_CACHE_HOME/vox-nubis`: the newest, and the
@@ -260,13 +275,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   is the newest the timeline has (a pin's or an unpin's notice too, which Talk keeps out of the list's), not the
   last list's. A conversation marked sensitive shows no last message, open or not, as Talk leaves it out of the list.
 - **Archived conversations** (`docs/ux-archived-2026-12.md`): archiving tidies the list and changes nothing else;
-  they notify and ring as their notification level and Calls switch say. They sit on a page of their own, "Archived",
-  reached from a row pinned under the list, above the account (outside the scrolled list, so it always shows while
-  the server archives, with or without archived conversations), and left by its back button or Escape, with no sort
-  and an empty state that names the setting below, and the account at its foot as the list has it; a search finds
-  them too. The row's badge, in the accent colour, counts those that need the person (an unread mention, an unread
-  one-to-one, a call), or every unread one where Preferences say so; in the archive an unread one-to-one's badge is
-  in the accent colour, as a mention's is. Archive and Unarchive are in the row menu, the conversation's menu, its
+  they notify and ring as their notification level and Calls switch say. They are the filter's Archived (above, "The
+  conversation list's filter"), offered while the server archives; a search finds them too. The badge on the filter's
+  button, in the accent colour, counts those that need the person (an unread mention, an unread one-to-one, a call),
+  or every unread one, grey, where Preferences say so. Archive and Unarchive are in the row menu, the conversation's menu, its
   details (Archive Conversation or Unarchive Conversation beside Leave Conversation) and the Leave dialog. Every
   archive says "Archived" with Undo; bringing one back says "Moved to Conversations". An open archived conversation
   says so in its header's subtitle ("Archived · 4 people · 1 online"). A message the person sends there from Vox
@@ -292,8 +304,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   or in another install back to All Messages, once, with the notice (ROADMAP.md, "Waiting for the maintainer"). Once
   an install has given it, Off or Mentions Only chosen anywhere stays for that install.
   On the Mac, which has no toasts, an archive says nothing, as Mail's does, and Edit > Undo Archive
-  (⌘Z) takes it back; the open archived conversation has a bar under the toolbar with Unarchive, and the sidebar
-  shows the archived conversations through its filter (docs/mac-design.md, "The sidebar").
+  (⌘Z) takes it back; the open archived conversation has a bar under the toolbar with Unarchive (docs/mac-design.md,
+  "The sidebar").
 - **The account menu** sets one's status: Online, Away, Do Not Disturb, Invisible.
 - **New Conversation** (Ctrl+N): search for people, groups, teams (where the server has `circles-support`) and email
   addresses (groups and addresses where it has `invite-groups-and-mails`) by name, id or address; with nothing

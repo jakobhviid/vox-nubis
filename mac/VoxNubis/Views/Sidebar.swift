@@ -5,8 +5,8 @@ import VoxCore
 
 /// The sidebar (docs/mac-design.md, "The sidebar"): a source list, as Messages' own: the favourites as a grid of large
 /// round pictures three across and the conversations under them with no header; or, chosen with the filter at its top
-/// (`SidebarFilter`, View's All Conversations, Unread and Archived, as Messages filters its list), the unread or the
-/// archived conversations alone, under their title with Show All; while searching, Go To's
+/// (`SidebarFilter`, View's All Conversations, Unread, Mentions, Favorites and Archived, as Messages filters its list),
+/// the filter's conversations alone as rows, under its title with Show All; while searching, every conversation, Go To's
 /// rows for the text (docs/palette.md, decision 7: the card's engine, its results in the sidebar's own sections:
 /// Conversations, People, Commands) and, once typing rests, a Messages section with the server's matches, ending in
 /// "Search messages for", which opens Go To's message mode. The connection's banner and a notice sit at its top, under
@@ -68,7 +68,7 @@ struct Sidebar: View {
                 foundSections
                 messagesSection
             } else if list.show != .all {
-                // Unread or Archived: their rows alone, under a title that says which, with the way back.
+                // A filter: its rows alone, favourites as rows, under a title that says which, with the way back.
                 Section {
                     rows(list.shownRows, searching: false)
                 } header: {
@@ -132,16 +132,12 @@ struct Sidebar: View {
         .overlay {
             if searching && nothingFound {
                 ContentUnavailableView.search(text: list.filter)
-            } else if !searching && list.show != .all && list.shownRows.isEmpty {
+            } else if !searching && list.show != .all && list.shownRows.isEmpty, let empty = list.show.empty {
+                // Each filter's own words (the core's `list_filter`).
                 ContentUnavailableView {
-                    Label(list.show == .archived
-                          ? tr("No Archived Conversations", comment: "The sidebar showing the archived conversations, while there are none.")
-                          : tr("No Unread Conversations", comment: "The sidebar showing the unread conversations, while there are none."),
-                          systemImage: list.show.symbol)
+                    Label(empty.title, systemImage: list.show.symbol)
                 } description: {
-                    if list.show == .archived {
-                        Text(tr("Archive a conversation from its menu to tidy the list.", comment: "Under No Archived Conversations in the sidebar."))
-                    }
+                    Text(empty.description)
                 }
             }
         }
@@ -318,8 +314,8 @@ struct FavoritesGrid: View {
     }
 }
 
-/// The title over the unread or archived conversations (`ConversationList.show`), with Show All back to every
-/// conversation, as Messages heads a filtered list with its name; its context menu has Sort Conversations By.
+/// The title over the filter's conversations (`ConversationList.show`), with Show All back to every conversation, as
+/// Messages heads a filtered list with its name; its context menu has Sort Conversations By.
 struct FilterTitle: View {
     @Bindable var list: ConversationList
 
@@ -330,10 +326,10 @@ struct FilterTitle: View {
                 .foregroundStyle(.primary)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
-            Button(tr("Show All", comment: "Over the unread or archived conversations in the sidebar: back to every conversation.")) { list.show = .all }
+            Button(tr("Show All", comment: "Over the filter's conversations in the sidebar (Unread, Mentions, Favorites, Archived): back to every conversation.")) { list.show = .all }
                 .buttonStyle(.link)
                 .controlSize(.small)
-                .help(tr("All Conversations", comment: "View > Show and the sidebar's filter: every conversation not archived."))
+                .help(ListShow.all.title)
         }
         .padding(.trailing, 14)
         .textCase(nil)
@@ -369,25 +365,38 @@ struct UnarchiveNote: View {
     }
 }
 
-/// The filter at the sidebar's top, as Messages' (a toolbar button over the sidebar): All Conversations, Unread or
-/// Archived, each with its symbol, the one shown ticked, the same as View's items. Filled while it shows less than
-/// all; Archived's attention badge (`archivedBadge`, in the accent while something there needs the person) rides on
-/// it, as the archive's sign wherever the list is.
+/// The filter at the sidebar's top, as Messages' (a toolbar button over the sidebar), a pull-down menu in two
+/// sections, as Notes' and Finder's view menus hold what shows and its order: Show (All Conversations, Unread, Mentions,
+/// Favorites, Archived where the server archives), each with its symbol, the one shown ticked, the same as View's
+/// items; then Sort By, View's Sort Conversations By. Filled while it shows less than all; Archived's attention badge
+/// (`archivedBadge`, in the accent while something there needs the person) rides on it, as the archive's sign wherever
+/// the list is.
 struct SidebarFilter: View {
     @Bindable var list: ConversationList
 
     var body: some View {
         let sections = list.sections
         Menu {
-            Picker(tr("Show", comment: "The View menu section over what the sidebar lists (All Conversations, Unread, Archived)."), selection: $list.show) {
-                ForEach(SidebarShow.allCases) { show in
-                    if show != .archived || sections.canArchive || list.show == .archived {
-                        Label(show.title, systemImage: show.symbol).tag(show)
+            Section(tr("Show", comment: "The View menu section and the sidebar filter's section over what the sidebar lists (All Conversations, Unread, Mentions, Favorites, Archived).")) {
+                Picker(tr("Show", comment: "The View menu section and the sidebar filter's section over what the sidebar lists (All Conversations, Unread, Mentions, Favorites, Archived)."), selection: $list.show) {
+                    ForEach(ListShow.choices, id: \.self) { show in
+                        if show.offered(canArchive: sections.canArchive, current: list.show) {
+                            Label(show.title, systemImage: show.symbol).tag(show)
+                        }
                     }
                 }
+                .pickerStyle(.inline)
+                .labelsHidden()
             }
-            .pickerStyle(.inline)
-            .labelsHidden()
+            Section(tr("Sort By", comment: "The sidebar filter's section over the orders of the conversations.")) {
+                Picker(tr("Sort By", comment: "The sidebar filter's section over the orders of the conversations."), selection: $list.order) {
+                    ForEach(ListOrder.all, id: \.self) { order in
+                        Text(order.title).tag(order)
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            }
         } label: {
             Label(tr("Filter", comment: "The sidebar's filter button: what the list shows; its tooltip and name for VoiceOver."),
                   systemImage: list.show == .all ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")

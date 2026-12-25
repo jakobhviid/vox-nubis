@@ -218,18 +218,26 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   are not among them.
 - **The filter,** as Messages for Mac filters its list (macOS 27: a round glass button with
   `line.3.horizontal.decrease` over the sidebar, a menu of its lists, each with its symbol, the one shown ticked; and
-  the same lists in the View menu): a toolbar button over the sidebar, beside New Conversation, whose menu has All
-  Conversations, Unread and Archived (Archived where the server archives, in both), also in the View menu as radio
-  items under Show. Chosen, Unread or Archived lists those rows alone, without the favourites' grid (an unread
-  favourite is a row there), under a title that says which ("Archived", as a section's header) with Show All, a link
-  button, the way back. Unread keeps the selected conversation in its place once it is read, until the selection
-  moves, as Messages does, so the arrow keys step on from it; the button's symbol is filled while the list shows less than all; empty, the list says "No Unread
-  Conversations" or "No Archived Conversations". The choice is kept in the app's settings. Archived's badge rides on
-  the filter's button, Badge's capsule at its upper trailing corner: in the accent colour for those that need the
-  person (an unread mention, an unread one-to-one, a call), grey for the count of every unread one where Settings
-  say so; VoiceOver says it in the button's name ("Filter, Archived: 2 need attention"). Linux's Archived is a page of
-  its own, as GNOME's sidebars push sub-lists; Messages' filter is the Mac's own way to a list beside the main one,
-  where a folded section at the foot sat where nobody looks (the HIG puts nothing one must find at a sidebar's end).
+  the same lists in the View menu): a toolbar button over the sidebar, beside New Conversation, a pull-down menu in
+  two sections. **Show:** All Conversations, Unread (`envelope.badge`), Mentions (`at`: unread mentions, and unread
+  messages in one-to-ones and important conversations, as Talk web's filter), Favorites (`star`) and Archived
+  (`archivebox`, where the server archives), one at a time, also in the View menu as radio items under Show (View's
+  items are the keyboard's way to them, with the menu bar's own keys; no shortcuts of their own, as Messages and
+  Mail give their filters none). **Sort By:** the orders, View's Sort Conversations By. The sort sits in the
+  button's menu because a filter and an order are both how the list shows, and one menu holding both is how Notes'
+  and Finder's view menus and Messages' single button over its list put them; View keeps both too, as Mac apps keep a
+  view's options in View. Chosen, a filter lists its rows alone, without the favourites' grid (a favourite is a row
+  there, Favorites too), under a title that says which ("Mentions", as a section's header) with Show All, a link
+  button, the way back. Unread and Mentions keep the selected conversation in its place once it is read, until the
+  selection moves, as Messages does, so the arrow keys step on from it; the button's symbol is filled while the list
+  shows less than all; empty, the list says so in each filter's words ("No Unread Mentions", with a line under it).
+  The rule (which rows, the selected one kept, what is remembered) is the core's, as on Linux
+  (`vox_core::list_filter`). The choice is kept in the app's settings, except Archived: the app always opens on
+  conversations not archived. A search finds every conversation, archived ones marked, whatever the filter.
+  Archived's badge rides on the filter's button, Badge's capsule at its upper trailing corner: in the accent colour
+  for those that need the person (an unread mention, an unread one-to-one, a call), grey for the count of every
+  unread one where Settings say so; VoiceOver says it in the button's name ("Filter, Archived: 2 need attention").
+  Linux has the same button and choices, a GNOME menu button at the sidebar header's end.
 - **A row,** as Messages' on macOS 27 (`ref-02`), with Talk's presence (DESIGN.md, "Presence and unread"): the
   unread mark in a leading gutter of 14 points (a dot of 9 points filled in the accent while the messages alert, a
   hollow grey ring otherwise, "@" for a mention, white on a highlighted selection and its own colour on an inactive
@@ -244,7 +252,7 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   (or a favourite's upper left), told apart by its place whatever the accent colour. A busy group's count is in the
   row's tooltip and VoiceOver's words, and the Dock's badge counts the conversations that need the person; the
   mention, what needs the person most, shows as "@". Go To's rows keep the count capsule (a search list has the room),
-  and Archived's header its count, as Mail counts its folders. A small green handset by the time while a call is on. A conversation with a draft
+  and the filter's button Archived's count, as Mail counts its folders. A small green handset by the time while a call is on. A conversation with a draft
   shows it in place of the last message, "Draft:" in the accent colour, as Slack and Messages show one. VoiceOver reads
   a row as one line, Linux's words ("Carol Weber, Away, 12:48: can you check the notes. 3 unread messages, mentioned"),
   the status and the count in words, a long last message cut on a word with "…" (the core's row label).
@@ -293,10 +301,10 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   View and from Go To; ⌃4 (the details) comes with the details (step 8). In the messages, a typed character goes to
   the message field with the focus, and Escape goes back to it, as on Linux. Each column is a focus section, so Tab
   with Full Keyboard Access moves between them.
-- **Sorting** is View > Sort Conversations By (Latest Activity, Oldest Activity, Name, Unread First, Manual, as radio
-  items), also in the context menu of a section's header. Manual is by dragging rows, as Linux does
-  (`SortOrder::Manual`); choosing it starts from the order shown, and the order is kept per account on this Mac. View
-  > Show is the filter (above).
+- **Sorting** is the filter's Sort By (above) and View > Sort Conversations By (Latest Activity, Oldest Activity,
+  Name, Unread First, Manual, as radio items), also in the context menu of a filter's title. Manual is by dragging
+  rows over All Conversations, as Linux does (`SortOrder::Manual`); choosing it starts from the order shown, and the
+  order is kept per account on this Mac. View > Show is the filter (above).
 - **The row menu** (right click, or Control-click, or the Conversation menu for the open one): Open in New Window;
   Mark as Read or Mark as Unread (⇧⌘U); Favorite (a check); Notifications (a submenu: All Messages, Mentions Only, Off
   as radio items); Copy Link and Open in Browser; Archive or Unarchive (⌃⌘A, Mail's key for Archive); Leave
@@ -834,7 +842,7 @@ ringing call, the focused message) are dimmed otherwise, never hidden, so their 
 | **File** | New Conversation… (⌘N) · New Group… (⇧⌘N) · Join Open Conversation… · Open in New Window · Attach Files… (⇧⌘A) · Save to Downloads · Save As… (⇧⌘S, the focused message's first file) · Close (⌘W) |
 | **Edit** | Undo (⌘Z) · Redo (⇧⌘Z) · Cut, Copy, Paste (⌘X, ⌘C, ⌘V) · Delete · Select All (⌘A) · Copy Link to Message (⌥⌘C) · Find (Search All Conversations ⌥⌘F, Find in Conversation… ⌘F, Find Next ⌘G, Find Previous ⇧⌘G, Use Selection for Find ⌘E) · the system's AutoFill, Start Dictation, Emoji & Symbols |
 | **Format** | Bold (⌘B) · Italic (⌘I) · Strikethrough (⇧⌘X) · Code · Code Block · Quote (⌘') · Bulleted List · Numbered List · Link… (all on the composer's selection, as Talk's Markdown) |
-| **View** | Go to Sidebar (⌃1) · Go to Messages (⌃2) · Go to Message Field (⌃3; ⌘L too) · Go to Details (⌃4) · Show Sidebar (⌃⌘S) · Show Details (⌥⌘I) · Sort Conversations By (Latest Activity, Oldest Activity, Name, Unread First, Manual) · Show: All Conversations, Unread, Archived (a section of radio items, as Messages lists its filters in View) · Show Accounts (All, or one; with more than one account) · Threads · Jump to New Messages (⇧⌘J) · Jump to Newest (⌘J) · Make Text Bigger (⌘+, ⌘= too) · Make Text Normal Size (⌥⌘0) · Make Text Smaller (⌘−) · Enter Full Screen (Globe-F, the system's) |
+| **View** | Go to Sidebar (⌃1) · Go to Messages (⌃2) · Go to Message Field (⌃3; ⌘L too) · Go to Details (⌃4) · Show Sidebar (⌃⌘S) · Show Details (⌥⌘I) · Sort Conversations By (Latest Activity, Oldest Activity, Name, Unread First, Manual) · Show: All Conversations, Unread, Mentions, Favorites, Archived (a section of radio items, as Messages lists its filters in View) · Show Accounts (All, or one; with more than one account) · Threads · Jump to New Messages (⇧⌘J) · Jump to Newest (⌘J) · Make Text Bigger (⌘+, ⌘= too) · Make Text Normal Size (⌥⌘0) · Make Text Smaller (⌘−) · Enter Full Screen (Globe-F, the system's) |
 | **Conversation** | Next Conversation (⌃Tab) · Previous Conversation (⌃⇧Tab) · Next Unread (⌥⌘↓) · Previous Unread (⌥⌘↑) · Go To… (⌘K) · Search Messages (⇧⌘K) · Favorites (the first nine, ⌘1 to ⌘9) · Mark as Read or Unread (⇧⌘U) · Add to Favorites or Remove from Favorites · Notifications (All Messages, Mentions Only, Off) · Scheduled Messages… · Breakout Rooms… · Copy Link · Open in Browser · Archive (⌃⌘A) · Leave Conversation… · Delete Conversation… |
 | **Message** | Reply (⌘R) · Reply Privately · Reply in Thread (⇧⌘R) · Forward… (⇧⌘F) · Add Reaction… (⌘T) · Edit · Pin for Everyone (⌥⌘P) · Mark Unread from Here (⌥⇧⌘U) · Remind Me · Quick Look (⌘Y) · Open With · Share… · Send Later · New Poll… · New Thread… · Retry · Discard · Delete… (⌘⌫) |
 | **Call** | Start Audio Call or Join Call · Start Video Call or Join with Video · Answer (⇧⌘↩) · Answer with Video (⌥⇧⌘↩) · Decline (⇧⌘D) · Mute (⇧⌘M) · Turn Camera On or Off (⇧⌘O) · Share Screen… (⇧⌘E) · Raise Hand (⇧⌘Y) · Push to Talk (hold ⌥Space) · Reactions · Live Transcription · Layout (Grid ⌥⌘1, Speaker View ⌥⌘2) · Show Chat or Hide Chat (⇧⌘C) · Microphone, Speakers, Camera (devices as radio items) · Video Effects… · Leave Call (⇧⌘H) · End Call for Everyone… |
@@ -1418,8 +1426,8 @@ conversation (SPEC.md, "Archived conversations"), and the bar goes at once; the 
    to hear once (Unarchive on New Messages given its default) a note at the sidebar's top until closed.
 3. **Closing the window never quits;** ⌘Q always does, asking first only during a call. No Run in Background setting,
    no first-close notification; Open at Login is offered once after the first sign-in.
-4. **Archived is a filter** of the sidebar (All Conversations, Unread, Archived, as Messages filters its list), not a
-   page; an open archived conversation has a bar under the toolbar with Unarchive, where Linux's subtitle says it.
+4. **An open archived conversation** has a bar under the toolbar with Unarchive, where Linux's subtitle says it.
+   (Archived is the filter's on both apps, one button with the same choices.)
 5. **Search** is the sidebar's field with a Messages section, not a dialog; **⌘K** is Go To, the palette (docs/palette.md).
 6. **The details inspector** has tabs, not pushed pages, and moderation is a Settings tab of its own (Linux: the
    Conversation Settings page); a long thread opens in its place.

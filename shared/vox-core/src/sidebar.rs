@@ -2,10 +2,12 @@
 //! rules Linux's list follows (`vox-nubis`'s `render_list`): breakout rooms are reached from their main conversation
 //! and not listed; a search filters by name and finds archived conversations too, after the rest; favourites come
 //! first in every order ([`ConversationList::ordered_by`]); the Archived badge counts what needs the person
-//! ([`archived_badge`]); the Mac's Show Unread lists the unread ones not archived ([`Sections::unread`]). Go to Conversation (⌘K) ranks its matches here ([`quick_switch`]), and rows that hold still
-//! under the pointer keep their places here ([`held_order`]).
+//! ([`archived_badge`]); the filter's rows are [`crate::list_filter::rows`] ([`Sections::shown`]). Go to Conversation
+//! (⌘K) ranks its matches here ([`quick_switch`]), and rows that hold still under the pointer keep their places here
+//! ([`held_order`]).
 
 use crate::conversations::{alerts, archived_badge, ConversationList, SortOrder};
+use crate::list_filter::ListFilter;
 use quickpick::{Candidate, Entry, Kind, Pattern, Query, Ranker, Store};
 use talk_api::conversations::Conversation;
 
@@ -20,13 +22,10 @@ pub struct Sections<'a> {
     pub favorites: Vec<&'a Conversation>,
     /// The rest not archived; while searching, the archived matches after them.
     pub conversations: Vec<&'a Conversation>,
-    /// The archived conversations, the Mac's Show Archived and Linux's Archived page; empty while searching (they are
-    /// among the conversations).
-    pub archived: Vec<&'a Conversation>,
-    /// The favourites and the rest with something unread, in that order: the Mac's Show Unread. Archived ones are
-    /// not among them, as Talk's counters leave them out.
-    pub unread: Vec<&'a Conversation>,
-    /// The Archived header's badge ([`archived_badge`]): what in them needs the person, or with `count_all` every
+    /// While the filter narrows the list (Unread, Mentions, Favorites, Archived), its rows alone
+    /// ([`crate::list_filter::rows`]); empty for All Conversations and while searching, which finds every one.
+    pub shown: Vec<&'a Conversation>,
+    /// The filter's Archived badge ([`archived_badge`]): what in them needs the person, or with `count_all` every
     /// unread one.
     pub archived_badge: usize,
     /// Whether something archived needs the person (a mention, a one-to-one's message, a call): the badge in the
@@ -123,25 +122,39 @@ fn matches_pattern(conversation: &Conversation, pattern: &Pattern) -> bool {
     pattern.is_empty() || pattern.matches(&candidate(conversation)).is_some()
 }
 
-/// The list in its sections, in `order` (`manual`: the person's own order, by token, for [`SortOrder::Manual`]),
-/// filtered by `filter` (empty: no search). `count_all`: the Archived badge counts every unread one.
-pub fn sections<'a>(list: &'a ConversationList, order: SortOrder, manual: &[String], filter: &str, count_all: bool) -> Sections<'a> {
+/// What the sidebar asks the list for: its order (`manual`, the person's own order by token for
+/// [`SortOrder::Manual`]), the search's text (empty: no search), the filter with the open row and the rows it showed
+/// last ([`crate::list_filter::rows`]), and whether the Archived badge counts every unread one (`count_all`).
+#[derive(Clone, Debug, Default)]
+pub struct Wanted<'w> {
+    pub order: SortOrder,
+    pub manual: &'w [String],
+    pub search: &'w str,
+    pub filter: ListFilter,
+    pub open: Option<&'w str>,
+    pub shown: &'w [String],
+    pub count_all: bool,
+}
+
+/// The list in its sections, as `wanted` asks.
+pub fn sections<'a>(list: &'a ConversationList, wanted: &Wanted) -> Sections<'a> {
     let archived: Vec<&Conversation> = list.archived().into_iter().filter(|conversation| listed(conversation)).collect();
-    let badge = archived_badge(archived.iter().copied(), count_all);
+    let badge = archived_badge(archived.iter().copied(), wanted.count_all);
     let attention = archived_badge(archived.iter().copied(), false) > 0;
-    let pattern = Pattern::new(filter);
-    let shown = |conversation: &&Conversation| listed(conversation) && matches_pattern(conversation, &pattern);
+    let pattern = Pattern::new(wanted.search);
+    let found = |conversation: &&Conversation| listed(conversation) && matches_pattern(conversation, &pattern);
     let (favorites, mut conversations): (Vec<&Conversation>, Vec<&Conversation>) =
-        list.ordered_by(order, manual).into_iter().filter(shown).partition(|conversation| conversation.is_favorite);
-    let searching = !filter.trim().is_empty();
-    let archived = if searching {
-        conversations.extend(archived.iter().copied().filter(shown));
+        list.ordered_by(wanted.order, wanted.manual).into_iter().filter(found).partition(|conversation| conversation.is_favorite);
+    let searching = !wanted.search.trim().is_empty();
+    let shown = if searching {
+        conversations.extend(archived.iter().copied().filter(found));
         Vec::new()
+    } else if wanted.filter.narrows() {
+        crate::list_filter::rows(list, wanted.order, wanted.manual, &wanted.filter, wanted.open, wanted.shown)
     } else {
-        archived
+        Vec::new()
     };
-    let unread = favorites.iter().chain(&conversations).copied().filter(|conversation| !conversation.is_archived && row_unread(list, conversation).messages > 0).collect();
-    Sections { favorites, conversations, archived, unread, archived_badge: badge, archived_attention: attention }
+    Sections { favorites, conversations, shown, archived_badge: badge, archived_attention: attention }
 }
 
 /// Go to Conversation's matches for what is typed, at most `limit`, ranked as Go To ranks them (`quickpick`: the
@@ -201,6 +214,7 @@ pub fn step(shown: &[String], open: Option<&str>, by: isize) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::list_filter::Show;
     use talk_api::conversations::ConversationList as Fetched;
 
     fn conversation(token: &str, name: &str, activity: i64, favorite: bool, archived: bool, unread: u32) -> Conversation {
@@ -287,13 +301,15 @@ mod tests {
             conversation("quiet", "Quiet archive", 2, false, true, 4),
             room,
         ]);
-        let shown = sections(&all, SortOrder::LatestActivity, &[], "", false);
+        let shown = sections(&all, &Wanted::default());
         assert_eq!(tokens(&shown.favorites), ["design"]);
         assert_eq!(tokens(&shown.conversations), ["release", "lunch"], "the breakout room is not listed");
-        assert_eq!(tokens(&shown.archived), ["quiet", "old"]);
-        assert_eq!(tokens(&shown.unread), ["design", "release"], "favourites first, archived ones left out");
+        assert!(shown.shown.is_empty(), "All Conversations has no rows of its own");
         assert_eq!((shown.archived_badge, shown.archived_attention), (1, true));
-        assert_eq!(sections(&all, SortOrder::LatestActivity, &[], "", true).archived_badge, 2);
+        assert_eq!(sections(&all, &Wanted { count_all: true, ..Default::default() }).archived_badge, 2);
+        let filtered = |show| tokens(&sections(&all, &Wanted { filter: ListFilter::new(show), ..Default::default() }).shown);
+        assert_eq!(filtered(Show::Archived), ["quiet", "old"]);
+        assert_eq!(filtered(Show::Unread), ["design", "release"], "favourites first, archived ones left out");
     }
 
     #[test]
@@ -304,11 +320,15 @@ mod tests {
             conversation("old", "Old review", 9, false, true, 0),
             conversation("lunch", "Lunch", 8, false, false, 0),
         ]);
-        let shown = sections(&all, SortOrder::LatestActivity, &[], " REVIEW", false);
+        let search = |search, show| sections(&all, &Wanted { search, filter: ListFilter::new(show), ..Default::default() });
+        let shown = search(" REVIEW", Show::All);
         assert_eq!(tokens(&shown.favorites), ["design"]);
         assert_eq!(tokens(&shown.conversations), ["review", "old"]);
-        assert!(shown.archived.is_empty());
-        assert_eq!(tokens(&sections(&all, SortOrder::LatestActivity, &[], "review design", false).favorites), ["design"], "words in any order");
+        assert!(shown.shown.is_empty());
+        assert_eq!(tokens(&search("review design", Show::All).favorites), ["design"], "words in any order");
+        let in_unread = search("review", Show::Unread);
+        assert_eq!((tokens(&in_unread.favorites), tokens(&in_unread.conversations)), (vec!["design".to_string()], vec!["review".to_string(), "old".to_string()]), "a search finds every one, whatever the filter");
+        assert!(in_unread.shown.is_empty());
     }
 
     #[test]

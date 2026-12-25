@@ -396,8 +396,8 @@ pub const ROWS: &[SettingRow] = &[
     SettingRow {
         id: SettingId::CountEveryUnread,
         page: Page::General,
-        // Translators: a switch in Preferences: the badge on the list's Archived row counts every archived
-        // conversation with unread messages.
+        // Translators: a switch in Preferences: the Archived badge on the conversation list's filter button counts
+        // every archived conversation with unread messages.
         title: to_translate("Count Every Unread Conversation"),
         plasma_title: None,
         mac_title: None,

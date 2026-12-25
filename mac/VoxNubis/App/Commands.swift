@@ -175,12 +175,12 @@ struct ListCommands: Commands {
             // As Messages' View menu filters its list, its choices in the menu itself; the sidebar's filter button is
             // the same choice.
             Divider()
-            Section(tr("Show", comment: "The View menu section over what the sidebar lists (All Conversations, Unread, Archived).")) {
+            Section(tr("Show", comment: "The View menu section and the sidebar filter's section over what the sidebar lists (All Conversations, Unread, Mentions, Favorites, Archived).")) {
                 // Archived only where the server can archive, or while it shows, as the sidebar's filter offers it.
                 let list = model.account.list
-                Picker(tr("Show", comment: "The View menu section over what the sidebar lists (All Conversations, Unread, Archived)."), selection: Binding(get: { list.show }, set: { list.show = $0 })) {
-                    ForEach(SidebarShow.allCases) { show in
-                        if show != .archived || list.sections.canArchive || list.show == .archived {
+                Picker(tr("Show", comment: "The View menu section and the sidebar filter's section over what the sidebar lists (All Conversations, Unread, Mentions, Favorites, Archived)."), selection: Binding(get: { list.show }, set: { list.show = $0 })) {
+                    ForEach(ListShow.choices, id: \.self) { show in
+                        if show.offered(canArchive: list.sections.canArchive, current: list.show) {
                             Text(show.title).tag(show)
                         }
                     }

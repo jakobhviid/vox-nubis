@@ -3,7 +3,7 @@
 //! the gate on opening in passing.
 //!
 //! **The logic stays in the core, shared with Linux:** the sections, the search by name and Go to Conversation's
-//! order are `vox_core::sidebar`; a row's words are `vox_core::conversations` (`RowPreview`, `row_label`); the row's
+//! order are `vox_core::sidebar`; the filter's rows, words and what it remembers are `vox_core::list_filter`; a row's words are `vox_core::conversations` (`RowPreview`, `row_label`); the row's
 //! actions are the driver's (`AccountDriver::set_favorite` and the rest), each held against older lists. The bridge
 //! turns them into records Swift draws as they are. Each action tells the listener [`AccountEvent::ListUpdated`] once
 //! it returns, so the list is read again in one place, the same as after a refresh.
@@ -22,6 +22,7 @@ use talk_api::user_status::StatusType;
 use vox_core::conversations::{self as core_conversations, RowPreview, SortOrder as CoreOrder};
 use vox_core::pictures::EmojiAvatar;
 use vox_core::driver::Session;
+use vox_core::list_filter::{ListFilter, Show};
 use vox_core::sidebar;
 
 use crate::details::ready_session;
@@ -50,6 +51,47 @@ impl From<ListOrder> for CoreOrder {
             ListOrder::Manual => CoreOrder::Manual,
         }
     }
+}
+
+/// What the sidebar shows: the filter's Show section (`vox_core::list_filter::Show`), one at a time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum ListShow {
+    All,
+    Unread,
+    Mentions,
+    Favorites,
+    Archived,
+}
+
+impl From<ListShow> for Show {
+    fn from(show: ListShow) -> Self {
+        match show {
+            ListShow::All => Show::All,
+            ListShow::Unread => Show::Unread,
+            ListShow::Mentions => Show::Mentions,
+            ListShow::Favorites => Show::Favorites,
+            ListShow::Archived => Show::Archived,
+        }
+    }
+}
+
+impl From<Show> for ListShow {
+    fn from(show: Show) -> Self {
+        match show {
+            Show::All => ListShow::All,
+            Show::Unread => ListShow::Unread,
+            Show::Mentions => ListShow::Mentions,
+            Show::Favorites => ListShow::Favorites,
+            Show::Archived => ListShow::Archived,
+        }
+    }
+}
+
+/// What the list says while a filter keeps nothing.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ListShowEmpty {
+    pub title: String,
+    pub description: String,
 }
 
 /// A conversation's kind, as its picture and words tell it apart.
@@ -196,10 +238,9 @@ pub struct ConversationSections {
     pub favorites: Vec<ConversationRow>,
     /// The rest not archived; while searching, the archived matches after them (marked by their `archived`).
     pub conversations: Vec<ConversationRow>,
-    /// The archived ones, the sidebar's Show Archived; empty while searching.
-    pub archived: Vec<ConversationRow>,
-    /// The favourites and the rest with something unread, not archived: the sidebar's Show Unread.
-    pub unread: Vec<ConversationRow>,
+    /// While the filter narrows the list (Unread, Mentions, Favorites, Archived), its rows alone; empty for All
+    /// Conversations and while searching.
+    pub shown: Vec<ConversationRow>,
     /// The Archived filter's badge: how many archived ones need the person; zero shows none.
     pub archived_badge: u32,
     /// Something archived needs the person: the badge in the accent colour.
@@ -297,6 +338,54 @@ pub fn capsule_text(count: u32, mentioned: bool) -> String {
     sidebar::capsule_text(count, mentioned)
 }
 
+/// Every choice of the filter's Show section, in the menu's order.
+#[uniffi::export]
+pub fn list_shows() -> Vec<ListShow> {
+    Show::ALL.into_iter().map(Into::into).collect()
+}
+
+/// A filter's name in the settings.
+#[uniffi::export]
+pub fn list_show_key(show: ListShow) -> String {
+    Show::from(show).key().to_string()
+}
+
+/// The filter to open with, from the one kept: never Archived.
+#[uniffi::export]
+pub fn list_show_at_launch(key: String) -> ListShow {
+    Show::at_launch(&key).into()
+}
+
+/// Whether a filter is kept for the next launch: every one but Archived.
+#[uniffi::export]
+pub fn list_show_remembered(show: ListShow) -> bool {
+    Show::from(show).remembered()
+}
+
+/// Whether the filter's menu offers `show`: Archived only where the server archives, or while it shows.
+#[uniffi::export]
+pub fn list_show_offered(show: ListShow, can_archive: bool, current: ListShow) -> bool {
+    Show::from(show).offered(can_archive, current.into())
+}
+
+/// Whether the row one opened stays while `show` shows, once read, until another is opened.
+#[uniffi::export]
+pub fn list_show_holds_open_row(show: ListShow) -> bool {
+    Show::from(show).holds_open_row()
+}
+
+/// A filter's name, in the menu and over the list.
+#[uniffi::export]
+pub fn list_show_title(show: ListShow) -> String {
+    Show::from(show).title().to_string()
+}
+
+/// What the list says while `show` keeps nothing; none for All Conversations.
+#[uniffi::export]
+pub fn list_show_empty(show: ListShow) -> Option<ListShowEmpty> {
+    Show::from(show).empty().map(|(title, description)| ListShowEmpty { title: title.to_string(), description: description.to_string() })
+}
+
 /// The Manual order after a row is dragged to just before `before` (or to the end), given the order shown.
 #[uniffi::export]
 pub fn move_in_order(shown: Vec<String>, moved: String, before: Option<String>) -> Vec<String> {
@@ -348,18 +437,21 @@ impl Account {
 
 #[uniffi::export]
 impl Account {
-    /// The list in its sections, in `order` (`manual`, the account's own order for Manual, by token), filtered by
-    /// `filter` (the search field's text; empty for none). `archived_badge_all`: the Archived badge counts every
-    /// unread one rather than those that need the person.
-    pub fn conversations(&self, order: ListOrder, manual: Vec<String>, filter: String, archived_badge_all: bool) -> ConversationSections {
+    /// The list in its sections, in `order` (`manual`, the account's own order for Manual, by token), found by
+    /// `search` (the search field's text; empty for none, and then narrowed by `show`). `open` is the open row and
+    /// `shown` the rows this filter showed last (empty after it changed), for the row one opened staying once read
+    /// (`vox_core::list_filter::rows`). `archived_badge_all`: the Archived badge counts every unread one rather than
+    /// those that need the person.
+    #[allow(clippy::too_many_arguments)]
+    pub fn conversations(&self, order: ListOrder, manual: Vec<String>, search: String, show: ListShow, open: Option<String>, shown: Vec<String>, archived_badge_all: bool) -> ConversationSections {
         let list = self.driver.list();
-        let sections = sidebar::sections(&list, order.into(), &manual, &filter, archived_badge_all);
+        let wanted = sidebar::Wanted { order: order.into(), manual: &manual, search: &search, filter: ListFilter::new(show.into()), open: open.as_deref(), shown: &shown, count_all: archived_badge_all };
+        let sections = sidebar::sections(&list, &wanted);
         let can_archive = self.driver.session().is_some_and(|session| session.talk().has("archived-conversations-v2"));
         ConversationSections {
             favorites: self.rows(sections.favorites),
             conversations: self.rows(sections.conversations),
-            archived: self.rows(sections.archived),
-            unread: self.rows(sections.unread),
+            shown: self.rows(sections.shown),
             archived_badge: u32::try_from(sections.archived_badge).unwrap_or(u32::MAX),
             archived_attention: sections.archived_attention,
             can_archive,

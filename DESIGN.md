@@ -82,7 +82,8 @@ missing on Plasma. The app carries the kit's drawings of them under names of its
 desktop: `vox-sidebar-right-symbolic` (Conversation Details), `vox-camera-off-symbolic` and
 `vox-microphone-off-symbolic` (the camera and microphone turned off), `vox-display-symbolic` (Share Screen),
 `vox-chat-new-symbolic` (New Group Without People), `vox-list-symbolic` (a poll among the shared items),
-`vox-pin-symbolic` (a pinned message) and `vox-calendar-symbolic` (the date and time buttons). Where Adwaita's is
+`vox-pin-symbolic` (a pinned message), `vox-calendar-symbolic` (the date and time buttons) and
+`vox-filter-symbolic` (the conversation list's filter, which neither theme has). Where Adwaita's is
 filled (the microphone, the pin, the calendar), the kit's outline is filled too, so on GNOME they look as Adwaita's
 did; the camera is the kit's photo camera, as Adwaita's `camera-disabled-symbolic` is.
 
@@ -130,7 +131,8 @@ the apps thin over them.
   default) while it alerts, a hollow grey ring otherwise, so the two differ by shape and not by colour alone; "@" in
   its place for a mention. No count in rows, as Messages shows none: the row's tooltip says it, VoiceOver hears it in
   the row's words, and the Dock's badge counts the conversations that need the person. Go To keeps the capsule, as a
-  search list has the room, and the sidebar's filter Archived's count, as Mail counts its folders. It does not compete with
+  search list has the room, and the sidebar's filter Archived's count, as Mail counts its folders (Linux's filter
+  button carries the same count). It does not compete with
   presence: presence is a dot on a picture's lower right; this one is in the gutter or the picture's upper left, and
   its place tells them apart whatever accent colour the person has chosen.
 - **Bold, each platform's meaning:** on Linux bold means unread, as in GNOME's mail and chat apps: a read row's name
@@ -155,18 +157,30 @@ An `AdwNavigationSplitView`: the sidebar holds the conversations, the content th
 shows the app's symbolic cloud, "No Conversation Open" and a New Conversation button. Narrow (a phone, a
 half-screen window), the split view collapses to one page at a time, with the back button libadwaita gives.
 
-- **The sidebar:** a header bar with Search at its start, the app's name, and Sort Conversations (a menu of the orders,
-  as radio items) and New Conversation at its end, where GNOME's apps keep search and a view's options. Search opens
-  Go To ("Search", below), and so does typing a letter while the list has the focus (GNOME's type to search), the
-  letter already in it; the list has no filter of its own. The list itself, favourites first under a "Favorites" heading (and the rest under "Conversations"), each with a
+- **The sidebar:** a header bar with Search at its start, the app's name, and the filter and New Conversation at its
+  end, where GNOME's apps keep search and a view's options. Search opens Go To ("Search", below), and so does typing
+  a letter while the list has the focus (GNOME's type to search), the letter already in it; Go To searches every
+  conversation, whatever the filter shows. **The filter** is one `GtkMenuButton` with a `GMenu` in two sections of
+  radio items on stateful actions (`app.list-filter`, `app.sort-order`): Show (All Conversations, Unread, Mentions,
+  Favorites, and Archived where the server archives) and Sort By (the orders). Its icon is `vox-filter-symbolic`, the
+  Icon Development Kit's `filter` (three lines narrowing, the Mac's `line.3.horizontal.decrease` too), as Adwaita has
+  none. While it shows less than every conversation the button is filled as a toggle that is on (libadwaita's
+  checked tint) with its icon in the accent colour, its tooltip says which ("Filter: Unread"), and the list is headed
+  by the filter's name with Show All, as a list's heading; where it keeps nothing, an `AdwStatusPage` in the list's
+  place says so in its own words (the core's `list_filter`: "No Unread Mentions" and the like). Archived's badge
+  rides on the button's upper end, a small capsule, in the accent for the archived conversations that need the person
+  (a mention, a one-to-one's message, a call), grey for the count of every unread one where Preferences say so, and
+  not while Archived shows; a screen reader hears it with the button's name ("Filter, Archived: 1 needs attention").
+  The choice is the core's rule on both apps (`vox_core::list_filter`; SPEC.md, "The conversation list's filter").
+  The list itself, over All Conversations, favourites first under a "Favorites" heading (and the rest under "Conversations"), each with a
   small star, then in the chosen order (`vox_core::conversations`). With Show Favorites as a Grid (Preferences,
   Appearance, on by default, as the Mac always shows them; off, they are rows, as a list is GNOME's usual sidebar) the
   favourites are tiles at the top instead, as the Mac's sidebar has them: a 56 px round picture with its presence dot and unread capsule (the same as a row's), a
   call icon while a call is on, and the name under it in caption size, bold while unread; three across, fewer when
   the sidebar is narrow (a `GtkFlowBox` in libadwaita's `navigation-sidebar` style, so hover, focus and the selected
   tile look as a row does). Tab reaches the grid, the arrows move between tiles and on into the list, Enter opens,
-  a tile's menu and drag are a row's, and a screen reader reads a tile as it reads the row. The grid is left out
-  while archived conversations are shown, where the favourites are rows again. Each row: a 40 px picture, the
+  a tile's menu and drag are a row's, and a screen reader reads a tile as it reads the row. The grid and the headings
+  are All Conversations' alone: under a filter (Favorites too) every conversation is a row. Each row: a 40 px picture, the
   rows 54 px apart (as GNOME's chat and mail sidebars), the name at body size and the last message a step smaller
   (libadwaita's subtitle size, dimmed); the
   conversation's avatar (with the other person's presence dot in a one-to-one, "Presence and unread" above; none on
@@ -192,13 +206,7 @@ half-screen window), the split view collapses to one page at a time, with the ba
   focus ring and leaves the highlight on the open conversation, and Enter opens the row with the focus. Collapsed to
   one page at a time, no row shows as selected (the HIG's sidebars). A search that matches no name shows a quiet
   "No Conversations Found" over "Search messages for ...", and an archived conversation it finds has a small folder
-  after its name. The archived conversations sit behind "Archived", a row pinned under the list and above the
-  account, outside the scrolled list, so it always shows while the server archives (a folder, and a badge in the
-  accent colour for those that need the person, grey for the count of the rest; the HIG puts nothing one must find at
-  the end of a list of any length); it opens a sidebar page of its own (the HIG's sub-list), "Archived"
-  with the back button and no sort, the list moving into it, and an `AdwStatusPage` when it is empty ("No Archived
-  Conversations", naming the setting in Preferences); the account stays at the sidebar's foot under both pages, and
-  the connection's banner shows on both. Every archive's toast is "Archived" with Undo. A row's menu ("Menus", below): Mark as Read or Unread and Favorite
+  after its name. Every archive's toast is "Archived" with Undo. A row's menu ("Menus", below): Mark as Read or Unread and Favorite
   (a check item); Notifications, a submenu of All Messages, Mentions Only and Off as radio items (the details panel's
   words), the current level chosen; Archive or Unarchive; Leave Conversation…, which asks first.
 - **The sidebar's foot** is the account, as Verso's: its picture with the presence dot at its lower end, as a row's

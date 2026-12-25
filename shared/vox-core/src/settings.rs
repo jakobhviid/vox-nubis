@@ -77,6 +77,10 @@ pub struct Settings {
     /// Manual, by account key, as tokens.
     pub conversation_order: String,
     pub manual_order: std::collections::HashMap<String, Vec<String>>,
+    /// What the conversation list's filter shows (`vox_core::list_filter::Show::key`), kept only for the filters
+    /// remembered (every one but Archived), read with `Show::at_launch`. Linux's; the Mac keeps the same in its own
+    /// defaults (`sidebar.show`).
+    pub conversation_filter: String,
     /// Link previews the server does not give are looked up from this computer (`talk_api::pages`).
     pub local_link_previews: bool,
     /// The app icon in the desktop's light style (`vox_core::product::AppIcon::key`, the tile by day by default),
@@ -86,8 +90,8 @@ pub struct Settings {
     /// ([`Settings::app_icon`]), so the cloud chosen then stays the cloud.
     #[serde(default)]
     pub app_icon_dark: String,
-    /// The Archived row's badge counts every unread archived conversation, rather than only those that need the
-    /// person (`vox_core::conversations::archived_attention`).
+    /// The Archived badge on the list's filter counts every unread archived conversation, rather than only those that
+    /// need the person (`vox_core::conversations::archived_attention`).
     pub archived_badge_all: bool,
     /// Linux's Show Favorites as a Grid: the favourites as round pictures at the top of the conversation list, three
     /// across, as the Mac always shows them; on by default. Until it is chosen in Preferences
@@ -201,6 +205,7 @@ impl Default for Settings {
             ringtone: String::new(),
             start_at_login: false,
             conversation_order: "latest".into(),
+            conversation_filter: String::new(),
             manual_order: Default::default(),
             local_link_previews: false,
             app_icon: AppIcon::DEFAULT_LIGHT.key().into(),

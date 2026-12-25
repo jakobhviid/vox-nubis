@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 234 | 233 |
+| Built | 235 | 233 |
 | Partly | 1 | 12 |
 | Not built | 14 | 21 |
-| N/A | 35 | 18 |
+| N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 7 |
 
-Of the 284 rows, 152 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-27 are **not yet** (a step brings it), 100 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
+Of the 284 rows, 154 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+27 are **not yet** (a step brings it), 98 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
 ### The gaps, with a recommendation
@@ -275,8 +275,8 @@ The rows behind each are marked **gap** in the tables below.
 | Row menu | Built | Built [1] | |
 | Swipes on a row | N/A | Built (unchecked) [14] | on purpose |
 | Arrow keys open after a rest | N/A [2] | Built | on purpose |
-| Archived | Built (a page, its row pinned) | Built (the sidebar's filter) [15] | on purpose |
-| Show Unread | N/A | Built (the sidebar's filter) [15] | on purpose |
+| Archived | Built (the filter) [15] | Built (the filter) [15] | |
+| The list's filter: Unread, Mentions, Favorites | Built [15] | Built [15] | |
 | Archive's Undo | Built (toast) | Built (⌘Z) | on purpose |
 | An open archived conversation says so | Built (the subtitle) | Built (a bar) [15] | on purpose |
 | Sending a message unarchives | Built | Built | |
@@ -363,13 +363,14 @@ The rows behind each are marked **gap** in the tables below.
 14. The Mac's swipe actions (Read or Unread, Archive with its Undo) were checked on the test VM through each row's
    accessibility actions; the gesture itself needs a trackpad, which the VM has not (its scroll events do not reach a
    list's swipes).
-15. The Mac follows Messages for Mac: its filter over the sidebar (All Conversations, Unread, Archived, in the View
-   menu too) lists the unread or archived conversations under their title with Show All, and carries Archived's
-   badge; an open archived conversation has a bar under the toolbar with Unarchive, as the Mac's title has no
-   subtitle. Linux pushes the Archived page from a row pinned above the account, as GNOME's sidebars push a
-   sub-list, and says "Archived" in the header's subtitle. The Mac's Unread keeps the selected conversation in place
-   once it is read, until the selection moves, as Messages does; Linux has no Unread filter (Next Unread,
-   Alt+Shift+↓, steps through them).
+15. One filter on both, the core's rule (`vox_core::list_filter`; SPEC.md, "The conversation list's filter"): a
+   button at the sidebar's top whose menu has Show (All Conversations, Unread, Mentions, Favorites, Archived where the
+   server archives) and Sort By; the list titled with Show All while it narrows, each filter's empty state, Archived's
+   badge on the button, the row one opened kept in Unread and Mentions once read, remembered across launches except
+   Archived, a search over everything. Each in its platform's way: Linux a GNOME menu button at the header's end,
+   filled as a toggle that is on, the Mac Messages' glass button with its symbols, filled, and View > Show. An open
+   archived conversation has a bar under the toolbar with Unarchive on the Mac, as its title has no subtitle; Linux
+   says "Archived" in the header's subtitle.
 
 ## Search and Go To
 

@@ -234,7 +234,7 @@ pub fn needs_attention(conversation: &Conversation) -> bool {
     conversation.unread_mention || conversation.has_call || (conversation.kind == ConversationType::OneToOne && conversation.unread_messages > 0)
 }
 
-/// The Archived row's badge: how many archived conversations need the person ([`needs_attention`]), or, with
+/// The Archived badge on the list's filter: how many archived conversations need the person ([`needs_attention`]), or, with
 /// `count_all`, how many have anything unread (or a call). Zero shows no badge.
 pub fn archived_badge<'a>(archived: impl IntoIterator<Item = &'a Conversation>, count_all: bool) -> usize {
     archived
@@ -448,6 +448,11 @@ impl ConversationList {
     /// person's own order, by token, for [`SortOrder::Manual`].
     pub fn ordered_by(&self, order: SortOrder, manual: &[String]) -> Vec<&Conversation> {
         self.sorted_by(false, order, manual)
+    }
+
+    /// The archived conversations, in a chosen order, favourites first, as [`ConversationList::ordered_by`].
+    pub fn archived_by(&self, order: SortOrder, manual: &[String]) -> Vec<&Conversation> {
+        self.sorted_by(true, order, manual)
     }
 
     fn sorted_by(&self, archived: bool, order: SortOrder, manual: &[String]) -> Vec<&Conversation> {

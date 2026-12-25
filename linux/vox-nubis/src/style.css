@@ -18,6 +18,25 @@
   color: var(--accent-fg-color);
 }
 
+/* The conversation list's filter (`window.rs`, `show_filter`): while it narrows the list, filled as a toggle that is
+   on, its icon in the accent colour; the Archived badge on its upper end, the capsule above, smaller. */
+menubutton.filter-button.filter-on > button {
+  background-color: alpha(currentColor, 0.1);
+  color: var(--accent-color);
+}
+
+.unread-badge.filter-badge {
+  font-size: 0.7em;
+  padding: 0 4px;
+  min-width: 8px;
+  margin-top: -5px;
+  margin-right: -8px;
+}
+
+menubutton.filter-button.filter-on .unread-badge.filter-badge:not(.alerting) {
+  color: var(--window-fg-color);
+}
+
 /* A conversation with unread messages: its last message in bold and at full strength, as its name is. */
 .unread-preview {
   font-weight: bold;
@@ -665,11 +684,4 @@ button.thread-pill {
 .call-controls-line {
   border-radius: 12px;
   padding: 4px 12px;
-}
-
-/* The Archived row pinned under the conversation list, above the account (`Window::archived_list`): the sidebar's own
-   background, as the list above it, rather than a bar's. */
-list.vox-archived-entry {
-  background: none;
-  padding-bottom: 0;
 }

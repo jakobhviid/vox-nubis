@@ -2337,11 +2337,17 @@ The sidebar reads the core's list through the bridge (`shared/vox-bridge/src/con
 list is in the core and shared with Linux, so the Mac renders and asks.
 
 - **Sections from the core.** `vox_core::sidebar` builds the sidebar's sections from the driver's list: Favorites,
-  Conversations, Archived and Unread (the favourites and the rest with unread messages, not archived; breakout
-  rooms left out), sorted by `SortOrder` or by a manual order, filtered by a search's text (archived matches then
-  listed with the others), with Archived's badge and whether it needs the person (`conversations::archived_badge`).
-  The sidebar's filter (All Conversations, Unread, Archived) only chooses which of them Swift lists, so the rule of
-  what is unread or archived stays the core's. The search's text goes through Go To's engine (`quickpick`, "The palette's
+  Conversations, and the filter's rows (breakout rooms left out), sorted by `SortOrder` or by a manual order, found
+  by a search's text (archived matches then listed with the others, the filter set aside), with Archived's badge and
+  whether it needs the person (`conversations::archived_badge`).
+- **The filter's rule in the core, for both apps.** `vox_core::list_filter` decides which rows each choice keeps
+  (All Conversations, Unread, Mentions, Favorites, Archived), the row one opened staying in Unread and Mentions once
+  read, which choices are offered and remembered, and the filters' words, as pure functions over the list
+  (`list_filter::rows`, given the open row and the rows the filter showed last), so Linux's window and the Mac's
+  sidebar list the same rows and keep nothing of the rule themselves. `ListFilter` is the filter's whole state, so
+  the store planned for 3.0.0 and an Accounts section (ROADMAP.md, "More than one account") sit on top of it without
+  changing what the apps call. One filter at a time, never combined (the maintainer's decision, 2026-12-25), as
+  Messages and Mail show one list at a time; Talk web combines its filters. The search's text goes through Go To's engine (`quickpick`, "The palette's
   engine"), and while it is typed the sidebar shows the bridge's `Palette` rows for it ("Go To on the Mac"), so the
   field, the Mac's Go To and Linux's Go To find the same conversations in the same order for the same text. It also holds the order shown while the pointer is over the list
   (`sidebar::held_order`). `Account::conversations` hands Swift `ConversationSections` of `ConversationRow` records:

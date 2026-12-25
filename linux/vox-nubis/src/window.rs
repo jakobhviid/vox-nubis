@@ -14,6 +14,7 @@ use std::time::Duration;
 use vox_core::account::{self, Account};
 use vox_core::calls::{Buttons, Generation, LeaveFailure, Start};
 use vox_core::conversations::SortOrder;
+use vox_core::list_filter::{ListFilter, Show};
 use vox_core::driver::{AccountDriver, AccountEvent};
 use vox_core::failure::{self, Action};
 use vox_core::product;
@@ -35,7 +36,10 @@ pub fn user_agent() -> String {
 struct State {
     open: Option<(String, Rc<ConversationView>)>,
     avatars: HashMap<String, gtk::gdk::Texture>,
-    show_archived: bool,
+    /// What the list's filter shows (`vox_core::list_filter`), and the rows it showed last, by token, for the row one
+    /// opened staying once read (`list_filter::rows`); emptied when the filter changes.
+    show: Show,
+    filter_shown: Vec<String>,
 }
 
 pub struct Window {
@@ -71,27 +75,29 @@ pub struct Window {
     conversations_header: gtk::ListBoxRow,
     /// The sidebar header's title: the app's name.
     sidebar_title: adw::WindowTitle,
-    /// The sidebar's pages: the conversations, and the archived ones pushed over them (`show_archive`). The list
-    /// itself, in `list_scroller`, moves into the page shown.
-    sidebar_pages: adw::NavigationView,
+    /// The sidebar's column: the filter's title while it narrows the list (`filter_bar`), then the list, in
+    /// `list_scroller`, or the filter's empty state (`list_stack`).
+    sidebar_box: gtk::Box,
     list_scroller: gtk::ScrolledWindow,
-    /// The main page's column (the list) and the archive page's place for the list, with its
-    /// empty state.
-    main_column: gtk::Box,
-    archive_stack: gtk::Stack,
-    archive_holder: gtk::Box,
+    list_stack: gtk::Stack,
+    /// The filter at the sidebar header's end (DESIGN.md, "The main window"): Show (All Conversations, Unread,
+    /// Mentions, Favorites, Archived where the server archives) and Sort By, a menu of radio items; its look while it
+    /// narrows the list, and the Archived badge riding on it.
+    filter_button: gtk::MenuButton,
+    filter_badge: gtk::Label,
+    /// Whether the filter's menu offers Archived, to make it again only when that changes.
+    filter_offers_archived: Cell<Option<bool>>,
+    /// The filter's name over the list while it narrows it, with Show All.
+    filter_bar: gtk::Box,
+    filter_title: gtk::Label,
+    /// What the list says while the filter keeps nothing.
+    filter_empty: adw::StatusPage,
     /// Says that the network is down or the server cannot be reached, at the top of the sidebar, until it answers
     /// again (`show_connection`).
     connection_banner: adw::Banner,
-    /// The same on the Archived page, under its header.
-    archive_banner: adw::Banner,
     /// The same under the open conversation's header, shown while the split view is collapsed and the sidebar out of
     /// sight.
     view_banner: RefCell<Option<adw::Banner>>,
-    /// The way to the archived conversations, pinned under the list above the account (outside the scrolled list,
-    /// so it always shows), with a badge for what in them needs the person; in a list box of its own, `archived_list`.
-    archived_row: FooterRow,
-    archived_list: gtk::ListBox,
     content: adw::NavigationPage,
     account_avatar: adw::Avatar,
     /// One's status as a dot on the avatar's lower end (`vox_core::statuses::Own::dot`).
@@ -171,7 +177,7 @@ impl Window {
             suspended: RefCell::new(None),
             reopen: RefCell::new(Some(settings.open_conversation.clone()).filter(|token| !token.is_empty())),
             leaving_calls: RefCell::new(Vec::new()),
-            state: RefCell::new(State { open: None, avatars: HashMap::new(), show_archived: false }),
+            state: RefCell::new(State { open: None, avatars: HashMap::new(), show: Show::at_launch(&settings.conversation_filter), filter_shown: Vec::new() }),
             rows: RefCell::new(HashMap::new()),
             favorites_grid: gtk::FlowBox::builder()
                 .selection_mode(gtk::SelectionMode::Single)
@@ -201,25 +207,20 @@ impl Window {
             pointer_moved: Cell::new(std::time::Instant::now()),
             sort_pending: Cell::new(false),
             sidebar_title: adw::WindowTitle::new(product::NAME, ""),
-            sidebar_pages: adw::NavigationView::new(),
+            sidebar_box: gtk::Box::new(gtk::Orientation::Vertical, 0),
             list_scroller: gtk::ScrolledWindow::builder().vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build(),
-            main_column: gtk::Box::new(gtk::Orientation::Vertical, 0),
-            archive_stack: gtk::Stack::new(),
-            archive_holder: gtk::Box::new(gtk::Orientation::Vertical, 0),
+            list_stack: gtk::Stack::builder().vexpand(true).build(),
+            filter_button: gtk::MenuButton::builder().build(),
+            filter_badge: gtk::Label::builder().css_classes(["unread-badge", "filter-badge"]).halign(gtk::Align::End).valign(gtk::Align::Start).can_target(false).visible(false).build(),
+            filter_offers_archived: Cell::new(None),
+            filter_bar: gtk::Box::builder().spacing(6).margin_start(18).margin_end(10).margin_top(6).margin_bottom(2).visible(false).build(),
+            filter_title: gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["heading"]).build(),
+            filter_empty: adw::StatusPage::builder().css_classes(["compact"]).vexpand(true).build(),
             connection_banner: adw::Banner::builder().button_label(tr("Retry")).build(),
-            archive_banner: adw::Banner::builder().button_label(tr("Retry")).build(),
             view_banner: RefCell::new(None),
             // Translators: the headings of the conversation list: favourite conversations first, then the rest.
             favorites_header: section_header(tr("Favorites"), "vox:header:favorites"),
             conversations_header: section_header(tr("Conversations"), "vox:header:conversations"),
-            archived_row: {
-                let row = footer_row("vox:archived", "folder-symbolic", false);
-                // Translators: the row under the conversation list, above the account, that opens the archived
-                // conversations.
-                row.label.set_label(tr("Archived"));
-                row
-            },
-            archived_list: gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["navigation-sidebar", "vox-archived-entry"]).visible(false).build(),
         });
         this.build();
         this.add_actions(app);
@@ -404,8 +405,8 @@ impl Window {
     }
 
     fn build(self: &Rc<Self>) {
-        // The sidebar: its header with Search (Go To) at its start, Sort and New Conversation at its end, the list, and
-        // the account at its foot.
+        // The sidebar: its header with Search (Go To) at its start, the filter and New Conversation at its end, the
+        // list, and the account at its foot.
         let header = adw::HeaderBar::new();
         let new_button = gtk::Button::builder().icon_name("list-add-symbolic").tooltip_text(tr("New Conversation")).action_name("app.new-conversation").build();
         header.pack_end(&new_button);
@@ -413,15 +414,19 @@ impl Window {
         let search_button = gtk::Button::builder().icon_name("system-search-symbolic").tooltip_text(tr("Go To")).action_name("app.go-to").build();
         header.pack_start(&search_button);
         header.set_title_widget(Some(&self.sidebar_title));
-        let sort = gio::Menu::new();
-        // Translators: the orders of the conversation list: by the latest message, the oldest, the name, unread
-        // first, or as one drags them.
-        for (label, order) in [(tr("Latest Activity"), SortOrder::LatestActivity), (tr("Oldest Activity"), SortOrder::OldestActivity), (tr("Name"), SortOrder::Name), (tr("Unread First"), SortOrder::UnreadFirst), (tr("Manual (Drag to Order)"), SortOrder::Manual)] {
-            sort.append(Some(label), Some(&format!("app.sort-order::{}", order.key())));
+        // The filter: one button for what the list shows and its order (the HIG's menu button, radio items on
+        // stateful actions), the Archived badge riding on its corner.
+        let filter_face = gtk::Overlay::builder().child(&gtk::Image::from_icon_name("vox-filter-symbolic")).build();
+        filter_face.add_overlay(&self.filter_badge);
+        filter_face.set_measure_overlay(&self.filter_badge, false);
+        self.filter_button.set_child(Some(&filter_face));
+        self.filter_button.add_css_class("filter-button");
+        // An icon's button, flat in the header as the others are: a child of its own does not make it one by itself.
+        if let Some(inner) = self.filter_button.first_child() {
+            inner.add_css_class("image-button");
         }
-        let sort_menu = gio::Menu::new();
-        sort_menu.append_section(Some(tr("Sort Conversations")), &sort);
-        header.pack_end(&gtk::MenuButton::builder().icon_name("view-sort-descending-symbolic").menu_model(&sort_menu).tooltip_text(tr("Sort Conversations")).build());
+        self.filter_button.set_menu_model(Some(&self.filter_menu(false)));
+        header.pack_end(&self.filter_button);
 
         // Typing in the list searches, as GNOME's lists do: Go To opens with the letters typed.
         let typing = gtk::EventControllerKey::new();
@@ -496,18 +501,31 @@ impl Window {
         list_column.append(&self.favorites_grid);
         list_column.append(&self.list_box);
         scrolled.set_child(Some(&list_column));
-        let sidebar_box = self.main_column.clone();
-        sidebar_box.append(&scrolled);
+        // The filter's name over the list while it narrows it, with Show All, as a list's heading; its empty state in
+        // the list's place.
+        self.filter_bar.append(&self.filter_title);
+        // Translators: beside the filter's name over the conversation list (Unread, Mentions, Favorites, Archived):
+        // back to every conversation.
+        let show_all = gtk::Button::builder().label(tr("Show All")).css_classes(["flat", "small"]).valign(gtk::Align::Center).build();
+        show_all.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.set_show(Show::All)
+        ));
+        self.filter_bar.append(&show_all);
+        self.list_stack.add_named(&scrolled, Some("list"));
+        self.list_stack.add_named(&self.filter_empty, Some("empty"));
+        let sidebar_box = self.sidebar_box.clone();
+        sidebar_box.append(&self.filter_bar);
+        sidebar_box.append(&self.list_stack);
         let sidebar_view = adw::ToolbarView::new();
         sidebar_view.add_top_bar(&header);
         sidebar_view.add_top_bar(&self.connection_banner);
-        for banner in [&self.connection_banner, &self.archive_banner] {
-            banner.connect_button_clicked(glib::clone!(
-                #[weak(rename_to = this)]
-                self,
-                move |_| this.retry_connection()
-            ));
-        }
+        self.connection_banner.connect_button_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.retry_connection()
+        ));
         // Rows do not move under a pointer in use: a click aimed at one row would open another (`sort_rows`).
         let motion = gtk::EventControllerMotion::new();
         motion.connect_enter(glib::clone!(
@@ -533,47 +551,8 @@ impl Window {
         ));
         scrolled.add_controller(motion);
         sidebar_view.set_content(Some(&sidebar_box));
-        // Archived, pinned under the list on the conversations' page (the HIG's sub-list, with its entry where it is
-        // always seen, not at the end of a list of any length); the archive's page has its back button instead.
-        self.archived_list.append(&self.archived_row.row);
-        self.archived_list.connect_row_activated(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |_, _| this.show_archive()
-        ));
-        sidebar_view.add_bottom_bar(&self.archived_list);
-        // The archive is a page of its own over the conversations (the HIG's sub-list): "Archived" with the back
-        // button (Escape and Alt+Left go back too), no sort, and an empty state.
-        self.sidebar_pages.add(&adw::NavigationPage::with_tag(&sidebar_view, tr("Conversations"), "conversations"));
-        let archive_header = adw::HeaderBar::new();
-        archive_header.set_title_widget(Some(&adw::WindowTitle::new(tr("Archived"), "")));
-        let empty_archive = adw::StatusPage::builder()
-            .icon_name("folder-symbolic")
-            .title(tr("No Archived Conversations"))
-            // Translators: Preferences, General names the place in Preferences: its General page.
-            .description(tr("Archive a conversation from its menu to tidy the list. Whether one comes back when someone writes is set in Preferences, General."))
-            .css_classes(["compact"])
-            .build();
-        self.archive_holder.set_vexpand(true);
-        self.archive_stack.add_named(&self.archive_holder, Some("list"));
-        self.archive_stack.add_named(&empty_archive, Some("empty"));
-        let archive_view = adw::ToolbarView::new();
-        archive_view.add_top_bar(&archive_header);
-        archive_view.add_top_bar(&self.archive_banner);
-        archive_view.set_content(Some(&self.archive_stack));
-        let archive_page = adw::NavigationPage::with_tag(&archive_view, tr("Archived"), "archived");
-        self.sidebar_pages.connect_popped(glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |_, page| {
-                if page.tag().as_deref() == Some("archived") {
-                    this.archive_left();
-                }
-            }
-        ));
-        self.sidebar_pages.add(&archive_page);
-        // The account at the foot of both pages, still while they slide.
-        let sidebar_column = adw::ToolbarView::builder().content(&self.sidebar_pages).build();
+        // The account at the sidebar's foot.
+        let sidebar_column = adw::ToolbarView::builder().content(&sidebar_view).build();
         sidebar_column.add_bottom_bar(&self.account_foot());
         self.split.set_sidebar(Some(&adw::NavigationPage::new(&sidebar_column, tr("Conversations"))));
         self.split.set_content(Some(&self.content));
@@ -819,6 +798,18 @@ impl Window {
             }
         ));
         app.add_action(&sort_order);
+        // What the list shows: the filter's Show section, one at a time.
+        let list_filter = gio::SimpleAction::new_stateful("list-filter", Some(glib::VariantTy::STRING), &self.state.borrow().show.key().to_variant());
+        list_filter.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |action, parameter| {
+                let Some(key) = parameter.and_then(|value| value.get::<String>()) else { return };
+                action.set_state(&key.to_variant());
+                this.set_show(Show::parse(&key));
+            }
+        ));
+        app.add_action(&list_filter);
         // Find in the open conversation, and search them all, wherever the focus is.
         let find = gio::SimpleAction::new("find", None);
         find.connect_activate(glib::clone!(
@@ -1294,8 +1285,8 @@ impl Window {
         }
     }
 
-    /// The sidebar's place for the keyboard: the open conversation's row; else the list's (on the Archived page too),
-    /// on its first row; else the sidebar's first control.
+    /// The sidebar's place for the keyboard: the open conversation's row; else the list's, on its first row; else the
+    /// sidebar's first control.
     fn focus_sidebar(&self) -> bool {
         let open = self.state.borrow().open.as_ref().map(|(token, _)| token.clone());
         if open.and_then(|token| self.conversation_widget(&token)).is_some_and(|widget| widget.grab_focus()) {
@@ -1307,7 +1298,7 @@ impl Window {
         if self.list_box.is_drawable() && self.list_box.child_focus(gtk::DirectionType::TabForward) {
             return true;
         }
-        self.sidebar_pages.child_focus(gtk::DirectionType::TabForward)
+        self.sidebar_box.child_focus(gtk::DirectionType::TabForward)
     }
 
     /// Whether the conversation's row in the sidebar has the keyboard's focus: a screen reader then reads the row's
@@ -1412,7 +1403,6 @@ impl Window {
 
     /// The driver says the server no longer accepts the app password: sign-in shows.
     fn show_signed_out_by_server(self: &Rc<Self>) {
-        self.sidebar_pages.pop_to_tag("conversations");
         self.driver.set_open(None);
         let open = self.state.borrow_mut().open.take();
         if let Some((_, view)) = open {
@@ -1837,27 +1827,103 @@ impl Window {
         self.render_list();
     }
 
-    /// The archived conversations' page, over the conversations: the list moves into it.
-    fn show_archive(self: &Rc<Self>) {
-        if self.state.borrow().show_archived {
-            return;
+    /// The filter's menu (DESIGN.md, "The main window"): Show, one at a time (Archived where the server archives,
+    /// `offers_archived`), and Sort By, each a section of radio items on a stateful action. A section of accounts
+    /// would come between them, with more than one account.
+    fn filter_menu(&self, offers_archived: bool) -> gio::Menu {
+        let show = gio::Menu::new();
+        for choice in Show::ALL.into_iter().filter(|choice| *choice != Show::Archived || offers_archived) {
+            show.append(Some(choice.title()), Some(&format!("app.list-filter::{}", choice.key())));
         }
-        self.state.borrow_mut().show_archived = true;
-        self.main_column.remove(&self.list_scroller);
-        self.archive_holder.append(&self.list_scroller);
-        self.render_list();
-        self.sidebar_pages.push_by_tag("archived");
+        let sort = gio::Menu::new();
+        // Translators: the orders of the conversation list: by the latest message, the oldest, the name, unread
+        // first, or as one drags them.
+        for (label, order) in [(tr("Latest Activity"), SortOrder::LatestActivity), (tr("Oldest Activity"), SortOrder::OldestActivity), (tr("Name"), SortOrder::Name), (tr("Unread First"), SortOrder::UnreadFirst), (tr("Manual (Drag to Order)"), SortOrder::Manual)] {
+            sort.append(Some(label), Some(&format!("app.sort-order::{}", order.key())));
+        }
+        let menu = gio::Menu::new();
+        // Translators: the headings of the conversation list's filter menu: what the list shows, and its order.
+        menu.append_section(Some(tr("Show")), &show);
+        menu.append_section(Some(tr("Sort By")), &sort);
+        menu
     }
 
-    /// Back from the archive (its back button, Escape): the list returns to the conversations' page.
-    fn archive_left(self: &Rc<Self>) {
-        if !self.state.borrow().show_archived {
-            return;
+    /// The filter's face, as the list is drawn (DESIGN.md, "The main window"): while it narrows the list the button is
+    /// filled, as a toggle that is on, its icon in the accent colour, the list titled with the filter's name and Show
+    /// All, and the filter's empty state where it keeps nothing (`empty`); the Archived badge on the button's corner
+    /// (but while Archived shows), counting what there needs the person (a mention, a one-to-one's message, a call),
+    /// in the accent, or every unread one, grey, where Preferences say so (`count_all`); Archived in the menu where the
+    /// server archives.
+    fn show_filter(&self, show: Show, empty: bool, archived_badge: usize, attention: bool, count_all: bool) {
+        let can_archive = self.session().is_some_and(|session| session.talk().has("archived-conversations-v2"));
+        let offers_archived = Show::Archived.offered(can_archive, show);
+        if self.filter_offers_archived.replace(Some(offers_archived)) != Some(offers_archived) {
+            self.filter_button.set_menu_model(Some(&self.filter_menu(offers_archived)));
         }
-        self.state.borrow_mut().show_archived = false;
-        self.archive_holder.remove(&self.list_scroller);
-        self.main_column.append(&self.list_scroller);
+        let narrows = ListFilter::new(show).narrows();
+        if narrows {
+            self.filter_button.add_css_class("filter-on");
+        } else {
+            self.filter_button.remove_css_class("filter-on");
+        }
+        // Translators: the tooltip of the conversation list's filter button, and its name for a screen reader.
+        let name = tr("Filter");
+        // Translators: the tooltip of the conversation list's filter button while it narrows the list. {filter} is
+        // what shows (Unread, Mentions, Favorites, Archived).
+        let tooltip = if narrows { fill(tr("Filter: {filter}"), &[("filter", &show.title())]) } else { name.to_string() };
+        self.filter_button.set_tooltip_text(Some(&tooltip));
+        let badge = archived_badge > 0 && show != Show::Archived;
+        self.filter_badge.set_visible(badge);
+        self.filter_badge.set_label(&vox_core::sidebar::capsule_text(u32::try_from(archived_badge).unwrap_or(u32::MAX), false));
+        if attention {
+            self.filter_badge.add_css_class("alerting");
+        } else {
+            self.filter_badge.remove_css_class("alerting");
+        }
+        let label = match archived_badge {
+            _ if !badge => tooltip,
+            // Translators: what a screen reader says for the conversation list's filter button with the Archived
+            // badge on it: how many archived conversations have unread messages, or need one (a mention, a direct
+            // message, a call).
+            count if count_all => fill(tr_n("Filter, Archived: {count} unread", "Filter, Archived: {count} unread", count as u64), &[("count", &count)]),
+            count => fill(tr_n("Filter, Archived: {count} needs attention", "Filter, Archived: {count} need attention", count as u64), &[("count", &count)]),
+        };
+        self.filter_button.update_property(&[gtk::accessible::Property::Label(&label)]);
+        self.filter_bar.set_visible(narrows);
+        self.filter_title.set_label(show.title());
+        if let Some((title, line)) = show.empty() {
+            self.filter_empty.set_title(title);
+            self.filter_empty.set_description(Some(line));
+            self.filter_empty.set_icon_name(Some(match show {
+                Show::Unread => "mail-unread-symbolic",
+                Show::Mentions => "chat-message-new-symbolic",
+                Show::Favorites => "starred-symbolic",
+                _ => "folder-symbolic",
+            }));
+        }
+        self.list_stack.set_visible_child_name(if narrows && empty { "empty" } else { "list" });
+    }
+
+    /// What the list's filter shows. Remembered for the next launch, except Archived (`Show::remembered`).
+    pub fn set_show(self: &Rc<Self>, show: Show) {
+        {
+            let mut state = self.state.borrow_mut();
+            if state.show == show {
+                return;
+            }
+            state.show = show;
+            state.filter_shown.clear();
+        }
+        if show.remembered() {
+            let mut settings = self.store.settings();
+            settings.conversation_filter = show.key().to_string();
+            let _ = self.store.save_settings(&settings);
+        }
+        if let Some(action) = self.window.application().and_then(|app| app.lookup_action("list-filter")) {
+            action.change_state(&show.key().to_variant());
+        }
         self.render_list();
+        self.list_scroller.vadjustment().set_value(0.0);
     }
 
     pub fn session(&self) -> Option<Session> {
@@ -1898,8 +1964,8 @@ impl Window {
     pub fn refresh_row(self: &Rc<Self>, token: &str) {
         let (Some(conversation), Some(row)) = (self.driver.conversation(token), self.rows.borrow().get(token).cloned()) else { return };
         let own_user = self.session().map(|session| session.account.user_id.clone()).unwrap_or_default();
-        let show_archived = self.state.borrow().show_archived;
-        row.show(self, &self.driver.list(), &conversation, &own_user, conversation.is_archived && !show_archived);
+        let archived_shown = self.state.borrow().show == Show::Archived;
+        row.show(self, &self.driver.list(), &conversation, &own_user, conversation.is_archived && !archived_shown);
     }
 
     /// Signs in with what is kept, or from the environment (a lab session), or shows the sign-in page.
@@ -2110,10 +2176,6 @@ impl Window {
             self.connection_banner.set_title(title);
         }
         self.connection_banner.set_revealed(trouble.is_some());
-        if let Some(title) = trouble {
-            self.archive_banner.set_title(title);
-        }
-        self.archive_banner.set_revealed(trouble.is_some());
         if let Some(banner) = self.view_banner.borrow().as_ref() {
             if let Some(title) = trouble {
                 banner.set_title(title);
@@ -2256,46 +2318,43 @@ impl Window {
         let grid_chosen = self.store.settings().favorites_grid;
         let all = self.driver.list();
         self.palette.list_changed(&all);
-        let (conversations, archived_count, archived_badge, archived_attention, show_archived) = {
-            let state = self.state.borrow();
-            let archived = all.archived();
-            // The archive's page lists the archived conversations.
-            let list = if state.show_archived {
-                archived.clone()
-            } else {
-                all.ordered_by(order, &self.manual_order())
-            };
+        let show = self.state.borrow().show;
+        let (shown, archived_badge, archived_attention) = {
+            let archived: Vec<&Conversation> = all.archived().into_iter().filter(|conversation| vox_core::sidebar::listed(conversation)).collect();
             let badge = vox_core::conversations::archived_badge(archived.iter().copied(), count_all);
             let attention = vox_core::conversations::archived_badge(archived.iter().copied(), false);
-            (list.into_iter().cloned().collect::<Vec<_>>(), archived.len(), badge, attention, state.show_archived)
+            // The filter's rows (`vox_core::list_filter`); breakout rooms are reached from their main conversation, as
+            // in Talk's web client, not listed. The open conversation's row stays in Unread and Mentions once read.
+            let open = self.state.borrow().open.as_ref().map(|(token, _)| token.clone());
+            let open_row = open.as_deref().map(|token| all.get(token).map_or(token, |conversation| vox_core::sidebar::row_token(&all, conversation)).to_string());
+            let previous = self.state.borrow().filter_shown.clone();
+            let rows = vox_core::list_filter::rows(&all, order, &self.manual_order(), &ListFilter::new(show), open_row.as_deref(), &previous);
+            (rows.into_iter().cloned().collect::<Vec<Conversation>>(), badge, attention)
         };
-        // Breakout rooms are reached from their main conversation, as in Talk's web client, not listed.
-        let shown: Vec<Conversation> = conversations
-            .into_iter()
-            .filter(|conversation| conversation.breakout_parent().is_none())
-            .collect();
-        // Rows of conversations no longer in the list at all go; those only on the other page are kept for later.
+        self.state.borrow_mut().filter_shown = shown.iter().map(|conversation| conversation.token.clone()).collect();
+        // Rows of conversations no longer in the list at all go; those the filter leaves out are kept for later.
         self.rows.borrow_mut().retain(|token, _| all.get(token).is_some());
         self.tiles.borrow_mut().retain(|token, _| all.get(token).is_some());
-        // The favourites as a grid, where chosen; never on the archive's page.
-        let grid = grid_chosen && !show_archived;
+        // The favourites as a grid, where chosen, over All Conversations; the filters list them as rows.
+        let grid = grid_chosen && show == Show::All;
         let mut wanted_tiles: Vec<gtk::FlowBoxChild> = Vec::new();
         let own_user = self.session().map(|session| session.account.user_id.clone()).unwrap_or_default();
-        // Favourites (Talk's pinned conversations, the same on every device) in a section of their own.
-        let sections = !show_archived
-            && shown.iter().any(|conversation| conversation.is_favorite && !conversation.is_archived)
-            && shown.iter().any(|conversation| !conversation.is_favorite && !conversation.is_archived);
+        // Favourites (Talk's pinned conversations, the same on every device) in a section of their own, over All
+        // Conversations.
+        let sections = show == Show::All
+            && shown.iter().any(|conversation| conversation.is_favorite)
+            && shown.iter().any(|conversation| !conversation.is_favorite);
         let mut wanted: Vec<gtk::ListBoxRow> = Vec::new();
         let mut in_favorites = None;
         for conversation in &shown {
-            if sections && !conversation.is_archived && in_favorites != Some(conversation.is_favorite) {
+            if sections && in_favorites != Some(conversation.is_favorite) {
                 in_favorites = Some(conversation.is_favorite);
                 // The grid has its heading above it, outside the list.
                 if !(grid && conversation.is_favorite) {
                     wanted.push(if conversation.is_favorite { self.favorites_header.clone() } else { self.conversations_header.clone() });
                 }
             }
-            if grid && conversation.is_favorite && !conversation.is_archived {
+            if grid && conversation.is_favorite {
                 let existing = self.tiles.borrow().get(&conversation.token).cloned();
                 let tile = match existing {
                     Some(tile) => tile,
@@ -2318,33 +2377,10 @@ impl Window {
                     row
                 }
             };
-            row.show(self, &all, conversation, &own_user, conversation.is_archived && !show_archived);
+            row.show(self, &all, conversation, &own_user, conversation.is_archived && show != Show::Archived);
             wanted.push(row.row.clone());
         }
-        // The archived conversations sit behind the pinned row, its badge counting what in them needs the person
-        // (a mention, a one-to-one's message, a call), or every unread one where Preferences say so. It shows while
-        // the server archives, whether anything is archived or not, so it stays where it is learned.
-        let can_archive = self.session().is_some_and(|session| session.talk().has("archived-conversations-v2"));
-        self.archived_list.set_visible(can_archive || archived_count > 0);
-        self.archived_row.badge.set_visible(archived_badge > 0);
-        self.archived_row.badge.set_label(&archived_badge.to_string());
-        // In the accent only for what needs the person; a count of every unread one stays grey, so the archive stays
-        // calm.
-        if archived_attention > 0 {
-            self.archived_row.badge.add_css_class("alerting");
-        } else {
-            self.archived_row.badge.remove_css_class("alerting");
-        }
-        let label = match archived_badge {
-            // Translators: what a screen reader says for the Archived row with its badge: how many archived
-            // conversations have unread messages, or need one (a mention, a direct message, a call).
-            0 => tr("Archived").to_string(),
-            count if count_all => fill(tr_n("Archived, {count} unread", "Archived, {count} unread", count as u64), &[("count", &count)]),
-            count => fill(tr_n("Archived, {count} needs attention", "Archived, {count} need attention", count as u64), &[("count", &count)]),
-        };
-        self.archived_row.row.update_property(&[gtk::accessible::Property::Label(&label)]);
-        // The archive's page says when it is empty, and where to look.
-        self.archive_stack.set_visible_child_name(if show_archived && shown.is_empty() { "empty" } else { "list" });
+        self.show_filter(show, shown.is_empty(), archived_badge, archived_attention > 0, count_all);
 
         // The tiles first, then the rows: one order, by which both the grid and the list sort.
         let names: Vec<String> = wanted_tiles.iter().map(|tile| tile.widget_name().to_string()).chain(wanted.iter().map(|row| row.widget_name().to_string())).collect();
@@ -2493,10 +2529,9 @@ impl Window {
         self.syncing_selection.set(false);
     }
 
-    /// Whether rows can be dragged to order the list: in Manual order, over the whole list (not a search's part of it).
+    /// Whether rows can be dragged to order the list: in Manual order, over the whole list (not a filter's part of it).
     fn reorderable(&self) -> bool {
-        let state = self.state.borrow();
-        self.sort_order() == SortOrder::Manual && !state.show_archived
+        self.sort_order() == SortOrder::Manual && self.state.borrow().show == Show::All
     }
 
     /// Opens the conversation `by` rows on from the open one in the list as shown (the first or last when none is
@@ -2902,6 +2937,11 @@ impl Window {
         self.withdraw_notifications(&shown);
         // Its row shows the last message while it is open, not its draft.
         self.refresh_row(token);
+        // The row left, read, goes from Unread and Mentions now, not at the next list (one opened from Go To or a
+        // notification changes nothing else in the list).
+        if self.state.borrow().show.holds_open_row() {
+            self.render_list();
+        }
         // Opened before the first list could open the one kept: this one wins, and is kept for the next launch.
         self.reopen.borrow_mut().take();
         self.keep_open_conversation(Some(token));
@@ -3201,7 +3241,6 @@ impl Window {
         self.reading_places.borrow_mut().clear();
         self.forget_kept_conversation();
         let _ = self.store.forget_account();
-        self.sidebar_pages.pop_to_tag("conversations");
         self.render_list();
         self.content.set_child(Some(&empty_content()));
         self.stack.set_visible_child_name("sign-in");
@@ -3427,30 +3466,6 @@ fn section_header(title: &str, name: &str) -> gtk::ListBoxRow {
 /// A section's title, as the list's headings show it.
 fn section_label(title: &str) -> gtk::Label {
     gtk::Label::builder().label(title).xalign(0.0).margin_start(10).margin_top(10).margin_bottom(4).css_classes(["caption-heading", "dim-label"]).build()
-}
-
-/// A row at the list's foot that does something rather than open a conversation: an icon and a label.
-struct FooterRow {
-    row: gtk::ListBoxRow,
-    label: gtk::Label,
-    /// A count at its end, hidden until set.
-    badge: gtk::Label,
-}
-
-fn footer_row(name: &str, icon: &str, dim: bool) -> FooterRow {
-    let content = gtk::Box::builder().spacing(10).margin_top(10).margin_bottom(10).margin_start(8).build();
-    let icon = gtk::Image::from_icon_name(icon);
-    let label = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).xalign(0.0).hexpand(true).build();
-    if dim {
-        label.add_css_class("dim-label");
-    }
-    let badge = gtk::Label::builder().css_classes(["unread-badge"]).valign(gtk::Align::Center).margin_end(4).visible(false).build();
-    content.append(&icon);
-    content.append(&label);
-    content.append(&badge);
-    let row = gtk::ListBoxRow::builder().child(&content).build();
-    row.set_widget_name(name);
-    FooterRow { row, label, badge }
 }
 
 /// What a conversation's row shows, to redraw it only when that changed.

@@ -13,16 +13,22 @@ import VoxCore
 @Observable
 final class ConversationList {
     /// The sections as shown: the core's, in the order held while the pointer moves over the list.
-    private(set) var sections = ConversationSections(favorites: [], conversations: [], archived: [], unread: [], archivedBadge: 0,
+    private(set) var sections = ConversationSections(favorites: [], conversations: [], shown: [], archivedBadge: 0,
                                                      archivedAttention: false, canArchive: false)
 
     /// What the sidebar shows (View > Show, the filter at the sidebar's top), as Messages filters its list: all the
-    /// conversations, the unread ones, or the archived ones; kept in the app's settings.
-    var show: SidebarShow = ConversationList.storedShow {
+    /// conversations, the unread ones, the unread mentions, the favourites or the archived ones, one at a time; kept
+    /// in the app's settings, except Archived (the core's `list_filter`: the app opens on a list not archived).
+    var show: ListShow = ConversationList.storedShow {
         didSet {
             guard show != oldValue else { return }
-            UserDefaults.standard.set(show.rawValue, forKey: Self.showKey)
-            Log.app.info("list: shows \(self.show.rawValue, privacy: .public)")
+            if listShowRemembered(show: show) {
+                UserDefaults.standard.set(listShowKey(show: show), forKey: Self.showKey)
+            }
+            Log.app.info("list: shows \(listShowKey(show: self.show), privacy: .public)")
+            // The rows the last filter showed hold nothing in this one.
+            sections.shown = []
+            reload()
         }
     }
 
@@ -115,8 +121,8 @@ final class ConversationList {
 
     // MARK: The list
 
-    /// Every conversation shown, the archived ones too.
-    var allRows: [ConversationRow] { sections.favorites + sections.conversations + sections.archived }
+    /// Every conversation shown, the filter's too.
+    var allRows: [ConversationRow] { sections.favorites + sections.conversations + sections.shown }
 
     func row(_ token: String) -> ConversationRow? {
         allRows.first { $0.token == token } ?? account.conversation(token: token)
@@ -155,7 +161,7 @@ final class ConversationList {
     /// Signed out: nothing is shown or open.
     func clear() {
         accountKey = ""
-        sections = ConversationSections(favorites: [], conversations: [], archived: [], unread: [], archivedBadge: 0,
+        sections = ConversationSections(favorites: [], conversations: [], shown: [], archivedBadge: 0,
                                         archivedAttention: false, canArchive: false)
         openToken = nil
         UserDefaults.standard.removeObject(forKey: Self.openKey)
@@ -171,15 +177,17 @@ final class ConversationList {
     /// gone, closed where they are open.
     func reload(removed: [String] = []) {
         generation &+= 1
-        // Settings, General, Count Every Unread Conversation.
-        let wanted = keepingSelected(account.conversations(order: order, manual: manualOrder, filter: filter, archivedBadgeAll: account.settings().countEveryUnread))
+        // The filter's rows keep the row one is on once it is read (Unread, Mentions), where it was, until the
+        // selection moves, as Messages does: the core's rule, given the rows it showed last. Settings, General, Count
+        // Every Unread Conversation.
+        let wanted = account.conversations(order: order, manual: manualOrder, search: filter, show: show, open: selection ?? openToken,
+                                           shown: sections.shown.map(\.token), archivedBadgeAll: account.settings().countEveryUnread)
         if pointerBusy {
             // Rows keep their places under the pointer; the order catches up once it rests.
             sections = ConversationSections(
                 favorites: held(sections.favorites, wanted.favorites),
                 conversations: held(sections.conversations, wanted.conversations),
-                archived: held(sections.archived, wanted.archived),
-                unread: held(sections.unread, wanted.unread),
+                shown: held(sections.shown, wanted.shown),
                 archivedBadge: wanted.archivedBadge, archivedAttention: wanted.archivedAttention, canArchive: wanted.canArchive)
             resortWhenPointerRests()
         } else {
@@ -189,23 +197,6 @@ final class ConversationList {
             close()
         }
         refreshFound()
-    }
-
-    /// The conversation Show Unread keeps listed though it was read (`keepingSelected`), until the selection moves.
-    @ObservationIgnored private var keptRead: String?
-
-    /// Show Unread keeps the selected conversation listed once it is read, where it was, until the selection moves, as
-    /// Messages does: the arrow keys step on from its place rather than losing it.
-    private func keepingSelected(_ wanted: ConversationSections) -> ConversationSections {
-        keptRead = nil
-        guard show == .unread, let token = selection, !wanted.unread.contains(where: { $0.token == token }),
-              let at = sections.unread.firstIndex(where: { $0.token == token }),
-              let fresh = (wanted.favorites + wanted.conversations + wanted.archived).first(where: { $0.token == token })
-        else { return wanted }
-        var kept = wanted
-        kept.unread.insert(fresh, at: min(at, kept.unread.count))
-        keptRead = token
-        return kept
     }
 
     private func held(_ shown: [ConversationRow], _ wanted: [ConversationRow]) -> [ConversationRow] {
@@ -254,17 +245,14 @@ final class ConversationList {
     // MARK: What shows
 
     private static let showKey = "sidebar.show"
-    private static var storedShow: SidebarShow {
-        SidebarShow(rawValue: UserDefaults.standard.string(forKey: showKey) ?? "") ?? .all
+    private static var storedShow: ListShow {
+        listShowAtLaunch(key: UserDefaults.standard.string(forKey: showKey) ?? "")
     }
 
-    /// The rows the sidebar lists while not searching, for what it shows (`show`).
+    /// The rows the sidebar lists while not searching, for what it shows (`show`): under All Conversations, those
+    /// under the favourites' grid.
     var shownRows: [ConversationRow] {
-        switch show {
-        case .all: sections.conversations
-        case .unread: sections.unread
-        case .archived: sections.archived
-        }
+        show == .all ? sections.conversations : sections.shown
     }
 
     // MARK: The order
@@ -310,8 +298,8 @@ final class ConversationList {
         guard let tag else { return }
         let hit = MessageHitTag(tag)
         let token = hit?.token ?? tag
-        // The read conversation Show Unread kept goes once the selection leaves it.
-        if let kept = keptRead, kept != token { reload() }
+        // The read conversation Unread or Mentions kept goes once the selection leaves it.
+        if listShowHoldsOpenRow(show: show), sections.shown.contains(where: { $0.unread == 0 && $0.token != token }) { reload() }
         if windowTokens.contains(token) {
             bringForward(token)
             selection = openToken
@@ -737,27 +725,31 @@ extension ListOrder {
     }
 }
 
-/// What the sidebar lists (View > Show, the filter at its top), as Messages for Mac filters its list.
-enum SidebarShow: String, CaseIterable, Identifiable {
-    case all, unread, archived
+/// What the sidebar lists (View > Show, the filter at its top), as Messages for Mac filters its list: the core's
+/// choices (`vox_core::list_filter::Show`), their names and empty states the core's words.
+extension ListShow {
+    /// Every choice, in the menu's order.
+    static var choices: [ListShow] { listShows() }
 
-    var id: String { rawValue }
+    /// Its name in View > Show, the filter's menu, and over the list.
+    var title: String { listShowTitle(show: self) }
 
-    /// Its name in View > Show and the filter's menu.
-    var title: String {
-        switch self {
-        case .all: tr("All Conversations", comment: "View > Show and the sidebar's filter: every conversation not archived.")
-        case .unread: tr("Unread", context: "filter", comment: "View > Show and the sidebar's filter: the conversations with unread messages.")
-        case .archived: tr("Archived", comment: "View > Show and the sidebar's filter: the archived conversations.")
-        }
-    }
+    /// What the list says while it keeps nothing; none for All Conversations.
+    var empty: ListShowEmpty? { listShowEmpty(show: self) }
 
     /// The filter's symbol, as Messages' and Mail's filters have them.
     var symbol: String {
         switch self {
         case .all: "bubble.left.and.bubble.right"
         case .unread: "envelope.badge"
+        case .mentions: "at"
+        case .favorites: "star"
         case .archived: "archivebox"
         }
+    }
+
+    /// Whether the menus offer it: Archived only where the server archives, or while it shows.
+    func offered(canArchive: Bool, current: ListShow) -> Bool {
+        listShowOffered(show: self, canArchive: canArchive, current: current)
     }
 }

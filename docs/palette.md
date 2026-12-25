@@ -192,7 +192,7 @@ only" or "Linux only" where the other app has no such entry. Names follow each p
 | Each conversation, archived ones too | P | in | none | always; archived lower, marked | The main reason the palette exists |
 | Each person (the one-to-one with them, or a new one) | P | in | none | always | One person, one row (section 4, "People and conversations") |
 | People from the server's directory | P | in, appended | none | two or more letters typed | Someone never talked to yet; Talk's autocompleter |
-| Archived (the list's page or section) | P | in | none | something is archived | A place people name; the row at the list's foot is easy to miss |
+| Archived (the list's filter) | P | in | none | something is archived | A place people name; a choice inside the filter's menu is easy to miss |
 | A conversation's breakout rooms | P | out | | | Reached from the main conversation (Breakout Rooms), as the list does |
 | A conversation's threads | P | out | | | Per conversation; the Threads command opens them |
 | Open conversations to join | P | out | | | A picker inside a task; the command Join Open Conversation… opens it |
@@ -242,7 +242,7 @@ only" or "Linux only" where the other app has no such entry. Names follow each p
 | Keyboard Shortcuts | in | Ctrl+? / none (the help's page) | always | Hard to find; where the keys are learned |
 | Answer, Decline | out | | | A ringing call wants one key or click, not a search |
 | Previous, Next Conversation; Previous, Next Unread | out | | | Stepping keys |
-| Sort Conversations By | out | | | Rare, one click in the list's header |
+| Sort Conversations By | out | | | Rare, in the list's filter menu |
 | Show Sidebar, Full Screen, Bigger, Smaller, Jump to Newest | out | | | View keys that are easy to find |
 | Edit Your Last Message, Insert Emoji, Send Later, Schedule Message, Bold, Italic, Strikethrough | out | | | The composer's, on the text in it (the emphasis keys, Ctrl+B, Ctrl+I and Ctrl+Shift+X, act on its selection; the shortcuts dialog lists them) |
 | Reply, Forward, React, Pin, Delete, any message action | out | | | The focused message's (message menu, hover bar, keys) |

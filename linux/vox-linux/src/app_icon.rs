@@ -54,6 +54,7 @@ pub const EMBEDDED_ICONS: &[(&str, &str)] = &[
     ("vox-list-symbolic", include_str!("../../packaging/icons/vox-list-symbolic.svg")),
     ("vox-pin-symbolic", include_str!("../../packaging/icons/vox-pin-symbolic.svg")),
     ("vox-calendar-symbolic", include_str!("../../packaging/icons/vox-calendar-symbolic.svg")),
+    ("vox-filter-symbolic", include_str!("../../packaging/icons/vox-filter-symbolic.svg")),
     ("system-users-symbolic", include_str!("../../packaging/icons/system-users-symbolic.svg")),
     ("web-browser-symbolic", include_str!("../../packaging/icons/web-browser-symbolic.svg")),
     ("preferences-system-notifications-symbolic", include_str!("../../packaging/icons/preferences-system-notifications-symbolic.svg")),

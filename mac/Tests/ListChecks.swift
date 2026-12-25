@@ -32,8 +32,10 @@ struct ListChecks {
                                  cache: root.appending(path: "cache").path)
         let account = Account(paths: paths, listener: Ignore(), keeper: NoKeeper())
 
-        let sections = account.conversations(order: .latestActivity, manual: [], filter: "", archivedBadgeAll: false)
-        expect(sections.favorites.isEmpty && sections.conversations.isEmpty && sections.archived.isEmpty, "not connected, nothing listed")
+        let sections = account.conversations(order: .latestActivity, manual: [], search: "", show: .archived, open: nil, shown: [], archivedBadgeAll: false)
+        expect(sections.favorites.isEmpty && sections.conversations.isEmpty && sections.shown.isEmpty, "not connected, nothing listed")
+        expect(listShowAtLaunch(key: listShowKey(show: .archived)) == .all && listShowAtLaunch(key: "mentions") == .mentions, "Archived is not remembered")
+        expect(!listShowOffered(show: .archived, canArchive: false, current: .all) && listShowEmpty(show: .all) == nil, "the filter's rules are the core's")
         expect(!sections.canArchive && sections.archivedBadge == 0, "no server, no archive")
         expect(account.quickSwitch(term: "", limit: 5).isEmpty, "nothing to go to")
         expect(account.conversation(token: "abc") == nil, "no such conversation")

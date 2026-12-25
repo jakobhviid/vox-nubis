@@ -182,7 +182,8 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
   Work"), notifications (as their subtitle), Go To and search, the desktop search providers and the call window.
   Being text, screen readers have it.
 - **One list, a filter per account;** on the Mac, Focus filters (Work Focus hides Private), which take the Dock's
-  count and the banners with them, as Apple's Focus filters do. Linux has no Focus: the filter by hand.
+  count and the banners with them, as Apple's Focus filters do. Linux has no Focus: the filter by hand, an Accounts
+  section in the list's filter menu beside Show and Sort By (`vox_core::list_filter::ListFilter` takes its choice).
 - **Starting something:** New Conversation (and Go To's new ones) takes the filter's account where one is on, else the
   last used, with a small "As: Work" choice in the sheet.
 - **Two of one's accounts in one conversation** (federation): one row, not two. Two would notify each message
@@ -599,7 +600,7 @@ Built, not yet seen where it matters.
 - The cache: a cached run refreshed against edits, deletions and expired messages on a live server; a history cleared
   while the app was closed.
 - A conversation's picture changed from the details panel; Camera Off and Open in Browser in Go To (the VM has neither
-  camera nor browser); the sign-in page's Open Again; the Archived row pinned with the sidebar collapsed.
+  camera nor browser); the sign-in page's Open Again; the list's filter with the sidebar collapsed.
 - Calls: hanging up offline without the HPB (the toast should say so); how long Talk keeps a vanished session without
   the HPB, and how Talk's clients show it; hiding the call bar where this client's unconfirmed session is all the call
   holds; whether Talk says stop for a decline on another device with nothing in the chat; the call window's
@@ -631,18 +632,19 @@ Built, not yet seen where it matters.
   moderator deleting another's message, a 429, full storage, a file too large and a refused certificate (sentences
   unit-tested only); Paste from Clipboard after a copy in Files itself (`x-special/gnome-copied-files`), dragging a
   favourite tile and drops on it, the sidebar's foot right to left; drags from Firefox (they carry no data in the lab
-  VM); a dead key or an input method typed on a message (forwarded to the composer by the code), and the Archived
-  page's list as the sidebar's place for the keyboard areas.
+  VM); a dead key or an input method typed on a message (forwarded to the composer by the code), and a filter's empty
+  state as the sidebar's place for the keyboard areas.
 - A server older than Talk 25.0.6 (Unarchive on New Messages hidden); on Nextcloud 34: the HPB (`hpb_contract`, a call
   through Janus), screen sharing, breakout rooms in the window, Talk Desktop, the Flatpak.
 
 ### With Orca
 
 - The window heard throughout (the rows, messages, chips and badges have names); the call's recording changes, the
-  call window's Chat panel (its header, the badge's description), the Compact View's line, the Archived page and its
-  pinned row, the Threads pill and counts, the App Icon choice and Preferences, a favourite tile, the bell, the status
-  message dialog, the alert before removing a person, the words after the details panel closes, a poll's results after
-  Vote and End Poll, the Up step in the sidebar.
+  call window's Chat panel (its header, the badge's description), the Compact View's line, the list's filter button
+  (its name with the Archived badge, the radio items, the title's Show All), the Threads pill and counts, the App
+  Icon choice and Preferences, a favourite tile, the bell, the status message dialog, the alert before removing a
+  person, the words after the details panel closes, a poll's results after Vote and End Poll, the Up step in the
+  sidebar.
 - Orca started by hand rather than by GNOME's switch, with the controls over video (they should stay).
 - Low priority announcements through a real voice. In the lab VM Orca stops answering after a few events (the speech
   log ends inside an AT-SPI call to the app): whether the app or Orca waits, and whether it happens on a real desktop.
@@ -741,6 +743,8 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
 - (Linux) Small marks of a thread summary's text about 40 pixels from it, staying put while the messages move (GTK not
   painting a region again?).
 - (Linux) The view going back to the foot a few seconds after a Threads pill click (twice, early in its round).
+- (Linux) A row's name cut short ("fl-b…" for "fl-ben") once, in Mentions, when a new direct message brought the row
+  into the filter; whole again after switching filters (2026-12-25, GNOME VM).
 - (Linux) A crash in GTK 4.24's styles (`gtk_css_node_invalidate` on a frame tick), once, opening the call's pre-join
   right after closing New Conversation.
 - (Linux) The window hung once as a ring rang out in the Kinoite VM with only PipeWire's `auto_null` sink.
@@ -827,8 +831,8 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
 - **The OBS virtual camera on atlas** (`v4l2loopback`) is not offered: PipeWire lists its device but no source.
   Offering V4L2 devices PipeWire does not list (`v4l2src` beside PipeWire's) would bring it back, and with it V4L2's
   view of every camera PipeWire leaves out.
-- **The Mac's Archived list emptying** while its conversation stays open keeps the filter on Archived; Show All is the
-  way back. Left as is.
+- (both) **The Archived filter emptying** while its conversation stays open keeps the filter on Archived; Show All is
+  the way back. Left as is.
 - **Decisions taken in rounds, built as described, for the maintainer to confirm** (each recommended kept):
   - Polls, threads and breakout rooms on Linux: New Thread is a page of the Threads dialog (Add's Thread…, the
     dialog's plus, Go To); New Thread… is a core command for both apps; Most Choices is a combo row; the new poll dialog
