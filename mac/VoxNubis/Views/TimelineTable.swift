@@ -93,6 +93,13 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
                 MainActor.assumeIsolated { self?.scheduleRead() }
             })
         }
+        // New messages are said while the timeline shows in the key window of the active app.
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSApplication.didBecomeActiveNotification,
+                     NSApplication.didResignActiveNotification, NSWindow.didMiniaturizeNotification] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.followSaying() }
+            })
+        }
         // Files and pictures dropped on the timeline are sent; links and text go into the composer.
         table.registerForDraggedTypes([.fileURL, .URL, .string, .png, .tiff])
         table.draggingDestinationFeedbackStyle = .none
@@ -168,6 +175,14 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         readTask?.cancel()
+        model.setSaying(false)
+    }
+
+    /// Whether the conversation's new messages are said as they arrive (`vox_core::arrivals`): while the table shows
+    /// in the key window of the active app.
+    func followSaying() {
+        let window = table.window
+        model.setSaying(NSApp.isActive && window?.isKeyWindow == true && window?.isVisible == true && !scrollView.isHiddenOrHasHiddenAncestor)
     }
 
     // MARK: Data source and rows
@@ -449,6 +464,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     private func settleOpening() {
         place(keeping: nil)
         scheduleRead()
+        followSaying()
     }
 
     /// The first row on screen and how far its top is from the view's top.
@@ -543,6 +559,8 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     }
 
     private func resized() {
+        // The Chat inspector's table comes into its window hidden and grows as the inspector opens.
+        followSaying()
         if scrollView.contentInsets.top != topInset { insetsChanged() }
         let width = table.bounds.width
         guard width > 0, width != measuredWidth else { return }
@@ -1164,6 +1182,11 @@ final class TimelineTableView: NSTableView {
     private var swiping = false
 
     override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        MainActor.assumeIsolated { controller?.followSaying() }
+    }
 
     override func becomeFirstResponder() -> Bool {
         let became = super.becomeFirstResponder()

@@ -126,6 +126,7 @@ final class TimelineModel {
                 : try account.openConversation(token: token, listener: listener, files: OutgoingFiles.shared, shown: shown)
             Log.app.info("timeline: opened a conversation\(self.besideCall ? " beside the call" : "", privacy: .public)")
             registerOpen()
+            conversation?.setSaying(saying: saying)
             opening = conversation?.opening()
             composer.restoreDraft()
         } catch {
@@ -190,7 +191,26 @@ final class TimelineModel {
             composer.barChanged(bar)
         case .draft(let parts, let bar):
             composer.followDraft(parts, bar: bar)
+        case .arrived(let text):
+            // New messages from others, gathered and worded by the core (`vox_core::arrivals`), said at a low priority
+            // so they wait for what VoiceOver is saying.
+            guard saying else { break }
+            NSAccessibility.post(element: table?.table.window ?? NSApp as Any, notification: .announcementRequested,
+                                 userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.low.rawValue])
         }
+    }
+
+    // MARK: Arrivals
+
+    /// Whether new messages from others are said as they arrive: the timeline shows in the key window of the active
+    /// app (`TimelineTable.followSaying`), as Linux says them while its window has the focus.
+    @ObservationIgnored private(set) var saying = false
+
+    func setSaying(_ saying: Bool) {
+        guard saying != self.saying else { return }
+        self.saying = saying
+        conversation?.setSaying(saying: saying)
+        Log.app.info("timeline: new messages said \(saying, privacy: .public)\(self.besideCall ? " beside the call" : "", privacy: .public)")
     }
 
     private func apply(_ change: TimelineChange) {

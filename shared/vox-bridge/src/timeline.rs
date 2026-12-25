@@ -13,6 +13,7 @@
 //! one before it.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -428,6 +429,9 @@ pub enum TimelineEvent {
     /// draft: this composer follows with its text, tokens and all, and its bar (the reply being written). Not told
     /// while an edit is written here, as an edit is no draft (ARCHITECTURE.md, "One conversation in two places").
     Draft { parts: Vec<crate::composer::ComposerPart>, bar: Option<String> },
+    /// New messages from others to say to VoiceOver at a low priority, gathered and worded by the core
+    /// (`vox_core::arrivals`): told while this view says arrivals ([`Conversation::set_saying`]).
+    Arrived { text: String },
 }
 
 /// The rows Swift shows, by identity, and what the layout needs again.
@@ -485,6 +489,10 @@ pub(crate) struct Inner {
     /// This view of the driver, for what an event moves in the other views (the line taken back after Mark Unread
     /// from Here failed). Let go as the view closes, so the driver's platform does not keep its own driver.
     line_mover: Mutex<Option<ConversationDriver>>,
+    /// Messages from others said to VoiceOver as they arrive (`vox_core::arrivals`, as Linux says them to Orca).
+    arrivals: Mutex<vox_core::arrivals::Arrivals>,
+    /// Whether this view says arrivals now: it shows in the key window of the active app ([`Conversation::set_saying`]).
+    saying: AtomicBool,
 }
 
 impl Inner {
@@ -665,12 +673,13 @@ impl Inner {
     }
 
     /// Takes a snapshot from the driver.
-    fn snapshot(&self, snapshot: Snapshot) {
+    fn snapshot(self: &Arc<Self>, snapshot: Snapshot) {
         let mut shown = locked(&self.shown);
         shown.items = snapshot.items;
         shown.has_older = snapshot.has_older;
         shown.last_common_read = snapshot.last_common_read;
         self.relayout(&mut shown, snapshot.cached, snapshot.filled_gap);
+        self.hold_arrivals(&shown, snapshot.cached);
         // The list's row shows what this timeline already has, a pin's notice too, not what the last list fetch had.
         if let Some(newest) = held_messages(&shown.items).max_by_key(|message| message.id) {
             if self.account.timeline_newest(&self.token, newest) {
@@ -685,6 +694,34 @@ impl Inner {
         self.name_reply();
         if settings_changed {
             self.follow_settings();
+        }
+    }
+
+    /// New messages from others, said once a burst has gathered (`vox_core::arrivals::GATHER`), as Linux's view does.
+    fn hold_arrivals(self: &Arc<Self>, shown: &Shown, cached: bool) {
+        let saying = self.saying.load(Ordering::Relaxed);
+        let first = locked(&self.arrivals).hold(held_messages(&shown.items), &self.own_user, cached, saying, shows_as_picture);
+        if first {
+            let inner = Arc::clone(self);
+            runtime().spawn(async move {
+                tokio::time::sleep(vox_core::arrivals::GATHER).await;
+                inner.say_arrivals();
+            });
+        }
+    }
+
+    /// Tells the burst gathered, unless the view stopped saying arrivals meanwhile.
+    fn say_arrivals(&self) {
+        let said = {
+            let mut arrivals = locked(&self.arrivals);
+            if !self.saying.load(Ordering::Relaxed) {
+                arrivals.forget();
+                return;
+            }
+            arrivals.take()
+        };
+        if let Some(text) = said {
+            self.tell(TimelineEvent::Arrived { text });
         }
     }
 
@@ -1075,6 +1112,8 @@ impl Account {
             reading_places: self.reading_places.clone(),
             opening,
             line_mover: Mutex::new(None),
+            arrivals: Mutex::new(vox_core::arrivals::Arrivals::default()),
+            saying: AtomicBool::new(false),
         });
         let platform = Arc::new(Platform { inner: inner.clone() });
         // Look Up Link Previews Here, as the conversation opens (Settings, General).
@@ -1149,6 +1188,16 @@ impl Conversation {
     /// The window shows or not (minimised, hidden, another Space).
     pub fn set_shown(&self, shown: bool) {
         self.driver.set_shown(shown);
+    }
+
+    /// Whether new messages from others are said to VoiceOver as they arrive (`TimelineEvent::Arrived`): while this
+    /// view shows in the key window of the active app, as Linux says them while its window has the focus. What comes
+    /// while it is off is passed over, and what waits to be said is forgotten, as a notification tells of it.
+    pub fn set_saying(&self, saying: bool) {
+        self.inner.saying.store(saying, Ordering::Relaxed);
+        if !saying {
+            locked(&self.inner.arrivals).forget();
+        }
     }
 
     /// The composer changed: whether it has text, for typing.
