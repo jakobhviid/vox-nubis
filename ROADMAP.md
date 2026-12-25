@@ -2958,8 +2958,37 @@ The glossary and the guides are `po/glossary.md` and `po/style/`.
 
 ## Parked on purpose
 
-- **The iPhone and the iPad:** Talk's own iOS app is native already. Worth weighing only if the Mac app's Swift makes
-  an iPad edition nearly free.
+- **The iPhone and the iPad:** Talk's own iOS app is native already. Evaluated on 2026-12-25 against the Mac app at
+  1.2.0 and Verso's iOS app; parked, to be weighed again after 2.0.0. What it would take:
+  - **Carries over:** the Rust core and the bridge (no macOS-only code; HTTP, WebSockets and WebRTC are pure Rust).
+    Verso's `mac/build-rust.sh --ios` builds the iPhone and Simulator targets into the xcframework; copy that. To find
+    out: libvpx (VP8) cross-built for iOS; Opus and the VideoToolbox coders should go. About half of
+    `mac/VoxNubis/App` (models, settings, pictures, keychain, notification content, VoiceOver) has no AppKit and
+    joins an iOS target as sources, as Verso's `ios/project.yml` lists the Mac's AppKit-free files. Verso's App Store
+    and TestFlight release (`ios/release.sh`, `appstore.py`) carries over.
+  - **Written anew:** the views (54 of the Mac's 82 Swift files use AppKit; the timeline is an `NSTableView`), menus
+    and commands, toolbar, inspector, mini window, Go To, Settings; Sparkle and the login item have no place. The iPad
+    reuses more (split view, inspector) than the iPhone. Calls: CallKit, AVAudioSession in place of the Mac's device
+    ids, background audio, picture in picture; a screen share needs a ReplayKit broadcast extension (left out at
+    first). In Verso the iOS app's own Swift came out larger than the Mac's (55k lines against 47k).
+  - **Push, the deciding part:** iOS suspends a backgrounded app within seconds, so Client Push's WebSocket stops; no
+    message notifications or rings without APNs. Every server's notifications app already supports it for any app:
+    the device registers with `POST /ocs/v2.php/apps/notifications/api/v2/push` (`pushTokenHash`, `devicePublicKey`,
+    `proxyServer`), and the app chooses the proxy; the server checks only for a valid https URL (http for localhost,
+    `.local`, `.internal`) and its remote-host check, with no allowlist or admin setting
+    (`notifications/lib/Controller/PushController.php`). Nextcloud's hosted proxy cannot be used: APNs takes only a
+    push signed with the receiving app's own key (bundle id and team), and the proxy's software is not published
+    (Enterprise customers get a binary for branded apps). So: our own proxy, written from the documented protocol
+    (`notifications/docs/push-v2.md`; no AGPL code copied): the device registers its token at `POST /devices`
+    (`pushToken`, `deviceIdentifier`, `deviceIdentifierSignature`, `userPublicKey`), servers send to `POST
+    /notifications`, the proxy checks the server's signature and forwards to APNs with our key. By the docs the content
+    is encrypted with the device's public key, so the proxy sees tokens, not messages (not seen in the code). A few
+    hundred lines of Rust, on public HTTPS that users' servers reach, run for good; plus a Notification Service
+    Extension to decrypt. The docs name no push type for calls: a ring arrives as a Talk notification, so a
+    time-sensitive notification at first; CallKit's incoming call screen from it is more work.
+  - **Size:** chat while the app is open, iPhone and iPad, about the Mac's (three days of agent rounds on an existing
+    core) or a little more; calls a few rounds more; push after the decision to host the proxy. Order if taken up:
+    decide the proxy first, then chat on the iPad (most reuse), then the iPhone, calls, push.
 - **A Plasma interface:** a Kirigami frontend over the same core, if a maintainer who uses Plasma comes.
 - **Windows.**
 - **Noise suppression on the NPU** (Intel's Core Ultra): RNNoise costs little on the CPU, and the NPU's runtimes
