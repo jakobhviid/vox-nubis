@@ -29,6 +29,7 @@ tarball as a user installs it (README.md, "Install"; the `lab-packaging-matrix` 
 lab/gnome-vm/up.sh && lab/gnome-vm/session.sh                     # warm: seconds; built: about two minutes
 lab/gnome-vm/run-in-session.sh -d /opt/vox-nubis/vox-nubis        # -d: a GUI app, detached
 lab/gnome-vm/shot.sh /tmp/vox-nubis.png                           # then look at it with the Read tool
+lab/mcp/call.sh gnome get_state + screenshot                      # the app's MCP server (AGENTS.md, "Checking the apps through MCP")
 lab/gnome-vm/down.sh                                              # when the VM is stale or its resources are wanted
 ```
 

@@ -2898,7 +2898,7 @@ the person does: see what it shows, list the conversations as the sidebar does, 
 settings and the log, and take a picture of a window (SPEC.md, "Vox Nubis for AI agents"). It is Verso's design
 (Verso's ARCHITECTURE.md, "Verso for AI agents"; same maintainer, MIT), our own code. It is also how our own agents
 check the apps where they cannot reach the window: the Mac, where Apple events over SSH are forbidden, and the lab's
-desktop VMs. This first part is the Interface group; Read, Act, Add and
+desktop VMs (AGENTS.md, "Checking the apps through MCP"). This first part is the Interface group; Read, Act, Add and
 Remove per client and meetings are the ROADMAP's.
 - **One protocol, the core's:** `vox_core::mcp` answers each line from the agent (JSON-RPC 2.0) and hands a tool's
   call to the app (`Handled::Call`, with an opaque `Request` the app answers through), whose result it stamps and
@@ -3225,6 +3225,7 @@ the ones tested, took 27 minutes a run, and needed the Mac's certificate, key an
 | Audio processing | Each noise suppressor and the echo canceller over recorded speech and noise and a simulated echo, scored against the clean voice ("Audio"; `cargo test -p vox-call --release --features apm --test audio_measure -- --ignored`, after `tests/fixtures/fetch.sh`); the echo canceller through PipeWire with virtual speakers and microphone (`lab/gnome-vm/exp/echo-check.sh`) | Any machine; `lab/gnome-vm` |
 | Desktop | The window, notifications, the keyring, PipeWire audio in a real session, screenshots | `lab/gnome-vm` |
 | The Mac | The bridge's tests (`cargo test -p vox-bridge`, on Linux too); the app built and its offline checks (`mac/check.py`); the app run on the macOS test VM (the `mac-dev` and `mac-test-vm` skills) | The maintainer's Mac, the test VM |
+| Through MCP | The running app's state, list, pictures and log, as an agent sees them (`lab/mcp/call.sh gnome` or `mac`; AGENTS.md, "Checking the apps through MCP") | `lab/gnome-vm`, the macOS test VM |
 
 ### Prior art
 

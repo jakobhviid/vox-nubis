@@ -241,6 +241,7 @@ The procedures are skills in `.claude/skills/`; agents that do not load skills r
 | `lab/packaging/` | The release tarball installed as README.md says on Fedora 44, Ubuntu 26.04 and Arch, refused on Ubuntu 24.04, and the Flatpak there, in throwaway containers (a build's files with `--dist`); an aarch64 tarball under qemu, should one be needed | `lab-packaging-matrix` |
 | `lab/kde-vm/` | A Fedora Kinoite VM with a headless KDE Plasma 6 session, its notifications and system tray, the portals with KDE's backend, Homebrew and Flathub, that you can drive and screenshot | `lab-kde-vm` |
 | `lab/nextcloud-server/` | A disposable Nextcloud with Talk, Postgres, Redis and coturn, seeded users, conversations and messages, with internal signaling or (`--hpb`) the High Performance Backend, a headless browser peer for calls, reached from this host through a tunnel | `lab-nextcloud-server` |
+| `lab/mcp/` | Calls to the running app's MCP server in the GNOME VM or on the macOS test VM, as an agent makes them: its state, the list, pictures of its windows, its log | below |
 
 Rules:
 - **Lab instances are disposable, and stay warm for days.** An instance stays up between checks and between
@@ -261,3 +262,23 @@ Rules:
   `lab/**/screenshots/` are ignored).
 - **New traps:** Incus ones go into the Erebus repository's `docs/traps.md`, lab ones into the skill that covers
   the environment.
+
+### Checking the apps through MCP
+
+The apps' own MCP server (SPEC.md, "Vox Nubis for AI agents") lets a checking agent see what the window shows without
+a screenshot of the whole screen or a click: `lab/mcp/call.sh gnome|mac COMMAND [JSON]` copies `lab/mcp/mcp.py` into
+the GNOME VM (`GNOME_VM`) or onto the macOS test VM and makes the call there through the app's `--mcp`, printing the
+answer and fetching any picture to `$MCP_SHOTS` (default `~/.cache/vox-mcp`). `discover` and `tools` show the server;
+calls joined by `+` go over one connection, as an agent's do (`get_state + list_conversations + screenshot`).
+- **A test profile with AI agents on:** on the Mac, `lab/mac-vm/vm.sh start -- -aiAgents YES` (Debug builds), which
+  turns on Let AI Agents Use Vox Nubis and Allow Using the Window as the switches would. On Linux, the switches on
+  Preferences' AI Agents page, or `"aiAgents": true, "aiAgentsInterface": true` in the VM's
+  `~/.config/vox-nubis/settings.json`, which the running app follows.
+- **Start the app first** on GNOME (`run-in-session.sh -d`): a bridge that starts it would start it inside the call's
+  `incus exec`, which ends with the call.
+- **What it does not replace:** a person's view. Motion, focus, hover and how a page reads still take screenshots
+  (`shot.sh`, `vm.sh shot`), right after each action, as the skills say. A tool's answer is the app's own account of
+  itself; a check of what the app shows compares the two.
+- **Its own lab users:** the server's users and conversations are shared; give a check users of its own
+  (`browser-peer.sh users <name>...`) and mark a conversation sensitive for them where the check needs one, then drop
+  them.

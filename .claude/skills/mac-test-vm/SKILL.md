@@ -52,6 +52,7 @@ $V click 590 167; $V type cloud.example.com; $V key return; $V combo cmd q
 $V log 5                                   # 5 minutes of Vox Nubis's log, info level
 $V sh 'any command'                        # in a login shell there
 $V reset                                   # quit and delete every Vox Nubis app and what it keeps
+lab/mcp/call.sh mac get_state              # the app's MCP server, as an agent calls it (AGENTS.md, "Checking the apps through MCP")
 ```
 
 Take a screenshot right after each action and look at it before the next.
