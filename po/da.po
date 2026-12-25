@@ -40,8 +40,8 @@ msgstr "kørsel i baggrunden er ikke tilladt (Indstillinger, Programmer)"
 #: linux/vox-nubis/src/call_window.rs:1614
 #: linux/vox-nubis/src/prejoin.rs:135
 #: shared/vox-core/src/settings_rows.rs:546
-#: mac/VoxNubis/Views/CallWindow.swift:309
-#: mac/VoxNubis/Views/CallWindow.swift:451
+#: mac/VoxNubis/Views/CallWindow.swift:314
+#: mac/VoxNubis/Views/CallWindow.swift:456
 msgid "Camera"
 msgstr "Kamera"
 
@@ -65,8 +65,8 @@ msgstr "Ikke logget ind"
 #: linux/vox-nubis/src/call_window.rs:2428
 #: linux/vox-nubis/src/prejoin.rs:101
 #: shared/vox-core/src/palette/commands.rs:229
-#: mac/VoxNubis/Views/CallWindow.swift:168
-#: mac/VoxNubis/Views/CallWindow.swift:256
+#: mac/VoxNubis/Views/CallWindow.swift:173
+#: mac/VoxNubis/Views/CallWindow.swift:261
 #: mac/VoxNubis/Views/MiniWindow.swift:425
 msgid "Unmute"
 msgstr "Slå lyden til"
@@ -79,7 +79,7 @@ msgstr "Slå lyden til"
 #: linux/vox-nubis/src/prejoin.rs:71
 #: linux/vox-nubis/src/prejoin.rs:101
 #: shared/vox-core/src/palette/commands.rs:228
-#: mac/VoxNubis/Views/CallWindow.swift:168
+#: mac/VoxNubis/Views/CallWindow.swift:173
 #: mac/VoxNubis/Views/MiniWindow.swift:425
 msgid "Mute"
 msgstr "Slå lyden fra"
@@ -166,7 +166,9 @@ msgid "Open"
 msgstr "Åbne"
 
 #. the heading over breakout rooms that are open (participants are in them) or closed.
+#. The heading over breakout rooms that are closed (nobody is in them).
 #: linux/vox-nubis/src/breakout_rooms.rs:473
+#: mac/VoxNubis/Views/BreakoutRooms.swift:117
 msgctxt "rooms"
 msgid "Closed"
 msgstr "Lukkede"
@@ -301,12 +303,12 @@ msgstr "Rummene slettes sammen med deres beskeder."
 #: linux/vox-nubis/src/window.rs:1821
 #: linux/vox-nubis/src/window.rs:2973
 #: linux/vox-nubis/src/window.rs:3174
-#: mac/VoxNubis/App/VoxNubisApp.swift:138
+#: mac/VoxNubis/App/VoxNubisApp.swift:141
 #: mac/VoxNubis/Views/AccountFoot.swift:175
 #: mac/VoxNubis/Views/BreakoutRooms.swift:56
 #: mac/VoxNubis/Views/BreakoutRooms.swift:62
-#: mac/VoxNubis/Views/CallWindow.swift:72
-#: mac/VoxNubis/Views/CallWindow.swift:486
+#: mac/VoxNubis/Views/CallWindow.swift:77
+#: mac/VoxNubis/Views/CallWindow.swift:491
 #: mac/VoxNubis/Views/CertificateSheet.swift:58
 #: mac/VoxNubis/Views/Composer.swift:189
 #: mac/VoxNubis/Views/ComposerTextView.swift:299
@@ -374,7 +376,7 @@ msgstr "Omdøb"
 #: mac/VoxNubis/Views/BreakoutRooms.swift:148
 #: mac/VoxNubis/Views/BreakoutRooms.swift:152
 #: mac/VoxNubis/Views/CallBar.swift:29
-#: mac/VoxNubis/Views/CallWindow.swift:488
+#: mac/VoxNubis/Views/CallWindow.swift:493
 #: mac/VoxNubis/Views/NewConversation.swift:450
 #: mac/VoxNubis/Views/NewConversation.swift:454
 msgid "Join"
@@ -541,7 +543,7 @@ msgstr "Næste side (Page Down)"
 #: linux/vox-nubis/src/call_window.rs:574
 #: mac/VoxNubis/App/CallModel.swift:422
 #: mac/VoxNubis/Views/CallBar.swift:117
-#: mac/VoxNubis/Views/CallWindow.swift:110
+#: mac/VoxNubis/Views/CallWindow.swift:115
 msgid "Joining"
 msgstr "Tilslutter"
 
@@ -645,8 +647,8 @@ msgstr "Del skærm"
 #: shared/vox-core/src/labels.rs:63
 #: shared/vox-core/src/reactions.rs:59
 #: mac/VoxNubis/App/CallModel.swift:579
-#: mac/VoxNubis/Views/CallWindow.swift:389
-#: mac/VoxNubis/Views/CallWindow.swift:393
+#: mac/VoxNubis/Views/CallWindow.swift:394
+#: mac/VoxNubis/Views/CallWindow.swift:398
 #: mac/VoxNubis/Views/ThreadPane.swift:385
 msgid "You"
 msgstr "Du"
@@ -659,7 +661,7 @@ msgstr "Reager"
 #. the tooltip of the button beside Mute that chooses the microphone and the speakers.
 #. The tooltip of the call window's menu of microphones and speakers.
 #: linux/vox-nubis/src/call_window.rs:1068
-#: mac/VoxNubis/Views/CallWindow.swift:293
+#: mac/VoxNubis/Views/CallWindow.swift:298
 msgid "Microphone and Speakers"
 msgstr "Mikrofon og højttalere"
 
@@ -667,7 +669,7 @@ msgstr "Mikrofon og højttalere"
 #. The menu beside a call's red button: ends the call for every participant, after asking.
 #: linux/vox-nubis/src/call_window.rs:1074
 #: shared/vox-core/src/palette/commands.rs:242
-#: mac/VoxNubis/Views/CallWindow.swift:218
+#: mac/VoxNubis/Views/CallWindow.swift:223
 msgid "End Call for Everyone…"
 msgstr "Afslut opkald for alle…"
 
@@ -685,7 +687,7 @@ msgstr "Deltagere uden video er skjult"
 
 #. The call window's stage while nobody else is in the call.
 #: linux/vox-nubis/src/call_window.rs:1123
-#: mac/VoxNubis/Views/CallWindow.swift:110
+#: mac/VoxNubis/Views/CallWindow.swift:115
 msgid "Waiting for others to join"
 msgstr "Venter på, at andre deltager"
 
@@ -745,12 +747,12 @@ msgstr "Talervisning (L)"
 #: linux/vox-nubis/src/call_window.rs:1602
 #: linux/vox-nubis/src/preferences.rs:794
 #: linux/vox-nubis/src/prejoin.rs:251
-#: mac/VoxNubis/Views/CallWindow.swift:276
-#: mac/VoxNubis/Views/CallWindow.swift:282
-#: mac/VoxNubis/Views/CallWindow.swift:310
-#: mac/VoxNubis/Views/CallWindow.swift:453
+#: mac/VoxNubis/Views/CallWindow.swift:281
+#: mac/VoxNubis/Views/CallWindow.swift:287
+#: mac/VoxNubis/Views/CallWindow.swift:315
 #: mac/VoxNubis/Views/CallWindow.swift:458
-#: mac/VoxNubis/Views/CallWindow.swift:474
+#: mac/VoxNubis/Views/CallWindow.swift:463
+#: mac/VoxNubis/Views/CallWindow.swift:479
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:114
 msgid "System Default"
 msgstr "Systemets standard"
@@ -759,8 +761,8 @@ msgstr "Systemets standard"
 #: linux/vox-nubis/src/call_window.rs:1611
 #: linux/vox-nubis/src/prejoin.rs:133
 #: shared/vox-core/src/settings_rows.rs:522
-#: mac/VoxNubis/Views/CallWindow.swift:275
-#: mac/VoxNubis/Views/CallWindow.swift:457
+#: mac/VoxNubis/Views/CallWindow.swift:280
+#: mac/VoxNubis/Views/CallWindow.swift:462
 msgid "Microphone"
 msgstr "Mikrofon"
 
@@ -768,8 +770,8 @@ msgstr "Mikrofon"
 #: linux/vox-nubis/src/call_window.rs:1612
 #: linux/vox-nubis/src/prejoin.rs:134
 #: shared/vox-core/src/settings_rows.rs:534
-#: mac/VoxNubis/Views/CallWindow.swift:281
-#: mac/VoxNubis/Views/CallWindow.swift:473
+#: mac/VoxNubis/Views/CallWindow.swift:286
+#: mac/VoxNubis/Views/CallWindow.swift:478
 msgid "Speakers"
 msgstr "Højttalere"
 
@@ -823,7 +825,7 @@ msgstr "Slå lyden fra eller til i opkaldet"
 #. a toast in a call when one speaks while muted.
 #. The notice in the call window when one speaks while muted.
 #: linux/vox-nubis/src/call_window.rs:2428
-#: mac/VoxNubis/Views/CallWindow.swift:255
+#: mac/VoxNubis/Views/CallWindow.swift:260
 msgid "You are muted"
 msgstr "Din lyd er slået fra"
 
@@ -2860,7 +2862,7 @@ msgstr "Tilføj reaktion"
 #. The tooltip of the call window's menu button.
 #. The small toolbar beside a message under the pointer; More opens the message's menu.
 #: linux/vox-nubis/src/message.rs:2308
-#: mac/VoxNubis/Views/CallWindow.swift:206
+#: mac/VoxNubis/Views/CallWindow.swift:211
 #: mac/VoxNubis/Views/TimelineRows.swift:988
 msgid "More"
 msgstr "Mere"
@@ -3742,7 +3744,7 @@ msgstr "Mikrofonniveau"
 #: linux/vox-nubis/src/prejoin.rs:221
 #: shared/vox-core/src/palette/commands.rs:231
 #: mac/VoxNubis/Views/CallBar.swift:84
-#: mac/VoxNubis/Views/CallWindow.swift:181
+#: mac/VoxNubis/Views/CallWindow.swift:186
 #: mac/VoxNubis/Views/MiniWindow.swift:427
 msgid "Turn Camera Off"
 msgstr "Slå kameraet fra"
@@ -3751,7 +3753,7 @@ msgstr "Slå kameraet fra"
 #: linux/vox-nubis/src/prejoin.rs:221
 #: shared/vox-core/src/palette/commands.rs:230
 #: mac/VoxNubis/Views/CallBar.swift:84
-#: mac/VoxNubis/Views/CallWindow.swift:181
+#: mac/VoxNubis/Views/CallWindow.swift:186
 #: mac/VoxNubis/Views/MiniWindow.swift:427
 msgid "Turn Camera On"
 msgstr "Slå kameraet til"
@@ -3855,7 +3857,7 @@ msgstr "Luk vindue"
 #: linux/vox-nubis/src/shortcuts.rs:48
 #: linux/vox-nubis/src/window.rs:1514
 #: linux/vox-nubis/src/window.rs:1572
-#: mac/VoxNubis/App/VoxNubisApp.swift:137
+#: mac/VoxNubis/App/VoxNubisApp.swift:140
 msgid "Quit"
 msgstr "Afslut"
 
@@ -4382,7 +4384,7 @@ msgstr "Status"
 #: linux/vox-nubis/src/window.rs:1565
 #: shared/vox-core/src/palette/commands.rs:251
 #: mac/VoxNubis/App/Commands.swift:543
-#: mac/VoxNubis/App/VoxNubisApp.swift:49
+#: mac/VoxNubis/App/VoxNubisApp.swift:52
 msgid "Keyboard Shortcuts"
 msgstr "Tastaturgenveje"
 
@@ -4451,7 +4453,7 @@ msgstr "Arkiver i stedet"
 #. What VoiceOver calls a call's red button that leaves the call.
 #. The button that leaves the conversation, in its question.
 #: linux/vox-nubis/src/window.rs:1825
-#: mac/VoxNubis/Views/CallWindow.swift:215
+#: mac/VoxNubis/Views/CallWindow.swift:220
 #: mac/VoxNubis/Views/MainWindow.swift:407
 #: mac/VoxNubis/Views/MiniWindow.swift:455
 msgid "Leave"
@@ -6650,8 +6652,8 @@ msgstr "webcam, webkamera"
 #. a button in the Mac's Settings, Audio and Video: opens the system's menu of the camera's effects (Portrait, Studio Light, Reactions).
 #. The call window's menu item that opens macOS's Video Effects, as macOS names them.
 #: shared/vox-core/src/settings_rows.rs:560
-#: mac/VoxNubis/Views/CallWindow.swift:196
-#: mac/VoxNubis/Views/CallWindow.swift:316
+#: mac/VoxNubis/Views/CallWindow.swift:201
+#: mac/VoxNubis/Views/CallWindow.swift:321
 msgid "Video Effects…"
 msgstr "Videoeffekter…"
 
@@ -7313,22 +7315,22 @@ msgid "Call"
 msgstr "Opkald"
 
 #. The question when one quits the app during a call.
-#: mac/VoxNubis/App/VoxNubisApp.swift:134
+#: mac/VoxNubis/App/VoxNubisApp.swift:137
 msgid "Leave the call and quit?"
 msgstr "Forlad opkaldet og afslut?"
 
 #. Below the question when one quits during a call. {name} is the conversation's name.
-#: mac/VoxNubis/App/VoxNubisApp.swift:135
+#: mac/VoxNubis/App/VoxNubisApp.swift:138
 msgid "Quitting Vox Nubis leaves the call in {name}."
 msgstr "Når Vox Nubis afsluttes, forlader du opkaldet i {name}."
 
 #. Below the question when one quits during a call whose conversation has no name yet.
-#: mac/VoxNubis/App/VoxNubisApp.swift:136
+#: mac/VoxNubis/App/VoxNubisApp.swift:139
 msgid "Quitting Vox Nubis leaves the call."
 msgstr "Når Vox Nubis afsluttes, forlader du opkaldet."
 
 #. The checkbox in a question that stops the app from asking it again.
-#: mac/VoxNubis/App/VoxNubisApp.swift:140
+#: mac/VoxNubis/App/VoxNubisApp.swift:143
 msgid "Don't ask again"
 msgstr "Spørg ikke igen"
 
@@ -7347,11 +7349,6 @@ msgstr "Angiv statusbesked"
 #: mac/VoxNubis/Views/BreakoutRooms.swift:60
 msgid "Removed the breakout rooms"
 msgstr "Grupperummene er fjernet"
-
-#. The heading over breakout rooms that are open (participants are in them) or closed.
-#: mac/VoxNubis/Views/BreakoutRooms.swift:117
-msgid "Closed"
-msgstr "Lukket"
 
 #. Breakout Rooms: renames a room.
 #. A thread's menu item: changes its title.
@@ -7389,13 +7386,13 @@ msgstr "Deltag i opkaldet"
 
 #. The tooltip of the toolbar's camera button during a call, with its key.
 #: mac/VoxNubis/Views/CallBar.swift:87
-#: mac/VoxNubis/Views/CallWindow.swift:180
+#: mac/VoxNubis/Views/CallWindow.swift:185
 msgid "Turn Camera Off (⇧⌘O)"
 msgstr "Slå kameraet fra (⇧⌘O)"
 
 #. The tooltip of the toolbar's camera button during a call, with its key.
 #: mac/VoxNubis/Views/CallBar.swift:87
-#: mac/VoxNubis/Views/CallWindow.swift:180
+#: mac/VoxNubis/Views/CallWindow.swift:185
 msgid "Turn Camera On (⇧⌘O)"
 msgstr "Slå kameraet til (⇧⌘O)"
 
@@ -7425,124 +7422,124 @@ msgid "Grid (⌥⌘1) or Speaker View (⌥⌘2)"
 msgstr "Gitter (⌥⌘1) eller talervisning (⌥⌘2)"
 
 #. The question before a moderator ends the call for everyone.
-#: mac/VoxNubis/Views/CallWindow.swift:70
+#: mac/VoxNubis/Views/CallWindow.swift:75
 msgid "End the call for everyone?"
 msgstr "Afslut opkaldet for alle?"
 
 #. A moderator's way to end a call, for every participant.
-#: mac/VoxNubis/Views/CallWindow.swift:71
-#: mac/VoxNubis/Views/CallWindow.swift:225
+#: mac/VoxNubis/Views/CallWindow.swift:76
+#: mac/VoxNubis/Views/CallWindow.swift:230
 msgid "End Call for Everyone"
 msgstr "Afslut opkald for alle"
 
 #. Below the question before a moderator ends the call for everyone. {name} is the conversation's name.
-#: mac/VoxNubis/Views/CallWindow.swift:74
+#: mac/VoxNubis/Views/CallWindow.swift:79
 msgid "Everyone in “{name}” leaves the call."
 msgstr "Alle i “{name}” forlader opkaldet."
 
 #. The call window once the call ended.
-#: mac/VoxNubis/Views/CallWindow.swift:88
+#: mac/VoxNubis/Views/CallWindow.swift:93
 msgid "The Call Ended"
 msgstr "Opkaldet er slut"
 
 #. The call window when the call could not be joined.
-#: mac/VoxNubis/Views/CallWindow.swift:88
+#: mac/VoxNubis/Views/CallWindow.swift:93
 msgid "Could Not Join"
 msgstr "Kunne ikke deltage"
 
 #. The tooltip of the call window's microphone button, with its key.
-#: mac/VoxNubis/Views/CallWindow.swift:167
+#: mac/VoxNubis/Views/CallWindow.swift:172
 msgid "Unmute (⇧⌘M)"
 msgstr "Slå lyden til (⇧⌘M)"
 
 #. The tooltip of the call window's microphone button, with its key.
-#: mac/VoxNubis/Views/CallWindow.swift:167
+#: mac/VoxNubis/Views/CallWindow.swift:172
 msgid "Mute (⇧⌘M)"
 msgstr "Slå lyden fra (⇧⌘M)"
 
 #. The tooltip of the call window's screen button, with its key. VoiceOver says the words before the parenthesis.
-#: mac/VoxNubis/Views/CallWindow.swift:186
+#: mac/VoxNubis/Views/CallWindow.swift:191
 msgid "Share Screen (⇧⌘E)"
 msgstr "Del skærm (⇧⌘E)"
 
 #. The tooltip of the call window's screen button, with its key. VoiceOver says the words before the parenthesis.
-#: mac/VoxNubis/Views/CallWindow.swift:186
+#: mac/VoxNubis/Views/CallWindow.swift:191
 msgid "Stop Sharing (⇧⌘E)"
 msgstr "Stop deling (⇧⌘E)"
 
 #. The tooltip of the call window's hand button, with its key. VoiceOver says the words before the parenthesis.
-#: mac/VoxNubis/Views/CallWindow.swift:191
+#: mac/VoxNubis/Views/CallWindow.swift:196
 msgid "Lower Hand (⇧⌘Y)"
 msgstr "Tag hånden ned (⇧⌘Y)"
 
 #. The tooltip of the call window's hand button, with its key. VoiceOver says the words before the parenthesis.
-#: mac/VoxNubis/Views/CallWindow.swift:191
+#: mac/VoxNubis/Views/CallWindow.swift:196
 msgid "Raise Hand (⇧⌘Y)"
 msgstr "Ræk hånden op (⇧⌘Y)"
 
 #. The call window's menu item that shows the small call window.
-#: mac/VoxNubis/Views/CallWindow.swift:197
+#: mac/VoxNubis/Views/CallWindow.swift:202
 msgid "Show Mini Window"
 msgstr "Vis minivindue"
 
 #. The tooltip of a call's red button that leaves the call, with its key.
-#: mac/VoxNubis/Views/CallWindow.swift:214
+#: mac/VoxNubis/Views/CallWindow.swift:219
 #: mac/VoxNubis/Views/MiniWindow.swift:454
 msgid "Leave (⇧⌘H)"
 msgstr "Forlad (⇧⌘H)"
 
 #. The tooltip of the call window's menu of cameras.
-#: mac/VoxNubis/Views/CallWindow.swift:323
+#: mac/VoxNubis/Views/CallWindow.swift:328
 msgid "Cameras and Video Effects"
 msgstr "Kameraer og videoeffekter"
 
 #. What VoiceOver adds after a call tile's name while that person's microphone is off.
-#: mac/VoxNubis/Views/CallWindow.swift:376
+#: mac/VoxNubis/Views/CallWindow.swift:381
 msgid "muted"
 msgstr "lyd slået fra"
 
 #. What VoiceOver adds after a call tile's name while that person speaks.
-#: mac/VoxNubis/Views/CallWindow.swift:377
+#: mac/VoxNubis/Views/CallWindow.swift:382
 msgid "speaking"
 msgstr "taler"
 
 #. The title of the sheet before joining a call, with the camera and microphone.
-#: mac/VoxNubis/Views/CallWindow.swift:433
+#: mac/VoxNubis/Views/CallWindow.swift:438
 msgid "Join the Call"
 msgstr "Deltag i opkaldet"
 
 #. The join sheet's preview while the camera is off.
-#: mac/VoxNubis/Views/CallWindow.swift:443
+#: mac/VoxNubis/Views/CallWindow.swift:448
 msgid "Camera Off"
 msgstr "Kamera slået fra"
 
 #. What VoiceOver calls the camera's picture in Settings, Audio and Video.
-#: mac/VoxNubis/Views/CallWindow.swift:449
+#: mac/VoxNubis/Views/CallWindow.swift:454
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:70
 msgid "Camera Preview"
 msgstr "Forhåndsvisning af kamera"
 
 #. The join sheet's choice of camera.
-#: mac/VoxNubis/Views/CallWindow.swift:452
+#: mac/VoxNubis/Views/CallWindow.swift:457
 msgid "Camera Device"
 msgstr "Kamera"
 
 #. Settings, Audio and Video: the microphone's level meter, and its name for VoiceOver.
-#: mac/VoxNubis/Views/CallWindow.swift:462
-#: mac/VoxNubis/Views/CallWindow.swift:470
+#: mac/VoxNubis/Views/CallWindow.swift:467
+#: mac/VoxNubis/Views/CallWindow.swift:475
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:25
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:31
 msgid "Input Level"
 msgstr "Inputniveau"
 
 #. Settings, Audio and Video, when the microphone is not allowed: where macOS allows it, as its System Settings names the places.
-#: mac/VoxNubis/Views/CallWindow.swift:464
+#: mac/VoxNubis/Views/CallWindow.swift:469
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:130
 msgid "Not allowed: System Settings, Privacy & Security, Microphone"
 msgstr "Ikke tilladt: Systemindstillinger, Anonymitet & sikkerhed, Mikrofon"
 
 #. The join sheet's switch: join the call with the microphone off.
-#: mac/VoxNubis/Views/CallWindow.swift:478
+#: mac/VoxNubis/Views/CallWindow.swift:483
 msgid "Join Muted"
 msgstr "Deltag med lyden slået fra"
 
@@ -8025,7 +8022,7 @@ msgstr "Ingen emoji fundet"
 #. Scheduled Messages, under Nothing scheduled.
 #: mac/VoxNubis/Views/ScheduledMessages.swift:93
 msgid "Send Later, in the + menu, schedules what you type."
-msgstr "Send senere i menuen + planlægger det, du skriver."
+msgstr "Send senere i +-menuen planlægger det, du skriver."
 
 #. Settings, Accounts: the tooltip of the dimmed + button while signed in.
 #: mac/VoxNubis/Views/SettingsAccounts.swift:46

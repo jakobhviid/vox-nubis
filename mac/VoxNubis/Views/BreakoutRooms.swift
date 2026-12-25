@@ -114,7 +114,7 @@ struct BreakoutRoomsSheet: View {
             }
             .disabled(busy)
         } header: {
-            Text(state.started ? tr("Open", context: "rooms", comment: "The heading over breakout rooms that are open (participants are in them).") : tr("Closed", comment: "The heading over breakout rooms that are open (participants are in them) or closed."))
+            Text(state.started ? tr("Open", context: "rooms", comment: "The heading over breakout rooms that are open (participants are in them).") : tr("Closed", context: "rooms", comment: "The heading over breakout rooms that are closed (nobody is in them)."))
         } footer: {
             Text(tr(one: "{count} room", other: "{count} rooms", count: state.rooms.count, comment: "How many breakout rooms there are, before how participants are put in them (3 rooms · Automatic).") + " · " + state.modeLabel)
                 .font(.caption).foregroundStyle(.secondary)
