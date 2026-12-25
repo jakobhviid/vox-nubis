@@ -30,23 +30,37 @@ Everything agreed for 2.0.0 is built; 2.0.0-beta.2 is out. Left:
 ## 2.1: the Mac's group calls first
 
 Agreed with the maintainer on 2026-12-25, after 2.0.0, in this order:
-- (lab) **Releases built locally, uploaded to GitHub** (decided 2026-12-25, first after 2.0.0, as every later release
-  gains from it). GitHub's release workflow takes about 27 minutes (beta.2: the Mac 25, of which the build, signing
-  and notarization 18 and Sparkle's signing 7; Linux 13 per architecture and the Flatpaks 10, in parallel); built here
-  with warm caches it should take 10 to 15, most of it Apple's notarization.
-  - `ci/release.sh beta|stable` builds from a fresh worktree of the tag (never the working tree) and records the
-    toolchains' versions; Linux x86_64's tarball and Flatpak in the Fedora 44 toolbox (the tarball is built here
-    already for `internal` and the layout check, `linux/packaging/vox-nubis-tarball.sh`).
-  - The Mac's signed build, notarization and Sparkle signature on the Mac mini once it is set up as the build machine
-    (the Developer ID key, the notarization key and Sparkle's key in its keychain, never on the maintainer's laptop,
-    whose mac-dev rules allow Dev builds alone); the files copied back. Until then the Mac's job stays on GitHub,
-    started by the script and waited for.
-  - Linux aarch64 (tarball and Flatpak): in an ARM Fedora VM on the Mac mini; until then on GitHub, alongside. The
-    Linux cask needs both architectures, so it waits for them; the release itself does not.
-  - The draft, the uploads, the casks, the appcast and the page (today `release.yml`'s `draft`, `publish` and
-    `pages` jobs) move into the script, run with `gh`. `release.yml` stays as a fallback started by hand.
-  - Done when beta and stable releases come out of the script with the same files, digests list, casks and appcast as
-    the workflow's, checked by `lab/packaging/matrix.sh` and Sparkle on the test VM.
+- (lab) **Three kinds of build, all made here, published with `gh`** (decided 2026-12-25, first after 2.0.0, as every
+  later release gains from it; GitHub's release workflow takes about 27 minutes, of which the Mac 25).
+  - **Dev:** any commit or branch, never published; for agents, the lab's VMs and the maintainer trying a branch.
+    Its own identity so it never touches the installed app's settings, Keychain or sign-in: the Mac's Vox Nubis Dev
+    (`dev.hviid.VoxNubis.Dev`, the DEV icon, as now) and, new, Linux's `dev.hviid.VoxNubis.Devel` with GNOME's
+    `devel` style (the striped header bar). No updates. `ci/release.sh internal` becomes `ci/release.sh dev [--vm
+    linux|mac]`, and "internal" leaves the scripts and docs.
+  - **Beta:** a commit on develop, tagged `vX.Y.Z-beta.N`, published as a pre-release, the `vox-nubis@beta` cask and
+    Sparkle's beta channel. The same identity as stable, so moving between them keeps everything.
+  - **Stable:** the last beta's commit (or develop's head where only what does not ship changed), on main, tagged
+    `vX.Y.Z`, GitHub's Latest, both casks, Sparkle's default channel.
+  - (Mac) **Beta updates as a setting** (Settings, Updates: "Get Beta Versions"), its default from the build
+    (`VoxUpdateChannel`), so a tester leaves the betas without reinstalling.
+  - **Where each part is built:** Linux x86_64's tarball and Flatpak in the Fedora 44 toolbox here, from a fresh
+    worktree of the tag (never the working tree), the toolchains' versions recorded. The Mac's signed and notarized
+    disk image on the maintainer's Mac (releases allowed there, the maintainer, 2026-12-25; later the Mac mini) with
+    `mac/release.sh`, which exists (Verso's); the Developer ID identity and the profiles must be in its keychain
+    (`security find-identity -v -p codesigning` says), and the notary key goes over for the run alone, never kept
+    there. Sparkle's signature stays here (`~/.config/vox-release/sparkle-ed25519.pem`, `ci/release.sh mac`).
+  - **Linux aarch64:** no ARM machine here, and emulation is slower than GitHub. Until the Mac mini runs an ARM Fedora
+    VM, `release.yml` shrinks to that one job, started by the script; the release does not wait for it, the Linux
+    cask does (it needs both architectures). The workflow goes when the Mac mini builds it.
+  - **Publishing:** the draft, the uploads, `SHA256SUMS`, the casks, the appcast and the page move from `release.yml`'s
+    `draft`, `publish` and `pages` into the script. The page by pushing the built site to a `gh-pages` branch, Pages
+    set to deploy from it, and `pages.yml` deleted (which also ends the trap of a stable keeping its beta's page).
+  - **GitHub workflows kept:** `ci.yml` alone, for pull requests from others and the weekly contract run that catches
+    a change in Talk; its `macos` job goes (the Mac is here). The rule of running CI by hand before a store stage
+    merges goes too: the local gate, the Mac's build and the lab's contract tests cover it.
+  - **Done when** a beta and a stable come out of the script with the same files, digests, casks and appcast as the
+    workflow's (checked with `lab/packaging/matrix.sh` and Sparkle on the test VM); then the workflows above are
+    deleted in the same change.
 - (Mac) **The rest of calls on the Mac** (step 12): reactions in a call; the raised hand's toast (the core's
   `HandToast`); the grid's pages (the bridge hands the page and the count; the window shows the first page); a share in
   a window of its own with zoom; calls following breakout rooms; live transcription; the controls hiding over video
@@ -131,8 +145,8 @@ hover bar on two rows.
 - **In stages, each shippable, each through the gate and the lab:** the conversation list and archive state; read
   state and threads; the apps' derived state moved into the core; targeted refresh.
 - **The order around it, after 2.0.0:**
-  1. CI on GitHub: green since 2026-12-25 (9334654 and 13cfcec made it run). Each store stage's branch runs it by hand
-     before it merges (`gh workflow run ci.yml --ref <branch>`), as a push runs nothing.
+  1. CI on GitHub: green since 2026-12-25 (9334654 and 13cfcec made it run); it covers pull requests and the weekly
+     contract run. Each store stage goes through the local gate, the Mac's build and the lab's contract tests.
   2. MCP's interface tools (below, "Vox Nubis for AI agents"): agents check both apps through what the app reports
      (its state, a picture of its window) rather than synthetic clicks and screenshots alone, which makes the store's
      stages much easier to verify.
