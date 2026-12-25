@@ -351,6 +351,13 @@ follows them as Linux's panel does:
   and showing it takes its notifications off the desktop, as opening one does. Its read marks and newest message go
   through the account's driver as the open conversation's do.
 
+On the Mac the bridge's `Account` keeps the account's `OpenConversations`, so the main window's `Conversation` and
+the Chat inspector's are two views of one driver. `Account.openConversationBesideCall` opens the inspector's at the
+newest messages, keeping no reading place; `Account.setBeside` tells the account's driver what shows beside the call
+and withdraws the notifications it returns; `TimelineEvent.draft` carries the other view's composer (not into an edit
+being written), and a moved line lays the rows out again. The inspector's content is made only while it shows, and
+made again each time it stops showing, as a timeline opened twice on one model would keep its old rows.
+
 Tested by `views`' unit tests (who hears what, a view joining, the draft, the line, shown and typing) and
 `conversation_contract`'s two views against the lab's Nextcloud (one send in both, the draft and the line followed, one
 view closing while the other goes on, the last closing the conversation).

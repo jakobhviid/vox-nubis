@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 227 | 219 |
+| Built | 227 | 220 |
 | Partly | 1 | 14 |
-| Not built | 16 | 27 |
+| Not built | 16 | 26 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 9 |
 
 Of the 278 rows, 145 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-31 are **not yet** (a step brings it), 95 **on purpose**, 6 **gaps** and 1 **unclear**, counted from the rows' first
+30 are **not yet** (a step brings it), 96 **on purpose**, 6 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 6 gap rows make the 5 items below.
 
 ### The gaps, with a recommendation
@@ -416,7 +416,7 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 | Reactions in a call | Built | Not built | not yet (step 12) |
 | "You are muted" | Built | Built | |
 | Push to talk | Built (Space) | Built (⌥Space) | key on purpose |
-| Call keys | Built (M, V, R) | Built (⇧⌘M, ⇧⌘O, ⇧⌘E, ⇧⌘Y, ⌥⌘1, ⌥⌘2, ⇧⌘H, ⇧⌘0) | ⇧⌘ on purpose |
+| Call keys | Built (M, V, R) | Built (⇧⌘M, ⇧⌘O, ⇧⌘E, ⇧⌘Y, ⌥⌘1, ⌥⌘2, ⇧⌘C, ⇧⌘H, ⇧⌘0) | ⇧⌘ on purpose |
 | Full screen | Built (F11) | Built (the window's own) | |
 | End Call for Everyone (groups) | Built | Built | |
 | Recording state shown | Built | Built (unchecked) [16] | |
@@ -427,7 +427,7 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 | The call kept in reach | Built (Compact View, top bar menu, global mute key) [6] | Built (the mini window) [6] | on purpose |
 | Closing the call window hangs up | Built | N/A [6] | on purpose |
 | Quitting during a call | Built (leaves it) | Built (asks first) | on purpose |
-| Chat inside the call window | Built (a side panel, F9) [12] | Not built | not yet (M4) [12] |
+| Chat inside the call window | Built (a side panel, F9) [12] | Built (an inspector, ⇧⌘C) [12] | key on purpose |
 | Controls hide over video | Built [15] | Not built | not yet (step 12) |
 | Background blur, video effects | Not built | Built (the system's, unchecked) [7] | on purpose |
 | End-to-end encrypted calls | Not built | Not built | (M4) |
@@ -466,7 +466,10 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
    M4, "Where a call lives, and its chat"). The two views of one open conversation are the core's (ARCHITECTURE.md, "One
    conversation in two places"). Linux's panel: the Chat button before Leave Call, F9, the list's accent unread capsule
    on the button while hidden (DESIGN.md, "The call window"). The Mac's Chat inspector (`docs/mac-design.md`, "The call
-   window") is a later round; the bridge does not carry the two views yet.
+   window"): the title bar's Chat button, ⇧⌘C (F-keys are media keys on Mac keyboards; ⌥⌘I is the details
+   inspector's), the unread count in an accent pill on the button while hidden; closed with the window into the mini
+   window and back with it. On both, no alert for the conversation while the chat shows, and those shown withdrawn as
+   it opens; checked on the test VM against the lab with a browser peer, VoiceOver not.
 13. The Mac takes the cameras AVFoundation lists, by name, with System Default following the system's choice
    (Continuity Camera included); a camera's own encoding is the system's concern. Linux decodes MJPEG and H.264
    cameras itself. Not checked on the Mac: the test VM has no camera (with none, the sheet and the window say "No

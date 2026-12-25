@@ -797,7 +797,7 @@ ringing call, the focused message) are dimmed otherwise, never hidden, so their 
 | **View** | Go to Sidebar (⌃1) · Go to Messages (⌃2) · Go to Message Field (⌃3; ⌘L too) · Go to Details (⌃4) · Show Sidebar (⌃⌘S) · Show Details (⌥⌘I) · Sort Conversations By (Latest Activity, Oldest Activity, Name, Unread First, Manual) · Show Archived · Show Accounts (All, or one; with more than one account) · Threads · Jump to New Messages (⇧⌘J) · Jump to Newest (⌘J) · Make Text Bigger (⌘+, ⌘= too) · Make Text Normal Size (⌥⌘0) · Make Text Smaller (⌘−) · Enter Full Screen (Globe-F, the system's) |
 | **Conversation** | Next Conversation (⌃Tab) · Previous Conversation (⌃⇧Tab) · Next Unread (⌥⌘↓) · Previous Unread (⌥⌘↑) · Go To… (⌘K) · Search Messages (⇧⌘K) · Favorites (the first nine, ⌘1 to ⌘9) · Mark as Read or Unread (⇧⌘U) · Add to Favorites or Remove from Favorites · Notifications (All Messages, Mentions Only, Off) · Scheduled Messages… · Breakout Rooms… · Copy Link · Open in Browser · Archive (⌃⌘A) · Leave Conversation… · Delete Conversation… |
 | **Message** | Reply (⌘R) · Reply Privately · Reply in Thread (⇧⌘R) · Forward… (⇧⌘F) · Add Reaction… (⌘T) · Edit · Pin for Everyone (⌥⌘P) · Mark Unread from Here (⌥⇧⌘U) · Remind Me · Quick Look (⌘Y) · Open With · Share… · Send Later · New Poll… · New Thread… · Retry · Discard · Delete… (⌘⌫) |
-| **Call** | Start Audio Call or Join Call · Start Video Call or Join with Video · Answer (⇧⌘↩) · Answer with Video (⌥⇧⌘↩) · Decline (⇧⌘D) · Mute (⇧⌘M) · Turn Camera On or Off (⇧⌘O) · Share Screen… (⇧⌘E) · Raise Hand (⇧⌘Y) · Push to Talk (hold ⌥Space) · Reactions · Live Transcription · Layout (Grid ⌥⌘1, Speaker View ⌥⌘2) · Microphone, Speakers, Camera (devices as radio items) · Video Effects… · Leave Call (⇧⌘H) · End Call for Everyone… |
+| **Call** | Start Audio Call or Join Call · Start Video Call or Join with Video · Answer (⇧⌘↩) · Answer with Video (⌥⇧⌘↩) · Decline (⇧⌘D) · Mute (⇧⌘M) · Turn Camera On or Off (⇧⌘O) · Share Screen… (⇧⌘E) · Raise Hand (⇧⌘Y) · Push to Talk (hold ⌥Space) · Reactions · Live Transcription · Layout (Grid ⌥⌘1, Speaker View ⌥⌘2) · Show Chat or Hide Chat (⇧⌘C) · Microphone, Speakers, Camera (devices as radio items) · Video Effects… · Leave Call (⇧⌘H) · End Call for Everyone… |
 | **Window** | Minimize (⌘M) · Zoom · the system's Fill, Center, Move & Resize · Vox Nubis (⌘0) · Call (⇧⌘0) · Bring All to Front · the open windows |
 | **Help** | Search · Keyboard Shortcuts · Report an Issue… · Open Talk in Browser · Copy Troubleshooting Information (the app's name and version, macOS's version, the processor; no server or account) |
 
@@ -809,8 +809,7 @@ How the menus are built (ROADMAP.md, M3 step 7):
   Mailbox ⌘1 to ⌘9), Notes' (Edit > Find; its find bar under the toolbar) and Finder's and Mail's Help, which open the
   Tips app's user guide with a "Keyboard shortcuts" page (Action, Shortcut).
 - **Every command of Go To's table is an item,** its title and key the table's (`MenuCommand`, `mac/check.py palette`).
-  One the Mac does not run yet shows dimmed with its title and key (`NotBuilt`): the Call menu and Window > Show
-  Call.
+  One the Mac does not run yet shows dimmed with its title and key (`NotBuilt`); none is left.
 - **Open in New Window is in the File menu,** as Mail's Open Conversation in New Window, and the conversation
   windows' own New Window item is gone: ⌘N is New Conversation.
 - **Edit > Find has no system Find items:** SwiftUI's `TextEditingCommands` would add Find and Replace (⌥⌘F, which
@@ -872,6 +871,7 @@ Why these keys:
 | Ctrl+O (attach) | ⇧⌘A | ⌘O means Open on the Mac; ⇧⌘A is Mail's Attach |
 | Ctrl+. (emoji) | ⌃⌘Space, Globe-E | ⌘. is Cancel on the Mac; the Character Viewer has its own keys |
 | F9 (details) | ⌥⌘I | the Mac's inspector key (Pages, Keynote); F-keys are media keys on Mac keyboards |
+| F9 (the call window's chat) | ⇧⌘C | ⇧⌘ as the other call keys, from any window of the app; F-keys are media keys, and ⌥⌘I is the details' |
 | F11 (full screen) | Globe-F | the Mac's full screen key, as the View menu shows it; F11 shows the desktop |
 | Shift+F10, Menu (a menu) | Control-click, VO-Shift-M, Full Keyboard Access's menu key | the Mac's ways to open a context menu |
 | M, V, R in a call | ⇧⌘M, ⇧⌘O, ⇧⌘Y, and ⌥Space held to talk | a bare letter is no command on the Mac; Teams' keys work from any window of the app |
@@ -1115,8 +1115,21 @@ AVFoundation's camera, VideoToolbox for video, ScreenCaptureKit for the screen.
 
 **As built (step 12):** the window, the sheet, the layouts, sharing, the mini window, the incoming call panel, the
 call bar, the toolbar's capsule, "You are muted" and push to talk are as below; the build differs where:
-- **The title bar** has the layout (Grid, Speaker View) at its trailing end; People and Chat are not built (where a
-  call's chat lives is the maintainer's to decide, ROADMAP.md, M4).
+- **The title bar** has the layout (Grid, Speaker View) and Chat at its trailing end; People is not built.
+- **The Chat inspector** holds the call's conversation as the main window shows it (its timeline, composer, pin bar and
+  sheets), with no heading of its own, 340 points wide (300 to 480). It is a second view of the conversation where the
+  main window shows it too (ARCHITECTURE.md, "One conversation in two places"): one timeline and outbox, the draft
+  following from one composer to the other, the "New Messages" line in the same place. It opens at the newest
+  messages, with the line where there are unread ones, and keeps no reading place; Go To and the menus act on the
+  main window's timeline of the conversation. While it is hidden, the Chat button shows the conversation's unread
+  count in an accent pill beside its symbol ("99+" above 99), inside the button, as the title bar's glass cuts off a
+  badge over its edge. While it shows in a call window in view, no notification alerts about the conversation, and
+  opening it withdraws those shown. Show Chat or Hide Chat (⇧⌘C) is in the Call menu and Go To, and brings the call
+  window forward. Closing the call window into the mini window closes the chat; the window comes back with it open.
+  Its content is made only while it shows, and made again each time it stops showing. Checked on the test VM against
+  the lab with a browser peer, in English and Danish, light and dark: the drafts, sending from each view, the badge,
+  the alerts and their withdrawal, the mini window and back, ⇧⌘C from the main window. Not checked: VoiceOver, full
+  screen, another Space, a window covered long enough for the mini window.
 - **The controls** are Microphone and Camera with their chevrons (the camera's also holds Video Effects…), Share
   Screen, Raise Hand, More (Video Effects…, Show Mini Window) and Leave with End Call for Everyone… for moderators.
   Reactions, Live Transcription, Hide My Video and Hide People Without Video are not built, and the controls do not
@@ -1129,7 +1142,7 @@ call bar, the toolbar's capsule, "You are muted" and push to talk are as below; 
   shows the call window), so the panel shows there too; `.canJoinAllApplications` is not added. Checked on the test
   VM: minimised, closed, hidden (⌘H) and covered (after the second) show it, unhidden and Back to Call take it away;
   320 by 180 at first, the hover capsule hiding 3 s after the pointer leaves, the muted, hand and unread badges (the
-  unread click opening the conversation), dragging and settling into the nearest corner, kept for the next time,
+  unread click bringing back the call window with its Chat inspector open), dragging and settling into the nearest corner, kept for the next time,
   and "Peer 197 ended the call" for 3 s before it goes. Not checked: another Space, full screen, resizing from its
   edges, the setting off, the place across launches, VoiceOver's announcements.
 - **The incoming call panel** says "Vox Nubis · Call", and rings with the chosen ringtone (`Ringer`). While the app is in the background, the ring's notification is posted too, silently, so the
@@ -1150,7 +1163,8 @@ as FaceTime's is: a call's pictures read best on dark (`call-grid.png`, `call-sp
   one state (Joining, Waiting for Others, Connecting, the call's length and the count of people, Reconnecting, Could not
   join, Ended); "Recording" in red at the title's start while recorded. At its trailing end: the layout (Grid, Speaker
   View, a segmented control), People (an inspector of who is in the call, with their microphones and hands) and Chat
-  (the conversation's timeline and composer in the same inspector, so a full-screen call can still read and write).
+  (the conversation's timeline and composer in the same inspector, so a full-screen call can still read and write;
+  Show Chat or Hide Chat, ⇧⌘C, from any window of the app).
 - **The controls** are one glass bar at the foot: Microphone and Camera, each with a chevron for its devices (System
   Default first, then each by name; for the camera, the Continuity Camera iPhone among them); Share Screen; Raise Hand;
   Reactions (a popover of the server's emoji); More (Live Transcription, Video Effects…, Hide My Video, Hide People
@@ -1239,7 +1253,7 @@ notifications.
 
 **Always shown:** one's own state. A muted badge; a red "Sharing Your Screen" (or "Sharing Keynote"); "Reconnecting…";
 the call's length and the recording dot; raised hands with their count; an unread badge for the call's chat, whose
-click opens that chat (the call window's today; wherever M4 settles it, ROADMAP.md). The line's words and the badges'
+click brings back the call window with its Chat inspector open. The line's words and the badges'
 spoken label are the core's (`mini_line`, `mini_badges_label`).
 
 **On hover,** a glass capsule: Mute, Camera, Raise Hand, Stop (while sharing), Back to Call, and Leave, a solid red

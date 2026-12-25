@@ -1011,8 +1011,12 @@ list") and in M2 and M4, for the maintainer to decide.
    Shared tab, "Cannot open the conversation"); a ring through Client Push is announced without the caller's name;
    after the server ends a sign-in, the sign-in page's address is empty; the untrusted certificate sheet's server has
    no port; a forward that sent nothing is logged as sent.
-3. **The call window's chat panel on both apps** (M4, "Where a call lives"): the core's rules and Linux's panel are
-   built; the Mac's Chat inspector is to come.
+3. **Built: the call window's chat panel on both apps** (M4, "Where a call lives"): the core's rules, Linux's panel,
+   and the Mac's Chat inspector (`feat/mac-call-chat`, 2026-12-25; docs/mac-design.md, "Calls", "As built"), its
+   bridge the core's one driver for both views. Checked on the test VM against the lab with a browser peer, in
+   English and Danish, light and dark. Open on the Mac: VoiceOver in the inspector and on the button's count (step
+   14); full screen, another Space, and a window covered long enough for the mini window; Mark Unread across the two
+   views, checked by the bridge's tests only.
 4. **Communication Notifications and Time Sensitive Notifications:** the maintainer turns both on for the app's
    identifier in Apple's developer portal and makes a new Developer ID provisioning profile for the release secret,
    at the Mac (planned for the maintainer's next session there); then a signed build on the test VM (step 11's
@@ -2301,16 +2305,24 @@ shows a need. Built: the core's two views of one open conversation (ARCHITECTURE
 places": one driver for both views, read marks, the draft and the reply being written, the outbox, the "New Messages"
 line, no alert for the conversation beside a call), with unit tests and a contract test against the lab; Linux's
 panel (DESIGN.md, "The call window": the Chat button before Leave Call, F9, Go To's Show Chat and Hide Chat, the
-unread pill, over the stage under 880 pixels, closed in Compact View). To build: the Mac's Chat inspector
-(docs/mac-design.md, "The call window"), on the core's rules; the bridge has none of the two views' handles yet
-(`ConversationDriver::join`, `OpenConversations`, the `Draft` and `Line` events are dropped there). It is part of
-the way to 1.2.0 (M3, "The way to 1.2.0"). Linux's panel was checked in the GNOME VM against the lab with a browser
+unread pill, over the stage under 880 pixels, closed in Compact View); the Mac's Chat inspector (docs/mac-design.md,
+"Calls", "As built": the title bar's Chat button, ⇧⌘C, Go To, the unread pill, closed with the window into the mini
+window and back with it), through the bridge's `OpenConversations`, `Account.openConversationBesideCall` and
+`Account.setBeside`. Linux's panel was checked in the GNOME VM against the lab with a browser
 peer (the draft both ways, sends, the badge, no alert while it shows and the alert withdrawn as it opens, Go To,
 Compact View, over the stage in a narrow window, Space and the single keys in its composer). Still open on Linux:
 - Orca in the panel (its header, the badge's description on the button) is unchecked.
 - Mark Unread and its Undo in one view, seen in the other, are checked by the contract test only.
 - The controls with Live Transcription's button may be wider than the stage beside the panel in a window just over
   880 points; the lab has no transcription service.
+The Mac's inspector was checked on the test VM against the lab with a browser peer (the draft both ways, a send from
+each view, the badge, no alert while it shows and the alert withdrawn as it opens, ⇧⌘C from the main window, the mini
+window and back, Danish, light and dark). Still open on the Mac:
+- VoiceOver in the inspector and on the button's count (step 14).
+- Full screen, another Space, and a window covered long enough for the mini window.
+- Mark Unread and its Undo in one view, seen in the other, are checked by the bridge's tests only.
+- A narrow call window: whether the inspector lies over the stage or squeezes it, as Linux's panel does under 880
+  pixels.
 The options as they were weighed:
 1. **A call window with the chat in a side panel** (Teams, Zoom; Talk's own clients show the chat beside the call):
    a Chat button (Linux: in the controls at their end, beside People; the Mac: the title bar, the inspector's place),

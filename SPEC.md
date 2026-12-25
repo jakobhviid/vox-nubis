@@ -495,14 +495,16 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   screen is on the stage (no grid pages), the controls lie over it and hide 3 s after the pointer last moved over the
   window; the pointer, a key, the window coming forward or a line under them brings them back; not while one of
   their menus is open, the keyboard is in them, or GNOME's screen reader is on.
-- **The chat beside the call**: the call window's Chat button (before Leave Call), F9, or Go To's Show Chat and Hide
-  Chat open the call's conversation in a panel at the window's end: its timeline and composer, the same
-  conversation as the main window's, on one driver (ARCHITECTURE.md, "One conversation in two places"). The draft
-  follows from one to the other, both show the new-messages line in one place, and a read mark goes to the server
-  once. The panel narrows the stage; under 880 pixels it lies over it. While it is hidden, the button counts the
+- **The chat beside the call**: the call window's Chat button (before Leave Call; on the Mac, in the title bar), F9
+  (⇧⌘C on the Mac), or Go To's Show Chat and Hide Chat open the call's conversation in a panel at the window's end
+  (the Mac's inspector): its timeline and composer, the same conversation as the main window's, on one driver
+  (ARCHITECTURE.md, "One conversation in two places"). The draft follows from one to the other, both show the
+  new-messages line in one place, and a read mark goes to the server once. The panel narrows the stage; under 880
+  pixels it lies over it (Linux). While it is hidden, the button counts the
   conversation's unread messages (the list's count, "99+" above 99). While it shows, the conversation alerts nothing
-  and its alerts are withdrawn. Compact View closes it and Back to Full View opens it again. With the focus in the
-  panel, M, V, R, L, P, S and Space type into it.
+  and its alerts are withdrawn. Compact View closes it and Back to Full View opens it again; on the Mac, the call
+  window closed into the mini window closes it and comes back with it. With the focus in the panel, M, V, R, L, P, S
+  and Space type into it.
 - **Compact View** (the call window's header button; by itself while sharing): the window at 384 by 216, no header,
   one tile edge to edge, dragged by the whole picture. The tile (`vox_core::mini_call`, the Mac mini window's rule):
   a shared screen, else the pinned tile, else whoever speaks (after 1.5 s of speech, held at least 3 s; in silence

@@ -233,7 +233,7 @@ only" or "Linux only" where the other app has no such entry. Names follow each p
 | Raise Hand, Lower Hand | in | R (call window) / ⇧⌘Y (section 7) | in a call | Hard to find for those who need it |
 | Grid View, Speaker View | in | L (call window) / ⌥⌘1, ⌥⌘2 | in a call; the one that differs | Common |
 | Show Call | in | none / ⇧⌘0 | in a call | The call's window lost behind others |
-| Show Chat, Hide Chat | in | F9 (Linux only) | in a call; the one that differs | The call window's chat panel; the Mac's inspector is to come |
+| Show Chat, Hide Chat | in | F9 / ⇧⌘C | in a call; the one that differs | The call window's chat panel (the Mac's inspector) |
 | Leave Call | in | none / ⇧⌘H | in a call | Common; alias "hang up" |
 | End Call for Everyone… | in | none / none | a moderator in a call | Destructive, asks first |
 | Online, Away, Busy, Do Not Disturb, Invisible | in | none / none | signed in; the four that differ | The daily toggles are commands; "dnd" on Do Not Disturb |
