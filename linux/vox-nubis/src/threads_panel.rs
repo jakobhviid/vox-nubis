@@ -70,21 +70,34 @@ fn open(conversation: &Rc<ConversationView>, opening: Opening) {
     navigation.push(&page);
 
     let state = Rc::new((client, token, navigation, Rc::downgrade(conversation), RefCell::new(None), Shared { threads: RefCell::new(None), list: list.downgrade(), unread: RefCell::new(Vec::new()) }));
-    // A thread's page in a window behind another is seen once its window comes forward (`saw` asks for both).
+    // A thread's page in a window behind another is seen once its window comes forward (`saw` asks for both). The
+    // details panel's navigation is often in its window already (shown just above), else it is watched once it is;
+    // the window's handler goes at its first change after this view of the threads is gone.
     let weak = Rc::downgrade(&state);
-    let watched = Cell::new(false);
-    state.2.connect_realize(move |navigation| {
+    let watch = move |navigation: &adw::NavigationView| {
         let Some(window) = navigation.root().and_downcast::<gtk::Window>() else { return };
-        if watched.replace(true) {
-            return;
-        }
-        let weak = weak.clone();
-        window.connect_is_active_notify(move |window| {
-            if let (true, Some(state)) = (window.is_active(), weak.upgrade()) {
-                saw(&state);
+        let handler: Rc<Cell<Option<glib::SignalHandlerId>>> = Rc::default();
+        let (weak, kept) = (weak.clone(), handler.clone());
+        handler.set(Some(window.connect_is_active_notify(move |window| match weak.upgrade() {
+            Some(state) if window.is_active() => saw(&state),
+            Some(_) => {}
+            None => {
+                if let Some(id) = kept.take() {
+                    window.disconnect(id);
+                }
+            }
+        })));
+    };
+    if state.2.root().is_some() {
+        watch(&state.2);
+    } else {
+        let watched = Cell::new(false);
+        state.2.connect_realize(move |navigation| {
+            if !watched.replace(true) {
+                watch(navigation);
             }
         });
-    });
+    }
     // Starting a thread where the person may write and the server has threads; not offered where it can never be.
     if conversation.here().start_thread() {
         // Translators: the button in the Threads page's header, and the menus' item, that starts a thread.
