@@ -31,6 +31,12 @@ Everything agreed for 2.0.0 is built; 2.0.0-beta.2 is out. Left:
   build, with Sparkle from 1.2.0 to it.
   - **GitHub Pages from the `gh-pages` branch** (the maintainer: the `gh api` call that switches it), before the
     first publish, or the feed stays the one `pages.yml` deployed.
+  - **The signed disk image from `ci/release.sh build`:** the Mac part stopped at the archive on 2026-12-25, as the
+    provisioning profile installed on the maintainer's Mac predates the Communication Notifications and Time
+    Sensitive capabilities. The portal's current profile has both; `mac/release-profile.py fetch` saved it as
+    `mac/build/release-profile/VoxNubis.provisionprofile` in the release checkout there. Once the maintainer has
+    installed it (opened it on the Mac), a full build, then `spctl -a -vvv -t install` and `stapler validate` on its
+    disk image, and the restart for an update with that signed build on the test VM.
   - `ci/cask.py`'s casks through `brew style`, which did not run here (bundler could not install its gems).
   - The first publish makes the casks' `on_linux` part x86_64's alone; 2.0.0-beta.2 was the last release with
     aarch64 files (the maintainer, 2026-12-25: ARM desktops running Linux are few and mostly VMs; brought back if a
@@ -521,6 +527,11 @@ Built, not yet seen where it matters.
 
 ### On the macOS test VM
 
+- The restart for an update during a call (SPEC.md, "A new version installed"): Sparkle's update ready while a call
+  is going waits for its end (`UpdateRestart.callChanged`), then installs and relaunches. Checked on 2026-12-25
+  without a call only, with the window and in the background, with Dev builds from a local feed.
+- `brew upgrade --cask --greedy vox-nubis@beta` quitting a running Vox Nubis and opening it again (`uninstall quit:`),
+  and leaving one that was not running closed: the test VM has no Homebrew, and the build Mac takes no installs.
 - Built in the core before 1.2.0 and shipped, not seen on the Mac: a breakout room's unread messages counted in its main
   conversation's row, the menu bar item and the Dock (`sidebar::row_unread`, `background`); Forward to several
   (`forward::send_each`); one "You left the call" after a Quit during a call (`leave_through_call`); the sidebar's
@@ -671,6 +682,9 @@ Built, not yet seen where it matters.
 
 ### In the Flatpak
 
+- A Flatpak update leaves the running app as the old version: Flatpak restarts nothing (SPEC.md, "A new version
+  installed"). The portal's update monitor (`org.freedesktop.portal.Flatpak`, `CreateUpdateMonitor`, its
+  `UpdateAvailable` signal) would let it restart as the cask's does; not built.
 - Playing videos (whether the codecs extension arrives with the runtime and plays H.264 and VP9), an MJPEG camera, an
   imported ringtone (the file chooser portal), spell checking on a system installation whose languages leave Danish
   out (`flatpak config --set languages`).
@@ -689,6 +703,9 @@ Built, not yet seen where it matters.
   portal (the log should say "no global mute key").
 - The launcher's count on Ubuntu's dock; spell checking on Ubuntu and Arch; the emphasis keys on a non-Latin keyboard
   layout.
+- The restart for an update on KDE Plasma and on Ubuntu (dbus-daemon, not dbus-broker), and from an app started at
+  login (an XDG autostart service): checked in the GNOME VM alone, where a start by the bus and by `systemd-run` (both
+  services) were the cases the systemd scope is for.
 
 ### On ARM
 

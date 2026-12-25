@@ -805,7 +805,8 @@ Both take what notifies from the core (`vox_core::notifications`).
 1. x86_64 alone since 2.0.0's builds: aarch64 went, as ARM desktops running Linux are few (ROADMAP.md, "On ARM").
 2. Sparkle installs from inside the sandbox (checked), from the feed on Vox Nubis's page, checked against Vox Nubis's
    own key. Sparkle's window and About show the version with the build number beside it ("2.0.0 (build
-   202612251530)"), checked on the test VM with a release build. One build serves beta and stable, so the channel is
+   202612251530)"), checked on the test VM with Dev builds (whose version reads `2.0.0-dev`); the signed release
+   build waits for its profile (ROADMAP.md, "Now"). One build serves beta and stable, so the channel is
    a setting, Settings, General, Get Beta Versions (ARCHITECTURE.md, "Releases"), on by default where the running
    build is newer than the feed's newest stable item. Linux chooses by what it installs: `vox-nubis@beta` or the
    stable cask, or a release's Flatpak.
@@ -814,7 +815,11 @@ Both take what notifies from the core (`vox_core::notifications`).
 4. The running app restarts as the new version once an update is installed, at once or as the call ends, with its
    window or in the background as it ran (SPEC.md, "A new version installed"): on Linux asked by the Homebrew cask's
    postflight over D-Bus, on the Mac when Sparkle has an update ready, or by Homebrew's upgrade quitting and opening
-   it. The Flatpak restarts nothing, as Flatpak updates it.
+   it. The Flatpak restarts nothing, as Flatpak updates it. Checked on 2026-12-25: Linux in the GNOME VM through a
+   local tap (with the window, in the background, during a call with a lab peer and after its hang-up, not running,
+   and from 2.0.0-beta.2 with Run in Background on and off); the Mac on the test VM with Sparkle and Dev builds, with
+   the window and in the background, without a call. The Mac's wait for a call and Homebrew's quit and open there
+   are unchecked (ROADMAP.md, "On the macOS test VM").
 
 ## The desktop's own integration
 
