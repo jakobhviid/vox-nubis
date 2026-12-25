@@ -914,8 +914,10 @@ publish() {
   held_to_manifest "$out" "$version" "$build"
   git fetch --quiet --tags origin develop main
   git cat-file -e "$commit^{commit}" 2>/dev/null || die "no commit $commit here"
-  git merge-base --is-ancestor "$commit" origin/develop ||
-    die "$(git rev-parse --short "$commit") is not on origin/develop: push develop first"
+  if ! git merge-base --is-ancestor "$commit" origin/develop; then
+    [ "$dry_run" = yes ] || die "$(git rev-parse --short "$commit") is not on origin/develop: push develop first"
+    echo "dry run: $(git rev-parse --short "$commit") is not on origin/develop, where a real publish stops"
+  fi
   if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null 2>&1; then
     die "$version is released already (v$version)"
   fi
