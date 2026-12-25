@@ -868,6 +868,11 @@ holds a status code, a URL, a library's words or an "Error:".
 - While the network is down, both are fetched every 5 minutes at most, and the open conversation asks for new
   messages every 30 seconds at most. When it comes back, requests go out on new connections, and the open
   conversation asks at once.
+- Right after a launch or a sign-in, what is asked before the account has connected (a conversation opened from a
+  notification or a desktop search that started the app, a conversation's details) waits until it has, with its
+  conversation list, for 30 seconds at most, rather than failing as if the server could not be reached. Where
+  connecting fails, or the app is waiting to try again, it fails at once, with the banner's reason. A sign-in the
+  server ended takes the conversation list with it, as Sign Out does.
 
 ### Breakout rooms
 

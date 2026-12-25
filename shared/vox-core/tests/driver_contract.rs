@@ -148,3 +148,24 @@ async fn sending_does_not_take_the_server_away() {
     let _ = std::fs::remove_dir_all(&folder);
     assert!(banners.is_empty(), "the banner showed: {banners:?}");
 }
+
+/// Asked right after a start, before the session is there (a conversation opened from a notification as the app
+/// launches), the session is waited for with its first list, rather than refused as "not connected".
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn what_is_asked_right_after_a_start_waits_for_the_session() {
+    let (sender, _events) = tokio::sync::mpsc::unbounded_channel();
+    let store = Arc::new(vox_core::account::MemoryCredentials::default());
+    let bob = env("NC_BOB_USER");
+    let account = Account { server: format!("{}/", env("NEXTCLOUD_URL").trim_end_matches('/')), login_name: bob.clone(), user_id: bob.clone(), display_name: "Bob".into(), trusted_certificates: Vec::new() };
+    vox_core::account::CredentialStore::save(store.as_ref(), &account.key(), &credentials("bob")).await.unwrap();
+    let driver = AccountDriver::new(tokio::runtime::Handle::current(), Arc::new(Events(sender)), store, &vox_core::product::user_agent("contract tests"));
+    driver.start(account);
+    assert!(driver.session().is_none(), "nothing is connected yet");
+    let session = tokio::time::timeout(Duration::from_secs(20), driver.ready_session()).await.expect("in time").expect("connected");
+    assert_eq!(session.account.user_id, bob);
+    assert!(driver.conversation(&env("NC_ROOM_GROUP")).is_some(), "the first list is in");
+    let shared = session.client.shared_overview(&env("NC_ROOM_GROUP"), 7).await;
+    assert!(shared.is_ok(), "the first request goes: {shared:?}");
+    // Not signed out: that would revoke the lab's shared app password.
+}

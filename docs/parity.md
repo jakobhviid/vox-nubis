@@ -503,7 +503,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Withdrawn when read elsewhere | Built | Built | |
 | Reply in the notification | Not built [2] | Built | unclear on Linux |
 | Mark as Read in the notification | Built | Built | |
-| A click opens it at the message | Built | Built | |
+| A click opens it at the message | Built [9] | Built [9] | |
 | Grouped by conversation | N/A | Built | on purpose (the system's) |
 | A ring's Answer and Decline | Built [7] | Built [7] | |
 | Missed calls, with Join | Built | Built [6] | |
@@ -534,6 +534,10 @@ Both take what notifies from the core (`vox_core::notifications`).
    from `NWPathMonitor`, Linux's from GIO). On the Mac's test VM, with Client Push, a ring came 1.3 s after the call
    started (8 s without it) and a message's notification 0.5 s after it was sent; the network coming back was
    checked without Client Push only.
+9. On Linux a click that started the app (or a desktop search's result) opens its conversation once the account has
+   connected with its list (the core's `AccountDriver::ready_session`). The Mac opens a conversation from its row,
+   which comes with the list; the bridge's requests made while connecting (a conversation's details, its Shared tab)
+   wait the same way. Checked on Linux in the GNOME VM; the Mac's needs a build and a check on the test VM.
 
 ## Settings
 

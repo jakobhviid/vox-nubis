@@ -133,6 +133,10 @@ pub trait AccountPlatform: Send + Sync + 'static {
 /// How long telling the server that this client left a call may take before it counts as unconfirmed.
 pub const LEAVE_DEADLINE: Duration = Duration::from_secs(8);
 
+/// How long [`AccountDriver::ready_session`] waits at most for connecting and the first list: an ordinary request's
+/// deadline, which each of them has.
+pub const READY_WAIT: Duration = talk_api::REQUEST_TIMEOUT;
+
 /// How long one wait on a ringing conversation's chat lasts ([`AccountDriver::follow_ring_chat`]); another follows
 /// while it rings.
 const RING_WAIT: Duration = Duration::from_secs(30);
@@ -166,6 +170,12 @@ struct State {
     session: Option<Session>,
     /// What connecting tries, kept for trying again.
     pending: Option<(Account, Credentials)>,
+    /// A start or a try at connecting is under way: what waits for the session ([`AccountDriver::ready_session`])
+    /// waits for its outcome.
+    connecting: bool,
+    /// The first list of this session has been answered (or failed): the list then holds the account's
+    /// conversations.
+    listed: bool,
     list: AccountList,
     inbox: Inbox,
     fetching_notifications: bool,
@@ -198,6 +208,9 @@ struct Inner {
     signin: watch::Sender<u64>,
     /// Whether the network is up, as the platform last said: each session's [`NetworkWatch`].
     network: watch::Sender<bool>,
+    /// Bumped when connecting comes to an outcome, the first list comes, or the account signs out: what waits in
+    /// [`AccountDriver::ready_session`] looks again.
+    progress: watch::Sender<u64>,
 }
 
 /// The account while it runs. Cheap to clone: every clone is the same driver.
@@ -213,6 +226,8 @@ impl AccountDriver {
         let state = State {
             session: None,
             pending: None,
+            connecting: false,
+            listed: false,
             list: AccountList::default(),
             inbox: Inbox::default(),
             fetching_notifications: false,
@@ -229,7 +244,16 @@ impl AccountDriver {
             status_asked: 0,
             capabilities_asked: 0,
         };
-        let inner = Inner { runtime, platform, credentials, user_agent: user_agent.to_string(), state: Mutex::new(state), signin: watch::channel(0).0, network: watch::channel(true).0 };
+        let inner = Inner {
+            runtime,
+            platform,
+            credentials,
+            user_agent: user_agent.to_string(),
+            state: Mutex::new(state),
+            signin: watch::channel(0).0,
+            network: watch::channel(true).0,
+            progress: watch::channel(0).0,
+        };
         Self { inner: Arc::new(inner) }
     }
 
@@ -280,13 +304,56 @@ impl AccountDriver {
     /// Starts with the credential kept for `account`: connects, or [`AccountEvent::SignInNeeded`] when none is kept
     /// or the store cannot give it.
     pub fn start(&self, account: Account) {
+        self.state().connecting = true;
         let driver = self.clone();
         self.spawn(async move {
             match driver.inner.credentials.load(&account.key()).await {
                 Ok(Some(credentials)) => driver.connect(account, credentials),
-                Ok(None) | Err(_) => driver.tell(vec![AccountEvent::SignInNeeded]),
+                Ok(None) | Err(_) => {
+                    driver.state().connecting = false;
+                    driver.progressed();
+                    driver.tell(vec![AccountEvent::SignInNeeded]);
+                }
             }
         });
+    }
+
+    /// The session, once the connecting under way has come to an outcome and the session's first list is in, so
+    /// what is asked right after a launch or a sign-in (a conversation opened from a notification, its details) goes
+    /// to the server rather than failing as "not connected". At once where there is a session with its list, or
+    /// where nothing is connecting (signed out, or waiting to try again after a failure, which the banner says);
+    /// after [`READY_WAIT`] at most, with what there is then.
+    pub async fn ready_session(&self) -> Option<Session> {
+        let mut progress = self.inner.progress.subscribe();
+        let wait = async {
+            loop {
+                {
+                    let state = self.state();
+                    match &state.session {
+                        Some(session) if state.listed => return Some(session.clone()),
+                        None if !state.connecting => return None,
+                        _ => {}
+                    }
+                }
+                if progress.changed().await.is_err() {
+                    return self.session();
+                }
+            }
+        };
+        match tokio::time::timeout(READY_WAIT, wait).await {
+            Ok(session) => session,
+            Err(_) => self.session(),
+        }
+    }
+
+    /// Whether there is a session and its first list is in: [`AccountDriver::ready_session`] answers at once.
+    pub fn is_ready(&self) -> bool {
+        let state = self.state();
+        state.session.is_some() && state.listed
+    }
+
+    fn progressed(&self) {
+        self.inner.progress.send_modify(|progress| *progress += 1);
     }
 
     /// Signed in (in the browser, or a lab session's credential): the credential is kept in the store, and the
@@ -305,7 +372,11 @@ impl AccountDriver {
     /// Connects with the account's credential: the session, then the list, the notifications, Client Push and the
     /// heartbeat. Failing, the banner says why and it is tried again (`connection`'s rules).
     pub fn connect(&self, account: Account, credentials: Credentials) {
-        self.state().pending = Some((account.clone(), credentials.clone()));
+        {
+            let mut state = self.state();
+            state.pending = Some((account.clone(), credentials.clone()));
+            state.connecting = true;
+        }
         let driver = self.clone();
         self.spawn(async move {
             let user_agent = driver.inner.user_agent.clone();
@@ -327,6 +398,8 @@ impl AccountDriver {
                 {
                     let mut state = self.state();
                     state.session = Some(session.clone());
+                    state.connecting = false;
+                    state.listed = false;
                     state.list.signed_in();
                     state.fetching_notifications = false;
                     state.notifications_again = false;
@@ -334,6 +407,7 @@ impl AccountDriver {
                     state.heartbeat = Heartbeat::new(Instant::now());
                 }
                 self.inner.signin.send_modify(|signin| *signin += 1);
+                self.progressed();
                 self.tell(vec![AccountEvent::Connected]);
                 self.refresh();
                 self.fetch_notifications();
@@ -341,9 +415,13 @@ impl AccountDriver {
                 self.keep_status_alive();
                 return;
             }
-            Err(talk_api::Error::UntrustedCertificate(certificate)) => events.push(AccountEvent::UntrustedCertificate(certificate)),
+            Err(talk_api::Error::UntrustedCertificate(certificate)) => {
+                self.state().connecting = false;
+                events.push(AccountEvent::UntrustedCertificate(certificate));
+            }
             Err(error) => {
                 let mut state = self.state();
+                state.connecting = false;
                 if state.connection.failed(&error) {
                     events.push(AccountEvent::Banner(state.connection.banner()));
                 }
@@ -362,6 +440,7 @@ impl AccountDriver {
                 });
             }
         }
+        self.progressed();
         self.tell(events);
     }
 
@@ -448,12 +527,14 @@ impl AccountDriver {
         let session = {
             let mut state = self.state();
             state.pending = None;
+            state.connecting = false;
             state.network = None;
             state.list = AccountList::default();
             state.inbox = Inbox::default();
             state.session.take()
         };
         self.inner.signin.send_modify(|signin| *signin += 1);
+        self.progressed();
         if let Some(session) = &session {
             let (client, key, credentials) = (session.client.clone(), session.account.key(), self.inner.credentials.clone());
             self.spawn(async move {
@@ -474,11 +555,16 @@ impl AccountDriver {
                 return;
             }
             state.pending = None;
+            state.connecting = false;
             state.network = None;
+            // The list goes with the session, as at Sign Out: shown after the next sign-in (which may be another
+            // account's), its rows would open conversations before that session is there.
+            state.list = AccountList::default();
             state.inbox = Inbox::default();
             state.connection.answered().then(|| state.connection.banner())
         };
         self.inner.signin.send_modify(|signin| *signin += 1);
+        self.progressed();
         let mut events = vec![AccountEvent::SignedOutByServer];
         if let Some(banner) = banner {
             events.insert(0, AccountEvent::Banner(banner));
@@ -535,6 +621,12 @@ impl AccountDriver {
     }
 
     fn list_answered(&self, request: crate::account_list::Request, number: u64, result: talk_api::Result<talk_api::conversations::ConversationList>) {
+        // The first list's answer, whatever it is, ends the wait for the session (`ready_session`); a failed one
+        // leaves the list as it was, with the banner saying why.
+        let first = !std::mem::replace(&mut self.state().listed, true);
+        if first {
+            self.progressed();
+        }
         let fetched = match result {
             Ok(fetched) => fetched,
             Err(error) if error.status() == Some(401) => return self.signed_out_by_server(),
@@ -1312,6 +1404,32 @@ mod tests {
         }
         assert_eq!(*recorder.0.lock().unwrap(), ["Banner(Some(Unreachable))", "ConnectFailed"]);
         assert_eq!(driver.banner(), Some(Banner::Unreachable));
+        driver.sign_out();
+    }
+
+    #[tokio::test]
+    async fn what_waits_for_the_session_hears_how_connecting_ends() {
+        let driver = AccountDriver::new(Handle::current(), Arc::new(Recorder(Mutex::new(Vec::new()))), Arc::new(MemoryCredentials::default()), "test");
+        let soon = Duration::from_secs(1);
+        // Nothing connecting: answered at once.
+        assert!(tokio::time::timeout(soon, driver.ready_session()).await.expect("at once").is_none());
+        // A start with no credential kept ends the wait with the sign-in.
+        let account = Account { server: "http://127.0.0.1:9/".into(), user_id: "alice".into(), ..Default::default() };
+        driver.start(account);
+        assert!(tokio::time::timeout(Duration::from_secs(5), driver.ready_session()).await.expect("ended").is_none());
+        // Connecting that fails ends it too: the banner says why, and the try after the wait is not waited for.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = format!("http://{}/", listener.local_addr().unwrap());
+        drop(listener);
+        let account = Account { server, login_name: "alice".into(), user_id: "alice".into(), display_name: "Alice".into(), trusted_certificates: Vec::new() };
+        driver.connect(account, Credentials { login_name: "alice".into(), app_password: "not-a-real-one".into() });
+        let waiting = tokio::spawn({
+            let driver = driver.clone();
+            async move { driver.ready_session().await }
+        });
+        assert!(tokio::time::timeout(Duration::from_secs(10), waiting).await.expect("ended").unwrap().is_none());
+        assert_eq!(driver.banner(), Some(Banner::Unreachable));
+        assert!(tokio::time::timeout(soon, driver.ready_session()).await.expect("at once while waiting to try again").is_none());
         driver.sign_out();
     }
 

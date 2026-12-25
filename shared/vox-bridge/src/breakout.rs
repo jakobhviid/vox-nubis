@@ -17,7 +17,7 @@ use vox_core::failure::Action;
 use vox_core::i18n::tr;
 
 use crate::account::{Account, AccountEvent};
-use crate::details::not_connected;
+use crate::details::ready_session;
 use crate::failure::worded;
 use crate::{cancellable, BridgeError};
 
@@ -223,7 +223,7 @@ impl Account {
         let Some(mut conversation) = self.driver.conversation(&token) else { return Ok(None) };
         let free = conversation.breakout_room_mode == BreakoutRoomMode::Free && !conversation.participant_type.is_moderator();
         if free {
-            let session = self.driver.session().ok_or_else(not_connected)?;
+            let session = ready_session(&self.driver).await?;
             let asked = token.clone();
             if let Ok(fresh) = cancellable(None, async move { Ok(session.client.conversation(&asked).await?) }).await {
                 conversation = fresh;
@@ -234,7 +234,7 @@ impl Account {
 
     /// Asks a moderator to come to the breakout room, or takes the request back.
     pub async fn set_asking_for_help(&self, token: String, asking: bool) -> Result<(), BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let room = cancellable(None, async move {
             let answer = if asking { session.client.request_assistance(&token).await } else { session.client.reset_assistance(&token).await };
             answer.map_err(|error| worded(Action::AskForHelp, error))
@@ -247,7 +247,7 @@ impl Account {
 
     /// The rooms of `parent` to pick from, picking freely.
     pub async fn breakout_room_choices(&self, parent: String) -> Result<Vec<BreakoutRoom>, BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let rooms = cancellable(None, async move {
             session.client.breakout_rooms(&parent).await.map_err(|error| worded(Action::BreakoutRooms, error))
         })
@@ -260,7 +260,7 @@ impl Account {
 
     /// Picking freely: moves the account into `target`, one of `parent`'s rooms. The room's token, to open.
     pub async fn switch_breakout_room(&self, parent: String, target: String) -> Result<String, BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let joined = cancellable(None, async move {
             session.client.switch_breakout_room(&parent, &target).await.map_err(|error| worded(Action::JoinRoom, error))
         })
@@ -276,7 +276,7 @@ impl Account {
         if self.driver.conversation(&token).is_some() {
             return Ok(());
         }
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let conversation = cancellable(None, async move {
             session.client.conversation(&token).await.map_err(|error| worded(Action::OpenConversation, error))
         })
@@ -289,7 +289,7 @@ impl Account {
 
     /// `parent`'s rooms and who is where, as the server has them now.
     pub async fn breakout_rooms(&self, parent: String) -> Result<BreakoutState, BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let rooms = cancellable(None, async move {
             breakout::fetch(&session.client, &parent).await.map_err(|error| worded(Action::BreakoutRooms, error))
         })
@@ -300,7 +300,7 @@ impl Account {
     /// Makes `amount` rooms filled by `mode`; in manual mode `placed` says who goes where (attendee id to a room's
     /// place, from 0), the rest staying in no room. The amount is kept within Talk's limits.
     pub async fn configure_breakout_rooms(&self, parent: String, mode: RoomMode, amount: u32, placed: HashMap<i64, u32>) -> Result<(), BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let mut draft = Draft::new(mode.into(), amount);
         for (attendee_id, room) in placed {
             draft.assign(attendee_id, Some(room));
@@ -312,7 +312,7 @@ impl Account {
     /// Moves people between the rooms so they are where `placed` says (attendee id to a room's place, from 0; those
     /// not named go to no room), against the rooms as they are now (`vox_core::breakout::BreakoutRooms::changes`).
     pub async fn place_in_breakout_rooms(&self, parent: String, placed: HashMap<i64, u32>) -> Result<(), BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         self.change_rooms(async move {
             let rooms = breakout::fetch(&session.client, &parent).await?;
             let mut draft = Draft::new(rooms.mode, rooms.rooms.len() as u32);
@@ -328,13 +328,13 @@ impl Account {
 
     /// Opens the rooms: participants go to theirs.
     pub async fn start_breakout_rooms(&self, parent: String) -> Result<(), BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         self.change_rooms(async move { session.client.start_breakout_rooms(&parent).await.map(|_| ()) }).await
     }
 
     /// Closes the rooms: everyone is back in the main room.
     pub async fn stop_breakout_rooms(&self, parent: String) -> Result<(), BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         self.change_rooms(async move { session.client.stop_breakout_rooms(&parent).await.map(|_| ()) }).await
     }
 
@@ -344,26 +344,26 @@ impl Account {
         if text.is_empty() {
             return Ok(());
         }
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         self.change_rooms(async move { session.client.broadcast_to_breakout_rooms(&parent, &text).await.map(|_| ()) }).await
     }
 
     /// Removes the rooms, with their messages (closed first: Talk ends the calls in open ones).
     pub async fn remove_breakout_rooms(&self, parent: String) -> Result<(), BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         self.change_rooms(async move { session.client.remove_breakout_rooms(&parent).await.map(|_| ()) }).await
     }
 
     /// Renames a room (a breakout room is a conversation, renamed as any other).
     pub async fn rename_breakout_room(&self, room: String, name: String) -> Result<(), BridgeError> {
         let name = name.trim().to_string();
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         self.change_rooms(async move { session.client.rename_conversation(&room, &name).await.map(|_| ()) }).await
     }
 
     /// Takes a room's request for help as seen.
     pub async fn dismiss_help(&self, room: String) -> Result<(), BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         self.change_rooms(async move { session.client.reset_assistance(&room).await.map(|_| ()) }).await
     }
 }

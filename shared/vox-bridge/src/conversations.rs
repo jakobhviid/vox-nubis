@@ -25,6 +25,7 @@ use vox_core::pictures::EmojiAvatar;
 use vox_core::driver::Session;
 use vox_core::sidebar;
 
+use crate::details::ready_session;
 use crate::account::{Account, AccountEvent, Status};
 use crate::{cancellable, BridgeError};
 
@@ -553,14 +554,14 @@ impl Account {
 
     /// A conversation's picture (`dark`: the dark appearance's), as the server has it.
     pub async fn picture(&self, token: String, dark: bool) -> Result<PictureData, BridgeError> {
-        let Some(session) = self.driver.session() else { return Err(BridgeError::Unreachable { reason: "not connected".into() }) };
+        let session = ready_session(&self.driver).await?;
         let bytes = cancellable(None, async move { Ok(session.client.conversation_avatar(&token, dark).await?) }).await?;
         Ok(PictureData::of(bytes))
     }
 
     /// The account's own picture at `size` pixels (Nextcloud's sizes: 64, 128, 256, 512).
     pub async fn own_picture(&self, size: u32, dark: bool) -> Result<PictureData, BridgeError> {
-        let Some(session) = self.driver.session() else { return Err(BridgeError::Unreachable { reason: "not connected".into() }) };
+        let session = ready_session(&self.driver).await?;
         let user = self.own_user();
         let bytes = cancellable(None, async move { Ok(session.client.user_avatar(&user, size, dark).await?) }).await?;
         Ok(PictureData::of(bytes))
@@ -576,7 +577,7 @@ impl Account {
     /// server's suggestions, and the Clear After choices, as Linux's dialog asks for them. Suggestions the server does
     /// not give leave the list empty.
     pub async fn status_message_form(&self) -> Result<StatusMessageForm, BridgeError> {
-        let Some(session) = self.driver.session() else { return Err(BridgeError::Unreachable { reason: "not connected".into() }) };
+        let session = ready_session(&self.driver).await?;
         if !self.driver.statuses_offered() {
             return Err(talk_api::Error::NotOffered { what: "statuses" }.into());
         }
@@ -602,7 +603,7 @@ impl Account {
     /// follows.
     pub async fn change_status_message(&self, message: String, icon: Option<String>, picked: Option<StatusSuggestion>, clear_choice: u32, clock: Arc<dyn crate::scheduled::LocalClock>) -> Result<(), BridgeError> {
         use vox_core::user_status::{self as core_status, MessageChange};
-        let Some(session) = self.driver.session() else { return Err(BridgeError::Unreachable { reason: "not connected".into() }) };
+        let session = ready_session(&self.driver).await?;
         if !self.driver.statuses_offered() {
             return Err(talk_api::Error::NotOffered { what: "statuses" }.into());
         }
@@ -626,7 +627,7 @@ impl Account {
 
     /// Clear Message: the message and its emoji gone, the status kept. [`AccountEvent::OwnStatus`] follows.
     pub async fn clear_status_message(&self) -> Result<(), BridgeError> {
-        let Some(session) = self.driver.session() else { return Err(BridgeError::Unreachable { reason: "not connected".into() }) };
+        let session = ready_session(&self.driver).await?;
         if !self.driver.statuses_offered() {
             return Err(talk_api::Error::NotOffered { what: "statuses" }.into());
         }

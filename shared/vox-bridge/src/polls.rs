@@ -11,7 +11,7 @@ use vox_core::failure::Action;
 use vox_core::polls;
 
 use crate::account::Account;
-use crate::details::not_connected;
+use crate::details::ready_session;
 use crate::failure::worded;
 use crate::scheduled::refused;
 use crate::{cancellable, BridgeError};
@@ -106,7 +106,7 @@ impl Account {
 impl Account {
     /// A poll as the account may see it now.
     pub async fn poll(&self, token: String, poll_id: i64) -> Result<PollDetails, BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let asked = token.clone();
         let poll = cancellable(None, async move { session.client.poll(&asked, poll_id).await.map_err(|error| worded(Action::ShowPoll, error)) }).await?;
         Ok(PollDetails::of(&poll, self.author_or_moderator(&token, &poll)))
@@ -115,7 +115,7 @@ impl Account {
     /// Votes for `choice` (options by index), replacing an earlier vote. Checked as the server would first, against
     /// the poll as it is now (`vox_core::polls::check_choice`): a refusal comes back in the core's words, unsent.
     pub async fn vote(&self, token: String, poll_id: i64, choice: Vec<u32>) -> Result<PollDetails, BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let asked = token.clone();
         let poll = cancellable(None, async move {
             let poll = session.client.poll(&asked, poll_id).await.map_err(|error| worded(Action::Vote, error))?;
@@ -129,7 +129,7 @@ impl Account {
 
     /// Ends a poll (its author or a moderator): nobody votes any more, and its results show to everyone.
     pub async fn end_poll(&self, token: String, poll_id: i64) -> Result<PollDetails, BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let asked = token.clone();
         let poll = cancellable(None, async move {
             match session.client.close_poll(&asked, poll_id).await.map_err(|error| worded(Action::EndPoll, error))? {
@@ -147,7 +147,7 @@ impl Account {
     /// ([`new_poll_refusal`]).
     pub async fn create_poll(&self, token: String, question: String, options: Vec<String>, anonymous: bool, max_votes: u32) -> Result<(), BridgeError> {
         let poll = polls::new_poll(&question, &options, anonymous, max_votes).map_err(|error| refused(error.words()))?;
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         cancellable(None, async move { session.client.create_poll(&token, &poll).await.map_err(|error| worded(Action::CreatePoll, error)) }).await?;
         log::info!("polls: made a poll with {} options", options.len());
         Ok(())

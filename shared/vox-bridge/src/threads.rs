@@ -15,7 +15,7 @@ use vox_core::rows;
 use vox_core::threads::{self, ThreadList};
 
 use crate::account::Account;
-use crate::details::not_connected;
+use crate::details::ready_session;
 use crate::failure::worded;
 use crate::scheduled::refused;
 use crate::timeline::{Conversation, MessageView};
@@ -86,7 +86,7 @@ impl Account {
     /// opens, with the thread as the server has it now.
     pub async fn can_rename_thread(&self, token: String, thread_id: i64) -> Result<bool, BridgeError> {
         let Some(conversation) = self.driver.conversation(&token) else { return Ok(false) };
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let here = vox_core::allowed::Here::of(&conversation, &session.talk());
         if here.rename_thread(false) {
             return Ok(true);
@@ -109,7 +109,7 @@ impl Account {
             return Err(refused(why));
         }
         let title = title.trim().to_string();
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let (here, own_user) = self.here_and_user(&token, &session);
         let info = cancellable(None, async move {
             session.client.rename_thread(&token, thread_id, &title).await.map_err(|error| worded(Action::RenameThread, error))
@@ -121,7 +121,7 @@ impl Account {
 
     /// The conversation's threads with the newest activity first, for the toolbar's list.
     pub async fn recent_threads(&self, token: String) -> Result<Vec<ThreadItem>, BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let (here, own_user) = self.here_and_user(&token, &session);
         let infos = cancellable(None, async move {
             session.client.recent_threads(&token, RECENT).await.map_err(|error| worded(Action::ShowThread, error))
@@ -134,7 +134,7 @@ impl Account {
 
     /// One thread, for the pane's title and count.
     pub async fn thread(&self, token: String, thread_id: i64) -> Result<ThreadItem, BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let (here, own_user) = self.here_and_user(&token, &session);
         let info = cancellable(None, async move {
             session.client.thread(&token, thread_id).await.map_err(|error| worded(Action::ShowThread, error))
@@ -147,7 +147,7 @@ impl Account {
     /// it ([`thread_start_refusal`]). The new thread's id.
     pub async fn start_thread(&self, token: String, title: String, text: String) -> Result<i64, BridgeError> {
         let first = threads::first_message(&title, &text).map_err(refused)?;
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let sent = cancellable(None, async move {
             session.client.send_message(&token, &first).await.map_err(|error| worded(Action::Send, error))
         })
@@ -159,7 +159,7 @@ impl Account {
     /// Replies in a thread from the thread pane. Nothing is sent for empty text.
     pub async fn reply_in_thread(&self, token: String, thread_id: i64, text: String) -> Result<(), BridgeError> {
         let Some(reply) = threads::reply(thread_id, &text) else { return Ok(()) };
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         cancellable(None, async move { session.client.send_message(&token, &reply).await.map_err(|error| worded(Action::Send, error)) }).await?;
         log::info!("threads: replied in a thread");
         Ok(())

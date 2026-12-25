@@ -36,7 +36,7 @@ use vox_core::i18n::tr;
 use vox_core::settings::NoiseSuppression as Noise;
 
 use crate::account::{Account, AccountEvent, AccountListener};
-use crate::details::not_connected;
+use crate::details::ready_session;
 use crate::video::VideoPicture;
 use crate::{cancellable, runtime, BridgeError};
 
@@ -1077,7 +1077,7 @@ impl Account {
     /// Joins the call of `generation` (from [`Account::begin_call`]). Its updates go to `listener` until it ends. A
     /// join that comes through after the person hung up is left at once, and answers `Cancelled`.
     pub async fn join_call(&self, generation: u64, token: String, request: JoinRequest, listener: Arc<dyn CallListener>, video_sink: Arc<dyn CallVideoSink>) -> Result<Arc<CallSession>, BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let chosen = processing(Noise::parse(&self.settings.get().noise_suppression), request.voice_processing);
         // The layout the conversation's calls had last, and Settings' People Strip, as on Linux.
         let account_key = session.account.key();
@@ -1304,7 +1304,7 @@ impl Account {
 
     /// The call bar's count of a call this client is not in (`GET call/{token}`), without the sessions it left behind.
     pub async fn call_count(&self, token: String) -> Result<CallCount, BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let left_behind = self.driver.calls(|controls| controls.sessions_left_behind(&token));
         cancellable(None, async move {
             let peers = session.client.call_participants(&token).await?;

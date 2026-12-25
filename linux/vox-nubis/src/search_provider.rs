@@ -340,6 +340,17 @@ fn title(window: &Rc<Window>, id: &str) -> Option<String> {
 /// Opens a result in the main window, learned for the words as a pick in Go To is: a conversation, or an empty
 /// composer for someone without a one-to-one.
 fn open(window: &Rc<Window>, id: &str, key: &str) {
+    // A search that launched the app opens its result once the account is connected.
+    if !window.driver.is_ready() {
+        let (id, key) = (id.to_string(), key.to_string());
+        window.window.present();
+        window.when_ready(move |window| open_now(window, &id, &key));
+        return;
+    }
+    open_now(window, id, key);
+}
+
+fn open_now(window: &Rc<Window>, id: &str, key: &str) {
     let Some(session) = window.session() else { return };
     let Some(target) = system::target(id, &session.account.key()) else { return };
     let name = title(window, id);

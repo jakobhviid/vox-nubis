@@ -25,7 +25,7 @@ use vox_core::settings_rows::{rows_on, Page, Platform, SettingId, SettingRow, Sh
 use vox_core::sounds::SoundChoice;
 
 use crate::account::Account;
-use crate::details::not_connected;
+use crate::details::ready_session;
 use crate::failure::worded;
 use crate::{cancellable, BridgeError};
 
@@ -566,7 +566,7 @@ impl Account {
 
 impl Account {
     async fn set_talk_setting(&self, setting: TalkSetting) -> Result<TalkSettings, BridgeError> {
-        let Some(session) = self.driver.session() else { return Err(not_connected()) };
+        let session = ready_session(&self.driver).await?;
         let driver = self.driver.clone();
         cancellable(None, async move {
             session.client.set_talk_setting(setting).await.map_err(|error| worded(vox_core::failure::Action::ChangePreference, error))?;

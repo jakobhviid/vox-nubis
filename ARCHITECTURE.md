@@ -253,7 +253,16 @@ driver only runs them.
   themselves; the network's state; where the credential is kept; the windows. A ring's sound and the notification
   that shows it are Linux's (`sounds`, `gio::Notification`); when it starts and stops is the driver's.
 - **One driver per account,** made once and kept: signing in connects it, signing out stops its loops (each sign-in
-  has a number, and every loop and late answer of an earlier one ends).
+  has a number, and every loop and late answer of an earlier one ends). A sign-in the server ended (a 401) takes the
+  list with it, as Sign Out does, so the next sign-in, perhaps another account's, never shows the old rows before
+  its own session is there.
+- **What is asked while connecting waits for it** (`AccountDriver::ready_session`): right after a launch or a sign-in
+  the session is not there for the moment of a request (the credential read, the capabilities asked), and a request
+  refused then as "not connected" read as "the server cannot be reached". So a request made then (the bridge's, a
+  conversation opened from a notification or a desktop search that started the app) waits for the connecting under
+  way and the session's first list, `READY_WAIT` (30 s) at most, and fails at once only where nothing is connecting:
+  signed out, or waiting to try again after a failure, which the banner says. Waiting costs no timer: the driver
+  tells its waiters when connecting ends, the first list comes or the account signs out.
 - **Tested** by the pure modules' unit tests, the driver's own without a server (the banner, connecting to nothing),
   and `vox-core`'s `driver_contract` against the lab's Nextcloud (connect, the list, the heartbeat, a mention posted
   through Client Push, opening and reading it).

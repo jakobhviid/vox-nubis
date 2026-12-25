@@ -703,7 +703,7 @@ impl Window {
             move |_, _| this.new_conversation()
         ));
         app.add_action(&new_conversation);
-        // Notifications open their conversation.
+        // Notifications open their conversation; one that launched the app, once the account is connected.
         let open = gio::SimpleAction::new("open-conversation", Some(glib::VariantTy::STRING));
         open.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -711,7 +711,7 @@ impl Window {
             move |_, parameter| {
                 if let Some(token) = parameter.and_then(|value| value.get::<String>()) {
                     this.window.present();
-                    this.open_conversation(&token);
+                    this.when_ready(move |this| this.open_conversation(&token));
                 }
             }
         ));
@@ -724,7 +724,7 @@ impl Window {
             move |_, parameter| {
                 if let Some((token, id)) = parameter.and_then(|value| value.get::<(String, i64)>()) {
                     this.window.present();
-                    crate::palette::open_message(&this, &token, id, None);
+                    this.when_ready(move |this| crate::palette::open_message(this, &token, id, None));
                 }
             }
         ));
@@ -737,7 +737,7 @@ impl Window {
             self,
             move |_, parameter| {
                 if let Some(token) = parameter.and_then(|value| value.get::<String>()) {
-                    this.mark_read_here(&token);
+                    this.when_ready(move |this| this.mark_read_here(&token));
                 }
             }
         ));
@@ -1892,6 +1892,27 @@ impl Window {
 
     pub fn session(&self) -> Option<Session> {
         self.driver.session()
+    }
+
+    /// Does `then` once the account is connected with its list: at once when it is, else when the connecting under
+    /// way comes to an outcome (`AccountDriver::ready_session`), so what launched the app (a notification, a search
+    /// result) is not lost to the moment before. Not at all when it ends without a session (signed out, or the server
+    /// not reached, which the banner says).
+    pub fn when_ready(self: &Rc<Self>, then: impl FnOnce(&Rc<Self>) + 'static) {
+        if self.driver.is_ready() {
+            then(self);
+            return;
+        }
+        let driver = self.driver.clone();
+        tasks::run(async move { driver.ready_session().await.is_some() }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |ready| {
+                if ready {
+                    then(&this);
+                }
+            }
+        ));
     }
 
     /// The draft a conversation's row shows: none for the open conversation, whose composer shows it.

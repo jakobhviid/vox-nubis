@@ -569,6 +569,16 @@ pub(crate) fn not_connected() -> BridgeError {
     BridgeError::Unreachable { reason: "not connected".into() }
 }
 
+/// The account's session for a request, waited for while connecting is under way (right after a launch or a
+/// sign-in: `AccountDriver::ready_session`), so the request goes rather than failing as not connected.
+pub(crate) async fn ready_session(driver: &vox_core::driver::AccountDriver) -> Result<vox_core::driver::Session, BridgeError> {
+    if let Some(session) = driver.session().filter(|_| driver.is_ready()) {
+        return Ok(session);
+    }
+    let driver = driver.clone();
+    cancellable(None, async move { driver.ready_session().await.ok_or_else(not_connected) }).await
+}
+
 impl Account {
     /// A change's answer: the conversation settled into the list, or the failure, with the list told either way so
     /// what shows goes back to the server's.
@@ -585,8 +595,8 @@ impl Account {
         }
     }
 
-    fn session_and_conversation(&self, token: &str) -> Result<(vox_core::driver::Session, Conversation), BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+    async fn session_and_conversation(&self, token: &str) -> Result<(vox_core::driver::Session, Conversation), BridgeError> {
+        let session = ready_session(&self.driver).await?;
         let conversation = self.driver.conversation(token).ok_or(BridgeError::Failed { reason: String::new(), kind: crate::failure::FailureKind::NotFound })?;
         Ok((session, conversation))
     }
@@ -625,7 +635,7 @@ impl Account {
 
     /// Makes a change to the conversation; the list follows ([module docs](self)).
     pub async fn change_details(&self, token: String, change: DetailsChange) -> Result<ChangeOutcome, BridgeError> {
-        let (session, old) = self.session_and_conversation(&token)?;
+        let (session, old) = self.session_and_conversation(&token).await?;
         let asked = token.clone();
         let answer = cancellable(None, async move {
             let client = &session.client;
@@ -670,7 +680,7 @@ impl Account {
     /// picture, its middle square, upright, at most 512 pixels wide, uploaded as a PNG
     /// (`vox_core::pictures::square_avatar`, as on Linux).
     pub async fn set_picture(&self, token: String, image: Vec<u8>) -> Result<(), BridgeError> {
-        let (session, _) = self.session_and_conversation(&token)?;
+        let (session, _) = self.session_and_conversation(&token).await?;
         let asked = token.clone();
         let answer = cancellable(None, async move {
             let local = |what: &str| talk_api::Error::Local { what: "reading the picture", source: std::io::Error::other(what.to_string()) };
@@ -685,7 +695,7 @@ impl Account {
     /// Choose Emoji…: one emoji as the conversation's picture, on `colour` (six hex digits, no `#`) or Talk's default
     /// behind it. The server draws it, as Linux's picker sets it; anything but one emoji is refused in Talk's words.
     pub async fn set_emoji_picture(&self, token: String, emoji: String, colour: Option<String>) -> Result<(), BridgeError> {
-        let (session, _) = self.session_and_conversation(&token)?;
+        let (session, _) = self.session_and_conversation(&token).await?;
         let asked = token.clone();
         let colour = colour.map(|colour| colour.trim_start_matches('#').to_ascii_lowercase()).filter(|colour| colour.len() == 6 && colour.bytes().all(|byte| byte.is_ascii_hexdigit()));
         let answer = cancellable(None, async move { session.client.set_emoji_avatar(&asked, emoji.trim(), colour.as_deref()).await.map_err(|error| worded(Action::ChangeSetting, error)) }).await;
@@ -694,7 +704,7 @@ impl Account {
 
     /// Remove Picture: back to the generated picture.
     pub async fn remove_picture(&self, token: String) -> Result<(), BridgeError> {
-        let (session, _) = self.session_and_conversation(&token)?;
+        let (session, _) = self.session_and_conversation(&token).await?;
         let asked = token.clone();
         let answer = cancellable(None, async move { session.client.delete_conversation_avatar(&asked).await.map_err(|error| worded(Action::ChangeSetting, error)) }).await;
         self.settle_or_say(&token, answer).await
@@ -702,7 +712,7 @@ impl Account {
 
     /// Clear History…, once the person said so: every message deleted for everyone.
     pub async fn clear_history(&self, token: String) -> Result<(), BridgeError> {
-        let (session, _) = self.session_and_conversation(&token)?;
+        let (session, _) = self.session_and_conversation(&token).await?;
         let asked = token.clone();
         cancellable(None, async move { session.client.clear_history(&asked).await.map(|_| ()).map_err(|error| worded(Action::ChangeSetting, error)) }).await?;
         self.driver.refresh_fully();
@@ -711,7 +721,7 @@ impl Account {
 
     /// Delete Conversation…, once the person said so: gone for everyone, out of the list at once.
     pub async fn delete_conversation(&self, token: String) -> Result<(), BridgeError> {
-        let (session, _) = self.session_and_conversation(&token)?;
+        let (session, _) = self.session_and_conversation(&token).await?;
         let asked = token.clone();
         cancellable(None, async move { session.client.delete_conversation(&asked).await.map_err(|error| worded(Action::DeleteConversation, error)) }).await?;
         self.driver.gone(&token);
@@ -723,7 +733,7 @@ impl Account {
     /// The participants in the core's order, with what may be done to each, and the banned where the account may see
     /// them.
     pub async fn participants(&self, token: String) -> Result<People, BridgeError> {
-        let (session, conversation) = self.session_and_conversation(&token)?;
+        let (session, conversation) = self.session_and_conversation(&token).await?;
         let offers = Offers::of(&conversation, &session.talk());
         let can_ban = session.talk().has("ban-v1");
         let (participants, bans) = cancellable(None, async move {
@@ -737,7 +747,7 @@ impl Account {
 
     /// Does something to a participant; the list follows.
     pub async fn change_person(&self, token: String, person: Person, change: PersonChange) -> Result<(), BridgeError> {
-        let (session, _) = self.session_and_conversation(&token)?;
+        let (session, _) = self.session_and_conversation(&token).await?;
         let asked = token.clone();
         cancellable(None, async move {
             let client = &session.client;
@@ -761,13 +771,13 @@ impl Account {
 
     /// Lifts a ban.
     pub async fn unban(&self, token: String, ban_id: i64) -> Result<(), BridgeError> {
-        let (session, _) = self.session_and_conversation(&token)?;
+        let (session, _) = self.session_and_conversation(&token).await?;
         cancellable(None, async move { session.client.unban(&token, ban_id).await.map_err(|error| worded(Action::ChangeParticipant, error)) }).await
     }
 
     /// Add People's search, for a conversation: the account and those already in are not offered.
     pub async fn people_picker(&self, token: String) -> Result<Arc<PeoplePicker>, BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let own_user = session.account.user_id.clone();
         let sources = vox_core::people::sources(&session.talk());
         let client = session.client.clone();
@@ -785,14 +795,14 @@ impl Account {
 
     /// A user's picture at `size` pixels (Nextcloud's sizes: 64, 128, 256, 512).
     pub async fn user_picture(&self, user_id: String, size: u32, dark: bool) -> Result<crate::conversations::PictureData, BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let bytes = cancellable(None, async move { Ok(session.client.user_avatar(&user_id, size, dark).await?) }).await?;
         Ok(crate::conversations::PictureData::of(bytes))
     }
 
     /// The Shared tab: the pins that hold now, then each kind's newest items.
     pub async fn shared_overview(&self, token: String) -> Result<SharedOverview, BridgeError> {
-        let (session, _) = self.session_and_conversation(&token)?;
+        let (session, _) = self.session_and_conversation(&token).await?;
         let pins = session.talk().has("pinned-messages");
         let (overview, pinned) = cancellable(None, async move {
             let client = &session.client;
@@ -824,7 +834,7 @@ impl Account {
 
     /// A page of one kind's items, older than `before` (none: the newest).
     pub async fn shared_page(&self, token: String, kind: SharedItemKind, before: Option<i64>) -> Result<SharedPage, BridgeError> {
-        let (session, _) = self.session_and_conversation(&token)?;
+        let (session, _) = self.session_and_conversation(&token).await?;
         let page = cancellable(None, async move {
             session.client.shared_items(&token, kind.talks(), before, PAGE_LIMIT).await.map_err(|error| worded(Action::ShowSharedItems, error))
         })

@@ -16,7 +16,7 @@ use vox_core::failure::Action;
 use vox_core::send_later;
 
 use crate::account::{Account, AccountEvent};
-use crate::details::not_connected;
+use crate::details::ready_session;
 use crate::failure::{worded, FailureKind};
 use crate::{cancellable, BridgeError};
 
@@ -147,7 +147,7 @@ impl Account {
 impl Account {
     /// The messages this account scheduled in the conversation, the soonest first.
     pub async fn scheduled_messages(&self, token: String) -> Result<Vec<ScheduledItem>, BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let mut messages = cancellable(None, async move {
             session.client.scheduled_messages(&token).await.map_err(|error| worded(Action::ShowScheduled, error))
         })
@@ -163,7 +163,7 @@ impl Account {
         if let Some(why) = send_later::change_refusal(&text, send_at, vox_core::now_seconds()) {
             return Err(refused(why));
         }
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let change = ScheduledChange { message: text, send_at, silent: item.silent, thread_title: item.thread_title };
         let changed = cancellable(None, async move {
             session.client.edit_scheduled_message(&token, &item.id, &change).await.map_err(|error| worded(Action::ChangeScheduled, error))
@@ -175,7 +175,7 @@ impl Account {
 
     /// Cancels a scheduled message: it is never sent.
     pub async fn cancel_scheduled(&self, token: String, id: String) -> Result<(), BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         cancellable(None, async move {
             session.client.delete_scheduled_message(&token, &id).await.map_err(|error| worded(Action::ChangeScheduled, error))
         })

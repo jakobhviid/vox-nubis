@@ -17,7 +17,7 @@ use vox_core::failure::Action;
 use vox_core::people::{self, Plan};
 
 use crate::account::{Account, AccountEvent};
-use crate::details::{not_connected, Candidate, PickerAccount, SEARCH_LIMIT};
+use crate::details::{not_connected, ready_session, Candidate, PickerAccount, SEARCH_LIMIT};
 use crate::failure::worded;
 use crate::{cancellable, BridgeError};
 
@@ -95,14 +95,14 @@ impl Account {
 
     /// The open conversations `term` finds (all of them for an empty one), in the server's order.
     pub async fn open_conversations(&self, term: String) -> Result<Vec<JoinableConversation>, BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let found = cancellable(None, async move { Ok(session.client.open_conversations(term.trim()).await?) }).await?;
         Ok(found.iter().map(JoinableConversation::of).collect())
     }
 
     /// Joins an open conversation for good (`vox_core::people::join_open`): its token, to open.
     pub async fn join_open(&self, token: String) -> Result<String, BridgeError> {
-        let session = self.driver.session().ok_or_else(not_connected)?;
+        let session = ready_session(&self.driver).await?;
         let conversation = cancellable(None, async move {
             people::join_open(&session.client, &token).await.map_err(|error| worded(Action::OpenConversation, error))
         })

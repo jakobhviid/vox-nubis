@@ -1007,8 +1007,8 @@ list") and in M2 and M4, for the maintainer to decide.
      the test VM has one audio device and no camera, and shows nothing for the system's effects; on real hardware.
    - **Swipes on a row:** the actions were checked through accessibility; the VM's List ignores a synthetic swipe.
    - **Certificate changed, Client Push's own:** needs an HTTPS account on the lab.
-   Found on the way, not fixed: the first request after a launch or a sign-in can fail as "cannot be reached" (the
-   Shared tab, "Cannot open the conversation"); a ring through Client Push is announced without the caller's name;
+   Found on the way: the first request after a launch or a sign-in failing as "cannot be reached" is in the core
+   sweep (below, "The core sweep"). Not fixed: a ring through Client Push is announced without the caller's name;
    after the server ends a sign-in, the sign-in page's address is empty; the untrusted certificate sheet's server has
    no port; a forward that sent nothing is logged as sent.
 3. **Built: the call window's chat panel on both apps** (M4, "Where a call lives"): the core's rules, Linux's panel,
@@ -2233,6 +2233,21 @@ seconds, whether Preferences were open or not. Checked in the GNOME VM. Still op
 - When built, these change with it: DESIGN.md ("Search", "Keyboard shortcuts"), `docs/mac-design.md` (⌘K in
   "Conversation windows", "The sidebar" and the menu bar; Raise Hand in the Call menu and both key tables), and
   `shortcuts.rs`.
+
+### The core sweep (both apps)
+
+Built (`fix/core-sweep`, December 2026), each checked in the GNOME VM against the lab; the core changed, so **the Mac
+needs a build** and a check on the test VM:
+- **What is asked while connecting waits for the session** (ARCHITECTURE.md, "The account's driver"; SPEC.md,
+  "Updates"): a request made before the account had connected was refused as "not connected", which both apps say
+  as "the server cannot be reached" (the Mac: the Shared tab, "Cannot open the conversation"). The driver's
+  `ready_session` waits for the connecting under way and the first list; the bridge's requests use it, and Linux's
+  notification click, Mark as Read and desktop search did nothing when they started the app, and act once
+  connected. A sign-in the server ended takes the list with it, so the Mac's next sign-in does not show the old rows
+  (and open one) before its session is there. Checked: a conversation opened by `open-conversation` 0.4 s after
+  launch, before and after, 40 s on, and another opened after. Not checked: the Mac (its Shared tab right after a
+  launch, a sign-in after "signed out by the server"); the bridge's synchronous `open_conversation` still refuses
+  without a session, which the cleared list leaves no row to reach.
 
 ### Ringtones (both apps)
 
