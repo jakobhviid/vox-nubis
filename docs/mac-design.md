@@ -137,14 +137,18 @@ The toolbar is unified with the title bar, as Mail's and Messages' are, its butt
 - **Over the sidebar:** New Conversation (`square.and.pencil`) at its trailing end, as Messages and Mail put New
   Message, and the system's sidebar button. The search field sits under it at the top of the sidebar
   (`searchable(placement: .sidebar)`), as in Messages.
-- **Over the conversation:** in the centre, the conversation's picture (26 points) with its name under it in a small
-  glass capsule with a chevron, as Messages on macOS 27 heads a conversation (the maintainer's reference shots,
-  `ref-02` and `ref-03`); a one-to-one's picture carries the other person's presence dot, in the core's roles, a
-  group's none. A click on it opens or closes the details, as Messages' opens the contact's card. The line
-  Linux has in its header subtitle ("5 people · 2 online", a one-to-one's status and message, "In a call") is its
-  tooltip and VoiceOver's value, as Messages shows no subtitle there. The window's title stays the conversation's
-  name (`navigationTitle`), so the Window menu, Mission Control and VoiceOver's window name keep it. At the trailing
-  end, in this order: Threads (a popover of the recent threads); the call group
+- **Over the conversation:** in the centre, the conversation's picture (40 points) and, just under it, touching it,
+  a glass pill with the name (semibold, 13 points, a tertiary chevron after it) and under the name the header's line,
+  smaller (11 points) and secondary: a one-to-one's status message or status, "A call is on". One line is a capsule;
+  two, a rounded rectangle (12 points, continuous corners); both lines are cut at 280 points. This is how Messages
+  heads a conversation, its second line the contact's place (the maintainer's reference shots, `ref-02` and
+  `ref-03`). The unified toolbar is 52 points, shorter than picture and pill: the picture sits in it and the pill
+  hangs below it over the conversation's top, where room is kept for it (`TitleHang`), so the call bar and the first
+  rows sit under it and a click on it still reaches it. A one-to-one's picture carries the other person's presence
+  dot, in the core's roles, a group's none. A click on it opens or closes the details, as Messages' opens the
+  contact's card; its tooltip is Details (⌥⌘I), and VoiceOver hears the line as its value. The window's title stays
+  the conversation's name (`navigationTitle`), so the Window menu, Mission Control and VoiceOver's window name keep
+  it. At the trailing end, in this order: Threads (a popover of the recent threads); the call group
   (Start Audio Call and Start Video Call, which join a call that is on, the call bar below holding the one green
   Join; in the call, a green capsule with the call's length, which shows the call window, and a red Leave Call); then
   Details (`sidebar.trailing`, ⌥⌘I). No More menu: its items are the Conversation menu's and the row's, and a menu of

@@ -356,10 +356,11 @@ The rows behind each are marked **gap** in the tables below.
    rounded rectangle behind picture and name, its name white, as Messages marks a chosen pin (on the Mac grey while
    the list has not the focus, as its rows go). The row menu, VoiceOver's actions and Manual sorting by dragging are
    the same on both.
-12. The Mac's toolbar centres the conversation's picture and name, a click opening the details, as Messages heads a
-   conversation; the subtitle (people, online, a status, "In a call") is its tooltip and VoiceOver's value. Linux's
-   header bar centres the conversation's picture beside the name and the subtitle. On both the picture carries a
-   one-to-one's presence dot from the core's roles (a group's has none).
+12. The Mac's toolbar centres the conversation's picture and under it a glass pill with the name and, under the name,
+   a one-to-one's status message or status or "A call is on", a click opening the details, as Messages heads a
+   conversation; a group's people and who is online are not there (the details have them). Linux's header bar
+   centres the conversation's picture beside the name and the subtitle. On both the picture carries a one-to-one's
+   presence dot from the core's roles (a group's has none).
 13. Both step through the core's `sidebar::step`. Linux: Alt+↑ and Alt+↓, with Shift for the unread ones; the Mac's
    Conversation menu: ⌃Tab and ⌃⇧Tab, ⌥⌘↓ and ⌥⌘↑ for the unread ones.
 14. The Mac's swipe actions (Read or Unread, Archive with its Undo) were checked on the test VM through each row's
@@ -371,8 +372,8 @@ The rows behind each are marked **gap** in the tables below.
    badge on the button, the row one opened kept in Unread and Mentions once read, remembered across launches except
    Archived, a search over everything. Each in its platform's way: Linux a GNOME menu button at the header's end,
    filled as a toggle that is on, the Mac Messages' glass button with its symbols, filled, and View > Show. An open
-   archived conversation has a bar under the toolbar with Unarchive on the Mac, as its title has no subtitle; Linux
-   says "Archived" in the header's subtitle.
+   archived conversation has a bar under the toolbar with Unarchive on the Mac, as its title's second line holds only a
+   status and a call; Linux says "Archived" in the header's subtitle.
 
 ## Search and Go To
 

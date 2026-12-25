@@ -220,7 +220,7 @@ struct ConversationDetail: View {
         .toolbar(id: inOwnWindow ? "conversationWindow" : "conversation") {
             ToolbarItem(id: "title", placement: .principal) {
                 if let row {
-                    ConversationTitle(row: row, subtitle: subtitle(row)) { detailsShown.toggle() }
+                    ConversationTitle(row: row) { detailsShown.toggle() }
                 }
             }
             .sharedBackgroundVisibility(.hidden)
@@ -297,9 +297,24 @@ struct ConversationDetail: View {
             TimelineModel.find(row.token)?.threadRenamed(thread)
         })
     }
+}
+
+/// The toolbar's middle, as Messages' (docs/mac-design.md, "The toolbar and the title"): the conversation's
+/// picture, with a one-to-one's status dot, and just under it, touching it, a glass pill with the name (semibold, a
+/// tertiary chevron after it) and, when there is one, the header's line under the name, smaller and secondary (a status
+/// message or status, a call that is on). One line is a capsule; two, a rounded rectangle. Both lines are cut at 280
+/// points. A click on either shows or hides the details; the line is also VoiceOver's value.
+struct ConversationTitle: View {
+    let row: ConversationRow
+    let action: () -> Void
+
+    static let pictureSize: CGFloat = 40
+    /// How much of the pill lies inside the toolbar: the unified toolbar is 52 points, and the item, as tall as the
+    /// picture, sits in its middle, so the pill's top 8 points are in it and the rest hangs below (`TitleHang`).
+    static let pillInToolbar: CGFloat = 8
 
     /// The header's line: a one-to-one's status message or status; a call that is on.
-    private func subtitle(_ row: ConversationRow) -> String {
+    static func line(_ row: ConversationRow) -> String {
         var parts: [String] = []
         if row.hasCall { parts.append(tr("A call is on", comment: "Under the conversation's name in its toolbar, while its call runs.")) }
         if row.kind == .oneToOne {
@@ -307,38 +322,70 @@ struct ConversationDetail: View {
         }
         return parts.joined(separator: " · ")
     }
+
+    var body: some View {
+        let line = Self.line(row)
+        Button(action: action) {
+            VStack(spacing: -2) {
+                ConversationPicture(row: row, size: Self.pictureSize)
+                    .zIndex(1)
+                TitlePill(row: row, line: line)
+            }
+            .contentShape(.rect)
+            // The toolbar is shorter than picture and pill: the item is as tall as the picture, in the toolbar's
+            // middle, and the pill hangs below it over the conversation's top, as Messages' does.
+            .frame(height: Self.pictureSize, alignment: .top)
+        }
+        .buttonStyle(.plain)
+        .help(tr("Details (⌥⌘I)", comment: "The tooltip of the conversation's name in the toolbar, which shows the details, with its key."))
+        .accessibilityLabel(row.name)
+        .accessibilityValue(line)
+        .accessibilityHint(tr("Shows or hides the details", comment: "What VoiceOver says of the conversation's name in the toolbar."))
+    }
 }
 
-/// The toolbar's middle, as Messages' (docs/mac-design.md, "The toolbar and the title"): the conversation's picture,
-/// with a one-to-one's status dot, and under it its name in a glass capsule with a chevron; a click on either shows or
-/// hides the details. The header's line (a status message, a call that is on) is its tooltip and VoiceOver's value, as
-/// Messages has no line there.
-struct ConversationTitle: View {
+/// The title's pill: the name, semibold, with a tertiary chevron, and the header's line under it when there is one,
+/// smaller and secondary; a capsule for one line, a rounded rectangle for two; as wide as the longer line, to 280
+/// points, then cut, as the toolbar would otherwise squeeze it.
+struct TitlePill: View {
     let row: ConversationRow
-    let subtitle: String
+    let line: String
+
+    static let radius: CGFloat = 12
+
+    var body: some View {
+        let twoLines = !line.isEmpty
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                Text(row.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(.tertiary)
+            }
+            if twoLines {
+                Text(line).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, twoLines ? 5 : 5.5)
+        .glassEffect(.regular.interactive(), in: twoLines
+                     ? AnyShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous)) : AnyShape(Capsule()))
+        .frame(maxWidth: 280)
+        .fixedSize()
+    }
+}
+
+/// Where the toolbar's title hangs below the toolbar (`ConversationTitle`): room at the conversation's top, so the
+/// call bar, the pin bar and the first rows sit under the pill, and a click on the pill there shows or hides the
+/// details as on the rest of the title, the toolbar taking clicks within its own height only.
+struct TitleHang: View {
+    let row: ConversationRow
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            VStack(spacing: 2) {
-                ConversationPicture(row: row, size: 26)
-                HStack(spacing: 3) {
-                    Text(row.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 10).padding(.vertical, 2.5)
-                .glassEffect(.regular.interactive(), in: .capsule)
-                // As wide as the name, to 280 points, then cut: the toolbar would otherwise squeeze it.
-                .frame(maxWidth: 280)
-                .fixedSize()
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .help(subtitle.isEmpty ? tr("Details (⌥⌘I)", comment: "The tooltip of the conversation's name in the toolbar, which shows the details, with its key.") : subtitle)
-        .accessibilityLabel(row.name)
-        .accessibilityValue(subtitle)
-        .accessibilityHint(tr("Shows or hides the details", comment: "What VoiceOver says of the conversation's name in the toolbar."))
+        TitlePill(row: row, line: ConversationTitle.line(row))
+            .hidden()
+            .overlay { Color.clear.contentShape(.rect).onTapGesture(perform: action) }
+            .padding(.top, -ConversationTitle.pillInToolbar)
+            .frame(maxWidth: .infinity)
+            .accessibilityHidden(true)
     }
 }
 
@@ -370,10 +417,11 @@ struct OpenConversation: View {
 
     var body: some View {
         ConversationPane(model: timeline, here: row.here)
-            // A call this client is not in: the bar under the toolbar, with Join; an archived conversation's bar
-            // under it, with Unarchive.
+            // The title's pill hanging below the toolbar; under it, a call this client is not in: the bar with
+            // Join; an archived conversation's bar under that, with Unarchive.
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
+                    TitleHang(row: row) { detailsShown.toggle() }
                     CallBar(row: row)
                     ArchivedBar(row: row)
                 }

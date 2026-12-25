@@ -316,7 +316,7 @@ msgstr ""
 #: mac/VoxNubis/Views/DetailsSheets.swift:217
 #: mac/VoxNubis/Views/DetailsSheets.swift:249
 #: mac/VoxNubis/Views/ForwardSheet.swift:77
-#: mac/VoxNubis/Views/MainWindow.swift:443
+#: mac/VoxNubis/Views/MainWindow.swift:491
 #: mac/VoxNubis/Views/NewConversation.swift:90
 #: mac/VoxNubis/Views/NewConversation.swift:473
 #: mac/VoxNubis/Views/PollSheets.swift:76
@@ -2089,7 +2089,7 @@ msgstr ""
 #: linux/vox-nubis/src/palette.rs:1939
 #: shared/vox-bridge/src/palette.rs:392
 #: mac/VoxNubis/App/VoxNubisApp.swift:32
-#: mac/VoxNubis/Views/MainWindow.swift:436
+#: mac/VoxNubis/Views/MainWindow.swift:484
 msgid "Conversation"
 msgstr ""
 
@@ -4451,13 +4451,13 @@ msgstr ""
 #. the dialog before leaving a conversation.
 #. Below the question before leaving a conversation.
 #: linux/vox-nubis/src/window.rs:1831
-#: mac/VoxNubis/Views/MainWindow.swift:446
+#: mac/VoxNubis/Views/MainWindow.swift:494
 msgid "You can only come back if someone adds you, or it is open to join. Archived instead, it stays yours, out of the list."
 msgstr ""
 
 #. Below the question before leaving a conversation.
 #: linux/vox-nubis/src/window.rs:1833
-#: mac/VoxNubis/Views/MainWindow.swift:447
+#: mac/VoxNubis/Views/MainWindow.swift:495
 msgid "You can only come back if someone adds you, or it is open to join."
 msgstr ""
 
@@ -4468,7 +4468,7 @@ msgstr ""
 
 #. The button in the question before leaving that archives the conversation instead.
 #: linux/vox-nubis/src/window.rs:1841
-#: mac/VoxNubis/Views/MainWindow.swift:440
+#: mac/VoxNubis/Views/MainWindow.swift:488
 msgid "Archive Instead"
 msgstr ""
 
@@ -4476,7 +4476,7 @@ msgstr ""
 #. The button that leaves the conversation, in its question.
 #: linux/vox-nubis/src/window.rs:1843
 #: mac/VoxNubis/Views/CallWindow.swift:282
-#: mac/VoxNubis/Views/MainWindow.swift:438
+#: mac/VoxNubis/Views/MainWindow.swift:486
 #: mac/VoxNubis/Views/MiniWindow.swift:473
 msgid "Leave"
 msgstr ""
@@ -4663,7 +4663,7 @@ msgstr ""
 #: linux/vox-nubis/src/window.rs:3584
 #: linux/vox-nubis/src/window.rs:3721
 #: shared/vox-core/src/conversations.rs:276
-#: mac/VoxNubis/Views/MainWindow.swift:304
+#: mac/VoxNubis/Views/MainWindow.swift:319
 msgid "A call is on"
 msgstr ""
 
@@ -8189,17 +8189,17 @@ msgid "Show Details (⌥⌘I)"
 msgstr ""
 
 #. The tooltip of the conversation's name in the toolbar, which shows the details, with its key.
-#: mac/VoxNubis/Views/MainWindow.swift:338
+#: mac/VoxNubis/Views/MainWindow.swift:340
 msgid "Details (⌥⌘I)"
 msgstr ""
 
 #. What VoiceOver says of the conversation's name in the toolbar.
-#: mac/VoxNubis/Views/MainWindow.swift:341
+#: mac/VoxNubis/Views/MainWindow.swift:343
 msgid "Shows or hides the details"
 msgstr ""
 
 #. The question before leaving a conversation. {name} is its name.
-#: mac/VoxNubis/Views/MainWindow.swift:436
+#: mac/VoxNubis/Views/MainWindow.swift:484
 msgid "Leave {name}?"
 msgstr ""
 
