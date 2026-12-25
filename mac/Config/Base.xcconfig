@@ -4,6 +4,8 @@
 // The version, until mac/build-rust.sh has written the release line's.
 MARKETING_VERSION = 0.0.0
 CURRENT_PROJECT_VERSION = 1
+// The whole version, a beta's suffix included, which the Info.plist's VoxFullVersion carries.
+VOX_FULL_VERSION = 0.0.0
 // The update channel: stable, unless mac/build-rust.sh numbers a beta.
 VOX_CHANNEL = stable
 // Sparkle's public key for the update's signature: Vox Nubis's own Ed25519 key, whose private half signs each disk

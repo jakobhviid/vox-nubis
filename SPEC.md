@@ -21,7 +21,7 @@ here; what is planned is in [ROADMAP.md](ROADMAP.md).
 | Its full name, in stores and package descriptions | Vox Nubis for Nextcloud Talk |
 | App identifier (desktop entry, D-Bus, icon, Mac bundle) | `dev.hviid.VoxNubis` |
 | The Linux program | `vox-nubis` |
-| The version, in the About window and from `vox-nubis --version` (`Vox Nubis 0.1.0`) | The release's, from its tag (AGENTS.md, "Versioning"); 0.0.0 in a build of one's own |
+| The version, in the About window and from `vox-nubis --version` (`Vox Nubis 0.1.0`) | The release's, from its tag (AGENTS.md, "Versioning"); 0.0.0 in a build of one's own. On the Mac, About and Sparkle's window show the whole version (`1.2.0-beta.4`) from the Info.plist's `VoxFullVersion`, as `CFBundleShortVersionString` holds only its numbers; Vox Nubis Dev's ends in `-dev` |
 | User agent, and so the app password's name on the server | `Vox Nubis (<platform>)`, such as `Vox Nubis (Linux)` |
 
 They live in `vox-core`'s `product` module, for every platform. The names are never translated.

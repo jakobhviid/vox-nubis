@@ -2660,6 +2660,14 @@ stays off. A release run from Applications reads the feed on Vox Nubis's page (`
 `mac/Config/Base.xcconfig`, Vox Nubis's own, not Verso's. Vox Nubis Dev updates only from a feed given on its command
 line (`-updateFeed`), so no release ever replaces it.
 
+Sparkle's window names the running copy by its whole version, `1.2.0-beta.3` rather than `1.2.0`, and so does About.
+`CFBundleShortVersionString` holds only the numbers (Apple's rule for it, which keeps the App Store possible), and
+Sparkle's beta channel, not the number, makes a build a beta; so `mac/build-rust.sh` writes the whole version into a
+key of Vox Nubis's own, `VoxFullVersion` (Vox Nubis Dev's ending in `-dev`), the standard user driver's version
+displayer puts it in place of the numbers, and the app menu's About passes it to the system's panel. An update's
+version in that window is the feed's `sparkle:shortVersionString`, already whole. `mac/release.sh` refuses a build
+whose key is not the release's version.
+
 ### Open at Login
 
 Open at Login registers a login item helper with `SMAppService.loginItem`; at login macOS starts the helper, which

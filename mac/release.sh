@@ -10,7 +10,7 @@
 #
 # The version is the release line's (ci/version.sh, which build-rust.sh hands to Xcode), the same as Linux's tarball:
 # a beta's disk image carries the beta's whole version in its name, its app the version without the suffix and the
-# beta channel (build-rust.sh). --unsigned builds the same disk image without signing or notarizing it (a check of the
+# beta channel, and the whole version in VoxFullVersion, which About and Sparkle's window show (build-rust.sh). --unsigned builds the same disk image without signing or notarizing it (a check of the
 # build where no Developer ID certificate is reachable, as over SSH); --not-notarized signs it but skips the notary
 # service, to check the signing on the Mac that built it.
 #
@@ -146,7 +146,7 @@ else
 fi
 
 # What a release must carry, before anything is sent to Apple: the login item helper where SMAppService looks for it,
-# Sparkle's feed and key, and the channel its version says.
+# Sparkle's feed and key, the channel its version says, and its whole version for About and Sparkle's window.
 [ -d "$app" ] || { echo "no $app_name in the build" >&2; exit 1; }
 [ -d "$app/$helper" ] || { echo "$app_name lacks its login item helper ($helper)" >&2; exit 1; }
 [ "$(info CFBundleIdentifier)" = "$identity_id" ] || { echo "$app_name is $(info CFBundleIdentifier), not $identity_id" >&2; exit 1; }
@@ -155,9 +155,10 @@ fi
 channel=stable
 case $version in *-*) channel=beta ;; esac
 [ "$(info VoxUpdateChannel)" = "$channel" ] || { echo "$app_name updates on $(info VoxUpdateChannel), not $channel" >&2; exit 1; }
+[ "$(info VoxFullVersion)" = "$version" ] || { echo "$app_name says it is $(info VoxFullVersion), not $version" >&2; exit 1; }
 architectures=$(lipo -archs "$app/Contents/MacOS/$(info CFBundleExecutable)")
 [ "$architectures" = arm64 ] || { echo "$app_name is built for $architectures, not arm64 alone" >&2; exit 1; }
-echo "$app_name $(info CFBundleShortVersionString) (build $(info CFBundleVersion)), arm64, the $channel channel"
+echo "$app_name $(info VoxFullVersion) (build $(info CFBundleVersion)), arm64, the $channel channel"
 
 if [ "$signed" = yes ]; then
   codesign --verify --deep --strict --verbose=2 "$app"

@@ -130,10 +130,11 @@ python3 -I po/i18n.py apple "$out/Localization"
 # The release line's version, the same as Linux's packages', and the build number, the build's UTC time to the minute
 # (20261223.1435), which rises with every build as Sparkle needs, also between two builds of one version;
 # Config/Base.xcconfig reads them. A beta's version without its suffix (0.2.0 for 0.2.0-beta.1): Apple's version
-# strings are numbers alone, and Sparkle's beta channel, not the number, is what makes a build a beta.
+# strings are numbers alone, and Sparkle's beta channel, not the number, is what makes a build a beta. The whole
+# version goes into the Info.plist's VoxFullVersion, which About and Sparkle's window show (AppVersion.swift).
 marketing=${version%%-*}
 channel=stable
 [ "$version" = "$marketing" ] || channel=beta
-printf 'MARKETING_VERSION = %s\nCURRENT_PROJECT_VERSION = %s\nVOX_CHANNEL = %s\n' "$marketing" "$(date -u +%Y%m%d.%H%M)" "$channel" \
-  > "$out/Version.xcconfig"
+printf 'MARKETING_VERSION = %s\nCURRENT_PROJECT_VERSION = %s\nVOX_CHANNEL = %s\nVOX_FULL_VERSION = %s\n' \
+  "$marketing" "$(date -u +%Y%m%d.%H%M)" "$channel" "$version" > "$out/Version.xcconfig"
 echo "built $out/VoxBridge.xcframework and $out/Generated/vox_bridge.swift ($profile, $version)"

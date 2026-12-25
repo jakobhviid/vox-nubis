@@ -1714,11 +1714,11 @@ server before the next:
         Sparkle's window shows them. Fixed for the next beta: a beta's macOS notes reach back to the last Mac
         release, beta or stable (`ci/release.sh mac`), not only to the last stable one, which there is none of yet.
         1.2.0-beta.2's published notes stay as they are.
-      - **Sparkle names the running copy "1.2.0"**, without "-beta.1", as `CFBundleShortVersionString` holds only the
-        numbers. Decided by the maintainer on 2026-12-25, not built yet: `CFBundleShortVersionString` stays
-        numbers only (Apple's rule, which keeps the App Store possible); the release writes the full version
-        (`1.2.0-beta.3`) into a key of our own in Info.plist, and Sparkle's window (its version display hook) and
-        About show that. Part of the way to 1.2.0 (M3, "The way to 1.2.0").
+      - **Sparkle named the running copy "1.2.0"**, without "-beta.1", as `CFBundleShortVersionString` holds only the
+        numbers. Built as the maintainer decided on 2026-12-25 (ARCHITECTURE.md, "Updates with Sparkle"):
+        `CFBundleShortVersionString` stays numbers only; the whole version is in the Info.plist's `VoxFullVersion`,
+        which Sparkle's window (its version displayer) and About show; on the test VM a Dev build read `1.2.0-dev` in
+        About and in Sparkle's window, offered an update and up to date.
     - **Proven by 1.2.0-beta.3** (2026-12-24): the two fixes above, on the test VM. 1.2.0-beta.2 from `install-release`
       offered 1.2.0-beta.3 with only what changed since 1.2.0-beta.2 in its notes, installed it and relaunched as build
       20261224.2106, where Check for Updates is enabled in the app menu. The first launch after `install-release` still

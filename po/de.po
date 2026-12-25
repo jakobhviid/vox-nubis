@@ -4387,6 +4387,7 @@ msgstr "Tastenkürzel"
 
 #. {app} is Vox Nubis.
 #: linux/vox-nubis/src/window.rs:1567
+#: mac/VoxNubis/App/Updates.swift:96
 msgid "About {app}"
 msgstr ""
 
@@ -7289,7 +7290,7 @@ msgid "{date} at {time}"
 msgstr ""
 
 #. The app menu's item, as Sparkle and macOS apps name it.
-#: mac/VoxNubis/App/Updates.swift:69
+#: mac/VoxNubis/App/Updates.swift:102
 msgid "Check for Updates…"
 msgstr ""
 

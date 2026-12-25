@@ -11,8 +11,9 @@ import VoxCore
 @MainActor
 enum Updates {
     private(set) static var controller: SPUStandardUpdaterController?
-    /// Kept here: the controller holds its delegate weakly.
+    /// Kept here: the controller holds its delegates weakly.
     private static var delegate: UpdateDelegate?
+    private static let userDriverDelegate = UserDriverDelegate()
 
     static var enabled: Bool { controller != nil }
 
@@ -21,7 +22,7 @@ enum Updates {
         guard controller == nil, let feed = feed ?? releaseFeed else { return }
         let delegate = UpdateDelegate(feed: feed)
         self.delegate = delegate
-        controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: delegate, userDriverDelegate: nil)
+        controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: delegate, userDriverDelegate: userDriverDelegate)
         Log.app.info("updates: from \(feed.absoluteString, privacy: .public)")
         if LaunchArguments.current.checkForUpdates {
             controller?.checkForUpdates(nil)
@@ -59,13 +60,45 @@ final class UpdateDelegate: NSObject, SPUUpdaterDelegate {
     }
 }
 
+/// Sparkle's window, which names the running copy by its whole version (`VersionDisplay`). The protocol's other
+/// requirements are the main actor's, so Swift puts the class there; this one is not, and touches no state.
+final class UserDriverDelegate: NSObject, SPUStandardUserDriverDelegate {
+    nonisolated func standardUserDriverRequestsVersionDisplayer() -> (any SUVersionDisplay)? {
+        VersionDisplay()
+    }
+}
+
+/// The versions in Sparkle's window: the running copy's whole version (`AppVersion`, 1.2.0-beta.3) where Sparkle would
+/// show `CFBundleShortVersionString`'s numbers (1.2.0), so a beta is not named as the release it leads to. An update's
+/// is the feed's `sparkle:shortVersionString`, already whole (site/build.py).
+final class VersionDisplay: NSObject, SUVersionDisplay {
+    func formatUpdateVersion(fromUpdate update: SUAppcastItem,
+                             andBundleDisplayVersion inOutBundleDisplayVersion: AutoreleasingUnsafeMutablePointer<NSString>,
+                             withBundleVersion bundleVersion: String) -> String {
+        inOutBundleDisplayVersion.pointee = AppVersion.full as NSString
+        return update.displayVersionString
+    }
+
+    func formatBundleDisplayVersion(_ bundleDisplayVersion: String, withBundleVersion bundleVersion: String,
+                                    matchingUpdate: SUAppcastItem?) -> String {
+        AppVersion.full
+    }
+}
+
 /// Follows the model's observed `updatesOn`: `Updates.enabled` alone is read once, when the menu is built before the
 /// launch has started the updater, and so left Check for Updates dimmed in a release (1.2.0-beta.2).
 struct UpdateCommands: Commands {
     let model: AppModel
 
     var body: some Commands {
-        CommandGroup(after: .appInfo) {
+        // About names the whole version (AppVersion), where the system's panel would read the numbers alone.
+        CommandGroup(replacing: .appInfo) {
+            Button(tr("About {app}", ["app": Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Vox Nubis"],
+                      comment: "{app} is Vox Nubis.")) {
+                NSApp.orderFrontStandardAboutPanel(options: [.applicationVersion: AppVersion.full])
+                NSApp.activate()
+            }
+
             Button(tr("Check for Updates…", comment: "The app menu's item, as Sparkle and macOS apps name it.")) { Updates.controller?.checkForUpdates(nil) }
                 .disabled(!model.updatesOn)
         }

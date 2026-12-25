@@ -36,8 +36,11 @@ settings:
     VOX_URL_SCHEME: vox-nubis
     # The app icon, an Icon Composer document (mac/make-icons.py); Vox Nubis Dev's carries a DEV tag.
     APP_ICON: AppIcon
+    # After the whole version in the Info.plist's VoxFullVersion: Vox Nubis Dev's says it is a build of one's own.
+    VOX_VERSION_SUFFIX: ""
   configs:
     Debug:
+      VOX_VERSION_SUFFIX: -dev
       VOX_IDENTITY: dev.hviid.VoxNubis.Dev
       VOX_APP_NAME: Vox Nubis Dev
       VOX_APP_GROUP: $(TeamIdentifierPrefix)dev.hviid.VoxNubis.Dev
