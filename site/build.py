@@ -124,7 +124,7 @@ def mac_notes(releases):
     def inline(text):
         text = re.sub(r"`([^`]+)`", r"<code>\1</code>", html.escape(text))
         return re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", r'<a href="\2">\1</a>', text)
-    sections, count, seen = [], 0, set()
+    sections, count, seen, builds = [], 0, set(), set()
     for release in releases:
         if count == NOTES_RELEASES:
             break
@@ -136,24 +136,60 @@ def mac_notes(releases):
         blocks = re.split(r"\n\s*\n", found.group(1).strip())[1:] if found else []
         if not found and re.search(r"^## Installing\s*$", body, re.M):
             blocks = re.split(r"\n\s*\n", re.split(r"^## Installing\s*$", body, flags=re.M)[0].strip())
-        if update is None or not blocks:
+        # Stable and its beta are the same build: its notes once, the stable release's (the newer, read first).
+        if update is None or not blocks or update["build"] in builds:
             continue
+        builds.add(update["build"])
         parts = []
         for block in blocks:
             if re.match(r"^Vox Nubis [0-9.]+ \(build [0-9]+\), from [0-9a-f]+\.$", block.strip()):
                 continue
-            lines = [line for line in block.splitlines() if line.strip()]
-            if len(lines) == 1 and lines[0].startswith("### "):
-                parts.append(f"<h4>{inline(lines[0][4:])}</h4>")
-            elif lines and all(line.lstrip().startswith("- ") for line in lines):
-                items = [line.lstrip()[2:] for line in lines if line.lstrip()[2:] not in seen]
-                seen.update(items)
-                if items:
-                    parts.append("<ul>" + "".join(f"<li>{inline(item)}</li>" for item in items) + "</ul>")
-                elif parts and parts[-1].startswith("<h4>"):
-                    parts.pop()
-            elif lines:
-                parts.append(f"<p>{inline(' '.join(lines))}</p>")
+            # A block is read line by line: a heading (`##` or `###`, the stable notes' sections and a beta's
+            # platforms' parts), list items whose text wraps onto indented lines, and paragraphs; a `#` title is the
+            # release's own name, which the section's heading already says.
+            kind, text = None, []
+
+            def flush():
+                if kind == "li":
+                    item = " ".join(text)
+                    if item not in seen:
+                        seen.add(item)
+                        if parts and parts[-1].startswith("<ul>") and parts[-1].endswith("</ul>") and continuing[0]:
+                            parts[-1] = parts[-1][:-5] + f"<li>{inline(item)}</li></ul>"
+                        else:
+                            parts.append(f"<ul><li>{inline(item)}</li></ul>")
+                        continuing[0] = True
+                elif kind == "p":
+                    parts.append(f"<p>{inline(' '.join(text))}</p>")
+                    continuing[0] = False
+
+            continuing = [False]
+            for line in block.splitlines():
+                stripped = line.strip()
+                if not stripped:
+                    continue
+                heading = re.match(r"^(#{1,4}) (.*)$", stripped)
+                if heading:
+                    flush()
+                    kind, text = None, []
+                    continuing[0] = False
+                    if parts and parts[-1].startswith("<h4>"):
+                        parts.pop()
+                    if len(heading.group(1)) > 1:
+                        parts.append(f"<h4>{inline(heading.group(2))}</h4>")
+                elif stripped.startswith("- "):
+                    flush()
+                    kind, text = "li", [stripped[2:]]
+                elif kind and line[:1].isspace():
+                    text.append(stripped)
+                elif kind == "p":
+                    text.append(stripped)
+                else:
+                    flush()
+                    kind, text = "p", [stripped]
+            flush()
+        if parts and parts[-1].startswith("<h4>"):
+            parts.pop()
         marker = f'<section data-sparkle-version="{html.escape(update["build"])}"'
         if any(part.startswith(("<ul>", "<p>")) for part in parts):
             count += 1

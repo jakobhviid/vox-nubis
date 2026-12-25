@@ -39,6 +39,9 @@
 #                                --straight. Both sign the disk image for Sparkle here (ci/sign-mac-update.sh,
 #                                VOX_NUBIS_SPARKLE_KEY, default ~/.config/vox-release/sparkle-ed25519.pem) and push
 #                                the page with the feed to the gh-pages branch, which GitHub Pages serves
+#   ci/release.sh page [--dry-run]
+#                                the page and Sparkle's feed built again from the releases on GitHub and pushed to
+#                                gh-pages, for a change to site/ that should not wait for a release
 #   ci/release.sh vm [BUILD]     the build's tarball (default the latest) unpacked in the GNOME lab VM (GNOME_VM,
 #                                default ind-vox-gnome-1) as tester would, into ~/.local/opt/vox-nubis
 #   ci/release.sh builds         the builds in target/builds, oldest first, and where each was published
@@ -835,7 +838,7 @@ bump_casks() {
 # (its update file read from the build), prints the feed's item for it, and pushes nothing.
 publish_pages() {
   local tag=$1 out=$2 version=$3 build=$4 channel=$5 notes=$6 title=$7 site=$TMPDIR/site releases=$TMPDIR/releases.json
-  local pages remote image
+  local image
   image=$(disk_image_of "$version" "$build")
   gh api "repos/$repository/releases?per_page=30" > "$releases"
   if [ "$dry_run" = yes ]; then
@@ -873,6 +876,13 @@ if not mine:
     sys.exit("the feed has no item for the release")
 print(f"({len(items)} item(s) in the feed)")
 PYTHON
+  push_pages "$site" "The page for $tag"
+}
+
+# The built page in SITE committed to the gh-pages branch as MESSAGE and pushed (`publish`, `page`); a dry run shows
+# what would change and pushes nothing.
+push_pages() {
+  local site=$1 message=$2 pages remote
   remote=$(git remote get-url origin)
   pages=$(mktemp -d)
   if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
@@ -890,15 +900,24 @@ PYTHON
   if git -C "$pages/site" diff --cached --quiet; then
     echo "The page is as it was."
   elif [ "$dry_run" = yes ]; then
-    echo "dry run, would commit the page as \"The page for $tag\" to gh-pages:"
+    echo "dry run, would commit the page as \"$message\" to gh-pages:"
     git -C "$pages/site" diff --cached --stat | sed 's/^/  /'
     echo "dry run, would run: git push origin gh-pages"
   else
-    git -C "$pages/site" commit --quiet --message "The page for $tag"
+    git -C "$pages/site" commit --quiet --message "$message"
     git -C "$pages/site" push --quiet origin gh-pages
-    echo "The page is on gh-pages, for $tag."
+    echo "The page is on gh-pages: $message."
   fi
   rm -rf "$pages"
+}
+
+# The page and the feed built again from the releases as they are on GitHub, and pushed: for a change to site/ that
+# should not wait for the next release (a fix to the update window's notes, say).
+page() {
+  local site=$TMPDIR/site releases=$TMPDIR/releases.json
+  gh api "repos/$repository/releases?per_page=30" > "$releases"
+  python3 -I site/build.py "$releases" "$site"
+  push_pages "$site" "The page, built again at $(git rev-parse --short HEAD)"
 }
 
 publish() {
@@ -1011,5 +1030,6 @@ case "${1:-}" in
   builds) shift; builds "$@" ;;
   check) shift; check "$@" ;;
   layout) shift; layout "$@" ;;
+  page) shift; page "$@" ;;
   *) usage ;;
 esac
