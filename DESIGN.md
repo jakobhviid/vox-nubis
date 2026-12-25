@@ -841,23 +841,25 @@ the desktop are withdrawn. Compact View closes the panel; Back to Full View open
 focus is in the panel, the call window's single keys (M, V, R, L) and Space for push to talk type into the composer
 instead.
 
-**Over video the controls float, and hide**, as FaceTime's do and as the Mac's call window is designed: while
-someone's video or a shared screen is on the stage (one's own corner tile aside), the controls leave the bar under the
-stage and float over the stage's foot in a dark pill, centred, 16 pixels from the stage's foot and sides, GNOME's
-on-screen display (libadwaita's `.osd`, dark in both styles, as the Mac's are its glass; Leave keeps its red, and high
-contrast outlines the buttons on it). There is no strip or fade across the window: the pill brings its own background,
-the light style's stage stays light around the picture, and each line above the pill (live transcription's, the status
-line while it says something, what is shared) is a small pill of its own. The pill fades away three seconds after the
-pointer last moved over the window (`vox_core::call_basics::controls_hide`). The pointer moving, a key, the window
-coming forward, or a line to read (live transcription's, the status line, what is shared) brings it back. It stays
-while the pointer rests on it, while one of its menus is open, while the keyboard is in it (focus that came by Tab or
-another key since the last click, as GTK's own focus ring fades after a few seconds), and while GNOME's screen reader
-is on (Settings, Accessibility; the AT-SPI bus's `ScreenReaderEnabled`, asked each time it would hide). With animations
-off it goes at once. Without video, with the grid's pages or the strip of people under the stage (a tile clicked onto
-the stage, or a shared screen with the strip below: the pill would sit over them; `call_basics::controls_float`) and
-in Compact View the controls sit in the bar under the stage, plain and always shown. While the pill shows, the toasts, one's own corner
-tile where the pill would cover it, and a tile's name where the pill would cover it (its own small dark label, kept
-inside its tile) are lifted above it, and go back to the foot when it hides.
+**Over video the controls float, and hide**, as FaceTime's do and as the Mac's call window is designed: while someone's
+video or a shared screen is on the stage (one's own corner tile aside), the controls leave the bar under the stage and
+float over the stage's foot in a dark pill, centred on the stage alone (beside a strip of people at its side too, so the
+pill and the toasts above it never cover the strip; where the pill would not fit beside the strip, on both together), 16
+pixels from the stage's foot and sides, GNOME's on-screen display (libadwaita's `.osd`, dark in both styles, as the
+Mac's are its glass; Leave keeps its red, and high contrast outlines the buttons on it). There is no strip or fade
+across the window: the pill brings its own background, the light style's stage stays light around the picture, and each
+line above the pill (live transcription's, the status line while it says something, what is shared) is a small pill of
+its own. The pill fades away three seconds after the pointer last moved over the window
+(`vox_core::call_basics::controls_hide`). The pointer moving, a key, the window coming forward, or a line to read (live
+transcription's, the status line, what is shared) brings it back. It stays while the pointer rests on it, while one of
+its menus is open, while the keyboard is in it (focus that came by Tab or another key since the last click, as GTK's own
+focus ring fades after a few seconds), and while GNOME's screen reader is on (Settings, Accessibility; the AT-SPI bus's
+`ScreenReaderEnabled`, asked each time it would hide). With animations off it goes at once. Without video, with the
+grid's pages or the strip of people under the stage (a tile clicked onto the stage, or a shared screen with the strip
+below: the pill would sit over them; `call_basics::controls_float`) and in Compact View the controls sit in the bar
+under the stage, plain and always shown. While the pill shows, the toasts, one's own corner tile where the pill would
+cover it, and a tile's name where the pill would cover it (its own small dark label, kept inside its tile) are lifted
+above it, and go back to the foot when it hides.
 
 Its header's subtitle says one state: Joining, Waiting for Others, Connecting, then the call's length (Reconnecting
 while the HPB is taken up again), Could not join or Ended; the status line under the tiles says why, and what happens

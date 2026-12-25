@@ -3577,6 +3577,7 @@ impl CallWindow {
     /// The toasts, a corner tile at the stage's foot the pill would cover, and the names it would cover sit above the
     /// pill while it shows over video, so none hides under it.
     fn lift_over_controls(&self) {
+        self.centre_on_stage();
         let covered = self.covered();
         let lift = covered.map_or(0, |pill| (self.stage_overlay.height() as f32 - pill.y()).ceil() as i32);
         self.toasts.set_margin_bottom(lift);
@@ -3592,18 +3593,53 @@ impl CallWindow {
         self.lift_names();
     }
 
-    /// What the pill covers of the stage while it shows over video, in the stage's coordinates: centred at the foot,
-    /// [`PILL_MARGIN`] from it, as wide as its widest line. Measured rather than read from its allocation, so it holds
-    /// before the pill is laid out.
+    /// The floating pill and the toasts are centred on the stage alone, never over a strip at its side: what the
+    /// strip takes of the stage's area, from its left and its right edge. Nothing without a strip at the side, and
+    /// nothing while the pill would not fit beside it (a window just wide enough for the strip at the side), where it
+    /// is centred on the whole area as before rather than cut.
+    fn strip_insets(&self) -> (i32, i32) {
+        if self.strip_side.get() != Some(StripSide::Side) || self.stage.visible_child_name().as_deref() != Some("stage") {
+            return (0, 0);
+        }
+        let Some(main) = self.stage_main.compute_bounds(&self.stage_overlay) else { return (0, 0) };
+        let total = self.stage_overlay.width();
+        let left = (main.x().round() as i32).clamp(0, total);
+        let right = (total - (main.x() + main.width()).round() as i32).clamp(0, total - left);
+        let (_, natural_width, _, _) = self.lower.measure(gtk::Orientation::Horizontal, -1);
+        if natural_width > total - left - right - 2 * PILL_MARGIN {
+            return (0, 0);
+        }
+        (left, right)
+    }
+
+    /// Puts the floating pill and the toasts over the stage alone, beside a strip at its side (`strip_insets`).
+    fn centre_on_stage(&self) {
+        let (left, right) = self.strip_insets();
+        let (start, end) = if self.stage_overlay.direction() == gtk::TextDirection::Rtl { (right, left) } else { (left, right) };
+        if self.controls_float.margin_start() != PILL_MARGIN + start || self.controls_float.margin_end() != PILL_MARGIN + end {
+            self.controls_float.set_margin_start(PILL_MARGIN + start);
+            self.controls_float.set_margin_end(PILL_MARGIN + end);
+        }
+        if self.toasts.margin_start() != start || self.toasts.margin_end() != end {
+            self.toasts.set_margin_start(start);
+            self.toasts.set_margin_end(end);
+        }
+    }
+
+    /// What the pill covers of the stage while it shows over video, in the stage's coordinates: centred at the foot of
+    /// the stage alone (`strip_insets`), [`PILL_MARGIN`] from it, as wide as its widest line. Measured rather than read
+    /// from its allocation, so it holds before the pill is laid out.
     fn covered(&self) -> Option<gtk::graphene::Rect> {
         if !self.controls_over.get() || !self.controls_float.reveals_child() || !self.lower.is_visible() {
             return None;
         }
+        let (left, right) = self.strip_insets();
         let (stage_width, stage_height) = (self.stage_overlay.width(), self.stage_overlay.height());
+        let room = stage_width - left - right;
         let (_, natural_width, _, _) = self.lower.measure(gtk::Orientation::Horizontal, -1);
-        let width = natural_width.min((stage_width - 2 * PILL_MARGIN).max(0));
+        let width = natural_width.min((room - 2 * PILL_MARGIN).max(0));
         let (_, height, _, _) = self.lower.measure(gtk::Orientation::Vertical, width);
-        let (x, y) = ((stage_width - width) / 2, stage_height - PILL_MARGIN - height);
+        let (x, y) = (left + (room - width) / 2, stage_height - PILL_MARGIN - height);
         Some(gtk::graphene::Rect::new(x as f32, y as f32, width as f32, height as f32))
     }
 

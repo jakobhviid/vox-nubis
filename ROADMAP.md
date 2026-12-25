@@ -755,6 +755,13 @@ Built (`fix/linux-sweep-8`), each checked in the GNOME VM against the lab with a
   the floating controls, as `.osd` turns `--accent-bg-color` into a translucent white inside the pill. It takes
   libadwaita's named accent colours (`@accent_bg_color`), which follow the system's accent and which `.osd` leaves
   alone. Checked: 4 and 2 unread over a camera's video, the panel opened (gone), 40 s on.
+- **Beside a strip at the side, the floating controls and the toasts are centred on the stage alone** (DESIGN.md,
+  "The call window"; `docs/parity.md`, Calls, note 15), rather than kept under the stage as with the strip below: the
+  pill stays over the picture it belongs to, hides over a shared screen, where room counts most, and never covers the
+  strip. Where the pill would not fit beside the strip it is centred on both together. Checked with a shared screen:
+  At the Side in a 900-wide window and maximized (Automatic), a raised hand's toast, hidden and back 40 s on, then
+  Below (under the stage). Not checked: a window just wide enough for the strip at the side (the fallback), right to
+  left.
 
 ### Drag and drop (GNOME)
 
@@ -2290,8 +2297,6 @@ Compact View, over the stage in a narrow window, Space and the single keys in it
 - Mark Unread and its Undo in one view, seen in the other, are checked by the contract test only.
 - The controls with Live Transcription's button may be wider than the stage beside the panel in a window just over
   880 points; the lab has no transcription service.
-- With the strip at the side, the floating controls are centred on the stage and the strip together, not the stage
-  alone (as before the panel); with the panel open the strip moves under the stage in most windows.
 - After the app was stopped by a signal during a call, the timeline showed "You left the call" twice; a Leave Call
   shows it once. Not looked into.
 The options as they were weighed:

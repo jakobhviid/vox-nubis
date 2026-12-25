@@ -479,7 +479,9 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
    hide by `vox_core::call_basics::controls_hide`, which on Linux also holds them while the pointer rests on the pill.
    Linux's tile names and corner tile lift where the pill would cover them (the seventh Linux sweep). They float only
    where nothing at the stage's foot would sit under them, the grid's pages or the strip of people under the stage
-   (`call_basics::controls_float`); there they sit under the stage.
+   (`call_basics::controls_float`); there they sit under the stage. Beside a strip at the side, Linux centres the pill
+   and its toasts on the stage alone, so they never cover the strip (the eighth Linux sweep); the Mac's call window
+   should do the same when its strip comes (step 12).
 16. Talk offers recording only with the HPB and a recording server; the lab the Mac's test VM uses has the internal
    signaling, so the Mac's consent line and recording state are not checked (Linux's were, on the HPB lab with a
    stand-in recording server).
