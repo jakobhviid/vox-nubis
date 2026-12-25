@@ -658,7 +658,7 @@ impl CallWindow {
                 .build(),
             chat: RefCell::new(None),
             chat_button: gtk::ToggleButton::builder().icon_name("vox-chat-symbolic").css_classes(["circular"]).build(),
-            chat_badge: gtk::Label::builder().css_classes(["call-chat-badge", "numeric"]).halign(gtk::Align::End).valign(gtk::Align::Start).visible(false).can_target(false).accessible_role(gtk::AccessibleRole::Presentation).build(),
+            chat_badge: gtk::Label::builder().css_classes(["unread-badge", "alerting", "call-chat-badge", "numeric"]).halign(gtk::Align::End).valign(gtk::Align::Start).visible(false).can_target(false).accessible_role(gtk::AccessibleRole::Presentation).build(),
             chat_before_compact: std::cell::Cell::new(false),
             beside_told: std::cell::Cell::new(false),
             focus_in_chat_now: std::cell::Cell::new(false),

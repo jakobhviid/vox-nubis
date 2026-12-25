@@ -462,10 +462,10 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 11. Both: the camera's preview and switch, the microphone and its level, the speakers, joining muted, the
    recording's line where the server asks for consent.
 12. A call lives in a window of its own with its chat in a side panel, on both apps (decided 2026-12-25; ROADMAP.md,
-   M4, "Where a call lives, and its chat"). The two views of one open conversation are the core's (ARCHITECTURE.md,
-   "One conversation in two places"). Linux's panel: the Chat button before Leave Call, F9, an unread pill while
-   hidden (DESIGN.md, "The call window"). The Mac's Chat inspector (`docs/mac-design.md`, "The call window") is a
-   later round; the bridge does not carry the two views yet.
+   M4, "Where a call lives, and its chat"). The two views of one open conversation are the core's (ARCHITECTURE.md, "One
+   conversation in two places"). Linux's panel: the Chat button before Leave Call, F9, the list's accent unread capsule
+   on the button while hidden (DESIGN.md, "The call window"). The Mac's Chat inspector (`docs/mac-design.md`, "The call
+   window") is a later round; the bridge does not carry the two views yet.
 13. The Mac takes the cameras AVFoundation lists, by name, with System Default following the system's choice
    (Continuity Camera included); a camera's own encoding is the system's concern. Linux decodes MJPEG and H.264
    cameras itself. Not checked on the Mac: the test VM has no camera (with none, the sheet and the window say "No

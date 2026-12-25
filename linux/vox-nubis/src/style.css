@@ -353,22 +353,15 @@ menubutton.vox-account > button:checked {
   margin-top: -6px;
 }
 
-/* The call window's Chat button's count of unread messages while the panel is hidden: the same small accent pill, on
-   the button's upper end. The pill of controls is an `.osd`, which greys the accent inside it, so the window's own
-   accent is taken from outside it. */
-window {
-  --vox-window-accent-bg: var(--accent-bg-color);
-  --vox-window-accent-fg: var(--accent-fg-color);
-}
-
-.call-chat-badge {
-  background-color: var(--vox-window-accent-bg, var(--accent-bg-color));
-  color: var(--vox-window-accent-fg, var(--accent-fg-color));
-  border-radius: 999px;
+/* The call window's Chat button's count of unread messages while the panel is hidden: the sidebar's accent capsule
+   (`.unread-badge.alerting`), smaller, on the button's upper end. Over video the button sits in the controls' `.osd`
+   pill, which sets `--accent-bg-color` to a translucent white, so the capsule takes libadwaita's named accent colours,
+   which follow the system's accent and which `.osd` leaves alone. */
+.unread-badge.call-chat-badge {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
   font-size: 0.75em;
-  font-weight: bold;
   padding: 0 5px;
-  min-width: 10px;
   margin-top: -4px;
   margin-right: -4px;
 }

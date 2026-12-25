@@ -830,14 +830,16 @@ following from one to the other, the new-messages line in the same place, read m
 (`vox-chat-symbolic`, a speech bubble) is the last but one of the controls, before Leave Call, a toggle that says "Show
 Chat (F9)" or "Hide Chat (F9)"; F9 toggles it, as F9 shows GNOME's side panes (Files, the main window's details), also
 from the panel's composer; Go To has Show Chat and Hide Chat in a call, and the shortcuts window lists F9 under In a
-Call. While the panel is hidden, a small accent pill on the button counts the conversation's unread messages (the list's
-count, "99+" above 99). The panel narrows the stage, so the tiles, the floating controls and the OSD pills stay centred
-on what is left; under 880 pixels it lies over the stage instead, closed by Escape or a click outside, and a window
-narrowed past that closes it, as libadwaita's split views do; widened again, it stays as it was over the stage. Closed
-with the focus in it, the focus goes to the Chat button. While it shows (the window visible, not minimised) the
-conversation alerts nothing, as the conversation open in the main window does, and its alerts already on the desktop are
-withdrawn. Compact View closes the panel; Back to Full View opens it again if it was open. While the focus is in the
-panel, the call window's single keys (M, V, R, L) and Space for push to talk type into the composer instead.
+Call. While the panel is hidden, a small accent capsule on the button counts the conversation's unread messages (the
+list's count, "99+" above 99): the conversation list's alerting capsule, smaller, in the system's accent in both styles,
+over the dark pill of floating controls too. The panel narrows the stage, so the tiles, the floating controls and the
+OSD pills stay centred on what is left; under 880 pixels it lies over the stage instead, closed by Escape or a click
+outside, and a window narrowed past that closes it, as libadwaita's split views do; widened again, it stays as it was
+over the stage. Closed with the focus in it, the focus goes to the Chat button. While it shows (the window visible, not
+minimised) the conversation alerts nothing, as the conversation open in the main window does, and its alerts already on
+the desktop are withdrawn. Compact View closes the panel; Back to Full View opens it again if it was open. While the
+focus is in the panel, the call window's single keys (M, V, R, L) and Space for push to talk type into the composer
+instead.
 
 **Over video the controls float, and hide**, as FaceTime's do and as the Mac's call window is designed: while
 someone's video or a shared screen is on the stage (one's own corner tile aside), the controls leave the bar under the

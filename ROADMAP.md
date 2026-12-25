@@ -748,6 +748,14 @@ Built (`feat/linux-sweep-7`):
   meeting picked over a message (sent as the server's own, `messageIsPredefined`), still so after 40 s, then Clear
   Message. Not checked: the emoji drawn in colour (the VM has no colour emoji font) and Orca on the dialog.
 
+### The eighth Linux sweep (GNOME)
+
+Built (`fix/linux-sweep-8`), each checked in the GNOME VM against the lab with a browser peer, light and dark:
+- **The Chat button's unread count is the list's accent capsule** (DESIGN.md, "The call window"): it read grey over
+  the floating controls, as `.osd` turns `--accent-bg-color` into a translucent white inside the pill. It takes
+  libadwaita's named accent colours (`@accent_bg_color`), which follow the system's accent and which `.osd` leaves
+  alone. Checked: 4 and 2 unread over a camera's video, the panel opened (gone), 40 s on.
+
 ### Drag and drop (GNOME)
 
 What should work, and how. Built, and checked in the GNOME VM with Files, Epiphany and Loupe beside the app, in the
