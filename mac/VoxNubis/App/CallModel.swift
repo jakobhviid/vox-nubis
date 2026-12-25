@@ -154,6 +154,9 @@ final class CallModel {
         if plan.missedGoes {
             UNUserNotificationCenterBridge.withdrawMissed(token)
         }
+        // Begun from the conversation or its call bar while it rings: the core stopped the ring without an end to
+        // tell, so its panel and its notification go here.
+        Notifier.shared.ringEnded(token, missed: nil)
         showWindow()
         if plan.present { return }
         if self.token != nil { tearDown() }

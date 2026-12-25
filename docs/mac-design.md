@@ -1189,7 +1189,8 @@ call bar, the toolbar's capsule, "You are muted" and push to talk are as below; 
   and "Muted" and "Unmuted" said. Not checked: another Space, full screen, resizing from its edges, the setting off,
   the place across launches, VoiceOver on the line's other changes (a share, the end).
 - **The incoming call panel** says "Vox Nubis · Call", and rings with the chosen ringtone (`Ringer`). While the app is in the background, the ring's notification is posted too, silently, so the
-  call waits in Notification Center should the panel be missed; with the app active, the panel alone.
+  call waits in Notification Center should the panel be missed; with the app active, the panel alone. Both go as
+  the ring stops, and when the call is joined another way (the conversation's call button, its call bar).
 - **The camera** sends 360 lines in its own shape and a share 720 lines at 15 a second. Asked for on a Mac with
   none, it stays off and the sheet and the window say "No camera connected"; one that stops by itself says "The camera
   stopped: it may have been unplugged or taken by another app".
