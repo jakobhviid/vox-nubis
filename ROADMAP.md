@@ -470,9 +470,6 @@ activity list, the Interface group, Read and Add and Remove per client are built
     offline index first.
   - *The limits are a first choice* (30 calls a minute, 1000 items in 10 minutes, for all agents together): to adjust
     once real agents use them.
-  - *Checked on the Mac with an account:* the Mac's Read is the core's answer through the bridge, checked there
-    signed out (each tool's answer, Read alone with Allow Using the Window off, the limits, get_state's wait), not yet
-    against a signed-in lab account's conversations, threads, files and a sensitive conversation, as on Linux.
   - *Two log lines in `driver.rs`* still go to the standard error with `eprintln!` (kept out of the store's stage 1,
     which works in that file): to the `log` facade once it is merged.
 - **Act** (its own switch, off): send (into a thread too), react, mark read, set status. Each send confirmed in the
@@ -765,12 +762,13 @@ Built, not yet seen where it matters.
 Seen, not explained, not reproduced. Note the time when it shows and read the logs then.
 
 - **"Cannot reach the server" for about 30 s on the macOS test VM,** after a send, a search, an unarchive or Finder
-  coming forward, with the lab answering at once from Linux. Once a Talk setting too: the Unarchive note's All
-  Messages, answered 40 s after a first sign-in, failed with "the server cannot be reached" (2026-12-25); Settings a
-  minute later and a second account's note worked. The banner shows when the list's refresh fails with no
-  answer at all and goes with the next refresh (every 30 s). The VM reaches the lab through `ssh -R` into this
-  machine's tunnel, one `incus exec` per connection, and that tunnel's log has connections reset after `incus exec`
-  timed out: read `$XDG_RUNTIME_DIR/vox-lab-tunnel/ind-vox-nc-1/8280.log` at the time it shows.
+  coming forward, with the lab answering at once from Linux. Once a Talk setting too: the Unarchive note's All Messages,
+  answered 40 s after a first sign-in, failed with "the server cannot be reached" (2026-12-25); Settings a minute later
+  and a second account's note worked. The banner shows when the list's refresh fails with no answer at all and goes with
+  the next refresh (every 30 s). The VM reaches the lab through `ssh -R` into this machine's tunnel, one `incus exec`
+  per connection, and that tunnel's log has connections reset after `incus exec` timed out: read
+  `$XDG_RUNTIME_DIR/vox-lab-tunnel/ind-vox-nc-1/8280.log` at the time it shows. Once more on 2026-12-25 during the Mac's
+  Read check: `read_thread` answered "cannot reach the server" once, and at once again it worked.
 - (Mac) The reading place, loaded around a message not in the cache, landing some rows off (eight rows once; 20 points
   once on a first round trip).
 - (Mac) Two read markers not sent right after a start; Undo once named "Undo" rather than "Undo Mark Unread"; two

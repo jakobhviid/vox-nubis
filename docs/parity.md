@@ -33,7 +33,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 3 | 9 |
+| Of the built, unchecked | 3 | 8 |
 
 Of the 306 rows, 172 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 28 are **not yet** (a step brings it), 101 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
@@ -881,7 +881,7 @@ holds the protocol, the tools' table and their answers, so both offer the same t
 | `get_log`, secrets and sensitive tokens taken out | Built [3] | Built [3] | on purpose |
 | Sensitive conversations kept from agents | Built | Built | |
 | Titles, messages and names marked as untrusted content | Built | Built | |
-| Read: every conversation, a conversation's messages, search, threads, participants, shared items, without moving a read marker | Built | Built (unchecked) | |
+| Read: every conversation, a conversation's messages, search, threads, participants, shared items, without moving a read marker | Built | Built | |
 | Act: send, react, mark read, set status, each send confirmed | Not built | Not built | not yet (ROADMAP.md, "Vox Nubis for AI agents") |
 | Add and Remove per client, the agents found with their state | Built [4] | Built [4] | |
 | Meetings: a call's transcript, questions answered | Not built | Not built | not yet (ROADMAP.md, "Vox Nubis for AI agents") |
