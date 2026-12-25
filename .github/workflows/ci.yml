@@ -23,11 +23,11 @@ jobs:
           components: clippy
           targets: aarch64-apple-darwin
       - uses: Swatinem/rust-cache@v2
-      - name: Native libraries (libvpx for VP8; cmake builds libopus; meson, ninja and clang the bridge's audio processing; GLib and GStreamer for vox-linux)
+      - name: Native libraries (libvpx for VP8; cmake builds libopus; meson, ninja and clang the bridge's audio processing; GLib, GStreamer and the plugins its tests play through for vox-linux)
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q libvpx-dev cmake meson ninja-build clang libglib2.0-dev libgstreamer1.0-dev \
-            libgstreamer-plugins-base1.0-dev
+            libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good
       - name: clippy (warnings are errors)
         run: cargo clippy --workspace --exclude vox-nubis --all-targets -- -D warnings
       - name: tests
@@ -101,12 +101,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: meson and ninja (the bridge builds Google's audio processing module with them)
         run: brew install meson ninja
-      - name: clippy (warnings are errors) and tests of the portable crates and the bridge
-        run: |
-          cargo clippy -p talk-api -p vox-core -p vox-bridge --all-targets -- -D warnings
-          cargo test -p talk-api -p vox-core -p vox-bridge
       - name: The bridge for Xcode
         run: mac/build-rust.sh debug
+      - name: clippy (warnings are errors) and tests of the portable crates and the bridge
+        # The libvpx mac/build-rust.sh built (vox-call's video links it static, as in the app).
+        run: |
+          vpx=$(dirname "$(dirname "$(ls mac/build/libvpx-*/lib/libvpx.a | head -1)")")
+          export VPX_LIB_DIR="$PWD/$vpx/lib" VPX_INCLUDE_DIR="$PWD/$vpx/include" VPX_VERSION="${vpx##*libvpx-}" VPX_STATIC=1
+          cargo clippy -p talk-api -p vox-core -p vox-bridge --all-targets -- -D warnings
+          cargo test -p talk-api -p vox-core -p vox-bridge
       - name: The app, unsigned
         run: |
           xcodebuild -version
