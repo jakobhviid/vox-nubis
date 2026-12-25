@@ -64,6 +64,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         table.dataSource = self
         table.delegate = self
         table.controller = self
+        table.rotors = RotorKind.allCases.map { NSAccessibilityCustomRotor(label: $0.label, itemSearchDelegate: self) }
         table.setAccessibilityLabel(tr("Messages", context: "heading", comment: "What VoiceOver calls the conversation's list of messages."))
         let menu = NSMenu()
         menu.delegate = self
@@ -1174,7 +1175,7 @@ extension TimelineTable: @preconcurrency QLPreviewPanelDataSource, QLPreviewPane
 
 /// The table: Quick Look's panel controlled from it, Space for Quick Look, and a two-finger swipe to the right on a
 /// message to reply, the row following the fingers a little.
-final class TimelineTableView: NSTableView {
+final class TimelineTableView: NSTableView, @MainActor NSAccessibilityElementLoading {
     weak var controller: TimelineTable?
     private var swipeRow = -1
     private var swipeX: CGFloat = 0
@@ -1182,6 +1183,16 @@ final class TimelineTableView: NSTableView {
     private var swiping = false
 
     override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
+
+    /// VoiceOver's rotors (`TimelineRotors.swift`), made with the table.
+    nonisolated(unsafe) var rotors: [NSAccessibilityCustomRotor] = []
+
+    override func accessibilityCustomRotors() -> [NSAccessibilityCustomRotor] { rotors }
+
+    /// A rotor's item, as VoiceOver goes to it (`TimelineTable.rotorElement`).
+    func accessibilityElement(withToken token: any NSAccessibilityLoadingToken) -> (any NSAccessibilityElementProtocol)? {
+        controller?.rotorElement(token: token)
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()

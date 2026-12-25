@@ -327,7 +327,7 @@ msgstr "Rummene slettes sammen med deres beskeder."
 #: mac/VoxNubis/Views/SettingsWindow.swift:357
 #: mac/VoxNubis/Views/SignInView.swift:124
 #: mac/VoxNubis/Views/ThreadPane.swift:450
-#: mac/VoxNubis/Views/TimelineTable.swift:847
+#: mac/VoxNubis/Views/TimelineTable.swift:848
 msgid "Cancel"
 msgstr "Annuller"
 
@@ -894,7 +894,7 @@ msgstr "Åbn i nyt vindue"
 #: linux/vox-nubis/src/call_window.rs:3017
 #: linux/vox-nubis/src/message.rs:2065
 #: mac/VoxNubis/App/Commands.swift:397
-#: mac/VoxNubis/Views/TimelineTable.swift:767
+#: mac/VoxNubis/Views/TimelineTable.swift:768
 msgid "Unpin"
 msgstr "Frigør"
 
@@ -1547,7 +1547,7 @@ msgstr "Den slettes for alle sammen med sine beskeder."
 #: linux/vox-nubis/src/details.rs:1830
 #: linux/vox-nubis/src/message.rs:2130
 #: mac/VoxNubis/Views/DetailsSheets.swift:19
-#: mac/VoxNubis/Views/TimelineTable.swift:846
+#: mac/VoxNubis/Views/TimelineTable.swift:847
 msgid "Delete"
 msgstr "Slet"
 
@@ -2053,7 +2053,7 @@ msgstr "Gå til beskeden"
 #: mac/VoxNubis/Views/DetailsInspector.swift:708
 #: mac/VoxNubis/Views/PlayerWindow.swift:243
 #: mac/VoxNubis/Views/PlayerWindow.swift:323
-#: mac/VoxNubis/Views/TimelineTable.swift:751
+#: mac/VoxNubis/Views/TimelineTable.swift:752
 msgid "Save As…"
 msgstr "Gem som…"
 
@@ -2076,7 +2076,7 @@ msgstr "Gem som…"
 #: mac/VoxNubis/Views/DetailsInspector.swift:707
 #: mac/VoxNubis/Views/SettingsWindow.swift:207
 #: mac/VoxNubis/Views/SettingsWindow.swift:208
-#: mac/VoxNubis/Views/TimelineTable.swift:748
+#: mac/VoxNubis/Views/TimelineTable.swift:749
 #: mac/VoxNubis/Views/VoiceMessage.swift:32
 #: mac/VoxNubis/Views/VoiceMessage.swift:33
 #: mac/VoxNubis/Views/VoiceMessage.swift:51
@@ -2093,7 +2093,7 @@ msgstr "Afspil"
 #: mac/VoxNubis/Views/DetailsInspector.swift:714
 #: mac/VoxNubis/Views/DetailsInspector.swift:729
 #: mac/VoxNubis/Views/Sidebar.swift:397
-#: mac/VoxNubis/Views/TimelineTable.swift:760
+#: mac/VoxNubis/Views/TimelineTable.swift:761
 msgid "Open in Browser"
 msgstr "Åbn i browser"
 
@@ -2506,7 +2506,7 @@ msgstr "Vis svar"
 #: mac/VoxNubis/App/Commands.swift:378
 #: mac/VoxNubis/Views/TimelineRows.swift:980
 #: mac/VoxNubis/Views/TimelineRows.swift:1035
-#: mac/VoxNubis/Views/TimelineTable.swift:724
+#: mac/VoxNubis/Views/TimelineTable.swift:725
 msgid "Reply"
 msgstr "Svar"
 
@@ -2520,7 +2520,7 @@ msgstr "Svar"
 #: mac/VoxNubis/Views/ThreadPane.swift:238
 #: mac/VoxNubis/Views/TimelineRows.swift:986
 #: mac/VoxNubis/Views/TimelineRows.swift:1044
-#: mac/VoxNubis/Views/TimelineTable.swift:730
+#: mac/VoxNubis/Views/TimelineTable.swift:731
 msgid "Reply in Thread"
 msgstr "Svar i tråd"
 
@@ -2699,7 +2699,7 @@ msgstr "Ikke sendt"
 #: mac/VoxNubis/App/Commands.swift:466
 #: mac/VoxNubis/Views/TimelineRows.swift:780
 #: mac/VoxNubis/Views/TimelineRows.swift:792
-#: mac/VoxNubis/Views/TimelineTable.swift:687
+#: mac/VoxNubis/Views/TimelineTable.swift:688
 msgid "Retry"
 msgstr "Prøv igen"
 
@@ -2711,7 +2711,7 @@ msgstr "Prøv igen"
 #: mac/VoxNubis/App/Commands.swift:468
 #: mac/VoxNubis/Views/TimelineRows.swift:782
 #: mac/VoxNubis/Views/TimelineRows.swift:793
-#: mac/VoxNubis/Views/TimelineTable.swift:693
+#: mac/VoxNubis/Views/TimelineTable.swift:694
 msgid "Discard"
 msgstr "Kassér"
 
@@ -2722,8 +2722,8 @@ msgstr "Kassér"
 #: mac/VoxNubis/App/Commands.swift:395
 #: mac/VoxNubis/Views/ScheduledMessages.swift:80
 #: mac/VoxNubis/Views/TimelineRows.swift:1054
-#: mac/VoxNubis/Views/TimelineTable.swift:688
-#: mac/VoxNubis/Views/TimelineTable.swift:764
+#: mac/VoxNubis/Views/TimelineTable.swift:689
+#: mac/VoxNubis/Views/TimelineTable.swift:765
 msgid "Edit"
 msgstr "Rediger"
 
@@ -2749,14 +2749,14 @@ msgstr "Flere reaktioner"
 #: shared/vox-bridge/src/palette.rs:665
 #: mac/VoxNubis/App/Commands.swift:382
 #: mac/VoxNubis/Views/TimelineRows.swift:1038
-#: mac/VoxNubis/Views/TimelineTable.swift:727
+#: mac/VoxNubis/Views/TimelineTable.swift:728
 msgid "Reply Privately"
 msgstr "Svar privat"
 
 #. A Message menu item: send the message on to another conversation.
 #: linux/vox-nubis/src/message.rs:1990
 #: mac/VoxNubis/App/Commands.swift:388
-#: mac/VoxNubis/Views/TimelineTable.swift:733
+#: mac/VoxNubis/Views/TimelineTable.swift:734
 msgid "Forward…"
 msgstr "Videresend…"
 
@@ -2764,7 +2764,7 @@ msgstr "Videresend…"
 #: linux/vox-nubis/src/message.rs:2011
 #: mac/VoxNubis/App/Commands.swift:110
 #: mac/VoxNubis/Views/TimelineRows.swift:1051
-#: mac/VoxNubis/Views/TimelineTable.swift:759
+#: mac/VoxNubis/Views/TimelineTable.swift:760
 msgid "Copy Link to Message"
 msgstr "Kopier link til besked"
 
@@ -2789,7 +2789,7 @@ msgstr "Fastgør"
 #. A Message menu item: this message and those after it count as unread again.
 #: linux/vox-nubis/src/message.rs:2080
 #: mac/VoxNubis/App/Commands.swift:402
-#: mac/VoxNubis/Views/TimelineTable.swift:770
+#: mac/VoxNubis/Views/TimelineTable.swift:771
 msgid "Mark Unread from Here"
 msgstr "Marker som ulæst herfra"
 
@@ -2816,7 +2816,7 @@ msgstr "Næste uge"
 #. A Message menu submenu: when a notification brings the message back.
 #: linux/vox-nubis/src/message.rs:2097
 #: mac/VoxNubis/App/Commands.swift:405
-#: mac/VoxNubis/Views/TimelineTable.swift:773
+#: mac/VoxNubis/Views/TimelineTable.swift:774
 msgid "Remind Me"
 msgstr "Påmind mig"
 
@@ -2828,7 +2828,7 @@ msgstr "Påmindelsen er sat"
 #: linux/vox-nubis/src/message.rs:2124
 #: mac/VoxNubis/App/Commands.swift:425
 #: mac/VoxNubis/Views/TimelineRows.swift:1057
-#: mac/VoxNubis/Views/TimelineTable.swift:783
+#: mac/VoxNubis/Views/TimelineTable.swift:784
 msgid "Delete…"
 msgstr "Slet…"
 
@@ -2838,7 +2838,7 @@ msgstr "Slet besked?"
 
 #. Below the question before a message is deleted.
 #: linux/vox-nubis/src/message.rs:2129
-#: mac/VoxNubis/Views/TimelineTable.swift:845
+#: mac/VoxNubis/Views/TimelineTable.swift:846
 msgid "It is deleted for everyone in the conversation."
 msgstr "Den slettes for alle i samtalen."
 
@@ -6977,7 +6977,7 @@ msgstr "Kameraet stoppede: det kan være taget ud eller i brug i en anden app"
 #: mac/VoxNubis/Views/DetailsInspector.swift:680
 #: mac/VoxNubis/Views/DetailsInspector.swift:709
 #: mac/VoxNubis/Views/PlayerWindow.swift:241
-#: mac/VoxNubis/Views/TimelineTable.swift:750
+#: mac/VoxNubis/Views/TimelineTable.swift:751
 msgid "Save to Downloads"
 msgstr "Gem i Overførsler"
 
@@ -7112,13 +7112,13 @@ msgstr "Besked"
 
 #. A Message menu item: give the message an emoji.
 #: mac/VoxNubis/App/Commands.swift:391
-#: mac/VoxNubis/Views/TimelineTable.swift:740
+#: mac/VoxNubis/Views/TimelineTable.swift:741
 msgid "Add Reaction…"
 msgstr "Tilføj reaktion…"
 
 #. A Message menu item: keep the message at the top of the conversation for every participant.
 #: mac/VoxNubis/App/Commands.swift:397
-#: mac/VoxNubis/Views/TimelineTable.swift:767
+#: mac/VoxNubis/Views/TimelineTable.swift:768
 msgid "Pin for Everyone"
 msgstr "Fastgør for alle"
 
@@ -7127,7 +7127,7 @@ msgstr "Fastgør for alle"
 #: mac/VoxNubis/Views/DetailsInspector.swift:678
 #: mac/VoxNubis/Views/DetailsInspector.swift:703
 #: mac/VoxNubis/Views/DetailsInspector.swift:707
-#: mac/VoxNubis/Views/TimelineTable.swift:752
+#: mac/VoxNubis/Views/TimelineTable.swift:753
 msgid "Quick Look"
 msgstr "Kvikvis"
 
@@ -7138,7 +7138,7 @@ msgstr "Kvikvis"
 #: mac/VoxNubis/Views/PlayerWindow.swift:247
 #: mac/VoxNubis/Views/PlayerWindow.swift:248
 #: mac/VoxNubis/Views/PlayerWindow.swift:316
-#: mac/VoxNubis/Views/TimelineTable.swift:753
+#: mac/VoxNubis/Views/TimelineTable.swift:754
 msgid "Open With"
 msgstr "Åbn med"
 
@@ -7149,7 +7149,7 @@ msgstr "Ingen fil"
 
 #. A Message menu item, as macOS names it: shares the message's text or files with another app.
 #: mac/VoxNubis/App/Commands.swift:446
-#: mac/VoxNubis/Views/TimelineTable.swift:834
+#: mac/VoxNubis/Views/TimelineTable.swift:835
 msgid "Share…"
 msgstr "Del…"
 
@@ -7805,7 +7805,7 @@ msgstr "Åbn afstemningen"
 #. A poll message's menu item: opens the poll's sheet.
 #: mac/VoxNubis/Views/DetailsInspector.swift:724
 #: mac/VoxNubis/Views/TimelineRows.swift:1047
-#: mac/VoxNubis/Views/TimelineTable.swift:736
+#: mac/VoxNubis/Views/TimelineTable.swift:737
 msgid "Open Poll"
 msgstr "Åbn afstemning"
 
@@ -7945,7 +7945,7 @@ msgstr "Lydfil {name}"
 #. The dimmed item of Open With when no app opens the file.
 #: mac/VoxNubis/Views/PlayerWindow.swift:280
 #: mac/VoxNubis/Views/PlayerWindow.swift:320
-#: mac/VoxNubis/Views/TimelineTable.swift:801
+#: mac/VoxNubis/Views/TimelineTable.swift:802
 msgid "No Apps"
 msgstr "Ingen apps"
 
@@ -8312,7 +8312,7 @@ msgstr[1] "{title}, {count} ulæste"
 #. The sidebar's search: the heading over the messages found.
 #. What VoiceOver calls the conversation's list of messages.
 #: mac/VoxNubis/Views/Sidebar.swift:229
-#: mac/VoxNubis/Views/TimelineTable.swift:67
+#: mac/VoxNubis/Views/TimelineTable.swift:68
 msgctxt "heading"
 msgid "Messages"
 msgstr "Beskeder"
@@ -8408,6 +8408,36 @@ msgstr "Hvad handler den om?"
 msgid "The first message"
 msgstr "Den første besked"
 
+#. A VoiceOver rotor in the timeline: goes from message to message.
+#: mac/VoxNubis/Views/TimelineRotors.swift:15
+msgctxt "rotor"
+msgid "Messages"
+msgstr "Beskeder"
+
+#. A VoiceOver rotor in the timeline: goes through the messages below the New Messages line.
+#: mac/VoxNubis/Views/TimelineRotors.swift:16
+msgctxt "rotor"
+msgid "Unread"
+msgstr "Ulæste"
+
+#. A VoiceOver rotor in the timeline: goes through the messages that mention you.
+#: mac/VoxNubis/Views/TimelineRotors.swift:17
+msgctxt "rotor"
+msgid "Mentions"
+msgstr "Omtaler"
+
+#. A VoiceOver rotor in the timeline: goes through the messages with a link.
+#: mac/VoxNubis/Views/TimelineRotors.swift:18
+msgctxt "rotor"
+msgid "Links"
+msgstr "Links"
+
+#. A VoiceOver rotor in the timeline: goes through the messages with a file or picture.
+#: mac/VoxNubis/Views/TimelineRotors.swift:19
+msgctxt "rotor"
+msgid "Files"
+msgstr "Filer"
+
 #. The top of the timeline while older messages load.
 #: mac/VoxNubis/Views/TimelineRows.swift:63
 msgid "Loading messages…"
@@ -8469,38 +8499,38 @@ msgstr "Åbn tråden ved siden af samtalen"
 
 #. A message's menu item: copies its text.
 #: mac/VoxNubis/Views/TimelineRows.swift:1050
-#: mac/VoxNubis/Views/TimelineTable.swift:690
-#: mac/VoxNubis/Views/TimelineTable.swift:757
+#: mac/VoxNubis/Views/TimelineTable.swift:691
+#: mac/VoxNubis/Views/TimelineTable.swift:758
 msgid "Copy"
 msgstr "Kopier"
 
 #. A message's menu item for one of its files. {name} is the file's name.
-#: mac/VoxNubis/Views/TimelineTable.swift:748
+#: mac/VoxNubis/Views/TimelineTable.swift:749
 msgid "Play “{name}”"
 msgstr "Afspil “{name}”"
 
 #. A message's menu item for one of its files. {name} is the file's name.
-#: mac/VoxNubis/Views/TimelineTable.swift:750
+#: mac/VoxNubis/Views/TimelineTable.swift:751
 msgid "Save “{name}” to Downloads"
 msgstr "Gem “{name}” i Overførsler"
 
 #. A message's menu item for one of its files. {name} is the file's name.
-#: mac/VoxNubis/Views/TimelineTable.swift:751
+#: mac/VoxNubis/Views/TimelineTable.swift:752
 msgid "Save “{name}” As…"
 msgstr "Gem “{name}” som…"
 
 #. A message's menu item for one of its files. {name} is the file's name.
-#: mac/VoxNubis/Views/TimelineTable.swift:752
+#: mac/VoxNubis/Views/TimelineTable.swift:753
 msgid "Quick Look “{name}”"
 msgstr "Kvikvis “{name}”"
 
 #. A message's menu item for one of its files: a submenu of apps. {name} is the file's name.
-#: mac/VoxNubis/Views/TimelineTable.swift:753
+#: mac/VoxNubis/Views/TimelineTable.swift:754
 msgid "Open “{name}” With"
 msgstr "Åbn “{name}” med"
 
 #. The question before a message is deleted.
-#: mac/VoxNubis/Views/TimelineTable.swift:844
+#: mac/VoxNubis/Views/TimelineTable.swift:845
 msgid "Delete this message?"
 msgstr "Slet denne besked?"
 
