@@ -772,10 +772,8 @@ Built (`fix/linux-sweep-8`), each checked in the GNOME VM against the lab with a
   message, its file name quoted as text. Forward… and a drag of the player onto a row, for a voice message another
   user sent through Talk's attachments (read only), say "voice.mp3 was not shared: its owner does not let it be
   shared." and send nothing; Forward… of one with a caption sends the caption and says the file was not shared.
-  Left open from it:
-  - **A drag elsewhere on a file's bubble forwards the message's text,** for a file with no caption its name alone
-    ("Forwarded from Ben: > voice.mp3"), as DESIGN.md has it for any message. Recommend: for a message that is only a
-    file, the bubble's drag is the file's, as Messages drags a file's bubble; a small change in `message.rs`.
+  Left open from it, and built in the core sweep ("The core sweep (both apps)", M3): a drag elsewhere on a bubble
+  that is only a file forwarded its name as quoted text.
 
 ### Drag and drop (GNOME)
 
@@ -2256,6 +2254,12 @@ needs a build** and a check on the test VM:
   missed call 40 s on named cs1-ben; a call started alone still named its caller. Not checked: the Mac (the
   sequence it saw, a ring 1.3 s after the call started, was not reproduced as such: in the lab Talk writes "started a
   call" before the call shows in the list, and a fresh call's ring named its caller with Client Push too).
+- **Linux: a bubble that is only a file drags as the file** (DESIGN.md, "Drag and drop"; the eighth Linux sweep's
+  open item): a drag elsewhere on it forwarded "Forwarded from Ben: > quarter.txt" as text. Checked with two files a
+  lab user shared into a group, dragged by the bubble's foot onto a one-to-one's row: the shareable one was shared
+  ("Shared quarter.txt in cs1-ben"), the read-only one said "private-notes.txt was not shared: its owner does not let
+  it be shared." and sent nothing (the chat read back 40 s on), and a text message's bubble still forwarded its text.
+  The Mac drags a file by its card alone; not changed there.
 
 ### Ringtones (both apps)
 

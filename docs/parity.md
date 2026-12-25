@@ -252,7 +252,7 @@ The rows behind each are marked **gap** in the tables below.
    as a drop on its composer does (files sent, a link or text put in the message field). The Mac drags a message
    from the room beside its bubble, a file by its card, a voice message by its length; dragging on the waveform
    moves the playing place instead. Linux drags a voice message by its player, a file by its card, the message from
-   elsewhere on its bubble.
+   elsewhere on its bubble, and a bubble that is only a file as that file.
 
 ## Conversations
 

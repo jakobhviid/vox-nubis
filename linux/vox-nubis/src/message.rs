@@ -76,23 +76,25 @@ fn drag_message(view: &Rc<ConversationView>, widget: &impl IsA<gtk::Widget>, mes
         gdk::ContentProvider::for_value(&text.to_value()),
     ]);
     let source = gtk::DragSource::builder().actions(gdk::DragAction::COPY).build();
-    // A drag that starts on a link card, a file, a voice message's player or a picture in the bubble is theirs, not
-    // the message's.
-    source.connect_prepare(move |source, x, y| {
-        let bubble = source.widget()?;
-        let mut picked = bubble.pick(x, y, gtk::PickFlags::DEFAULT);
-        while let Some(widget) = picked {
-            if widget == bubble {
-                break;
-            }
-            if ["link-card", "file-card", "voice-player"].iter().any(|class| widget.has_css_class(class)) || widget.is::<gtk::Picture>() {
-                return None;
-            }
-            picked = widget.parent();
-        }
-        Some(content.clone())
-    });
+    source.connect_prepare(move |source, x, y| (!starts_on_a_part(source, x, y)).then(|| content.clone()));
     widget.add_controller(source);
+}
+
+/// Whether a drag on a bubble starts on a link card, a file, a voice message's player or a picture in it, whose own
+/// drag it is rather than the bubble's.
+fn starts_on_a_part(source: &gtk::DragSource, x: f64, y: f64) -> bool {
+    let Some(bubble) = source.widget() else { return false };
+    let mut picked = bubble.pick(x, y, gtk::PickFlags::DEFAULT);
+    while let Some(widget) = picked {
+        if widget == bubble {
+            return false;
+        }
+        if ["link-card", "file-card", "voice-player"].iter().any(|class| widget.has_css_class(class)) || widget.is::<gtk::Picture>() {
+            return true;
+        }
+        picked = widget.parent();
+    }
+    false
 }
 
 /// A file or picture dragged: to another conversation it is shared there; to another app it is the file itself,
@@ -100,35 +102,47 @@ fn drag_message(view: &Rc<ConversationView>, widget: &impl IsA<gtk::Widget>, mes
 fn drag_file(view: &Rc<ConversationView>, widget: &impl IsA<gtk::Widget>, file: &FileRef) {
     let source = gtk::DragSource::builder().actions(gdk::DragAction::COPY).build();
     let (view, file) = (Rc::downgrade(view), file.clone());
-    source.connect_prepare(move |_, _, _| {
-        let view = view.upgrade()?;
-        let passed = Passed::File { from: view.token.clone(), path: file.path.clone(), name: file.name.clone(), shareable: file.can_share() };
-        let mut providers = vec![gdk::ContentProvider::for_bytes(PASSED_MIME, &glib::Bytes::from_owned(passed.encode().into_bytes()))];
-        if file.size.unwrap_or(0) <= DRAG_FETCH_LIMIT {
-            let folder = view.store.dragged_folder().join(&file.id);
-            let local = folder.join(&file.name);
-            if !local.exists() {
-                let (client, user, source_path, target) = (view.session.client.clone(), view.own_user().to_string(), file.path.clone(), local.clone());
-                tasks::runtime().spawn(async move {
-                    let _ = tokio::fs::create_dir_all(&folder).await;
-                    let partial = target.with_extension("partial");
-                    if let Ok(mut writer) = tokio::fs::File::create(&partial).await {
-                        if client.download_to(&user, &source_path, &mut writer, |_| {}).await.is_ok() {
-                            let _ = tokio::fs::rename(&partial, &target).await;
-                        } else {
-                            let _ = tokio::fs::remove_file(&partial).await;
-                        }
-                    }
-                });
-            }
-            let list = gdk::FileList::from_array(&[gtk::gio::File::for_path(&local)]);
-            providers.push(gdk::ContentProvider::for_value(&list.to_value()));
-        } else if let Some(link) = &file.link {
-            providers.push(gdk::ContentProvider::for_value(&link.to_value()));
-        }
-        Some(gdk::ContentProvider::new_union(&providers))
-    });
+    source.connect_prepare(move |_, _, _| file_content(&view.upgrade()?, &file));
     widget.add_controller(source);
+}
+
+/// A bubble that is only a file drags as the file wherever the drag starts on it, as a file's bubble does in
+/// Messages; its card, player or picture keep their own drags.
+fn drag_bubble_file(view: &Rc<ConversationView>, bubble: &gtk::Box, file: &FileRef) {
+    let source = gtk::DragSource::builder().actions(gdk::DragAction::COPY).build();
+    let (view, file) = (Rc::downgrade(view), file.clone());
+    source.connect_prepare(move |source, x, y| if starts_on_a_part(source, x, y) { None } else { file_content(&view.upgrade()?, &file) });
+    bubble.add_controller(source);
+}
+
+/// What a dragged file carries: the file for another conversation, withheld there where its owner did not let it be
+/// shared on, and the file itself (or its link) for another app.
+fn file_content(view: &Rc<ConversationView>, file: &FileRef) -> Option<gdk::ContentProvider> {
+    let passed = Passed::File { from: view.token.clone(), path: file.path.clone(), name: file.name.clone(), shareable: file.can_share() };
+    let mut providers = vec![gdk::ContentProvider::for_bytes(PASSED_MIME, &glib::Bytes::from_owned(passed.encode().into_bytes()))];
+    if file.size.unwrap_or(0) <= DRAG_FETCH_LIMIT {
+        let folder = view.store.dragged_folder().join(&file.id);
+        let local = folder.join(&file.name);
+        if !local.exists() {
+            let (client, user, source_path, target) = (view.session.client.clone(), view.own_user().to_string(), file.path.clone(), local.clone());
+            tasks::runtime().spawn(async move {
+                let _ = tokio::fs::create_dir_all(&folder).await;
+                let partial = target.with_extension("partial");
+                if let Ok(mut writer) = tokio::fs::File::create(&partial).await {
+                    if client.download_to(&user, &source_path, &mut writer, |_| {}).await.is_ok() {
+                        let _ = tokio::fs::rename(&partial, &target).await;
+                    } else {
+                        let _ = tokio::fs::remove_file(&partial).await;
+                    }
+                }
+            });
+        }
+        let list = gdk::FileList::from_array(&[gtk::gio::File::for_path(&local)]);
+        providers.push(gdk::ContentProvider::for_value(&list.to_value()));
+    } else if let Some(link) = &file.link {
+        providers.push(gdk::ContentProvider::for_value(&link.to_value()));
+    }
+    Some(gdk::ContentProvider::new_union(&providers))
 }
 
 /// A link dragged out: its address, as a link and as text.
@@ -827,6 +841,8 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
         bubble.append(&quote(view, parent));
     }
     let mut text_label = None;
+    // A bubble that is nothing but a file: its drag is the file's.
+    let mut only_file = None;
     // The text, where it is the bubble's last part: its foot goes after its last line where it fits (`TrailingFoot`).
     let mut trailing = None;
     if message.is_deleted() {
@@ -856,6 +872,9 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
         text_label = label.clone();
         let files = message.files();
         let media_only = label.is_none() && files.len() == 1 && crate::heif::shows_as_picture(&files[0]);
+        if label.is_none() && files.len() == 1 && message.poll_id().is_none() {
+            only_file = files.first().cloned();
+        }
         for file in files {
             if vox_core::playing::voice_message(&message.message_type, &file) {
                 bubble.append(&voice_player(view, &file));
@@ -905,7 +924,10 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
         None => bubble.append(&foot),
     }
     if !message.is_deleted() {
-        drag_message(view, &bubble, message);
+        match &only_file {
+            Some(file) => drag_bubble_file(view, &bubble, file),
+            None => drag_message(view, &bubble, message),
+        }
     }
     let actions = hover_actions(view, message, own, text_label.as_ref());
     column.append(&bubble_line(&bubble, &actions, own));
