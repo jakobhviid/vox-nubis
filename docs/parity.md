@@ -585,8 +585,10 @@ Both take what notifies from the core (`vox_core::notifications`).
    starts: macOS's voice processing for the first two (with RNNoise after it for the second), AEC3 with WebRTC's or
    no noise suppression for the others. Linux has Echo Cancellation and Noise Suppression as switches.
 5. Push to talk on the Mac is ⌥Space held in the call window, always there; the catalog's switch is Linux's only.
-6. Not offered in the Flatpak (ARCHITECTURE.md, "The app icon's choice"). The Mac's offers Grey and Sky, each in the
-   light and dark appearance, in the Dock while it runs (`docs/mac-design.md`, "Settings").
+6. Not offered in the Flatpak (ARCHITECTURE.md, "The app icon's choice"). Both choose one icon for the light
+   appearance and one for the dark. Linux's are its four drawings (on a tile or without, by day or by night); the
+   Mac's are its designs, Grey and Sky, each by day or by night, in the Dock while it runs (`docs/mac-design.md`,
+   "Settings"): its tile-less clouds would sit on macOS's grey tile.
 7. Linux has none (`LANGUAGE` chooses; ROADMAP.md, "Translations"); the Mac follows macOS's per-app language (System
    Settings, Language & Region, Applications).
 8. The Mac says whether macOS allows its notifications, with Open Notification Settings…; the switch is the system's.
@@ -784,8 +786,9 @@ Each platform's own; a row only one platform can have is N/A on the other.
 | Talk links open in the app | Not built | Not built | (later, both) |
 
 1. Linux's, outside the Flatpak, by day and by night. The Mac's icons are Icon Composer documents in light, dark,
-   tinted and clear looks, and the chosen one is set as the Dock's icon while it runs; the App Icon tile and the Dock
-   show Grey's light rendition in dark mode (seen, not fixed).
+   tinted and clear looks, and the chosen one is set as the Dock's icon while it runs; Settings' tiles are each look's
+   own drawing. With Grey chosen for a mode, the Dock shows the bundle's own icon, which showed its light rendition
+   in dark mode on the test VM (seen, not fixed).
 2. Conversations and people from Go To's places and ranking, five at most, a click opening the conversation, and the
    app's icon opening Go To with the words (DESIGN.md, "The desktop's search"). KRunner has the same answers through
    its D-Bus runner, called on the GNOME VM but not seen in Plasma. Not checked: the Flatpak (its exported files),

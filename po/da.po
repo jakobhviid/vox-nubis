@@ -324,7 +324,7 @@ msgstr "Rummene slettes sammen med deres beskeder."
 #: mac/VoxNubis/Views/PollSheets.swift:278
 #: mac/VoxNubis/Views/ScheduledMessages.swift:195
 #: mac/VoxNubis/Views/SettingsAccounts.swift:89
-#: mac/VoxNubis/Views/SettingsWindow.swift:357
+#: mac/VoxNubis/Views/SettingsWindow.swift:343
 #: mac/VoxNubis/Views/SignInView.swift:130
 #: mac/VoxNubis/Views/ThreadPane.swift:450
 #: mac/VoxNubis/Views/TimelineTable.swift:903
@@ -3672,8 +3672,10 @@ msgid "On a Tile"
 msgstr "På en flise"
 
 #. the app icons in Preferences: the cloud on a rounded square (a tile) or alone, drawn by day or by night.
+#. Settings, Appearance, App Icon: one of two choices under a mode's icons, the icon drawn by day (light), the other By Night (dark).
 #: linux/vox-nubis/src/preferences.rs:971
 #: linux/vox-nubis/src/preferences.rs:972
+#: mac/VoxNubis/App/AppIconChoice.swift:32
 msgid "By Day"
 msgstr "Om dagen"
 
@@ -3682,15 +3684,17 @@ msgstr "Om dagen"
 msgid "Without a Tile"
 msgstr "Uden flise"
 
+#. Settings, Appearance, App Icon: one of two choices under a mode's icons, the icon drawn by night (dark), the other By Day (light).
 #: linux/vox-nubis/src/preferences.rs:973
 #: linux/vox-nubis/src/preferences.rs:974
+#: mac/VoxNubis/App/AppIconChoice.swift:33
 msgid "By Night"
 msgstr "Om natten"
 
 #. the button on the row Forget What Go To Has Learned, in Preferences, Privacy.
 #. Settings, Privacy: forgets the order Go To learned, after asking.
 #: linux/vox-nubis/src/preferences.rs:994
-#: mac/VoxNubis/Views/SettingsWindow.swift:348
+#: mac/VoxNubis/Views/SettingsWindow.swift:334
 msgid "Forget…"
 msgstr "Glem…"
 
@@ -3701,20 +3705,20 @@ msgstr "Den rækkefølge, Gå til har lært af dine valg. Gemmes kun på denne e
 #. asked before Go To forgets what it learned (Preferences, Privacy).
 #. The question before Go To's learned order is forgotten.
 #: linux/vox-nubis/src/preferences.rs:1003
-#: mac/VoxNubis/Views/SettingsWindow.swift:356
+#: mac/VoxNubis/Views/SettingsWindow.swift:342
 msgid "Forget What Go To Has Learned?"
 msgstr "Glem, hvad Gå til har lært?"
 
 #. asked before Go To forgets what it learned (Preferences, Privacy).
 #. Below the question before Go To's learned order is forgotten.
 #: linux/vox-nubis/src/preferences.rs:1003
-#: mac/VoxNubis/Views/SettingsWindow.swift:360
+#: mac/VoxNubis/Views/SettingsWindow.swift:346
 msgid "Go To shows the conversations as on its first run again. Nothing else is removed."
 msgstr "Gå til viser igen samtalerne som første gang. Intet andet fjernes."
 
 #. The button that forgets Go To's learned order, in its question.
 #: linux/vox-nubis/src/preferences.rs:1004
-#: mac/VoxNubis/Views/SettingsWindow.swift:358
+#: mac/VoxNubis/Views/SettingsWindow.swift:344
 msgid "Forget"
 msgstr "Glem"
 
@@ -3725,7 +3729,7 @@ msgstr "Gå til har glemt, hvad den har lært"
 
 #. Settings, Privacy: under the settings the server keeps for the account.
 #: linux/vox-nubis/src/preferences.rs:1029
-#: mac/VoxNubis/Views/SettingsWindow.swift:342
+#: mac/VoxNubis/Views/SettingsWindow.swift:328
 msgid "Your account's settings in Talk, the same on every device."
 msgstr "Din kontos indstillinger i Talk, de samme på alle enheder."
 
@@ -6935,14 +6939,34 @@ msgid "The server no longer accepts this sign-in: sign in again."
 msgstr "Serveren godtager ikke længere dette login: log ind igen."
 
 #. Settings, Appearance, App Icon: the grey look of the app's icon.
-#: mac/VoxNubis/App/AppIconChoice.swift:20
+#: mac/VoxNubis/App/AppIconChoice.swift:16
 msgid "Grey"
 msgstr "Grå"
 
 #. Settings, Appearance, App Icon: the sky-blue look of the app's icon.
-#: mac/VoxNubis/App/AppIconChoice.swift:21
+#: mac/VoxNubis/App/AppIconChoice.swift:17
 msgid "Sky"
 msgstr "Himmelblå"
+
+#. Settings, Appearance, App Icon: the label of the row that chooses the app's icon while the Mac is in light mode.
+#: mac/VoxNubis/App/AppIconChoice.swift:165
+msgid "Light Mode"
+msgstr "Lys tilstand"
+
+#. Settings, Appearance, App Icon: the label of the row that chooses the app's icon while the Mac is in dark mode.
+#: mac/VoxNubis/App/AppIconChoice.swift:166
+msgid "Dark Mode"
+msgstr "Mørk tilstand"
+
+#. Settings, Appearance, under App Icon. Grey is the name of the icon's first look.
+#: mac/VoxNubis/App/AppIconChoice.swift:170
+msgid "The Dock and the app switcher show them while Vox Nubis runs, as the Mac is in light or dark mode. Finder and Launchpad keep Grey."
+msgstr "Dock og appskifteren viser dem, mens Vox Nubis kører, efter om Mac'en er i lys eller mørk tilstand. Finder og Launchpad beholder Grå."
+
+#. Settings, Appearance, App Icon: the hidden label, read by VoiceOver, of the choice of the icon drawn By Day or By Night.
+#: mac/VoxNubis/App/AppIconChoice.swift:196
+msgid "Time of Day"
+msgstr "Tid på døgnet"
 
 #. What VoiceOver says when one's own microphone is turned on in a call.
 #: mac/VoxNubis/App/CallModel.swift:289
@@ -8264,33 +8288,28 @@ msgstr "Ikke spurgt endnu"
 msgid "Not known"
 msgstr "Ukendt"
 
-#. Settings, Appearance, under App Icon. Grey is the icon's other look.
-#: mac/VoxNubis/Views/SettingsWindow.swift:295
-msgid "The Dock and the app switcher show it while Vox Nubis runs, in the light or dark appearance. Finder and Launchpad keep Grey."
-msgstr "Dock og appskifteren viser det, mens Vox Nubis kører, i lyst eller mørkt udseende. Finder og Launchpad beholder Grå."
-
 #. Settings, Appearance, under Show in Menu Bar.
-#: mac/VoxNubis/Views/SettingsWindow.swift:302
+#: mac/VoxNubis/Views/SettingsWindow.swift:288
 msgid "The cloud in the menu bar, with its badges and a menu of calls, status and more."
 msgstr "Skyen i menulinjen med dens mærker og en menu med opkald, status og mere."
 
 #. Settings, Appearance, under the menu bar icon's Show in Color.
-#: mac/VoxNubis/Views/SettingsWindow.swift:305
+#: mac/VoxNubis/Views/SettingsWindow.swift:291
 msgid "The blue cloud, rather than the menu bar's black or white."
 msgstr "Den blå sky i stedet for menulinjens sorte eller hvide."
 
 #. Settings, Privacy, under Share Read Status: what sharing it gives in return.
-#: mac/VoxNubis/Views/SettingsWindow.swift:328
+#: mac/VoxNubis/Views/SettingsWindow.swift:314
 msgid "And see when others have read your messages."
 msgstr "Og se, når andre har læst dine beskeder."
 
 #. Settings, Privacy, under the setting that shares one's typing: what sharing it gives in return.
-#: mac/VoxNubis/Views/SettingsWindow.swift:335
+#: mac/VoxNubis/Views/SettingsWindow.swift:321
 msgid "And see when others are typing."
 msgstr "Og se, når andre skriver."
 
 #. Settings, Privacy, under the setting that forgets what Go To learned.
-#: mac/VoxNubis/Views/SettingsWindow.swift:351
+#: mac/VoxNubis/Views/SettingsWindow.swift:337
 msgid "The order Go To learned from what you picked. Kept only on this Mac."
 msgstr "Den rækkefølge, Gå til har lært af dine valg. Gemmes kun på denne Mac."
 

@@ -16,12 +16,14 @@ icons, and make the tinted and clear looks from its layers. Writes, beside this 
     mac/make-icons.py --render              on the Mac that builds: the PNG sets of Settings' App Icon (below)
 
 The deployment target is macOS 26, so the documents are the app's icon: Finder, Launchpad and the Dock show them,
-in the light and the dark appearance. Settings, Appearance, App Icon offers Grey (the documents, the default) and
-Sky, which the Dock and the app switcher show while the app runs (`applicationIconImage`, AppIconChoice.swift), as
-Verso's Mac app does: a picture of each look in each appearance, in PNG sets the asset catalog compiles as
-alternate app icons (ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES in project.yml): AppIcon-Sky and
-AppIcon-SkyDark, and AppIconDev-Sky and AppIconDev-SkyDark for Vox Nubis Dev. Grey needs none: it is the bundle's
-icon, which Settings shows as its tile. `--render` writes the Sky documents into mac/build/icons/ and has Icon Composer's ictool
+in the light and the dark appearance. Settings, Appearance, App Icon offers each fill below as a design (Grey, the
+documents, and Sky), by day or by night, one look for light mode and one for dark mode, which the Dock and the app
+switcher show while the app runs (`applicationIconImage`, AppIconChoice.swift), as Verso's Mac app does: a picture of
+each design by day and by night, in PNG sets the asset catalog compiles as alternate app icons
+(ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES in project.yml): AppIcon-Grey, AppIcon-GreyDark, AppIcon-Sky and
+AppIcon-SkyDark, and the same after AppIconDev for Vox Nubis Dev. Grey's are its tiles in Settings, and its picture in
+the Dock where the other mode's drawing is chosen. A new fill here is a new design: a case in AppIconChoice.swift and
+its names in project.yml. `--render` writes a document of each fill into mac/build/icons/ and has Icon Composer's ictool
 (in Xcode) draw each at every size a Mac icon set has, with the system's glass, as macOS 27 draws them, at 8 bits
 (`ictool DOC --export-image --output-file F --platform macOS --rendition Default|Dark --width W --height W --scale
 S --design-generation 27`), into VoxNubis/Assets.xcassets, and packs them into mac/build/icons/sets.tar to be
@@ -239,7 +241,7 @@ def render_sets():
     written = []
     for dev in (False, True):
         build = "AppIconDev" if dev else "AppIcon"
-        for background in sorted(set(FILLS) - {"grey"}):
+        for background in sorted(FILLS):
             look = background.capitalize()
             document_folder = work / f"{build}-{look}.icon"
             write(document_folder, dev, background)
