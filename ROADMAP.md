@@ -2257,8 +2257,10 @@ panel, on both apps. Why: both apps already put a call in its own window, and th
 bar's menu and the global mute key are built around it; the call and the chat can sit on two monitors; Teams, Zoom
 and FaceTime work so; option 2 needs a mini call kept on top, which GNOME cannot do. "Try both, then choose" is
 dropped: it was twice the work. Calls inside the main window stay possible later as a pop-in, only if using option 1
-shows a need. To build, in order: the core's two views of one open conversation (read state, the draft, the outbox),
-then the panel on each app (the Mac: the Chat inspector of docs/mac-design.md, "The call window"; Linux: a Chat button
+shows a need. Built: the core's two views of one open conversation (ARCHITECTURE.md, "One conversation in two
+places": one driver for both views, read marks, the draft and the reply being written, the outbox, the "New Messages"
+line, no alert for the conversation beside a call), with unit tests and a contract test against the lab. To build:
+the panel on each app (the Mac: the Chat inspector of docs/mac-design.md, "The call window"; Linux: a Chat button
 at the controls' end opening a side panel; Linux's DESIGN.md gets the panel). It is part of the way to 1.2.0 (M3,
 "The way to 1.2.0"). The options as they were weighed:
 1. **A call window with the chat in a side panel** (Teams, Zoom; Talk's own clients show the chat beside the call):

@@ -1631,6 +1631,8 @@ impl ConversationView {
             ConversationEvent::Revealed { id, found } => self.revealed(id, found),
             ConversationEvent::TakenBack { text, reply_to, reply_from } => self.edit_taken_back(&text, reply_to, reply_from),
             ConversationEvent::EditFailed { id, text, reason } => self.edit_refused(id, &text, &reason),
+            // One view of a conversation until the call window's chat panel.
+            ConversationEvent::Draft(_) | ConversationEvent::Line(_) => {}
             ConversationEvent::Read { marker } => {
                 let mut read = self.read.get();
                 read.confirmed(marker);

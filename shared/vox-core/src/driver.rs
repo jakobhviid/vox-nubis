@@ -177,6 +177,8 @@ struct State {
     connection: Connection,
     heartbeat: Heartbeat,
     in_use: bool,
+    /// The conversation shown beside a call (the call window's chat), while it shows: looked at, in use or not.
+    beside: Option<String>,
     /// Client Push's network input, while signed in.
     network: Option<crate::updates::Network>,
     own_status: Option<StatusType>,
@@ -221,6 +223,7 @@ impl AccountDriver {
             connection: Connection::default(),
             heartbeat: Heartbeat::new(Instant::now()),
             in_use: false,
+            beside: None,
             network: None,
             own_status: None,
             status_asked: 0,
@@ -627,6 +630,17 @@ impl AccountDriver {
         token.map(|token| state.inbox.for_conversation(token)).unwrap_or_default()
     }
 
+    /// The conversation shown beside a call, in the call window's chat (`None`: none shows), as the open one beside it
+    /// (ARCHITECTURE.md, "One conversation in two places"): no notification alerts about it while it shows, whether its
+    /// window is in use or not, as a call's window is watched; showing it takes its notifications off the desktop, as
+    /// opening a conversation does. Its read marks and newest message go through [`AccountDriver::read`] and
+    /// [`AccountDriver::timeline_newest`], as the open one's do.
+    pub fn set_beside(&self, token: Option<&str>) -> Vec<i64> {
+        let mut state = self.state();
+        state.beside = token.map(str::to_string);
+        token.map(|token| state.inbox.for_conversation(token)).unwrap_or_default()
+    }
+
     /// The open conversation was marked read up to `mark`: its row follows at once, and its notifications about what
     /// was read are dismissed on the server, on every device (history and waiting never mark them read).
     pub fn read(&self, token: &str, mark: ReadMark) -> Read {
@@ -817,9 +831,12 @@ impl AccountDriver {
                 }
                 match result {
                     Ok(page) => {
-                        // Not about the conversation the person is looking at: open in a window in use.
-                        let looking_at = state.list.open().filter(|_| state.in_use).map(str::to_string);
-                        let changes = state.inbox.apply(page, looking_at.as_deref());
+                        // Not about a conversation the person is looking at: open in a window in use, or shown beside
+                        // a call.
+                        let open = state.list.open().filter(|_| state.in_use).map(str::to_string);
+                        let looking_at: Vec<String> = open.into_iter().chain(state.beside.clone()).collect();
+                        let looking_at: Vec<&str> = looking_at.iter().map(String::as_str).collect();
+                        let changes = state.inbox.apply_looking(page, &looking_at);
                         let list = state.list.list();
                         let posted = posting(&state.inbox, &changes.alert, &list, &alerting, state.own_status);
                         if !changes.withdraw.is_empty() {

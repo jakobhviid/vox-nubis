@@ -59,6 +59,12 @@ impl Inbox {
 
     /// Applies a fetched list. `looking_at` is the conversation the person has open and in view, by token.
     pub fn apply(&mut self, page: NotificationsPage, looking_at: Option<&str>) -> InboxChanges {
+        self.apply_looking(page, looking_at.as_slice())
+    }
+
+    /// [`Inbox::apply`] with every conversation the person looks at: the one open in a window in use, and the one
+    /// shown beside a call (`AccountDriver::set_beside`).
+    pub fn apply_looking(&mut self, page: NotificationsPage, looking_at: &[&str]) -> InboxChanges {
         let NotificationsPage::Changed { notifications, etag } = page else { return InboxChanges::default() };
         let mut changes = InboxChanges::default();
         let first = !self.loaded;
@@ -77,7 +83,7 @@ impl Inbox {
             changes.added.push(*id);
             let key = target_key(notification);
             let seen = !self.alerted.insert(key);
-            let about_open = looking_at.is_some_and(|token| notification.talk_target().is_some_and(|target| target.token == token));
+            let about_open = notification.talk_target().is_some_and(|target| looking_at.contains(&target.token.as_str()));
             if !first && !seen && *id > newest && notification.should_notify && !about_open && alerts_here(notification) {
                 changes.alert.push(*id);
             }
@@ -435,6 +441,14 @@ mod tests {
         );
         assert_eq!(changes.alert, vec![3, 7]);
         assert_eq!(inbox.for_conversation("a"), vec![3, 4]);
+    }
+
+    #[test]
+    fn the_conversation_beside_a_call_does_not_alert_either() {
+        let mut inbox = Inbox::default();
+        inbox.apply(page(vec![]), None);
+        let changes = inbox.apply_looking(page(vec![notification(3, "chat", "open/1", true), notification(4, "chat", "call/2", true), notification(5, "chat", "b/3", true)]), &["open", "call"]);
+        assert_eq!(changes.alert, vec![5], "the open one and the one in the call window's chat are looked at");
     }
 
     #[test]

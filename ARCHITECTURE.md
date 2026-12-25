@@ -239,7 +239,8 @@ driver only runs them.
 
 - **Inputs and events.** The platform gives the driver what only it knows, as calls: the network came or went (GIO's
   network monitor on Linux, `NWPathMonitor` on the Mac), whether the window is in use (the heartbeat's "online" or
-  "away", and no alert for the conversation open in a window in use), which conversation is open, what the person
+  "away", and no alert for the conversation open in a window in use), which conversation is open, and which shows
+  beside a call (no alert for it either: "One conversation in two places"), what the person
   did (Retry, Mark as Read, a status, answering a ring), and the person's choices about alerts, read as each alert
   comes (`AccountPlatform::alerting`). The driver does the requests on a tokio runtime the platform gives it, and
   tells the platform what changed as `AccountEvent`s (connected, the banner, a new list, notifications to post or
@@ -304,6 +305,7 @@ session's state, looking or not.
   allow (`ConversationPlatform::sends_typing`).
 - **The session's state** follows `set_shown` and the signaling session joining, and waits for either rather than
   looking every second.
+- **More than one view** of the same conversation share the driver ("One conversation in two places").
 - **What stays the platform's:** what is on screen, and so what has been seen (the view keeps
   `timeline::ReadMarker` and sends `MarkRead`), where the view scrolls, and the "New Messages" line's place; a file
   as the platform's reference (`session::FileReferences`) and what it does with a picture before sending
@@ -311,6 +313,47 @@ session's state, looking or not.
 - **Tested** by the rows', typing's and timeline's unit tests, and `conversation_contract` against the lab's
   Nextcloud (open, a message arriving, sending with its pending state and read marker, an edit, a reaction, a read
   mark, another session's typing heard and named, closing with the signaling session left and the cache written).
+
+### One conversation in two places
+
+A call lives in a window of its own with the conversation's chat in a side panel (ROADMAP.md, M4, "Where a call
+lives"), so the call's conversation can show in two places at once: the main window's timeline and the call window's
+chat (Linux's panel, the Mac's Chat inspector). Both are views of **one** `ConversationDriver`, not two drivers: two
+would each wait for new messages, keep a signaling session, and send the same outbox from disk, twice. The account's
+`conversation::OpenConversations` hands out the drivers by token: opening a conversation open already in another view
+joins its driver (`ConversationDriver::join`), and each view holds a handle of its own; closing a view stops what it
+hears, and the conversation closes with its last view. The rules are the core's (`views`), so the Mac's inspector
+follows them as Linux's panel does:
+
+- **One timeline, one outbox, one wait, one signaling session:** a message sent from either view goes once and shows
+  in both; a view joining hears the timeline and the typing line as they are at once.
+- **Who hears what:** the timeline, typing, previews, an upload's progress, read markers the server took (Mark
+  Unread from Here's too), a failure being over and the conversation gone go to every view; the answer to a view's
+  own command (a problem, a toast's text, a message taken back, a message gone to, an edit refused, Mark Unread from
+  Here failing, the page into a gap it scrolled to) to that view, or to the first view left when it closed, so a
+  message taken back is never lost; what the app does once (the conversation fetched again after a refusal, signed
+  out, a problem nobody asked about, as the outbox's retries) to the first view.
+- **Shown and typing:** the conversation shows while any view shows (the shorter wait, the session active), and one's
+  own typing is told while any view's composer has text.
+- **Read marks:** each view keeps its own `timeline::ReadMarker` for what it has on screen, and sends `MarkRead`; the
+  driver sends a mark at or below the last the server took from here only as an answer (`Read` with that marker), so
+  two views marking the same message cost one request. Mark Unread from Here in one view holds the other views' marks
+  too (they hear `MarkedUnread`), until each releases its own as it does with one view (writing, coming back).
+- **The draft and the reply being written** are the conversation's: a view tells the driver its composer's draft as
+  it changes (`set_draft`, the same `drafts::Draft` the platform keeps), the other views' composers follow
+  (`ConversationEvent::Draft`), and a view opening beside another takes the driver's (`draft`) before the platform's
+  kept one. An edit stays in the view it was started in, as it is no draft (`composer::Context::draft`).
+- **The "New Messages" line** is the conversation's as its first view placed it (`line`), so the panel opened during
+  a call shows the same line as the main window; a view moving it (Mark Unread from Here, its Undo) moves it in the
+  others (`move_line`, `ConversationEvent::Line`).
+- **Notifications:** the account's driver has the conversation shown beside a call as an input of its own
+  (`AccountDriver::set_beside`): no notification alerts about it while it shows, whether its window is in use or not,
+  and showing it takes its notifications off the desktop, as opening one does. Its read marks and newest message go
+  through the account's driver as the open conversation's do.
+
+Tested by `views`' unit tests (who hears what, a view joining, the draft, the line, shown and typing) and
+`conversation_contract`'s two views against the lab's Nextcloud (one send in both, the draft and the line followed, one
+view closing while the other goes on, the last closing the conversation).
 
 ### What may be done, and failures in words
 

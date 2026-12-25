@@ -110,6 +110,7 @@ pub mod threads;
 pub mod timeline;
 pub mod typing;
 pub mod updates;
+mod views;
 pub mod user_status;
 
 /// A random reference id for an outgoing message: 64 hex characters, as Talk suggests (a sha256's length).

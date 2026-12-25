@@ -10,11 +10,16 @@
 //! from the runtime's threads: a new [`Snapshot`] of the timeline after each change, typing, previews, read marks, and
 //! what failed. The platform lays the snapshot out ([`crate::rows::layout`]) and draws it.
 //!
+//! **More than one view** (the main window's timeline and the call window's chat): one driver runs the conversation
+//! for all of them, each view with its own handle ([`ConversationDriver::join`], [`OpenConversations`]), and
+//! `crate::views` decides who hears what and keeps the draft and the "New Messages" line they share.
+//!
 //! **What stays the platform's:** what is on screen, and so what has been seen (the read marker's
 //! [`crate::timeline::ReadMarker`] is kept by the view, which sends [`Command::MarkRead`]); where the view scrolls; the
 //! "New Messages" line's place; files as the platform's own references ([`FileReferences`]) and what it makes of a
 //! picture before it is sent ([`ConversationPlatform::prepare_file`]).
 
+use crate::drafts::Draft;
 use crate::driver::Session;
 use crate::failure::{Action, Failure, Kind};
 use crate::files::AccountFiles;
@@ -25,9 +30,10 @@ use crate::session::{ChatSession, FileReferences, SendOutcome};
 use crate::timeline::{Gap, GapEdge, Outgoing, OutgoingContent, OutgoingState, Timeline};
 use crate::typing::Typing;
 use crate::updates::ChatWait;
+use crate::views::{ViewId, Views};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 use talk_api::chat::ChatPage;
 use talk_api::conversations::Conversation;
@@ -130,6 +136,11 @@ pub enum ConversationEvent {
     Revealed { id: i64, found: Option<bool> },
     /// An edit the server did not take, and why: its text goes back where nothing typed is lost.
     EditFailed { id: i64, text: String, reason: String },
+    /// Another view of the conversation changed the draft (its text, the reply being written): this view's composer
+    /// follows ([`ConversationDriver::set_draft`]).
+    Draft(Draft),
+    /// Another view moved the "New Messages" line: it goes after this message ([`ConversationDriver::move_line`]).
+    Line(i64),
 }
 
 /// A file made ready to queue ([`ConversationPlatform::prepare_file`]).
@@ -196,7 +207,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// What the command task takes: the person's, and its own.
 enum Work {
-    Person(Command),
+    /// A view's command, and which view asked.
+    Person(Command, ViewId),
     /// New messages from waiting, and when they arrived.
     Apply { page: ChatPage, received: Instant },
     /// The server no longer has the conversation for this account (its chat answers 404).
@@ -225,7 +237,8 @@ struct Inner {
     client: Client,
     typing_client: Client,
     may_send_typing: bool,
-    platform: Arc<dyn ConversationPlatform>,
+    /// The places the conversation shows, and what they share (`crate::views`).
+    views: Arc<Views>,
     commands: tokio::sync::mpsc::UnboundedSender<Work>,
     alive: Arc<AtomicBool>,
     /// Told when the view closes, so the chat's signaling session stops waiting and leaves the conversation at once.
@@ -252,11 +265,40 @@ impl Drop for Inner {
     }
 }
 
-/// The open conversation while it shows. Cheap to clone: every clone is the same driver; the last one dropped closes
-/// it, as [`ConversationDriver::close`] does.
+/// One view's hold on the open conversation: closed (or dropped), the view hears nothing more, and the conversation
+/// closes with its last view.
+struct ViewHandle {
+    id: ViewId,
+    inner: Arc<Inner>,
+}
+
+impl ViewHandle {
+    fn close(&self) {
+        if self.inner.views.contains(self.id) {
+            let last = self.inner.views.remove(self.id);
+            if last {
+                self.inner.close();
+            } else {
+                // The conversation shows and types as the views left do.
+                let shown = self.inner.views.set_shown(self.id, false);
+                set_shown(&self.inner.shared, shown);
+            }
+        }
+    }
+}
+
+impl Drop for ViewHandle {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+/// The open conversation while it shows, as one view has it: the conversation runs once however many views show it
+/// ([`ConversationDriver::join`], [`OpenConversations`]; ARCHITECTURE.md, "One conversation in two places"). Cheap to
+/// clone: every clone is the same view; the last one dropped closes it, as [`ConversationDriver::close`] does.
 #[derive(Clone)]
 pub struct ConversationDriver {
-    inner: Arc<Inner>,
+    view: Arc<ViewHandle>,
 }
 
 impl ConversationDriver {
@@ -278,6 +320,7 @@ impl ConversationDriver {
         let alive = Arc::new(AtomicBool::new(true));
         let closing = Arc::new(tokio::sync::Notify::new());
         let (signaling_on, left) = tokio::sync::watch::channel(());
+        let views = Arc::new(Views::new(platform, opening.shown));
         let shared = Arc::new(Shared {
             signaling: Mutex::new(Signaling { own: None, sessions: Vec::new(), hpb: None, looking: opening.shown }),
             typing: Mutex::new(Typing::new()),
@@ -293,7 +336,7 @@ impl ConversationDriver {
         if !chat.timeline().entries().is_empty() {
             let mut first = snapshot(chat.timeline());
             first.cached = true;
-            platform.event(ConversationEvent::Timeline(first));
+            views.tell(ConversationEvent::Timeline(first), None);
         }
         // Clones of the signaling client share its cookies, and so its Nextcloud session and Talk session.
         let typing_client = session.client.fresh_session();
@@ -303,7 +346,9 @@ impl ConversationDriver {
             typing_client: typing_client.clone(),
             chat,
             commands: receiver,
-            platform: platform.clone(),
+            platform: views.clone(),
+            asker: None,
+            read_told: std::sync::atomic::AtomicI64::new(i64::MIN),
             files,
             cursor: cursor.clone(),
             store: account_files,
@@ -315,7 +360,7 @@ impl ConversationDriver {
             closed: Some(signaling_on.clone()),
         };
         runtime.spawn(task.run());
-        let _ = commands.send(Work::Person(Command::LoadLatest));
+        let _ = commands.send(Work::Person(Command::LoadLatest, 0));
         runtime.spawn(wait_for_messages(session.client.clone(), token.to_string(), commands.clone(), cursor, alive.clone(), shared.clone(), session.network.clone()));
         if talk.has("session-state") {
             runtime.spawn(session_state(typing_client.clone(), token.to_string(), alive.clone(), closing.clone(), shared.clone()));
@@ -328,83 +373,178 @@ impl ConversationDriver {
             client: session.client.clone(),
             typing_client,
             may_send_typing: !talk.chat.typing_privacy_private,
-            platform,
+            views,
             commands,
             alive,
             closing,
             left,
             shared,
         };
-        Self { inner: Arc::new(inner) }
+        Self { view: Arc::new(ViewHandle { id: 0, inner: Arc::new(inner) }) }
+    }
+
+    /// Another view of this open conversation (the call window's chat beside the main window's timeline): it hears
+    /// the timeline and the typing line as they are at once, from the caller's thread, then what every view hears,
+    /// and the answers to its own commands (`crate::views`). Its draft is [`ConversationDriver::draft`] where a view
+    /// wrote one, and its "New Messages" line [`ConversationDriver::line`].
+    pub fn join(&self, platform: Arc<dyn ConversationPlatform>, shown: bool) -> Self {
+        Self::joined(self.view.inner.clone(), platform, shown)
+    }
+
+    fn joined(inner: Arc<Inner>, platform: Arc<dyn ConversationPlatform>, shown: bool) -> Self {
+        let id = inner.views.add(platform, shown);
+        let now_shown = inner.views.set_shown(id, shown);
+        set_shown(&inner.shared, now_shown);
+        Self { view: Arc::new(ViewHandle { id, inner }) }
+    }
+
+    fn inner(&self) -> &Inner {
+        &self.view.inner
     }
 
     pub fn token(&self) -> &str {
-        &self.inner.token
+        &self.inner().token
     }
 
     /// The account's client, for what the view asks beside the timeline (who reacted, a file's preview).
     pub fn client(&self) -> &Client {
-        &self.inner.client
+        &self.inner().client
     }
 
-    /// Does what the person asked; what it changes comes as events.
+    /// Does what the person asked; what it changes comes as events, the answers to this view alone.
     pub fn send(&self, command: Command) {
-        let _ = self.inner.commands.send(Work::Person(command));
+        let _ = self.inner().commands.send(Work::Person(command, self.view.id));
     }
 
-    /// Closes the conversation: the waiting stops, the chat's signaling session leaves, and the command task ends once
-    /// a file on its way is sent. Nothing is told after.
+    /// Closes this view: it hears nothing more. With the last view the conversation closes: the waiting stops, the
+    /// chat's signaling session leaves, and the command task ends once a file on its way is sent.
     pub fn close(&self) {
-        self.inner.close();
+        self.view.close();
     }
 
+    /// Whether this view is open (not closed, and the conversation not closed under it).
     pub fn is_open(&self) -> bool {
-        self.inner.alive.load(Ordering::Relaxed)
+        self.inner().alive.load(Ordering::Relaxed) && self.inner().views.contains(self.view.id)
+    }
+
+    /// This view's composer changed what it holds (its text, the reply being written; `Context::draft`): the other
+    /// views' composers follow ([`ConversationEvent::Draft`]). The platform keeps the draft where it keeps drafts, as
+    /// with one view.
+    pub fn set_draft(&self, draft: Draft) {
+        self.inner().views.set_draft(self.view.id, draft);
+    }
+
+    /// The draft as a view of this conversation last wrote it, for a view opening beside another; `None` when none
+    /// wrote one while it was open, and the platform's kept draft stands.
+    pub fn draft(&self) -> Option<Draft> {
+        self.inner().views.draft()
+    }
+
+    /// The "New Messages" line, after this message: the conversation's as its first view placed it, so a view opened
+    /// beside it later shows the same line; `proposed` (from the conversation as the list has it) when this is the
+    /// first.
+    pub fn line(&self, proposed: i64) -> i64 {
+        self.inner().views.line(proposed)
+    }
+
+    /// This view moved the "New Messages" line (Mark Unread from Here, its Undo): the other views follow
+    /// ([`ConversationEvent::Line`]).
+    pub fn move_line(&self, after: i64) {
+        self.inner().views.move_line(self.view.id, after);
     }
 
     /// Done once the chat's signaling session, closed with the view, has left the conversation (or never joined), and
     /// the cache is written, for Quit to wait on: otherwise Talk would list it in the conversation until the session
     /// expires, and the cache would miss what changed in the last few seconds.
+    /// With more than one view, done once the last has closed.
     pub fn left(&self) -> impl std::future::Future<Output = ()> + Send + 'static {
-        let mut left = self.inner.left.clone();
+        let mut left = self.inner().left.clone();
         async move { while left.changed().await.is_ok() {} }
     }
 
     /// The window shows or not (minimised, hidden, closed into the background): a wait for new messages is shorter
     /// while it shows, and one in flight is given up when it shows again (`ChatWait`); the session's state follows,
     /// inactive while it does not show, so Talk notifies the person (on their phone too) as it does for a hidden
-    /// browser tab.
+    /// browser tab. With more than one view, the conversation shows while any of them does.
     pub fn set_shown(&self, shown: bool) {
-        let shared = &self.inner.shared;
-        if lock(&shared.chat_wait).set_shown(shown) {
-            shared.wake.notify_waiters();
-        }
-        let changed = {
-            let mut signaling = lock(&shared.signaling);
-            std::mem::replace(&mut signaling.looking, shown) != shown
-        };
-        if changed {
-            shared.state_changed.notify_one();
-        }
+        let now_shown = self.inner().views.set_shown(self.view.id, shown);
+        set_shown(&self.inner().shared, now_shown);
     }
 
     /// The composer changed: `has_text` is whether anything but spaces is in it. The others hear that this client
-    /// types, or stopped, where the person and the server allow it.
+    /// types, or stopped, where the person and the server allow it; with more than one view, while any composer has
+    /// text.
     pub fn typed(&self, has_text: bool) {
-        if !self.inner.may_send_typing || !self.inner.platform.sends_typing() {
+        let inner = self.inner();
+        let any = inner.views.typed(self.view.id, has_text);
+        if !inner.may_send_typing || !inner.views.sends_typing() {
             return;
         }
-        let tell = lock(&self.inner.shared.typing).typed(has_text, Instant::now());
+        let tell = lock(&inner.shared.typing).typed(any, Instant::now());
         if let Some(typing) = tell {
             self.tell_typing(typing);
             if typing {
-                let _ = self.inner.commands.send(Work::TypingChanged);
+                let _ = inner.commands.send(Work::TypingChanged);
             }
         }
     }
 
     fn tell_typing(&self, typing: bool) {
-        tell_typing(&self.inner.runtime, &self.inner.shared, &self.inner.typing_client, &self.inner.token, typing);
+        let inner = self.inner();
+        tell_typing(&inner.runtime, &inner.shared, &inner.typing_client, &inner.token, typing);
+    }
+}
+
+/// Whether the conversation shows, in any of its views: the wait and the session's state follow.
+fn set_shown(shared: &Shared, shown: bool) {
+    if lock(&shared.chat_wait).set_shown(shown) {
+        shared.wake.notify_waiters();
+    }
+    let changed = {
+        let mut signaling = lock(&shared.signaling);
+        std::mem::replace(&mut signaling.looking, shown) != shown
+    };
+    if changed {
+        shared.state_changed.notify_one();
+    }
+}
+
+/// The account's open conversations, one driver each however many views show it (ARCHITECTURE.md, "One conversation
+/// in two places"): the main window's timeline and the call window's chat of the same conversation share one
+/// timeline, outbox, wait and signaling session. Kept by the platform per account; cheap to clone.
+#[derive(Clone, Default)]
+pub struct OpenConversations {
+    open: Arc<Mutex<HashMap<String, Weak<Inner>>>>,
+}
+
+impl OpenConversations {
+    /// A view of `token`: another view of the driver open already ([`ConversationDriver::join`]), else the driver
+    /// opened as [`ConversationDriver::open`] opens it. A driver of an earlier sign-in, closed, is not joined.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open(
+        &self,
+        runtime: Handle,
+        platform: Arc<dyn ConversationPlatform>,
+        files: Arc<dyn FileReferences>,
+        account_files: AccountFiles,
+        session: &Session,
+        token: &str,
+        opening: Opening,
+    ) -> ConversationDriver {
+        let mut open = lock(&self.open);
+        open.retain(|_, inner| inner.upgrade().is_some_and(|inner| inner.alive.load(Ordering::Relaxed)));
+        if let Some(inner) = open.get(token).and_then(Weak::upgrade) {
+            drop(open);
+            return ConversationDriver::joined(inner, platform, opening.shown);
+        }
+        let driver = ConversationDriver::open(runtime, platform, files, account_files, session, token, opening);
+        open.insert(token.to_string(), Arc::downgrade(&driver.view.inner));
+        driver
+    }
+
+    /// Whether `token` is open in a view now.
+    pub fn is_open(&self, token: &str) -> bool {
+        lock(&self.open).get(token).and_then(Weak::upgrade).is_some_and(|inner| inner.alive.load(Ordering::Relaxed))
     }
 }
 
@@ -441,7 +581,14 @@ struct CommandTask {
     /// The account's client, to fetch the conversation again after a refusal.
     client: Client,
     commands: tokio::sync::mpsc::UnboundedReceiver<Work>,
-    platform: Arc<dyn ConversationPlatform>,
+    /// The conversation's views: what only the platform knows comes from the first, and what is told goes to those
+    /// who hear it (`crate::views`).
+    platform: Arc<Views>,
+    /// The view whose command is being done, which hears its answers.
+    asker: Option<ViewId>,
+    /// The newest read marker the server took from here (`i64::MIN` before any), so the same mark from two views
+    /// goes once.
+    read_told: std::sync::atomic::AtomicI64,
     files: Arc<dyn FileReferences>,
     /// The newest message seen and the common read, for the waiting task.
     cursor: Arc<Mutex<(Option<i64>, Option<i64>)>>,
@@ -485,7 +632,10 @@ impl CommandTask {
     }
 
     fn tell(&self, event: ConversationEvent) {
-        self.platform.event(event);
+        if let ConversationEvent::Read { marker } | ConversationEvent::MarkedUnread { marker, .. } = &event {
+            self.read_told.store(*marker, Ordering::Relaxed);
+        }
+        self.platform.tell(event, self.asker);
     }
 
     fn save_outbox(&self) {
@@ -638,7 +788,8 @@ impl CommandTask {
                     changed = !applied.is_empty();
                     Ok(())
                 }
-                Next::Work(Work::Person(command)) => {
+                Next::Work(Work::Person(command, view)) => {
+                    self.asker = Some(view);
                     filled_gap = matches!(command, Command::FillGap { .. });
                     self.person(command, &mut changed, &mut answered, &mut held_previews, &mut uploading).await
                 }
@@ -710,6 +861,7 @@ impl CommandTask {
                 typing_line = line.clone();
                 self.tell(ConversationEvent::Typing(line));
             }
+            self.asker = None;
             if closing && uploading.is_none() {
                 break;
             }
@@ -877,6 +1029,13 @@ impl CommandTask {
                     self.tell(ConversationEvent::Done(if pinned { tr("Pinned for everyone") } else { tr("Unpinned") }));
                 }
                 result.map(|_| ()).map_err(|error| Failure::of(if pinned { Action::Pin } else { Action::Unpin }, &error))
+            }
+            // Marked already, from this view or another: not again; the view hears the marker the server has, so it
+            // stops asking.
+            Command::MarkRead { up_to } if up_to <= self.read_told.load(Ordering::Relaxed) => {
+                *changed = false;
+                self.tell(ConversationEvent::Read { marker: self.read_told.load(Ordering::Relaxed) });
+                Ok(())
             }
             Command::MarkRead { up_to } => {
                 *changed = false;

@@ -879,6 +879,9 @@ impl ConversationPlatform for Platform {
             ConversationEvent::Progress { reference_id, done, total } => TimelineEvent::Progress { reference_id, done, total },
             ConversationEvent::Revealed { id, found } => TimelineEvent::Revealed { id, found },
             ConversationEvent::EditFailed { id, text, reason } => TimelineEvent::EditFailed { id, text, reason },
+            // Another view's draft or "New Messages" line: the Mac shows a conversation in one view until the call
+            // window's Chat inspector (ARCHITECTURE.md, "One conversation in two places").
+            ConversationEvent::Draft(_) | ConversationEvent::Line(_) => return,
         };
         inner.tell(event);
     }
