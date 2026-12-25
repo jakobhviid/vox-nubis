@@ -57,9 +57,24 @@ hover bar on two rows.
   one read marker (today in memory for one run).
 - **Out of scope:** Talk's own limits (one read marker, no version per conversation, polling where Client Push does
   not run), and decisions of what Vox Nubis may change on the server (the review's B2).
+- **Design requirements, decided with the store though built after or beside it:**
+  - *More than one account, merged* (below, "Accounts and sign-in"): the store keyed by account, with the merged list
+    a view over them, so accounts need no second rebuild. The maintainer's ideas come before this is designed.
+  - *One persistence layer:* the core's state on disk is in separate places today (the outbox, a conversation's
+    cached runs, reading places, the settings file); the store persists through one (SQLite or files, decided in the
+    design), for a start from what is kept, reading and searching offline, and the outbox as the intents' queue.
+  - *The bridge as a feed of the store's changes,* in place of most of its many separate functions, so the Mac's
+    Swift draws what the core says (and an iPad or iPhone app, parked, would cost much less).
 - **In stages, each shippable, each through the gate and the lab:** the conversation list and archive state; read
-  state and threads; the apps' derived state moved into the core; targeted refresh. Before it: CI running on GitHub
-  (below, "Core, the API and the lab"), as a refactor of the core's most used part needs it.
+  state and threads; the apps' derived state moved into the core; targeted refresh.
+- **The order around it, after 2.0.0:**
+  1. CI running on GitHub (below, "Core, the API and the lab"): a refactor of the core's most used part needs it.
+  2. MCP's interface tools (below, "Vox Nubis for AI agents"): agents check both apps through what the app reports
+     (its state, a picture of its window) rather than synthetic clicks and screenshots alone, which makes the store's
+     stages much easier to verify.
+  3. The store, designed with the requirements above, built in its stages.
+  4. MCP's Read and Act on the store's intents (agents as one more writer, through the same path as the person).
+  5. More than one account in the apps.
 
 ## To build
 
