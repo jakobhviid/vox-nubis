@@ -86,17 +86,31 @@ A version and a build number, no channel anywhere (AGENTS.md, "Versioning"):
 
 ## The Mac's signing assets
 
-On the maintainer's Mac, none copied there by a build (check read-only; never import anything):
+On the maintainer's Mac. The certificate and the API key are the maintainer's (check read-only, never import one);
+the provisioning profiles are ours to handle:
 - the Developer ID Application identity in the login keychain (`security find-identity -v -p codesigning`);
 - the app's Developer ID profile, "Vox Nubis Provisioning Profile", for `dev.hviid.VoxNubis` with App Groups,
   Communication Notifications and Time Sensitive Notifications (a capability turned on in the portal means the profile
-  regenerated there, then `mac/release-profile.py fetch` saves it; an old profile fails the export). The login item
+  regenerated there, or made by `mac/release-profile.py make`; `mac/release-profile.py fetch` on the Mac then saves it
+  and installs it for Xcode; an old profile fails the export). The login item
   helper's ("Vox Nubis Login Item", `LOGIN_ITEM_PROFILE`) is optional;
 - the team in `mac/Config/Local.xcconfig` and the App Store Connect API key's IDs in `mac/.env.local` (the build copies
   both from Verso's checkout on the Mac where the release checkout lacks them), the key in
   `~/.appstoreconnect/private_keys/AuthKey_ID.p8`, where the maintainer keeps it for Verso.
 
-`mac/release.sh` reads the profile by its name, so another name works with `APP_PROFILE`. The profiles and the
+`mac/release.sh` finds the profile by its name, or by its UUID in `APP_PROFILE` (and `LOGIN_ITEM_PROFILE`), which
+`ci/release.sh build` passes on (`ci/mac.sh`). **Refreshing a profile is an agent's job**, never the maintainer's:
+1. Regenerate it in the developer portal (a capability turned on there), or make it through the API (`make`, which
+   needs a key whose role may manage profiles).
+2. `ci/mac.sh sh 'python3 mac/release-profile.py fetch'`: the active profile saved and copied as
+   `UUID.provisionprofile` into `~/Library/Developer/Xcode/UserData/Provisioning Profiles`, where Xcode and
+   `mac/release.sh` read it. Copying a profile there by hand is the same (as for Verso and Immich Mount).
+3. Build with `APP_PROFILE=UUID ci/release.sh build`, as `fetch` prints: the old profile stays beside the new one under
+   the same name, and a name two installed profiles share stops the build with both UUIDs.
+
+Never ask the maintainer to open a profile: Finder installs it under System Settings' Device Management as well. Not
+used: `xcodebuild -allowProvisioningUpdates` with the API key (`-authenticationKeyPath`), which would make profiles in
+the team's account on its own; untried for Developer ID export. The profiles and the
 certificate expire together (2027-12-07): a release with an expired one stops at the export.
 
 ## The pieces

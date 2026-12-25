@@ -21,7 +21,8 @@
 # Mac; MAC_SSH_OPTIONS, the ssh options that reach it (-i KEY -o IdentitiesOnly=yes); MAC_CHECKOUT, the checkout there
 # (default Developer/Private/vox-nubis, under the home folder); MAC_RUN_MINUTES, how long a run may take (default 30,
 # 60 for `release`); MAC_SYNC_SOURCE, the tree `sync` copies (default this checkout; ci/release.sh build gives its
-# worktree of the commit).
+# worktree of the commit); APP_PROFILE and LOGIN_ITEM_PROFILE, the provisioning profiles' UUIDs (or names) `release`
+# hands mac/release.sh.
 # --dry-run, anywhere on the line, prints what would change on the Mac instead.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -142,6 +143,9 @@ release_app() {
   fi
   local values
   values=$(printf 'VOX_NUBIS_VERSION=%q\nVOX_NUBIS_BUILD=%q\nVOX_RELEASE_OPTION=%q\n' "$version" "$build" "$option")
+  # The profiles, where named here: exported, as release.command passes on only what release.env exports.
+  [ -z "${APP_PROFILE:-}" ] || values+=$'\n'$(printf 'export APP_PROFILE=%q' "$APP_PROFILE")
+  [ -z "${LOGIN_ITEM_PROFILE:-}" ] || values+=$'\n'$(printf 'export LOGIN_ITEM_PROFILE=%q' "$LOGIN_ITEM_PROFILE")
   remote "mkdir -p mac/build && rm -f $log && printf '%s\n' $(printf '%q' "$values") > mac/build/release.env"
   remote "open -g -a Terminal mac/release.command"
   echo "Running mac/release.sh $option on the Mac as $version (build $build), in a Terminal window"

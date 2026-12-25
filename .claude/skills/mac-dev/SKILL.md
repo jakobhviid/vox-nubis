@@ -20,8 +20,9 @@ The Mac is a personal laptop the maintainer carries and uses every day, not a la
 - **Stay inside the checkout** (`~/Developer/Private/vox-nubis` there) and its git-ignored `mac/build/`.
 - **Signed release builds are allowed** (the maintainer, 2026-12-25), through `ci/release.sh build` alone: it uses a
   checkout of its own (`~/Developer/Private/vox-nubis-release`), runs `mac/release.sh` in a Terminal window of the
-  maintainer's session (`ci/mac.sh release`), and uses the signing identity, profile and notary key the maintainer
-  installed, read-only. Never import a certificate, profile or key (the `release` skill).
+  maintainer's session (`ci/mac.sh release`), and uses the signing identity and notary key the maintainer installed,
+  read-only: never import a certificate or key. Provisioning profiles are ours: copied into
+  `~/Library/Developer/Xcode/UserData/Provisioning Profiles` and named by UUID (the `release` skill).
 - **Do on Linux what Linux can do:** Rust builds and tests (the bridge's too), docs. The Mac is for the bridge's Mac
   build, Xcode builds, `check.py`, and running the app. CI's `macos` job builds the Swift side unsigned, with GitHub's
   newest Xcode, which is older than the Mac's, so a change to `mac/` is built and checked on the Mac.

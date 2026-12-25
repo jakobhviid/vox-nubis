@@ -3,8 +3,8 @@
 "Releases", "Signing for release"), in place of the developer portal's pages. A release is signed with Developer ID,
 so its profiles are Developer ID ones:
 - the app's, for the App ID dev.hviid.VoxNubis with App Groups on: the Keychain access group is an entitlement only a
-  profile grants, and the profile grants the team-prefixed App Group too (the MAC_APP_PROFILE secret);
-- the login item helper's, for the App ID dev.hviid.VoxNubis.LoginItem with no capability (MAC_LOGIN_ITEM_PROFILE).
+  profile grants, and the profile grants the team-prefixed App Group too (mac/release.sh's APP_PROFILE);
+- the login item helper's, for the App ID dev.hviid.VoxNubis.LoginItem with no capability (LOGIN_ITEM_PROFILE).
   It is optional: without it the helper, whose one entitlement is the sandbox, is signed with the certificate alone.
 Standard library and openssl only, so it runs on the Mac as it is. The API calls are adapted from Verso's
 ios/appstore.py.
@@ -13,11 +13,15 @@ ios/appstore.py.
                                     Developer ID Application certificates; reads, changes nothing
     mac/release-profile.py make     registers each App ID where it is missing (the app's with App Groups), and makes
                                     a Developer ID profile for each with the team's Developer ID Application
-                                    certificates, saved in mac/build/release-profile/, then says how to give them to
-                                    the release workflow (its secrets)
+                                    certificates, saved in mac/build/release-profile/ and installed for Xcode
     mac/release-profile.py fetch    saves each App ID's active Developer ID profile in mac/build/release-profile/
                                     (one made or regenerated in the portal, after a capability was turned on), prints
-                                    the entitlements it grants and how to give it to the release workflow
+                                    the entitlements it grants, and installs it for Xcode
+
+Installed for Xcode: copied as UUID.provisionprofile into ~/Library/Developer/Xcode/UserData/Provisioning Profiles,
+where Xcode and mac/release.sh read them (never opened in Finder, which registers it under System Settings' Device
+Management as well). An older profile of the same name stays there, so the release names the new one by its UUID:
+`APP_PROFILE=UUID ci/release.sh build`, as this prints.
 
 It reads the API key as mac/dev-app.sh does: ASC_KEY_ID and ASC_ISSUER_ID from the environment or the git-ignored
 mac/.env.local, the key from ASC_KEY_FILE, else ~/.appstoreconnect/private_keys/AuthKey_<ASC_KEY_ID>.p8. Making the
@@ -39,15 +43,29 @@ MAC = Path(__file__).resolve().parent
 API = "https://api.appstoreconnect.apple.com"
 SAVED = MAC / "build/release-profile"
 # Each signed piece of the release: its bundle identifier, the App ID's name and capabilities, the profile's name (the
-# ones made in the portal), the file it is saved as and the release workflow's secret.
+# ones made in the portal), the file it is saved as and the variable mac/release.sh names it by.
 PIECES = (
     {"identifier": "dev.hviid.VoxNubis", "name": "Vox Nubis", "capabilities": ("APP_GROUPS",),
-     "profile": "Vox Nubis Provisioning Profile", "file": "VoxNubis.provisionprofile", "secret": "MAC_APP_PROFILE"},
+     "profile": "Vox Nubis Provisioning Profile", "file": "VoxNubis.provisionprofile", "variable": "APP_PROFILE"},
     {"identifier": "dev.hviid.VoxNubis.LoginItem", "name": "Vox Nubis Login Item", "capabilities": (),
      "profile": "Vox Nubis Login Item", "file": "VoxNubisLoginItem.provisionprofile",
-     "secret": "MAC_LOGIN_ITEM_PROFILE"},
+     "variable": "LOGIN_ITEM_PROFILE"},
 )
 CERTIFICATE_TYPES = ("DEVELOPER_ID_APPLICATION", "DEVELOPER_ID_APPLICATION_G2")
+# Where Xcode reads installed profiles (Xcode 16 and later), by UUID.
+INSTALLED = Path.home() / "Library/Developer/Xcode/UserData/Provisioning Profiles"
+
+
+def install(saved, attributes, piece):
+    """The saved profile copied where Xcode reads it, as UUID.provisionprofile; the line that names it for a release."""
+    uuid = attributes.get("uuid")
+    if sys.platform != "darwin" or not uuid:
+        return f"  copy {saved.relative_to(MAC.parent)} into {INSTALLED} on the Mac as {uuid}.provisionprofile"
+    INSTALLED.mkdir(parents=True, exist_ok=True)
+    target = INSTALLED / f"{uuid}.provisionprofile"
+    target.write_bytes(saved.read_bytes())
+    print(f"  installed for Xcode as {target}")
+    return f"  {piece['variable']}={uuid}"
 
 
 def environment():
@@ -170,7 +188,7 @@ def check():
         print(f"App ID {identifier}: registered ({app['attributes'].get('platform')}, {app['attributes'].get('name')}), "
               f"capabilities: {', '.join(sorted(has)) or 'none'}" + (f"; missing {', '.join(missing)}" if missing else ""))
         made = profiles(connect, app)
-        print(f"  Developer ID profiles: {len(made)} (the release workflow's {piece['secret']})")
+        print(f"  Developer ID profiles: {len(made)} (mac/release.sh's {piece['variable']})")
         for item in made:
             attributes = item["attributes"]
             print(f"  \"{attributes.get('name')}\" ({attributes.get('profileState')}), until {attributes.get('expirationDate')}")
@@ -213,8 +231,8 @@ def make():
         saved.write_bytes(base64.b64decode(attributes["profileContent"]))
         print(f"  made the profile \"{attributes['name']}\" (Developer ID, {attributes.get('uuid')}), until "
               f"{attributes.get('expirationDate')}, saved as {saved.relative_to(MAC.parent)}")
-        commands.append(f"  base64 -i {saved.relative_to(MAC.parent)} | gh secret set {piece['secret']} -R jakobhviid/vox-nubis")
-    print("Give them to the release workflow:")
+        commands.append(install(saved, attributes, piece))
+    print("Name them for a release (ci/release.sh build, by UUID):")
     print("\n".join(commands))
     return 0
 
@@ -243,8 +261,8 @@ def fetch():
             granted = plistlib.loads(decoded.stdout).get("Entitlements", {})
             for key in sorted(granted):
                 print(f"  {key}")
-        commands.append(f"  base64 -i {saved.relative_to(MAC.parent)} | gh secret set {piece['secret']} -R jakobhviid/vox-nubis")
-    print("Give them to the release workflow:")
+        commands.append(install(saved, attributes, piece))
+    print("Name them for a release (ci/release.sh build, by UUID):")
     print("\n".join(commands))
     return 0
 

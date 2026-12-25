@@ -17,13 +17,14 @@
 #
 # Signed, it reads from the environment, each with a default on the maintainer's Mac:
 #   TEAM_ID                  the Apple Developer Program team; default Config/Local.xcconfig's DEVELOPMENT_TEAM
-#   APP_PROFILE              the name (or UUID) of the app's Developer ID provisioning profile, installed: the
+#   APP_PROFILE              the UUID (or name) of the app's Developer ID provisioning profile, installed: the
 #                            Keychain's access group is an entitlement only a profile grants, and it grants the App
 #                            Group too. Default "Vox Nubis Provisioning Profile" where TEAM_ID came from
 #                            Local.xcconfig. Without it, Xcode signs automatically and makes the profile itself, which
 #                            needs a Mac whose Xcode is signed in to the team (an individual membership's export stops
-#                            at "No Accounts").
-#   LOGIN_ITEM_PROFILE       optional, with APP_PROFILE: the name (or UUID) of the login item helper's Developer ID
+#                            at "No Accounts"). A name two installed profiles share stops the build with their
+#                            UUIDs (a profile made again beside the old one): name it by its UUID then.
+#   LOGIN_ITEM_PROFILE       optional, with APP_PROFILE: the UUID (or name) of the login item helper's Developer ID
 #                            profile, installed; without it the helper, whose one entitlement is the sandbox, is
 #                            signed with the certificate alone.
 #   NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER   an App Store Connect API key (.p8 path) and its IDs; default the git-
@@ -76,11 +77,40 @@ if [ "$notarized" = yes ] && [ -z "${NOTARY_KEY:-}" ] && [ -z "${NOTARY_PROFILE:
   NOTARY_ISSUER=${ASC_ISSUER_ID:-}
   [ -f "$NOTARY_KEY" ] || { echo "no App Store Connect API key at ~/.appstoreconnect/private_keys/ for mac/.env.local's ASC_KEY_ID" >&2; exit 1; }
 fi
+# An installed provisioning profile's UUID, from its name or UUID. Xcode takes either, but a name two installed profiles
+# share (a profile made again beside the old one) leaves it to choose, so that stops here with their UUIDs.
+profile_uuid() {
+  local wanted=$1 file plist name uuid found="" count=0
+  for file in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"/*.provisionprofile \
+    "$HOME/Library/MobileDevice/Provisioning Profiles"/*.provisionprofile; do
+    [ -f "$file" ] || continue
+    plist=$(security cms -D -i "$file" 2>/dev/null) || continue
+    name=$(printf '%s' "$plist" | plutil -extract Name raw - 2>/dev/null) || continue
+    uuid=$(printf '%s' "$plist" | plutil -extract UUID raw - 2>/dev/null) || continue
+    [ "$wanted" = "$name" ] || [ "$wanted" = "$uuid" ] || continue
+    case " $found " in *" $uuid "*) continue ;; esac
+    found="${found:+$found }$uuid"
+    count=$((count + 1))
+  done
+  if [ "$count" -eq 0 ]; then
+    echo "no installed provisioning profile named or with the UUID \"$wanted\"" >&2
+    return 1
+  elif [ "$count" -gt 1 ]; then
+    echo "$count installed provisioning profiles are named \"$wanted\": $found; name one by its UUID (APP_PROFILE or" \
+      "LOGIN_ITEM_PROFILE=UUID), as Xcode would choose one itself" >&2
+    return 1
+  fi
+  echo "$found"
+}
+
 if [ "$signed" = yes ]; then
   : "${TEAM_ID:?TEAM_ID is the Apple Developer Program team}"
   if [ -n "${APP_PROFILE:-}" ]; then
     style=manual
     provisioning=()
+    APP_PROFILE=$(profile_uuid "$APP_PROFILE") || exit 1
+    [ -z "${LOGIN_ITEM_PROFILE:-}" ] || LOGIN_ITEM_PROFILE=$(profile_uuid "$LOGIN_ITEM_PROFILE") || exit 1
+    echo "provisioning profile $APP_PROFILE${LOGIN_ITEM_PROFILE:+, for the login item $LOGIN_ITEM_PROFILE}"
   else
     style=automatic
     provisioning=(-allowProvisioningUpdates)
