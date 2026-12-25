@@ -11,7 +11,7 @@ GNOME with GTK 4 and libadwaita, and for the Mac with SwiftUI, on one core in Ru
 
 ## Status
 
-In development, with betas on Homebrew and on each release ([Install](#install)). It supports every release of the
+Released for GNOME and the Mac, through Homebrew and on each release ([Install](#install)). It supports every release of the
 current Nextcloud major and the latest release of the one before, with the Talk that comes with each: today every
 Nextcloud 35.x with Talk 25, and Nextcloud 34.0.7 with Talk 24.0.11. When Nextcloud 36 comes out, that becomes every
 36.x and the latest 35.x. This is where support starts, not a promise of when it ends. What works today:
@@ -25,7 +25,10 @@ Nextcloud 35.x with Talk 25, and Nextcloud 34.0.7 with Talk 24.0.11. When Nextcl
   suppression (RNNoise); screen sharing through GNOME's portal.
 - **In the background:** closing the window keeps Vox Nubis running for messages and calls, with an icon in the top
   bar (where the desktop has a tray) and calls answered straight from their notification.
-- **The Mac** is next, on the same Rust core. [ROADMAP.md](ROADMAP.md) has the plan.
+- **The Mac,** from 1.2.0, on the same Rust core: chat drawn as the Mac's own apps draw it, calls with CallKit's
+  ringing panel, notifications you answer from, the share extension and Spotlight, VoiceOver, and Danish as on
+  GNOME. [docs/parity.md](docs/parity.md) lists what each app has and why where they differ.
+- **Searching from the desktop:** GNOME's search and Plasma's KRunner find conversations and people.
 
 ## Why
 
@@ -37,16 +40,31 @@ alike.
 ## Install
 
 **Linux, with Homebrew,** with glibc 2.43 and GNOME 49's libraries or newer (libadwaita 1.8 and GTK 4.18): Fedora 44
-and newer, Ubuntu 26.04 LTS and newer, Arch and other rolling distributions. Releases start on the beta channel:
+and newer, Ubuntu 26.04 LTS and newer, Arch and other rolling distributions:
 
 ```sh
-brew install --cask jakobhviid/tap/vox-nubis@beta
+brew install --cask jakobhviid/tap/vox-nubis        # the stable releases
+brew install --cask jakobhviid/tap/vox-nubis@beta   # or each beta too
 ```
 
-Open **Vox Nubis** from the app grid and sign in. `brew upgrade vox-nubis@beta` takes each new beta and each stable
-release; `brew uninstall --cask vox-nubis@beta` removes it, and `--zap` its settings and cache too (sign out first to
-revoke its app password). The stable channel, `vox-nubis`, opens with the first stable release. The casks install
-x86_64's build; aarch64's comes to them with the first release that carries it.
+Open **Vox Nubis** from the app grid and sign in. `brew upgrade` takes each new release (the beta cask, each beta
+and each stable release); `brew uninstall --cask vox-nubis` (or `vox-nubis@beta`) removes it, and `--zap` its
+settings and cache too (sign out first to revoke its app password). The cask puts in Plasma's KRunner plugin
+as well. GNOME's search reads its providers from a system folder only, so for Vox Nubis's conversations in GNOME's
+search, put its provider there once:
+
+```sh
+sudo mkdir -p /usr/local/share/gnome-shell/search-providers
+sudo tee /usr/local/share/gnome-shell/search-providers/dev.hviid.VoxNubis.search-provider.ini >/dev/null <<'EOF'
+[Shell Search Provider]
+DesktopId=dev.hviid.VoxNubis.desktop
+BusName=dev.hviid.VoxNubis
+ObjectPath=/dev/hviid/VoxNubis/SearchProvider
+Version=2
+EOF
+```
+
+GNOME Shell reads it at its next login.
 
 **The tarball**, without Homebrew: each release has `vox-nubis-x86_64.tar.gz` with its checksum, and each one after
 0.1.0-beta.5 `vox-nubis-aarch64.tar.gz` too. It unpacks anywhere, here into `~/.local/opt`, and wants the app grid's
@@ -79,8 +97,14 @@ flatpak install --user ./vox-nubis-x86_64.flatpak
 A newer release installs from its own file the same way. To build it yourself: [WORKFLOWS.md](WORKFLOWS.md), "The
 Flatpak".
 
-**The Mac** comes later, through the same Homebrew casks and as a signed, notarized disk image
-([ROADMAP.md](ROADMAP.md), M3), for macOS 26 or later on Apple silicon: Intel Macs are not supported.
+**The Mac,** macOS 26 or later on Apple silicon (Intel Macs are not supported), through the same Homebrew casks:
+
+```sh
+brew install --cask jakobhviid/tap/vox-nubis        # or vox-nubis@beta
+```
+
+or from the signed, notarized disk image on each release, `vox-nubis-VERSION.dmg`. It updates itself (Check for
+Updates… in its menu); a beta takes the betas and the stable releases, a stable release the stable ones.
 
 ## Building from source
 
