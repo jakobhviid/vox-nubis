@@ -5,11 +5,13 @@ import VoxCore
 /// client is not in, a slim glass bar under the toolbar, "Call in progress · 3 people", with the window's one green
 /// Join. It follows the call buttons, from the same state (`vox_core::calls::CallControls`): shown exactly while they
 /// offer Join. The count is the call's participants (`Account.callCount`), asked when the bar shows and again with
-/// the list's changes at most every ten seconds, without a session this client left behind; where that session is
-/// all the call holds, the bar hides.
+/// the list's changes at most every ten seconds, never counting the account nor a session this client left behind;
+/// where that session is all the call holds, the bar hides. Where the account is in the call on another device, the
+/// bar says so ("You're in this call on another device") and Join is Join Here, as the core words them.
 struct CallBar: View {
     let row: ConversationRow
     @State private var words: String?
+    @State private var join: String?
     @State private var onlyLeftBehind = false
     @State private var counted: Date?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -27,7 +29,7 @@ struct CallBar: View {
                     Spacer()
                     // A menu button takes no tint on macOS, so the green Join is a plain button and joining with
                     // video sits in a small chevron menu beside it.
-                    Button(tr("Join", comment: "The button on the bar over a conversation whose call runs: join it.")) { calls.begin(row.token, entry: .start) }
+                    Button(join ?? tr("Join", comment: "The button on the bar over a conversation whose call runs: join it.")) { calls.begin(row.token, entry: .start) }
                         .buttonStyle(.borderedProminent)
                         .tint(.green)
                         .help(tr("Join the call", comment: "The tooltip of the call bar's Join button."))
@@ -55,6 +57,7 @@ struct CallBar: View {
         .task(id: "\(row.token):\(generation):\(buttons == .join)") {
             guard buttons == .join else {
                 words = nil
+                join = nil
                 counted = nil
                 onlyLeftBehind = false
                 return
@@ -63,6 +66,7 @@ struct CallBar: View {
             counted = Date()
             if let count = try? await AppModel.shared.account.account.callCount(token: row.token) {
                 words = count.words
+                join = count.join
                 onlyLeftBehind = count.onlyLeftBehind
             }
         }

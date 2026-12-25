@@ -27,15 +27,15 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 239 | 237 |
+| Built | 240 | 238 |
 | Partly | 1 | 12 |
 | Not built | 14 | 21 |
 | N/A | 34 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 7 | 11 |
+| Of the built, unchecked | 8 | 12 |
 
-Of the 288 rows, 158 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+Of the 289 rows, 159 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 27 are **not yet** (a step brings it), 98 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
@@ -419,6 +419,7 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 | A ring stops as the call ends or is answered elsewhere | Built [14] | Built [14] | |
 | No ring for a call the account started, is in elsewhere, silent, or a file's | Built (unchecked) [14] | Built (unchecked) [14] | |
 | Call bar in a conversation, Join | Built | Built | |
+| Call bar: in the call on another device, Join Here | Built (unchecked) | Built (unchecked) | |
 | Tiles with names, who speaks | Built | Built | |
 | The call's length shown | Built (the window's subtitle) | Built (the toolbar, the window) | |
 | Mute, camera, device menus | Built | Built | |

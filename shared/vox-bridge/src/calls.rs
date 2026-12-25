@@ -113,10 +113,14 @@ impl From<Buttons> for CallButtons {
 /// How many people are in a call this client is not in, for the call bar.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CallCount {
-    /// "Call in progress · 3 people".
+    /// "Call in progress · 3 people", or "You're in this call on another device" (`elsewhere`).
     pub words: String,
     /// Nobody but a session this client left behind (a leave not confirmed yet): the bar hides.
     pub only_left_behind: bool,
+    /// The account is in the call on another device, never named (Talk's sessions name none).
+    pub elsewhere: bool,
+    /// The bar's button: "Join", or "Join Here" where the account is in the call elsewhere.
+    pub join: String,
 }
 
 /// What Swift tells as it joins.
@@ -1075,7 +1079,7 @@ pub fn sharing_title(whole_screen: bool, app: Option<String>) -> String {
 /// The call bar's words for a call one is not in, with the count once known.
 #[uniffi::export]
 pub fn call_bar_words(people: Option<u32>) -> String {
-    core_calls::call_bar_text(people.map(|count| count as usize))
+    core_calls::call_bar_text(people.map(|count| count as usize), false)
 }
 
 #[uniffi::export]
@@ -1356,14 +1360,21 @@ impl Account {
         vox_core::mini_call::ender(list.get(&token).and_then(|conversation| conversation.last_message.as_ref()))
     }
 
-    /// The call bar's count of a call this client is not in (`GET call/{token}`), without the sessions it left behind.
+    /// The call bar's count of a call this client is not in (`GET call/{token}`), without the account and the
+    /// sessions this client left behind, and whether the account is in it on another device
+    /// (`vox_core::calls::call_count`).
     pub async fn call_count(&self, token: String) -> Result<CallCount, BridgeError> {
         let session = ready_session(&self.driver).await?;
         let left_behind = self.driver.calls(|controls| controls.sessions_left_behind(&token));
         cancellable(None, async move {
             let peers = session.client.call_participants(&token).await?;
-            let (people, left_out) = core_calls::people_in_call_but(&peers, &left_behind);
-            Ok(CallCount { words: core_calls::call_bar_text(Some(people)), only_left_behind: left_out && people == 0 })
+            let count = core_calls::call_count(&peers, &left_behind, &session.account.user_id);
+            Ok(CallCount {
+                words: core_calls::call_bar_text(Some(count.people), count.elsewhere),
+                only_left_behind: count.only_left_behind,
+                elsewhere: count.elsewhere,
+                join: core_calls::call_bar_join(count.elsewhere),
+            })
         })
         .await
     }

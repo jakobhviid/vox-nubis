@@ -19,7 +19,8 @@
 //! Pure: the apps feed it what happened and ask it what to show.
 //!
 //! Beside it, what the apps say about calls others are in: an incoming call's words ([`announce`]), the call bar's
-//! count of people ([`people_in_call`], [`call_bar_text`]), who may end a call for everyone
+//! count of people and whether the account is in the call on another device ([`call_count`], [`call_bar_text`]), who
+//! may end a call for everyone
 //! ([`can_end_for_everyone`]) and a missed call's words ([`Announcement::missed_title`]). How the call window lays
 //! out its tiles is [`crate::call_layout`]'s.
 
@@ -280,7 +281,7 @@ impl CallControls {
     }
 
     /// The sessions this client left in `token`'s call whose leave the server has not confirmed: Talk still counts
-    /// them among the call's participants, so the call bar leaves them out ([`people_in_call_but`]).
+    /// them among the call's participants, so the call bar leaves them out ([`call_count`]).
     pub fn sessions_left_behind(&self, token: &str) -> Vec<String> {
         self.leaves.iter().filter(|leave| leave.token == token).filter_map(|leave| leave.session.clone()).collect()
     }
@@ -442,22 +443,61 @@ pub fn people_in_call<'a>(actors: impl IntoIterator<Item = (&'a str, &'a str)>) 
     actors.into_iter().collect::<std::collections::HashSet<_>>().len()
 }
 
-/// How many people are in a call, from its participants, but for the sessions this client left behind
-/// ([`CallControls::sessions_left_behind`]); and whether any was left out. A leave the server did not confirm
-/// (offline, a server error) leaves this client's session in Talk's list until it times out or a later leave goes
-/// through, so the count would include oneself, in a call that may hold nobody else.
-pub fn people_in_call_but(peers: &[talk_api::signaling::CallPeer], left_behind: &[String]) -> (usize, bool) {
-    let (left, others): (Vec<_>, Vec<_>) = peers.iter().partition(|peer| left_behind.contains(&peer.session_id));
-    (people_in_call(others.iter().map(|peer| (peer.actor_type.as_str(), peer.actor_id.as_str()))), !left.is_empty())
+/// A call this client is not in, as the call bar shows it ([`call_count`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CallCount {
+    /// How many people are in it, the account not counted.
+    pub people: usize,
+    /// The account is in it on another device (a session of its own that this client did not leave behind). Which
+    /// device is never known: Talk's sessions name none.
+    pub elsewhere: bool,
+    /// Nobody is in it but sessions this client left behind: the bar hides, as Join would be into a call of nobody
+    /// else.
+    pub only_left_behind: bool,
 }
 
-/// What the call bar says of a call the person is not in: "Call in progress", with how many are in it once known.
-pub fn call_bar_text(people: Option<usize>) -> String {
-    match people {
+/// A call's participants as the call bar counts them, for the account `own_user`: the people in it but the account,
+/// whether the account is in it on another device, and whether only sessions this client left behind
+/// ([`CallControls::sessions_left_behind`]) are. A leave the server did not confirm (offline, a server error) leaves
+/// this client's session in Talk's list until it times out or a later leave goes through; it is neither counted nor
+/// "another device".
+pub fn call_count(peers: &[talk_api::signaling::CallPeer], left_behind: &[String], own_user: &str) -> CallCount {
+    let (left, others): (Vec<_>, Vec<_>) = peers.iter().partition(|peer| left_behind.contains(&peer.session_id));
+    let is_account = |peer: &&talk_api::signaling::CallPeer| peer.actor_type == "users" && peer.actor_id == own_user;
+    let elsewhere = others.iter().any(is_account);
+    let people = people_in_call(others.iter().filter(|peer| !is_account(peer)).map(|peer| (peer.actor_type.as_str(), peer.actor_id.as_str())));
+    CallCount { people, elsewhere, only_left_behind: !left.is_empty() && others.is_empty() }
+}
+
+/// What the call bar says of a call this client is not in: "Call in progress", with how many are in it once known
+/// (`people`); "You're in this call on another device" where the account is (`elsewhere`), with how many others.
+pub fn call_bar_text(people: Option<usize>, elsewhere: bool) -> String {
+    match (people, elsewhere) {
+        // Translators: the bar above a conversation whose call the account is in on another device (a phone, the web).
+        (None | Some(0), true) => tr("You're in this call on another device").to_string(),
+        // Translators: the bar above a conversation whose call the account is in on another device, with how many
+        // others are in it.
+        (Some(count), true) => fill(
+            tr_n("You're in this call on another device, with {count} other", "You're in this call on another device, with {count} others", count as u64),
+            &[("count", &count)],
+        ),
         // Translators: the bar above a conversation whose call one is not in.
-        None | Some(0) => tr("Call in progress").to_string(),
+        (None | Some(0), false) => tr("Call in progress").to_string(),
         // Translators: the bar above a conversation whose call one is not in, with how many people are in it.
-        Some(count) => fill(tr_n("Call in progress · {count} person", "Call in progress · {count} people", count as u64), &[("count", &count)]),
+        (Some(count), false) => fill(tr_n("Call in progress · {count} person", "Call in progress · {count} people", count as u64), &[("count", &count)]),
+    }
+}
+
+/// The call bar's button: "Join", or "Join Here" where the account is in the call on another device (a second
+/// session; that one stays in the call, as Talk offers no way to move it).
+pub fn call_bar_join(elsewhere: bool) -> String {
+    if elsewhere {
+        // Translators: the call bar's button where the account is in the call on another device: join it on this one
+        // too.
+        tr("Join Here").to_string()
+    } else {
+        // Translators: the button on the bar above a conversation whose call runs: join it.
+        tr("Join").to_string()
     }
 }
 
@@ -538,9 +578,9 @@ mod tests {
     fn the_call_bar_counts_people_not_sessions() {
         let actors = [("users", "bob"), ("users", "bob"), ("users", "carol"), ("guests", "bob")];
         assert_eq!(people_in_call(actors), 3);
-        assert_eq!(call_bar_text(None), "Call in progress");
-        assert_eq!(call_bar_text(Some(1)), "Call in progress · 1 person");
-        assert_eq!(call_bar_text(Some(3)), "Call in progress · 3 people");
+        assert_eq!(call_bar_text(None, false), "Call in progress");
+        assert_eq!(call_bar_text(Some(1), false), "Call in progress · 1 person");
+        assert_eq!(call_bar_text(Some(3), false), "Call in progress · 3 people");
     }
 
     #[test]
@@ -726,11 +766,31 @@ mod tests {
             serde_json::from_value(serde_json::json!({ "actorType": "users", "actorId": user, "sessionId": session })).unwrap()
         };
         let left = controls.sessions_left_behind("a");
-        assert_eq!(people_in_call_but(&[peer("own", "alice")], &left), (0, true), "only oneself, left behind");
-        assert_eq!(people_in_call_but(&[peer("own", "alice"), peer("phone", "alice"), peer("b", "bob")], &left), (2, true), "oneself on another device counts");
-        assert_eq!(people_in_call_but(&[peer("b", "bob")], &left), (1, false));
+        let only_left_behind = CallCount { people: 0, elsewhere: false, only_left_behind: true };
+        assert_eq!(call_count(&[peer("own", "alice")], &left, "alice"), only_left_behind, "only oneself, left behind");
+        assert_eq!(call_count(&[peer("own", "alice"), peer("b", "bob")], &left, "alice"), CallCount { people: 1, ..Default::default() }, "the session left behind is not another device");
+        assert_eq!(call_count(&[peer("b", "bob")], &left, "alice"), CallCount { people: 1, ..Default::default() });
         controls.left(generation);
         assert!(controls.sessions_left_behind("a").is_empty(), "confirmed: nothing left behind");
+    }
+
+    #[test]
+    fn the_call_bar_says_the_account_is_in_it_elsewhere() {
+        let peer = |session: &str, user: &str| -> talk_api::signaling::CallPeer {
+            serde_json::from_value(serde_json::json!({ "actorType": "users", "actorId": user, "sessionId": session })).unwrap()
+        };
+        let phone_and_bob = call_count(&[peer("phone", "alice"), peer("web", "alice"), peer("b", "bob")], &[], "alice");
+        assert_eq!(phone_and_bob, CallCount { people: 1, elsewhere: true, only_left_behind: false }, "the account is not counted, however many devices");
+        assert_eq!(call_bar_text(Some(phone_and_bob.people), phone_and_bob.elsewhere), "You're in this call on another device, with 1 other");
+        assert_eq!(call_bar_text(Some(2), true), "You're in this call on another device, with 2 others");
+        let alone = call_count(&[peer("phone", "alice")], &[], "alice");
+        assert_eq!(alone, CallCount { people: 0, elsewhere: true, only_left_behind: false }, "a call of the account's alone still shows");
+        assert_eq!(call_bar_text(Some(alone.people), alone.elsewhere), "You're in this call on another device");
+        assert_eq!(call_bar_text(None, true), "You're in this call on another device");
+        assert_eq!((call_bar_join(true), call_bar_join(false)), ("Join Here".to_string(), "Join".to_string()));
+        // Another user of the same id on another server, or a guest, is not the account.
+        let guest: talk_api::signaling::CallPeer = serde_json::from_value(serde_json::json!({ "actorType": "guests", "actorId": "alice", "sessionId": "g" })).unwrap();
+        assert!(!call_count(&[guest], &[], "alice").elsewhere);
     }
 
     #[test]

@@ -4,10 +4,12 @@
 //! shown exactly while they offer Join, hidden while joining or in the call.
 //!
 //! The count comes from the call's participants (`GET call/{token}`), fetched when the bar shows and again with the
-//! list's refreshes while it shows, at most every [`COUNT_EVERY`]. It leaves out this client's own session from a
-//! leave the server did not confirm (`vox_core::calls::people_in_call_but`), and where that session is all the call
-//! holds, the bar hides: Join would be into a call of nobody else. The leave itself is told again at each refresh,
-//! and at once when the network comes back (the list is fetched then), so the server's count follows soon after.
+//! list's refreshes while it shows, at most every [`COUNT_EVERY`] (`vox_core::calls::call_count`). It never counts the
+//! account: where the account is in the call on another device, the bar says "You're in this call on another device"
+//! and its button is Join Here (a second session; Talk has no way to move the other). It leaves out this client's own
+//! session from a leave the server did not confirm, and where that session is all the call holds, the bar hides: Join
+//! would be into a call of nobody else. The leave itself is told again at each refresh, and at once when the network
+//! comes back (the list is fetched then), so the server's count follows soon after.
 
 use crate::tasks;
 use crate::window::Window;
@@ -26,6 +28,7 @@ const COUNT_EVERY: Duration = Duration::from_secs(10);
 pub struct CallBar {
     revealer: gtk::Revealer,
     label: gtk::Label,
+    join: adw::SplitButton,
     window: Weak<Window>,
     client: Client,
     token: String,
@@ -33,6 +36,8 @@ pub struct CallBar {
     counted: Cell<Option<Instant>>,
     /// The last count, while the bar shows.
     people: Cell<Option<usize>>,
+    /// The last count found the account in the call on another device.
+    elsewhere: Cell<bool>,
     /// Counts asked for so far: only the latest answer is shown, so a count asked for before this client left the
     /// call, answered after the count asked for since, does not put it back among the people.
     asked: Cell<u64>,
@@ -47,7 +52,7 @@ impl CallBar {
         let menu = gio::Menu::new();
         // Translators: in the menu beside Join on the bar of a call one is not in.
     menu.append(Some(tr("Join with Video")), Some("call-bar.join-video"));
-        let join = adw::SplitButton::builder().label(tr("Join")).menu_model(&menu).dropdown_tooltip(tr("More Ways to Join")).action_name("call-bar.join").valign(gtk::Align::Center).css_classes(["suggested-action"]).build();
+        let join = adw::SplitButton::builder().label(vox_core::calls::call_bar_join(false)).menu_model(&menu).dropdown_tooltip(tr("More Ways to Join")).action_name("call-bar.join").valign(gtk::Align::Center).css_classes(["suggested-action"]).build();
         let bar = gtk::Box::builder().spacing(10).css_classes(["call-bar"]).build();
         bar.append(&icon);
         bar.append(&label);
@@ -56,11 +61,13 @@ impl CallBar {
         let this = Rc::new(CallBar {
             revealer,
             label,
+            join,
             window: Rc::downgrade(window),
             client,
             token: token.to_string(),
             counted: Cell::new(None),
             people: Cell::new(None),
+            elsewhere: Cell::new(false),
             asked: Cell::new(0),
             only_left_behind: Cell::new(false),
         });
@@ -95,6 +102,7 @@ impl CallBar {
             self.asked.set(self.asked.get() + 1);
             self.counted.set(None);
             self.people.set(None);
+            self.elsewhere.set(false);
             self.only_left_behind.set(false);
             self.show_count();
             return;
@@ -115,10 +123,13 @@ impl CallBar {
                     return;
                 }
                 if let Ok(peers) = result {
-                    let left_behind = this.window.upgrade().map(|window| window.sessions_left_behind(&this.token)).unwrap_or_default();
-                    let (people, left_out) = vox_core::calls::people_in_call_but(&peers, &left_behind);
-                    this.people.set(Some(people));
-                    this.only_left_behind.set(left_out && people == 0);
+                    let window = this.window.upgrade();
+                    let left_behind = window.as_ref().map(|window| window.sessions_left_behind(&this.token)).unwrap_or_default();
+                    let own_user = window.and_then(|window| window.session()).map(|session| session.account.user_id.clone()).unwrap_or_default();
+                    let count = vox_core::calls::call_count(&peers, &left_behind, &own_user);
+                    this.people.set(Some(count.people));
+                    this.elsewhere.set(count.elsewhere);
+                    this.only_left_behind.set(count.only_left_behind);
                     this.revealer.set_reveal_child(!this.only_left_behind.get());
                     this.show_count();
                 }
@@ -134,6 +145,7 @@ impl CallBar {
     }
 
     fn show_count(&self) {
-        self.label.set_label(&vox_core::calls::call_bar_text(self.people.get()));
+        self.label.set_label(&vox_core::calls::call_bar_text(self.people.get(), self.elsewhere.get()));
+        self.join.set_label(&vox_core::calls::call_bar_join(self.elsewhere.get()));
     }
 }

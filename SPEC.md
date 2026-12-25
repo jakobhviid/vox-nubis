@@ -421,7 +421,11 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   asked when the bar shows and again with the list's refreshes, at most every 10 seconds) with Join, and Join with
   Video in its menu. The bar shows exactly while the header offers Join: it goes while joining and in the call. The
   count leaves out this client's own session from a leave the server has not confirmed (the leave is sent again at
-  each refresh and when the network returns), and the bar hides where that session is all the call holds.
+  each refresh and when the network returns), and the bar hides where that session is all the call holds. It never
+  counts the account: where the account is in the call on another device, the bar says "You're in this call on
+  another device" ("..., with 2 others" where others are in it), never naming the device (Talk's sessions name
+  none), and Join is Join Here, which joins with a second session; the other device stays in the call, as Talk offers
+  no way to move a call between one's own devices.
   Without the permission to start a call, the buttons are greyed out until a call is on.
 - **The call buttons follow this client's own call at once,** not only the list: while it joins the conversation's
   call or is in it, the audio button brings the call's window forward ("Show Call") and Leave Call takes the video

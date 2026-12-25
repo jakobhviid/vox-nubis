@@ -238,7 +238,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   a check item (GNOME's menus show an on or off state as a check, rather than a label that changes, and its state
   follows the conversation wherever it is changed). Below it the call bar while a call is on that this client is not
   in (a call icon in the accent, "Call in progress · 3 people", and a suggested Join split button whose menu has Join
-  with Video; a faint accent tint, so it reads as live, slim as the pin bar), the breakout room bar, a slim bar for a pinned message (a pin, the author in bold
+  with Video; a faint accent tint, so it reads as live, slim as the pin bar; "You're in this call on another device"
+  and Join Here where the account is in the call elsewhere), the breakout room bar, a slim bar for a pinned message (a pin, the author in bold
   and the text in one line; a click goes to the message, a small cross hides it; it changes as pins come, one's own at once), the timeline, and the composer;
   beside it, the details panel (below). Narrower than 450 points (a phone at 360), Start Video Call (or Join Call
   with Video) moves from the header into the top of the menu, so the name, the call button, the details button and

@@ -1353,7 +1353,9 @@ menu's Mute and a global mute key (DESIGN.md, "The call window").
 ### The call bar in a conversation
 
 As on Linux: while a call is on that this client is not in, a slim glass bar under the toolbar, "Call in progress · 3
-people", with the window's one green Join and a menu with Join with Video (`main-window-light.png`). The toolbar's
+people", with the window's one green Join and a menu with Join with Video (`main-window-light.png`). Where the account
+is in the call on another device, "You're in this call on another device" with Join Here, the count leaving the
+account out. The toolbar's
 call buttons stay as they are (they join too), so there is one Join to find. In the call, the toolbar's green capsule
 with the call's length brings the call window forward.
 
