@@ -25,7 +25,9 @@ unread. What is left of a step is below under its area.
 Everything agreed for 2.0.0 is built; 2.0.0-beta.2 is out. Left:
 - **2.0.0-beta.3,** Sparkle from an earlier beta on the test VM, the packaging matrix on its files
   (`lab/packaging/matrix.sh v2.0.0-beta.3`), and the stable 2.0.0 from its commit.
-- **2.0.0's release notes** telling what came since 1.2.0, as the commit subjects alone read as the developers'.
+- **2.0.0's release notes:** `docs/releases/2.0.0.md`, approved by the maintainer on 2026-12-25; the stable release uses
+  them as written (add a line for the release-flow round's "Get Beta Versions" and restart after an update if it
+  ships in 2.0.0).
 
 ## 2.1: the Mac's group calls first
 
@@ -917,6 +919,6 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
   340M parameters, on the CPU, clips up to 11 s, the Stability AI Community License), run locally. Its Hugging Face
   repository is gated (an account that agreed to its terms and a read token, the maintainer's). Then 30 to 50
   candidates across styles (marimba, bells, plucks, soft chimes, a classic double ring), several seeds each, into
-  `~/developer/Private/Default/shots/ringtone-candidates/`, trimmed and set to one loudness, with a manifest of each
+  `~/developer/Private/Default/review/ringtone-candidates/`, trimmed and set to one loudness, with a manifest of each
   file's prompt, seed and model version; the maintainer listens and picks; the picked tones added, marked CC0, with
   their origin in the tones' README.
