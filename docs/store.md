@@ -1480,13 +1480,16 @@ user, as the analysis did.
   - *The list counter is the request clock:* `CallControls::joined` takes the clock as the join came through
     (`AccountDriver::call_joined`, which both apps call), and `list_answered` the list's `Request::sent`, so a list
     that left after the join and shows no call ends it, as the counter did; `list_requested` went.
-  - *Call waiting and Hold are rules without an interface:* `CallManager::ring_look` says how a ring shows (a ring,
-    or waiting with its offers: End & Answer always, Hold & Answer only while the current call is up and none is
-    held, Decline); `answer_ending`, `answer_holding` (the current call held, the new one started replacing nothing),
-    `resume` (held and current swapped, each with its generation; refused while a call is on its way in) and
-    `held_over`. One held call at most. The take's `waiting` is `ring_look` not being a ring. The held call's media
-    (microphone and camera off, no video received) and the call window's "On hold" are the interface step's, with
-    the intents `AnswerHolding`, `AnswerEnding` and `Resume` (section 8.4), not built.
+  - *Call waiting and Hold:* `CallManager::ring_look` says how a ring shows (a ring, or waiting with its offers: End &
+    Answer always, Hold & Answer only while the current call is up and none is held, Decline); `answer_ending`,
+    `answer_holding` (the current call held, the new one started replacing nothing), `resume` (held and current
+    swapped, each with its generation; refused while a call is on its way in) and `held_over`. One held call at most.
+    The take's `waiting` is `ring_look` not being a ring, `holdable` its offering Hold & Answer. Built in round 6 on
+    both apps (below, "Made in round 6"): the driver's `answer_holding`, `resume_held`, `held_call`, `held_over` and
+    `ring_look`; the held call's media in `vox_call::call::Call::set_held`; the dialog's, the panel's and the
+    notifications' buttons, the soft ring, and the call window's "On hold: …" bar with Resume. A leave while a call is
+    held gives the other accounts' "In a call" to the held call (`AccountDriver::leaving`), and Resume starts it for
+    the resumed one.
   - *Lab, 2026-12-26* (GNOME 50 VM and the Mac's test VM, one user on both): L1 to L10 pass on both, L8 (ring again
     after Dismiss) newly. A call rings both and answered on either is gone from the other within 3 s; a missed call
     shows on both; Decline on one leaves the other ringing; a call started again at once after a Decline rings at once
@@ -1793,3 +1796,13 @@ reasoning.
 | D51 | How a Focus filter and the filter chosen by hand combine | (a) the Focus narrows the hand's choice: its account where the Focus keeps it, else the Focus's accounts, and the hand's choice is back when the Focus ends; (b) the Focus replaces the hand's choice, which stays changed after | (a): a Focus is for its time, as Apple's filters are, and the person's own choice is not lost to it |
 | D52 | What a Focus filter hides | (a) the other accounts' rows, their part of the Dock's count, their banners, rings and missed calls, the accounts staying connected; (b) their rows alone, as the filter chosen by hand | (a): a Focus is a choice to be left alone (D27), as Mail's and Calendar's filters quiet the badge and the banners too; connected, the list is current when it ends |
 | D53 | How the sidebar shows a Focus filter | (a) the list titled with its accounts' labels, with Show All, which leaves the Focus out until it changes; the Accounts picker keeps the hand's choice; (b) nothing shows it | (a): a list missing accounts with no word of why reads as a fault; Show All is the way out the hand's filter has too |
+
+**Made in round 6 (2026-12-26),** call waiting and Hold, where the design left it open; the maintainer may change any:
+
+| # | Decision | Options | Made |
+|---|---|---|---|
+| D54 | A held call's video | (a) each receiving connection paused through the HPB (`selectStream`, `video` false, where it has `update-sdp`), and what arrives dropped before decoding, peer to peer too; (b) its subscriptions closed through the HPB | (a): the media server stops sending video either way, which is the bandwidth and the battery; Resume is one message per connection rather than a new offer per participant, so the tiles come back at once. The audio still arrives (small), dropped undecoded |
+| D55 | How a waiting call sounds | (a) the message sound once; (b) the ringtone, softer, looping; (c) nothing | (a): neither app's player has a volume per sound, a loop over the call's audio would drown it, and the dialog or panel stays while it rings |
+| D56 | The held call when the current one ends | (a) it stays held, its window back with On Hold and Resume; (b) it resumes by itself | (a): resuming by itself would unmute the person to others without their act (a write from watching state); FaceTime and Teams keep it held too |
+| D57 | The held call's devices | (a) the microphone, the speakers and the camera let go, opened again at Resume; (b) kept open, their frames dropped | (a): the microphone's and the camera's indicators would say Vox Nubis listens and looks while it does not, and open devices cost the battery; opening again takes a moment at Resume |
+| D58 | Joining the held call's conversation | (a) it is Resume; (b) a second call in the same conversation | (a): one call per conversation; the header's Join and a ring of it bring the held call back |

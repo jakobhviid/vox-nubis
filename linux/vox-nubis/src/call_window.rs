@@ -210,6 +210,14 @@ pub struct CallWindow {
     tiles: RefCell<HashMap<String, Tile>>,
     own_tile: Tile,
     running: Arc<AtomicBool>,
+    /// On hold (call waiting's Hold & Answer): the microphone, the speakers and the camera let go, the call muted
+    /// for the others ([`Call::set_held`]), the window hidden while another call is current.
+    held: Arc<AtomicBool>,
+    /// The line for the call on hold: "On hold: …" with Resume in the current call's window, or "On Hold" in the held
+    /// call's own.
+    hold_banner: adw::Banner,
+    /// The conversation's name, for the other window's "On hold: …".
+    name: String,
     /// Torn down: media stopped, the call handed over to be left.
     open: std::cell::Cell<bool>,
     /// The window is closed or closing.
@@ -551,6 +559,9 @@ impl CallWindow {
             tiles: RefCell::new(HashMap::new()),
             own_tile,
             running: Arc::new(AtomicBool::new(true)),
+            held: Arc::new(AtomicBool::new(false)),
+            hold_banner: adw::Banner::builder().button_label(vox_core::calls::resume_label()).revealed(false).build(),
+            name: conversation.display_name.clone(),
             open: std::cell::Cell::new(true),
             closed: std::cell::Cell::new(false),
             last_frame: RefCell::new(HashMap::new()),
@@ -904,6 +915,40 @@ impl CallWindow {
         self.camera_on.load(Ordering::Relaxed)
     }
 
+    /// The conversation's name.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Puts the call on hold, or takes it off (call waiting): held, the others see this client muted with its camera
+    /// off and receive nothing of it, nothing of theirs is played or decoded (`Call::set_held`), the microphone, the
+    /// speakers and the camera are let go (their lights go out), sharing the screen stops, and the window hides. Taken
+    /// off hold, the microphone and the camera come back as the person had them (the buttons kept their state).
+    pub fn set_held(&self, held: bool) {
+        if self.held.swap(held, Ordering::Relaxed) == held {
+            return;
+        }
+        if let Some(call) = self.call.borrow().as_ref() {
+            call.set_held(held);
+        }
+        if held {
+            self.stop_screen_share();
+            self.window.set_visible(false);
+        }
+        log::info!("call: {}", if held { "on hold" } else { "resumed" });
+    }
+
+    /// The line for the call on hold (`vox_core::calls::on_hold_line`), with Resume; none hides it.
+    pub fn show_hold_line(&self, line: Option<String>) {
+        match line {
+            Some(line) => {
+                self.hold_banner.set_title(&line);
+                self.hold_banner.set_revealed(true);
+            }
+            None => self.hold_banner.set_revealed(false),
+        }
+    }
+
     /// Hanging up, here: the media stops at once, and the call with its session is handed over to be left (the
     /// main window tells the server). Only the first time; `None` when joining has not brought a call yet.
     pub fn tear_down(&self) -> Option<(Arc<Call>, vox_core::talk_api::Client)> {
@@ -1194,6 +1239,16 @@ impl CallWindow {
         ));
         header.pack_end(&self.layout_switch);
         view.add_top_bar(&header);
+        self.hold_banner.connect_button_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| {
+                if let Some(parent) = this.parent.upgrade() {
+                    parent.resume_call();
+                }
+            }
+        ));
+        view.add_top_bar(&self.hold_banner);
         view.set_content(Some(&column));
         // The chat panel at the window's end, beside the stage and its controls, each with a header of its own.
         self.split.set_content(Some(&view));
@@ -1649,6 +1704,7 @@ impl CallWindow {
         let noise_suppression = settings.noise_suppression_on();
         let echo_cancellation = settings.echo_cancellation;
         let running = self.running.clone();
+        let audio_held = self.held.clone();
         let audio_call = call.clone();
         let (problem_tx, problem_rx) = async_channel::unbounded::<Problem>();
         let audio_problem = problem_tx.clone();
@@ -1701,7 +1757,23 @@ impl CallWindow {
                 }
             }
             let mut frames_since_report = 0u32;
+            let mut was_held = false;
             while running.load(Ordering::Relaxed) {
+                // On hold the microphone and the speakers are let go, and open again as it is resumed.
+                if audio_held.load(Ordering::Relaxed) {
+                    if !was_held {
+                        was_held = true;
+                        drop(microphone.take());
+                        drop(speaker.take());
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                    continue;
+                }
+                if was_held {
+                    was_held = false;
+                    microphone = open_microphone(microphone_device.as_deref());
+                    speaker = open_speaker(speakers_device.as_deref());
+                }
                 // The old device is let go before the new one opens, as some open only once.
                 let mut switched = false;
                 while let Ok(switch) = switches.try_recv() {
@@ -1750,6 +1822,7 @@ impl CallWindow {
         {
             let running = self.running.clone();
             let camera_on = self.camera_on.clone();
+            let camera_held = self.held.clone();
             let (camera_device, camera_changes) = (self.camera_device.clone(), self.camera_changes.clone());
             let (own_tx, own_rx) = async_channel::bounded::<vox_linux::media::CameraFrame>(1);
             std::thread::spawn(move || {
@@ -1768,7 +1841,7 @@ impl CallWindow {
                     let _ = problem_tx.send_blocking(Problem::Camera(camera_problem(&error)));
                 };
                 while running.load(Ordering::Relaxed) {
-                    if !camera_on.load(Ordering::Relaxed) {
+                    if !camera_on.load(Ordering::Relaxed) || camera_held.load(Ordering::Relaxed) {
                         capture = None;
                         std::thread::sleep(Duration::from_millis(200));
                         continue;

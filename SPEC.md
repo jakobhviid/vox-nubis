@@ -473,11 +473,20 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   button's place; hung up, ended or failed, they go back to Start or Join straight away.
 - **Calls** open in a window of their own, its header counting the call's length from the first connection, with the
   microphone on (and the camera, for a video call). Noise
-  suppression is as chosen in Preferences. One call at a time: starting or joining another conversation's call hangs
-  up the one this client is in. A call that starts in another conversation rings during a call as any call does, and
-  answering it (Answer, Join, Join with Video, in its notification, dialog or panel) is End & Answer: the call this
-  client is in is left on the server and the new one joined in the same call window. Holding the first call while
-  answering is not offered (call waiting, ROADMAP; the core has its rules, ARCHITECTURE.md, "The store"). The camera runs only while it is on; with no camera the window says "No camera"
+  suppression is as chosen in Preferences. One call at a time, on every account: starting or joining another conversation's call hangs
+  up the one this client is in. **Call waiting:** a call that starts in another conversation (on any account) during
+  a call rings softly, the message sound once rather than the ringtone, and its dialog (titled Call Waiting) or
+  notification offers Decline (Dismiss for a group), End & Answer (End & Join) and, while the call this client is in
+  is up and none is held, Hold & Answer (Hold & Join). End & Answer leaves the first call on the server and joins the
+  new one. Hold & Answer keeps the first call connected, on hold: the others see this client muted with its camera
+  off, nothing of the microphone, the camera or a shared screen goes out (the microphone, the speakers and the camera
+  are let go, their lights out), nothing of the others' is played or decoded, and through the HPB the media server
+  sends no video (paused). Its window hides, and the new call's window shows a bar "On hold: Design review" with
+  Resume, which swaps the two calls: the held one comes back with the microphone and camera as the person had them,
+  and the other goes on hold. One call is held at most; a third call during both rings with End & Answer and Decline.
+  Joining the held call's conversation (its header's Join) is Resume. When the current call ends or is hung up, the
+  held call stays on hold and its window comes back, its bar saying On Hold with Resume; closing a held call's window
+  or the others ending it leaves it, as any call. The camera runs only while it is on; with no camera the window says "No camera"
   and sends none. In a Flatpak the Camera portal asks for the camera the first time it turns on (GNOME asks once);
   refused, the window says "The camera is not allowed for Vox Nubis: Settings, Apps" and the call goes on without
   it. Starting or joining a call (not answering one that rings, nor moving with breakout rooms) first shows a sheet

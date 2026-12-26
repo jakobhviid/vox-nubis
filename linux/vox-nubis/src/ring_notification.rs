@@ -26,11 +26,13 @@ pub enum Action {
     Decline,
     AnswerWithVideo,
     Answer,
+    /// A waiting call's Hold & Answer.
+    HoldAndAnswer,
     Open,
 }
 
 impl Action {
-    const ALL: [Action; 4] = [Action::Decline, Action::AnswerWithVideo, Action::Answer, Action::Open];
+    const ALL: [Action; 5] = [Action::Decline, Action::AnswerWithVideo, Action::Answer, Action::HoldAndAnswer, Action::Open];
 
     /// Its key on the bus. A click on the popup is the spec's `default`.
     fn key(self) -> &'static str {
@@ -38,16 +40,18 @@ impl Action {
             Action::Decline => "decline",
             Action::AnswerWithVideo => "answer-with-video",
             Action::Answer => "answer",
+            Action::HoldAndAnswer => "hold-and-answer",
             Action::Open => "default",
         }
     }
 
     /// The app's action (`app.` left off).
-    fn action(self) -> &'static str {
+    pub fn action(self) -> &'static str {
         match self {
             Action::Decline => "dismiss-call",
             Action::AnswerWithVideo => "join-call-video",
             Action::Answer => "join-call",
+            Action::HoldAndAnswer => "hold-and-answer",
             Action::Open => "open-conversation",
         }
     }
@@ -65,7 +69,7 @@ pub struct Ringing<'a> {
     /// The conversation's picture, where the list has fetched it.
     pub picture: Option<&'a gdk::Texture>,
     /// The buttons, in the order shown, with their labels.
-    pub buttons: [(&'a str, Action); 3],
+    pub buttons: Vec<(&'a str, Action)>,
 }
 
 /// A ringing call's notification on the server: asked for, or shown under the server's id.

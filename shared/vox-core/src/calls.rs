@@ -533,6 +533,50 @@ impl Announcement {
             Some(_) => (tr("Join"), tr("Join with Video"), tr("Dismiss")),
         }
     }
+
+    /// The words of a waiting call's button (call waiting, during another call: `store::calls::RingLook::Waiting`),
+    /// the way the call came, as [`Announcement::buttons`]: a person's is answered or declined, a group's joined or
+    /// dismissed.
+    pub fn waiting_button(&self, offer: crate::store::calls::WaitingOffer) -> &'static str {
+        use crate::store::calls::WaitingOffer;
+        match (offer, self.conversation.is_some()) {
+            // Translators: a button of a call that rings during another call: the call one is in is hung up, and this
+            // one answered.
+            (WaitingOffer::AnswerEnding, false) => tr("End & Answer"),
+            // Translators: a button of a call that rings during another call: the call one is in is put on hold (one
+            // is muted there, and hears nothing of it), and this one answered.
+            (WaitingOffer::AnswerHolding, false) => tr("Hold & Answer"),
+            // Translators: as "End & Answer", for a call that started in a group conversation, which one joins.
+            (WaitingOffer::AnswerEnding, true) => tr("End & Join"),
+            // Translators: as "Hold & Answer", for a call that started in a group conversation, which one joins.
+            (WaitingOffer::AnswerHolding, true) => tr("Hold & Join"),
+            (WaitingOffer::Decline, _) => self.buttons().2,
+        }
+    }
+}
+
+/// The dialog's and the panel's title for a call that rings during another call (call waiting).
+pub fn waiting_title() -> &'static str {
+    // Translators: the title of the dialog or panel of a call that rings while one is in another call.
+    tr("Call Waiting")
+}
+
+/// The call window's line while another call is on hold: "On hold: Design review", beside Resume.
+pub fn on_hold_line(name: &str) -> String {
+    // Translators: a line in the call window naming the call on hold. {name} is its conversation's name.
+    fill(tr("On hold: {name}"), &[("name", &name)])
+}
+
+/// The call window's subtitle of the call on hold, shown while no other call is current.
+pub fn on_hold_subtitle() -> &'static str {
+    // Translators: the subtitle of a call's window while that call is on hold.
+    tr("On Hold")
+}
+
+/// The button that takes the call on hold back (and holds the current one, if any).
+pub fn resume_label() -> &'static str {
+    // Translators: the button that takes a call on hold back.
+    tr("Resume")
 }
 
 /// How a call starting in `conversation` is announced.

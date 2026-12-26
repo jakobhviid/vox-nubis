@@ -51,8 +51,12 @@ pub fn show(window: &Rc<Window>, conversation: &Conversation, parent: &gtk::Wind
         return false;
     }
     let announcement = vox_core::calls::announce(conversation);
+    // During another call it rings as call waiting: End & Answer, Hold & Answer where the call is up, and Decline.
+    let look = window.driver_for(&token).ring_look(vox_core::store::ConversationKey::token_of(&token));
+    let (waiting, holdable) = look.waiting();
     // Translators: the title of the dialog that rings for a call.
-    let dialog = adw::Dialog::builder().title(tr("Incoming Call")).content_width(420).build();
+    let title = if waiting { vox_core::calls::waiting_title() } else { tr("Incoming Call") };
+    let dialog = adw::Dialog::builder().title(title).content_width(420).build();
     let name = announcement.caller.as_ref().map(|(_, name)| name.clone()).unwrap_or_else(|| conversation.display_name.clone());
     let avatar = adw::Avatar::new(96, Some(&name), true);
     match announcement.caller.as_ref().and_then(|(user, _)| user.clone()).filter(|_| announcement.conversation.is_some()) {
@@ -69,8 +73,15 @@ pub fn show(window: &Rc<Window>, conversation: &Conversation, parent: &gtk::Wind
     }
     // Dismiss first, and focused: someone typing when the call comes in must not join it with Enter.
     let (join_label, video_label, dismiss_label) = announcement.buttons();
+    use vox_core::store::calls::WaitingOffer;
+    // Waiting: End & Answer in Answer with Video's place, Hold & Answer in Answer's (where the call is up).
+    let (join_label, video_label) = match (waiting, holdable) {
+        (false, _) => (join_label, video_label),
+        (true, true) => (announcement.waiting_button(WaitingOffer::AnswerHolding), announcement.waiting_button(WaitingOffer::AnswerEnding)),
+        (true, false) => (announcement.waiting_button(WaitingOffer::AnswerEnding), ""),
+    };
     let dismiss = gtk::Button::builder().label(dismiss_label).css_classes(["pill"]).build();
-    let video = gtk::Button::builder().label(video_label).css_classes(["pill"]).build();
+    let video = gtk::Button::builder().label(video_label).css_classes(["pill"]).visible(!video_label.is_empty()).build();
     let join = gtk::Button::builder().label(join_label).css_classes(["pill", "suggested-action"]).build();
     let buttons = gtk::Box::builder().spacing(12).homogeneous(true).margin_top(12).build();
     buttons.append(&dismiss);
@@ -110,7 +121,7 @@ pub fn show(window: &Rc<Window>, conversation: &Conversation, parent: &gtk::Wind
     // Joining closes it as a join; any other close (Dismiss, Escape, its close button) dismisses the call. Its ring
     // stopping elsewhere closes it too, which dismisses nothing more.
     let joining = Rc::new(Cell::new(false));
-    for (button, with_video) in [(&join, false), (&video, true)] {
+    for (button, second) in [(&join, false), (&video, true)] {
         button.connect_clicked(glib::clone!(
             #[weak]
             window,
@@ -123,7 +134,13 @@ pub fn show(window: &Rc<Window>, conversation: &Conversation, parent: &gtk::Wind
             move |_| {
                 joining.set(true);
                 dialog.close();
-                window.join_call(&token, with_video, vox_core::call_basics::Entry::Answer);
+                match (waiting, holdable, second) {
+                    // Hold & Answer.
+                    (true, true, false) => window.hold_and_answer(&token, false),
+                    // End & Answer: starting it hangs up the call this client is in.
+                    (true, _, _) => window.join_call(&token, false, vox_core::call_basics::Entry::Answer),
+                    (false, _, with_video) => window.join_call(&token, with_video, vox_core::call_basics::Entry::Answer),
+                }
             }
         ));
     }

@@ -200,6 +200,8 @@ enum Command {
     /// On the status channels: every connection's in a mesh, the publisher's with the media server.
     Status(StatusMessage),
     LiveTranscription(bool),
+    /// On hold or off it ([`Call::set_held`]): what each receiving connection brings is asked again.
+    Hold(bool),
 }
 
 enum Incoming {
@@ -249,6 +251,9 @@ pub struct Call {
     muted: Arc<std::sync::atomic::AtomicBool>,
     stats: Arc<Mutex<CallStats>>,
     camera_off: Arc<std::sync::atomic::AtomicBool>,
+    /// On hold ([`Call::set_held`]): nothing goes out of the microphone or the camera, and nothing that arrives is
+    /// decoded.
+    held: Arc<AtomicBool>,
     #[cfg(feature = "video")]
     camera: Mutex<crate::video::sender::VideoSource>,
     #[cfg(feature = "video")]
@@ -323,6 +328,16 @@ const OUTBOX: usize = 200;
 /// signaling, joining again after its connection came back, and letting it go. Joining and leaving the call
 /// itself carry the ticket the app gives ([`Call::start`], [`Call::leave`]).
 const CALL_SESSION: IntentTicket = IntentTicket::protocol(ProtocolWrite::CallSession);
+
+/// What a receiving connection should bring now ([`Call::receive`], [`Call::set_held`]): nothing while held (paused);
+/// off hold what the app asked (`asked`), or, where it asked nothing and the hold paused it (`last`), every layer
+/// again. None: nothing to ask.
+fn receive_wanted(held: bool, asked: Option<Receive>, last: Option<Receive>) -> Option<Receive> {
+    if held {
+        return Some(Receive::Paused);
+    }
+    asked.or((last == Some(Receive::Paused)).then_some(Receive::Layer { substream: 2, temporal: 2 }))
+}
 
 fn now_ms(start: Instant) -> u64 {
     start.elapsed().as_millis() as u64
@@ -406,6 +421,7 @@ impl Call {
         let stats = Arc::new(Mutex::new(CallStats::default()));
         let muted = Arc::new(std::sync::atomic::AtomicBool::new(!options.audio));
         let camera_off = Arc::new(AtomicBool::new(!video));
+        let held = Arc::new(AtomicBool::new(false));
         let speaking = Arc::new(AtomicBool::new(false));
         let tells_speaking = Arc::new(std::sync::Mutex::new(HashSet::new()));
         let hand = Arc::new(std::sync::Mutex::new(None));
@@ -438,6 +454,8 @@ impl Call {
             stats: stats.clone(),
             muted: muted.clone(),
             camera_off: camera_off.clone(),
+            held: held.clone(),
+            holding: false,
             speaking: speaking.clone(),
             tells_speaking: tells_speaking.clone(),
             hand: hand.clone(),
@@ -478,6 +496,7 @@ impl Call {
                 muted,
                 stats,
                 camera_off,
+                held,
                 remote_speaking: Mutex::new(HashMap::new()),
                 tells_speaking,
                 speaking,
@@ -498,6 +517,9 @@ impl Call {
 
     /// One 10 ms microphone frame (480 samples at 48 kHz, mono). Every second one is sent.
     pub async fn push_microphone(&self, frame: &[f32]) -> Result<(), CallError> {
+        if self.held.load(Ordering::Relaxed) {
+            return Ok(());
+        }
         let encoded = {
             let mut capture = self.capture.lock().await;
             capture.set_muted(self.muted.load(std::sync::atomic::Ordering::Relaxed));
@@ -526,6 +548,9 @@ impl Call {
     /// The next 10 ms for the speakers: every remote participant's audio, mixed. Silence when nothing is ready.
     pub async fn pull_speaker(&self) -> Vec<f32> {
         let mut mixed = vec![0.0f32; FRAME];
+        if self.held.load(Ordering::Relaxed) {
+            return mixed;
+        }
         let mut levels: Vec<(String, f32)> = Vec::new();
         {
             let mut playback = self.playback.lock().await;
@@ -602,6 +627,10 @@ impl Call {
     /// Mutes or unmutes the microphone, and tells the others.
     pub fn set_muted(&self, muted: bool) {
         self.muted.store(muted, std::sync::atomic::Ordering::Relaxed);
+        // On hold the others see it muted; the choice is told as it is resumed.
+        if self.held.load(Ordering::Relaxed) {
+            return;
+        }
         let _ = self.commands.send(Command::Status(StatusMessage::media(true, !muted)));
         let _ = self.commands.send(Command::Broadcast(Box::new(move |to| PeerMessage::media_state(to, "audio", !muted))));
     }
@@ -609,8 +638,35 @@ impl Call {
     /// Turns the camera off (frames pushed are dropped) or on, and tells the others.
     pub fn set_camera(&self, on: bool) {
         self.camera_off.store(!on, std::sync::atomic::Ordering::Relaxed);
+        if self.held.load(Ordering::Relaxed) {
+            return;
+        }
         let _ = self.commands.send(Command::Status(StatusMessage::media(false, on)));
         let _ = self.commands.send(Command::Broadcast(Box::new(move |to| PeerMessage::media_state(to, "video", on))));
+    }
+
+    /// Puts the call on hold, or takes it off (call waiting's Hold & Answer and Resume; ARCHITECTURE.md, "Calls").
+    /// Held, the others see this client muted with its camera off, nothing of the microphone, the camera or the
+    /// screen goes out, the speakers get silence, nothing that arrives is decoded, and the media server is asked to
+    /// send no video (paused, where the HPB has `update-sdp`). Taken off hold, the others see the microphone and the
+    /// camera as the person last set them ([`Call::set_muted`], [`Call::set_camera`]), and each receiving connection
+    /// brings what the app last asked ([`Call::receive`]).
+    pub fn set_held(&self, held: bool) {
+        if self.held.swap(held, Ordering::Relaxed) == held {
+            return;
+        }
+        let audio = !held && !self.muted.load(Ordering::Relaxed);
+        let video = !held && !self.camera_off.load(Ordering::Relaxed);
+        let _ = self.commands.send(Command::Status(StatusMessage::media(true, audio)));
+        let _ = self.commands.send(Command::Broadcast(Box::new(move |to| PeerMessage::media_state(to, "audio", audio))));
+        let _ = self.commands.send(Command::Status(StatusMessage::media(false, video)));
+        let _ = self.commands.send(Command::Broadcast(Box::new(move |to| PeerMessage::media_state(to, "video", video))));
+        let _ = self.commands.send(Command::Hold(held));
+    }
+
+    /// Whether the call is on hold ([`Call::set_held`]).
+    pub fn is_held(&self) -> bool {
+        self.held.load(Ordering::Relaxed)
     }
 
     /// Turns live transcription on or off for this client (where `config => call => live-transcription` says the
@@ -623,7 +679,7 @@ impl Call {
     /// keyframe goes at least every two seconds.
     #[cfg(feature = "video")]
     pub async fn push_camera(&self, frame: &crate::video::I420Frame) -> Result<(), CallError> {
-        if self.camera_off.load(std::sync::atomic::Ordering::Relaxed) {
+        if self.camera_off.load(std::sync::atomic::Ordering::Relaxed) || self.held.load(Ordering::Relaxed) {
             return Ok(());
         }
         self.push_video(frame, talk_api::signaling::ROOM_VIDEO, &self.camera).await
@@ -645,6 +701,9 @@ impl Call {
     /// One frame of the shared screen (I420); a separate stream from the camera, at a higher bit rate for text.
     #[cfg(feature = "video")]
     pub async fn push_screen(&self, frame: &crate::video::I420Frame) -> Result<(), CallError> {
+        if self.held.load(Ordering::Relaxed) {
+            return Ok(());
+        }
         self.push_video(frame, talk_api::signaling::ROOM_SCREEN, &self.screen).await
     }
 
@@ -805,6 +864,10 @@ struct Driver {
     stats: Arc<Mutex<CallStats>>,
     muted: Arc<AtomicBool>,
     camera_off: Arc<AtomicBool>,
+    /// The call is on hold ([`Call::set_held`]): told as muted with the camera off.
+    held: Arc<AtomicBool>,
+    /// The hold as the task last took it, for asking each receiving connection again.
+    holding: bool,
     speaking: Arc<AtomicBool>,
     tells_speaking: Arc<std::sync::Mutex<HashSet<String>>>,
     /// This client's raised hand (`Call::raise_hand`), told to newcomers.
@@ -958,7 +1021,7 @@ impl Driver {
         let decoder = self.video_decoder.clone();
         #[cfg(not(feature = "video"))]
         let decoder = None;
-        let media = tokio::spawn(run_media(media_rx, self.links.clone(), self.playback.clone(), self.stats.clone(), self.events.clone(), decoder));
+        let media = tokio::spawn(run_media(media_rx, self.links.clone(), self.playback.clone(), self.stats.clone(), self.events.clone(), decoder, self.held.clone()));
         let actions = self.controller.start(now_ms(self.started));
         self.execute(actions, &link_tx).await;
         let mut ticker = tokio::time::interval(Duration::from_secs(1));
@@ -975,6 +1038,17 @@ impl Driver {
                     Some(Command::Receive(key, receive)) => {
                         self.receiving.insert(key.clone(), receive);
                         self.ask_receive(&key).await;
+                    }
+                    Some(Command::Hold(held)) => {
+                        self.holding = held;
+                        if held {
+                            // What arrived before the hold is not played after it.
+                            self.playback.lock().await.clear();
+                        }
+                        let keys: Vec<PeerKey> = self.asked.keys().cloned().collect();
+                        for key in keys {
+                            self.ask_receive(&key).await;
+                        }
                     }
                     Some(Command::ScreenShare(on)) => {
                         let actions = if on { self.controller.start_screen_share(now_ms(self.started)) } else { self.controller.stop_screen_share() };
@@ -1154,9 +1228,9 @@ impl Driver {
         if self.controller.mode() != Mode::MediaServer {
             return;
         }
-        let Some(wanted) = self.receiving.get(key).copied() else { return };
         let Some(sid) = self.controller.sid(key).map(str::to_string) else { return };
         let Some((asked_sid, last)) = self.asked.get(key).cloned() else { return };
+        let Some(wanted) = receive_wanted(self.holding, self.receiving.get(key).copied(), last) else { return };
         if asked_sid != sid || last == Some(wanted) {
             return;
         }
@@ -1211,7 +1285,7 @@ impl Driver {
 
     /// This client's state as status messages: the microphone (and, when on, speaking), the camera.
     fn state_messages(&self) -> Vec<StatusMessage> {
-        let audio = self.publishing && !self.muted.load(Ordering::Relaxed);
+        let audio = self.microphone_on();
         let mut messages = vec![StatusMessage::media(true, audio)];
         if audio {
             messages.push(if self.speaking.load(Ordering::Relaxed) { StatusMessage::Speaking } else { StatusMessage::StoppedSpeaking });
@@ -1221,13 +1295,18 @@ impl Driver {
     }
 
     fn camera_on(&self) -> bool {
-        self.publishing_video && !self.camera_off.load(Ordering::Relaxed)
+        self.publishing_video && !self.camera_off.load(Ordering::Relaxed) && !self.held.load(Ordering::Relaxed)
+    }
+
+    /// The microphone as the others are told it: off while muted or held.
+    fn microphone_on(&self) -> bool {
+        self.publishing && !self.muted.load(Ordering::Relaxed) && !self.held.load(Ordering::Relaxed)
     }
 
     /// The microphone and camera as signaling, to one participant, and a raised hand (a lowered one is the
     /// default, and is not told).
     async fn tell_media(&mut self, session: &str) {
-        let audio = self.publishing && !self.muted.load(Ordering::Relaxed);
+        let audio = self.microphone_on();
         let video = self.camera_on();
         self.send(&PeerMessage::media_state(session, "audio", audio)).await;
         self.send(&PeerMessage::media_state(session, "video", video)).await;
@@ -1568,6 +1647,7 @@ async fn run_media(
     stats: Arc<Mutex<CallStats>>,
     events: mpsc::UnboundedSender<CallEvent>,
     decoder: Option<VideoDecoderFactory>,
+    held: Arc<AtomicBool>,
 ) {
     let _ = &decoder;
     #[cfg(feature = "video")]
@@ -1578,6 +1658,11 @@ async fn run_media(
     while let Some(event) = media.recv().await {
         match event {
             LinkEvent::Audio { key, sequence, payload } => {
+                // On hold, nothing that arrives is decoded or played.
+                if held.load(Ordering::Relaxed) {
+                    *stats.lock().await.audio_packets_received.entry(key.session).or_default() += 1;
+                    continue;
+                }
                 {
                     let mut playback = playback.lock().await;
                     let stream = match playback.entry(key.clone()) {
@@ -1593,6 +1678,12 @@ async fn run_media(
             }
             LinkEvent::Video { key, codec, packet } => {
                 *stats.lock().await.video_packets_received.entry(key.session.clone()).or_default() += 1;
+                #[cfg(feature = "video")]
+                if held.load(Ordering::Relaxed) {
+                    // Its decoder goes; the one made after the hold asks for a keyframe to start from.
+                    receivers.remove(&key);
+                    continue;
+                }
                 #[cfg(feature = "video")]
                 {
                     // A payload type of no codec this client takes: nothing to decode it with.
@@ -1642,5 +1733,20 @@ async fn run_media(
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_held_call_asks_for_no_video_and_resumed_asks_again() {
+        let small = Receive::Layer { substream: 0, temporal: 1 };
+        assert_eq!(receive_wanted(true, Some(small), Some(small)), Some(Receive::Paused), "held: paused, whatever was asked");
+        assert_eq!(receive_wanted(true, None, None), Some(Receive::Paused));
+        assert_eq!(receive_wanted(false, Some(small), Some(Receive::Paused)), Some(small), "resumed: what the app asked");
+        assert_eq!(receive_wanted(false, None, Some(Receive::Paused)), Some(Receive::Layer { substream: 2, temporal: 2 }), "resumed with nothing asked: every layer again");
+        assert_eq!(receive_wanted(false, None, None), None, "never held, nothing asked: nothing to ask");
     }
 }

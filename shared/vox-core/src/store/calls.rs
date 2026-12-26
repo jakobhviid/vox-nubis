@@ -392,6 +392,19 @@ pub struct RingShown {
     pub audible: bool,
     /// This client is in another call: it rings as call waiting.
     pub waiting: bool,
+    /// Waiting, it offers Hold & Answer ([`WaitingOffer::AnswerHolding`]): the call this client is in is up, and
+    /// none is held.
+    pub holdable: bool,
+}
+
+impl RingLook {
+    /// Whether it rings as call waiting, and whether it offers Hold & Answer.
+    pub fn waiting(&self) -> (bool, bool) {
+        match self {
+            RingLook::Ring => (false, false),
+            RingLook::Waiting { offers } => (true, offers.contains(&WaitingOffer::AnswerHolding)),
+        }
+    }
 }
 
 /// What changed for the apps since their last take ([`CallsFeed::take`]): rings that stopped (what shows them goes),
@@ -421,9 +434,9 @@ impl CallsFeed {
     }
 
     /// What changed since the last take, from `rings` as they are now; `look` says how a ringing call shows (whether
-    /// it is audible, whether it waits). The conversations of `quiet` (a federated pair's quiet copies,
+    /// it is audible, and how it rings: [`CallManager::ring_look`]). The conversations of `quiet` (a federated pair's quiet copies,
     /// `store::pairs`) neither ring nor tell a missed call: the pair's shown copy does.
-    pub fn take(&mut self, rings: &Rings, quiet: &std::collections::HashSet<String>, look: impl Fn(&Conversation) -> (bool, bool)) -> CallsChanges {
+    pub fn take(&mut self, rings: &Rings, quiet: &std::collections::HashSet<String>, look: impl Fn(&Conversation) -> (bool, RingLook)) -> CallsChanges {
         self.woken = false;
         let now: HashMap<&str, (u64, &Conversation)> = rings.ringing_now().filter(|(token, _, _)| !quiet.contains(*token)).map(|(token, number, conversation)| (token, (number, conversation))).collect();
         let mut effects = std::mem::take(&mut self.effects);
@@ -443,8 +456,9 @@ impl CallsFeed {
                 continue;
             }
             self.delivered.insert(token.to_string(), number);
-            let (audible, waiting) = look(conversation);
-            changes.started.push(RingShown { token: token.to_string(), conversation: Box::new(conversation.clone()), audible, waiting });
+            let (audible, ring_look) = look(conversation);
+            let (waiting, holdable) = ring_look.waiting();
+            changes.started.push(RingShown { token: token.to_string(), conversation: Box::new(conversation.clone()), audible, waiting, holdable });
         }
         changes.stopped.sort();
         changes.started.sort_by(|one, other| one.token.cmp(&other.token));
@@ -1045,7 +1059,7 @@ mod tests {
     }
 
     fn taken(feed: &mut CallsFeed, ringer: &Rings) -> (Vec<String>, Vec<CallEffect>, Vec<String>) {
-        let changes = feed.take(ringer, &Default::default(), |_| (true, false));
+        let changes = feed.take(ringer, &Default::default(), |_| (true, RingLook::Ring));
         (changes.stopped, changes.effects, changes.started.into_iter().map(|ring| ring.token).collect())
     }
 

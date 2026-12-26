@@ -520,8 +520,15 @@ of the core's rules; the account's driver runs it.
   unconfirmed leaves with the sessions to tell them over, the call on hold, and how a ring shows during a call (`ring_look`: a ring, or call
   waiting offering End & Answer, Hold & Answer while a call is up and none is held, and Decline). Hold & Answer holds
   the current call and starts the other beside it, replacing nothing; Resume swaps them, each keeping its
-  generation. The rules are built and tested; no app offers waiting or Hold yet (ROADMAP.md, "More than one
-  account"). The call's end by the list reads the account's request clock: a list that left after the join
+  generation. The apps reach them through the account's driver (`AccountDriver::ring_look`, `answer_holding`,
+  `resume_held`, `held_call`, `held_over`), whichever account each call is on; the take tells each ring whether it
+  waits and whether it offers Hold & Answer (`RingShown::waiting`, `holdable`). **The held call's media** is
+  `vox_call::call::Call::set_held`: told to the others as muted with the camera off, nothing pushed from the microphone,
+  the camera or the screen goes out, the speakers get silence, what arrives is dropped before decoding, and through
+  the HPB each receiving connection is paused (`selectStream` with `video` false, where the HPB has `update-sdp`),
+  not unsubscribed (docs/store.md, D54), so Resume asks again what the app last asked, in one message per connection.
+  The apps let go of the held call's microphone, speakers and camera (D57) and hide its window; the held call stays
+  held when the current one ends (D56). The call's end by the list reads the account's request clock: a list that left after the join
   (`AccountDriver::call_joined`) and shows no call ends it. Lock order: a driver's state, then the app store's.
 - **What may be done, per conversation** (`allowed::ConversationCapabilities`): `Here` and the palette's context
   take the capabilities that apply in that conversation (`Session::capabilities`, `AppStore::here` and

@@ -150,6 +150,8 @@ pub struct Window {
     state: RefCell<State>,
     /// The call's window: the current call's, or the last one's while it says how it ended or why it failed.
     call: RefCell<Option<Rc<crate::call_window::CallWindow>>>,
+    /// The call on hold (call waiting's Hold & Answer), its window hidden while another call is current.
+    held: RefCell<Option<Rc<crate::call_window::CallWindow>>>,
     /// Moves calls when breakout rooms open and close, read off the list (`crate::breakout_rooms::follow`).
     pub breakout: RefCell<vox_core::breakout::Follower>,
     /// The conversation that was open when the window was closed into the background: its view closes with the
@@ -231,6 +233,7 @@ impl Window {
             sign_in_entry: RefCell::new(None),
             sign_in_status: RefCell::new(None),
             call: RefCell::new(None),
+            held: RefCell::new(None),
             breakout: RefCell::new(Default::default()),
             suspended: RefCell::new(None),
             reopen: RefCell::new(Some(settings.open_conversation.clone()).filter(|token| !token.is_empty())),
@@ -370,6 +373,8 @@ impl Window {
                 this.palette.save_now();
                 // The call window's chat panel closes first: its conversation's driver ends with its last view.
                 let chat_left = this.call.borrow().as_ref().and_then(|window| window.close_chat());
+                // A call on hold is left as any hung up call, and waited for with them.
+                this.hang_up_held();
                 let leave = this.hang_up_for_quit();
                 let leaving: Vec<Arc<vox_call::call::Call>> = this.leaving_calls.borrow_mut().drain(..).collect();
                 // The open conversation's own session (for typing) leaves it as well.
@@ -856,6 +861,18 @@ impl Window {
             }
         ));
         app.add_action(&join_missed);
+        // A waiting call's Hold & Answer (call waiting): the call this client is in goes on hold, and this one is answered.
+        let hold_and_answer = gio::SimpleAction::new("hold-and-answer", Some(glib::VariantTy::STRING));
+        hold_and_answer.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, parameter| {
+                if let Some(token) = parameter.and_then(|value| value.get::<String>()) {
+                    this.hold_and_answer(&token, false);
+                }
+            }
+        ));
+        app.add_action(&hold_and_answer);
         let dismiss = gio::SimpleAction::new("dismiss-call", Some(glib::VariantTy::STRING));
         dismiss.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -985,11 +1002,37 @@ impl Window {
     /// A call this client is in elsewhere is hung up first: one call at a time. How it is entered (`entry`) says
     /// whether the sheet before joining comes first (`vox_core::call_basics::shows_sheet`).
     pub fn start_call(self: &Rc<Self>, session: Session, conversation: Conversation, video: bool, entry: vox_core::call_basics::Entry) {
+        self.start_call_holding(session, conversation, video, entry, false);
+    }
+
+    /// As [`Window::start_call`]; with `holding` (a waiting call's Hold & Answer) the call this client is in, where it
+    /// is up and none is held, goes on hold rather than being hung up: its window hides, muted, and the new call's
+    /// window says "On hold: …" with Resume.
+    fn start_call_holding(self: &Rc<Self>, session: Session, conversation: Conversation, video: bool, entry: vox_core::call_basics::Entry, holding: bool) {
         let token = conversation.token.clone();
         // Its ring is answered, and a call that rang out here and is joined now is no longer missed: what shows them
         // goes at the store's next take (`draw_calls`).
         let sheet = vox_core::call_basics::shows_sheet(entry, crate::call_window::needs_consent(&session, &conversation));
-        let start = self.entry_of(&session).driver.start_call(&token, sheet);
+        let driver = self.entry_of(&session).driver;
+        // The call on hold's own conversation: joining it is Resume.
+        if driver.held_call().is_some_and(|(held, _)| Some(held) == driver.key(&token)) {
+            self.resume_call();
+            return;
+        }
+        let start = match holding {
+            false => driver.start_call(&token, sheet),
+            true => {
+                let answered = driver.answer_holding(&token, sheet);
+                if let Some((_, held)) = answered.held {
+                    let window = self.call.borrow_mut().take().filter(|window| window.generation() == held);
+                    if let Some(window) = window {
+                        window.set_held(true);
+                        *self.held.borrow_mut() = Some(window);
+                    }
+                }
+                answered.start
+            }
+        };
         match start {
             Start::Present(_) => {
                 let window = self.call.borrow().clone();
@@ -1009,7 +1052,70 @@ impl Window {
                 *self.call.borrow_mut() = Some(window);
             }
         }
+        self.show_hold_lines();
         self.refresh_call_buttons();
+    }
+
+    /// A waiting call's Hold & Answer (its dialog or notification): as [`Window::join_call`], with the call this
+    /// client is in put on hold rather than hung up.
+    pub fn hold_and_answer(self: &Rc<Self>, token: &str, video: bool) {
+        let driver = self.driver_for(token);
+        let (Some(session), Some(conversation)) = (driver.session(), driver.conversation(ConversationKey::token_of(token))) else {
+            self.toast(tr("The call's conversation is not in the list"));
+            return;
+        };
+        self.start_call_holding(session, conversation, video, vox_core::call_basics::Entry::Answer, true);
+    }
+
+    /// Resume, beside "On hold: …" (or in the held call's own window): the call on hold is this client's call again,
+    /// its window in front and unmuted as the person had it, and the current one, where one is up, goes on hold in
+    /// its place. Nothing while the current call is on its way in.
+    pub fn resume_call(self: &Rc<Self>) {
+        let Some(swap) = self.call_driver().resume_held() else {
+            self.toast(tr("Join or hang up the current call first"));
+            return;
+        };
+        let resumed = self.held.borrow_mut().take().filter(|window| window.generation() == swap.resumed.1);
+        let current = self.call.borrow_mut().take();
+        if let Some(current) = current {
+            if swap.held.as_ref().is_some_and(|(_, held)| *held == current.generation()) {
+                current.set_held(true);
+                *self.held.borrow_mut() = Some(current);
+            } else {
+                *self.call.borrow_mut() = Some(current);
+            }
+        }
+        if let Some(resumed) = resumed {
+            resumed.set_held(false);
+            resumed.present();
+            *self.call.borrow_mut() = Some(resumed);
+        }
+        self.show_hold_lines();
+        self.refresh_call_buttons();
+    }
+
+    /// The call windows' lines for the call on hold: "On hold: …" with Resume in the current call's window; with no
+    /// call current, the held call's own window back in front, saying it is on hold, so it is not left unseen.
+    fn show_hold_lines(&self) {
+        let held = self.held.borrow().clone();
+        let current = self.call.borrow().clone();
+        if let Some(current) = &current {
+            current.show_hold_line(held.as_ref().map(|held| vox_core::calls::on_hold_line(held.name())));
+        }
+        if let Some(held) = &held {
+            held.show_hold_line(current.is_none().then(|| vox_core::calls::on_hold_subtitle().to_string()));
+            if current.is_none() {
+                held.present();
+            }
+        }
+    }
+
+    /// Hangs up the call on hold, if any (Quit).
+    fn hang_up_held(self: &Rc<Self>) {
+        let generation = self.held.borrow().as_ref().map(|window| window.generation());
+        if let Some(generation) = generation {
+            self.hang_up(generation);
+        }
     }
 
     /// Joins a conversation's call by its token (an incoming call's Join, or Join with Video; the call bar's Join):
@@ -1082,6 +1188,14 @@ impl Window {
             self.call.borrow_mut().take();
             self.tear_down(&window, phase.is_some_and(|phase| phase.tells_server()));
         }
+        // The call on hold, hung up from its own window: it was in the call, so the server is told.
+        let held = self.held.borrow().clone().filter(|window| window.generation() == generation);
+        if let Some(window) = held {
+            self.held.borrow_mut().take();
+            let was_held = self.driver().held_over(generation);
+            self.tear_down(&window, was_held);
+        }
+        self.show_hold_lines();
         self.refresh_call_buttons();
     }
 
@@ -1211,7 +1325,16 @@ impl Window {
     /// The call of `generation` ended without this client leaving: everyone else left, a moderator ended it for
     /// everyone, or the signaling was lost.
     pub fn call_ended(self: &Rc<Self>, generation: Generation) {
-        if self.driver().calls(|controls| controls.ended(generation)) {
+        let driver = self.driver();
+        if driver.calls(|controls| controls.ended(generation)) {
+            self.refresh_call_buttons();
+        } else if driver.held_over(generation) {
+            // The call on hold ended for the others: its hidden window goes at once, and with it the line naming it.
+            let window = self.held.borrow_mut().take();
+            if let Some(window) = window {
+                self.tear_down(&window, false);
+            }
+            self.show_hold_lines();
             self.refresh_call_buttons();
         }
     }
@@ -2729,7 +2852,7 @@ impl Window {
         }
         let label = driver.account_key().map(|key| self.label_of(&key).text).unwrap_or_default();
         for ring in &changes.started {
-            self.ring(&ring.conversation, ring.audible, &label);
+            self.ring(&ring.conversation, ring.audible, ring.waiting.then_some(ring.holdable), &label);
         }
         self.update_tray();
     }
@@ -2737,7 +2860,9 @@ impl Window {
     /// A call rings (`vox_core::store::calls`): a notification with Join naming who started it, and the ring while it
     /// lasts. While Vox Nubis has the focus, the window's own dialog in the notification's place
     /// (`incoming_call`).
-    fn ring(self: &Rc<Self>, conversation: &Conversation, audible: bool, label: &str) {
+    /// `waiting`: this client is in another call, so it rings as call waiting (a soft tone once, and End & Answer,
+    /// Hold & Answer where it holds, and Decline), whether Hold & Answer is offered.
+    fn ring(self: &Rc<Self>, conversation: &Conversation, audible: bool, waiting: Option<bool>, label: &str) {
         let Some(app) = self.window.application() else { return };
         let announcement = vox_core::calls::announce(conversation);
         let title = vox_core::accounts::titled(&announcement.notification_title(), label);
@@ -2756,9 +2881,17 @@ impl Window {
         // Not now first and the answer last, as the dialog and a phone have them; with video between, as GNOME
         // shows three buttons.
         let (answer, with_video, decline) = announcement.buttons();
-        notification.add_button_with_target_value(decline, "app.dismiss-call", Some(&conversation.token.to_variant()));
-        notification.add_button_with_target_value(with_video, "app.join-call-video", Some(&conversation.token.to_variant()));
-        notification.add_button_with_target_value(answer, "app.join-call", Some(&conversation.token.to_variant()));
+        use crate::ring_notification::Action as RingAction;
+        use vox_core::store::calls::WaitingOffer;
+        // Waiting: End & Answer joins as Answer does (which hangs up the call this client is in), Hold & Answer holds.
+        let buttons = match waiting {
+            None => vec![(decline, RingAction::Decline), (with_video, RingAction::AnswerWithVideo), (answer, RingAction::Answer)],
+            Some(true) => vec![(decline, RingAction::Decline), (announcement.waiting_button(WaitingOffer::AnswerEnding), RingAction::Answer), (announcement.waiting_button(WaitingOffer::AnswerHolding), RingAction::HoldAndAnswer)],
+            Some(false) => vec![(decline, RingAction::Decline), (announcement.waiting_button(WaitingOffer::AnswerEnding), RingAction::Answer)],
+        };
+        for (words, action) in &buttons {
+            notification.add_button_with_target_value(words, &format!("app.{}", action.action()), Some(&conversation.token.to_variant()));
+        }
         notification.set_default_action_and_target_value("app.open-conversation", Some(&conversation.token.to_variant()));
         // In a sandbox on KDE Plasma, straight to Plasma's server, where it stays as long as it rings.
         let ringing = crate::ring_notification::Ringing {
@@ -2766,9 +2899,9 @@ impl Window {
             title: &title,
             body: body.as_deref(),
             picture: picture.as_ref(),
-            buttons: [(decline, crate::ring_notification::Action::Decline), (with_video, crate::ring_notification::Action::AnswerWithVideo), (answer, crate::ring_notification::Action::Answer)],
+            buttons,
         };
-        crate::sounds::ring(&conversation.token, audible, &self.store);
+        crate::sounds::ring(&conversation.token, audible, waiting.is_some(), &self.store);
         // The top bar icon shows the ring while it lasts (it shows it from the refresh that started it).
         let weak = Rc::downgrade(self);
         crate::sounds::when_stopped(&conversation.token, move || {

@@ -73,8 +73,18 @@ struct Ring {
 /// (`vox_core::store::calls`); these are the rings the window drew from its takes, so they start and stop with them. `audible`: the sound plays (the person's choice and status allow it); a
 /// silent ring still ends as a sounding one does, so whatever shows the call goes when it should. It rings with the
 /// chosen ringtone (`store`'s settings), the sound theme's in its place where that will not play.
-pub fn ring(token: &str, audible: bool, store: &Store) {
+///
+/// `waiting`: this client is in another call, so the call rings softly, as call waiting: the message sound once
+/// rather than the ringtone over the call.
+pub fn ring(token: &str, audible: bool, waiting: bool, store: &Store) {
     if RINGS.with(|rings| rings.borrow().contains_key(token)) {
+        return;
+    }
+    if waiting {
+        if audible {
+            play_message();
+        }
+        RINGS.with(|rings| rings.borrow_mut().insert(token.to_string(), Ring { sound: None, stopped: Vec::new() }));
         return;
     }
     let path = audible.then(|| ring_file(&store.settings().ringtone, store)).flatten();

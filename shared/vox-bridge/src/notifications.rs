@@ -87,12 +87,22 @@ pub struct RingingCall {
     pub answer_with_video: String,
     /// The button that stops the ring here: Decline for a person's call, Dismiss for a group's.
     pub decline: String,
-    /// This client is in another call: it rings as call waiting.
+    /// This client is in another call: it rings as call waiting, its panel titled `waiting_title`, with Decline,
+    /// `end_and_answer` and, where `holdable`, `hold_and_answer`.
     pub waiting: bool,
+    /// Waiting, it offers Hold & Answer: the call this client is in is up, and none is held.
+    pub holdable: bool,
+    /// End & Answer (End & Join for a group's call).
+    pub end_and_answer: String,
+    /// Hold & Answer (Hold & Join).
+    pub hold_and_answer: String,
+    /// Call Waiting.
+    pub waiting_title: String,
 }
 
 impl RingingCall {
-    fn of(conversation: &TalkConversation, audible: bool, waiting: bool) -> Self {
+    fn of(conversation: &TalkConversation, audible: bool, waiting: bool, holdable: bool) -> Self {
+        use vox_core::store::calls::WaitingOffer;
         let announcement = vox_core::calls::announce(conversation);
         Self {
             token: conversation.token.clone(),
@@ -104,6 +114,10 @@ impl RingingCall {
             answer_with_video: announcement.buttons().1.to_string(),
             decline: announcement.buttons().2.to_string(),
             waiting,
+            holdable,
+            end_and_answer: announcement.waiting_button(WaitingOffer::AnswerEnding).to_string(),
+            hold_and_answer: announcement.waiting_button(WaitingOffer::AnswerHolding).to_string(),
+            waiting_title: vox_core::calls::waiting_title().to_string(),
         }
     }
 }
@@ -139,7 +153,7 @@ impl CallsTake {
                 CallEffect::MissedOver { .. } => None,
             })
             .collect();
-        let started = changes.started.iter().map(|ring| RingingCall::of(&ring.conversation, ring.audible, ring.waiting)).collect();
+        let started = changes.started.iter().map(|ring| RingingCall::of(&ring.conversation, ring.audible, ring.waiting, ring.holdable)).collect();
         Self { stopped: changes.stopped, missed, started }
     }
 }
@@ -370,11 +384,12 @@ mod tests {
                 CallEffect::MissedOver { token: "abc".into(), missed },
                 CallEffect::MissedJoined { token: "abc".into() },
             ],
-            started: vec![vox_core::store::calls::RingShown { token: "abc".into(), conversation: Box::new(conversation), audible: false, waiting: true }],
+            started: vec![vox_core::store::calls::RingShown { token: "abc".into(), conversation: Box::new(conversation), audible: false, waiting: true, holdable: true }],
         });
         assert_eq!(take.stopped, ["abc"]);
         assert!(matches!(take.missed.as_slice(), [MissedEffect::Post { call }, MissedEffect::Joined { .. }] if call.goes_on && call.rang_at == 5), "{:?}", take.missed);
-        assert!(take.started[0].waiting && !take.started[0].audible);
+        assert!(take.started[0].waiting && take.started[0].holdable && !take.started[0].audible);
+        assert_eq!(take.started[0].hold_and_answer, "Hold & Answer");
     }
 
     #[test]
@@ -384,7 +399,7 @@ mod tests {
             "hasCall": true, "isImportant": true
         }))
         .unwrap();
-        let call = RingingCall::of(&conversation, true, false);
+        let call = RingingCall::of(&conversation, true, false, false);
         assert_eq!((call.title.as_str(), call.decline.as_str(), call.audible, call.important), ("Call in Design review", "Dismiss", true, true));
     }
 }

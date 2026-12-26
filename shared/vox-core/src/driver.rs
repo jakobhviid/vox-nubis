@@ -33,7 +33,7 @@ use crate::notifications::{posting, Alerting, Posting};
 use crate::store::notifications::Inbox;
 use crate::presence::Heartbeat;
 use crate::store::app::AppStore;
-use crate::store::calls::{CallEffect, CallManager, CallsChanges, CallsFeed, RingChange, RingLook, Rings, Source};
+use crate::store::calls::{CallEffect, CallManager, CallsChanges, CallsFeed, HoldStart, RingChange, RingLook, Rings, Source, Swap};
 use crate::sounds::RING_CHECK_SECONDS;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -2873,18 +2873,56 @@ impl AccountDriver {
     /// client's call ([`crate::calls::CallControls::start`]), its ring answered and a missed call one could join done with, so
     /// what shows them goes at the platform's next take ([`CallEffect::MissedJoined`]).
     pub fn start_call(&self, token: &str, before_joining: bool) -> crate::calls::Start {
-        let (start, wake) = {
+        self.answering(token, |manager, key| HoldStart { start: manager.controls().start(key, before_joining), held: None }).start
+    }
+
+    /// Hold & Answer, from a call ringing as call waiting (docs/store.md, 8.4): the call this client is in, where it is
+    /// up and none is held, goes on hold (still connected; its window mutes it), and the call in `token` starts beside
+    /// it, its ring answered as [`AccountDriver::start_call`]'s is. Otherwise as `start_call`, End & Answer.
+    pub fn answer_holding(&self, token: &str, before_joining: bool) -> HoldStart {
+        self.answering(token, |manager, key| manager.answer_holding(key, before_joining))
+    }
+
+    fn answering(&self, token: &str, start: impl FnOnce(&mut CallManager, &ConversationKey) -> HoldStart) -> HoldStart {
+        let (started, wake) = {
             let mut state = self.state();
             let missed = state.rings.missed_goes_on(token);
             state.rings.forget_missed(token);
             state.rings.stop(token);
             let key = state_key(&state).unwrap_or_else(|| AccountKey::from_kept("")).conversation(token);
-            let start = self.app_calls().controls().start(&key, before_joining);
+            let started = start(&mut self.app_calls(), &key);
             let effects = missed.then(|| CallEffect::MissedJoined { token: token.to_string() });
-            (start, state.calls_feed.changed(effects).then_some(AccountEvent::Calls))
+            (started, state.calls_feed.changed(effects).then_some(AccountEvent::Calls))
         };
         self.tell(wake.into_iter().collect());
-        start
+        started
+    }
+
+    /// Resume (the call window's, beside "On hold: …"): the call on hold is this client's call again, and the current
+    /// one, where one is up, goes on hold in its place ([`CallManager::resume`]); none when nothing is held or the
+    /// current call is on its way in. The other accounts show the resumed call (In a Call on Every Account).
+    pub fn resume_held(&self) -> Option<Swap> {
+        let swap = self.app_calls().resume()?;
+        let app = self.app();
+        self.spawn(app.call_began(swap.resumed.0.clone()));
+        Some(swap)
+    }
+
+    /// The call on hold, on any account: its conversation and generation.
+    pub fn held_call(&self) -> Option<(ConversationKey, Generation)> {
+        self.app_calls().held()
+    }
+
+    /// The call on hold of `generation` is over (hung up from its window, or ended by the others): nothing is held.
+    /// Whether it was the held call. Its leave goes as any call's ([`AccountDriver::leaving`]).
+    pub fn held_over(&self, generation: Generation) -> bool {
+        self.app_calls().held_over(generation)
+    }
+
+    /// How a call ringing in `token` shows now: as a ring, or as call waiting with what it offers.
+    pub fn ring_look(&self, token: &str) -> RingLook {
+        let key = self.account_key().unwrap_or_else(|| AccountKey::from_kept("")).conversation(token);
+        self.app_calls().ring_look(&key)
     }
 
     /// What changed of the calls' state since the last take ([`AccountEvent::Calls`]): rings stopped, missed calls to
@@ -2898,7 +2936,7 @@ impl AccountDriver {
         let account = state_key(&state).unwrap_or_else(|| AccountKey::from_kept(""));
         let manager = self.app_calls();
         let State { calls_feed, rings, .. } = &mut *state;
-        calls_feed.take(rings, &quiet, |conversation| (alerting.rings(status, conversation.is_important), manager.ring_look(&account.conversation(&conversation.token)) != RingLook::Ring))
+        calls_feed.take(rings, &quiet, |conversation| (alerting.rings(status, conversation.is_important), manager.ring_look(&account.conversation(&conversation.token))))
     }
 
     /// The missed call of a call that rang out is done with (opened from its notification, which the desktop takes
@@ -2954,9 +2992,17 @@ impl AccountDriver {
     /// kept until the server confirms, so an unconfirmed leave is told again at the next refresh.
     pub fn leaving(&self, generation: Generation, token: &str, client: Client, over_hpb: bool) {
         let key = self.account_key().unwrap_or_else(|| AccountKey::from_kept("")).conversation(token);
-        self.app_calls().leaving(generation, &key, client, over_hpb);
-        // The other accounts shown in this call get their earlier status back.
-        self.spawn(self.app().call_ended(key));
+        let held = {
+            let mut manager = self.app_calls();
+            manager.leaving(generation, &key, client, over_hpb);
+            manager.held().filter(|(_, held)| *held != generation)
+        };
+        match held {
+            // A call on hold goes on: the other accounts show it in place of the one left.
+            Some((held, _)) => self.spawn(self.app().call_began(held)),
+            // The other accounts shown in this call get their earlier status back.
+            None => self.spawn(self.app().call_ended(key)),
+        }
     }
 
     /// Tells the server this client left the call in `token` over the call's own session, within [`LEAVE_DEADLINE`]

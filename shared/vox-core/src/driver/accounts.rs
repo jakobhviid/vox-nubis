@@ -215,6 +215,37 @@ async fn the_call_manager_keys_calls_by_conversation_across_accounts() {
     two.home.sign_out();
 }
 
+/// Call waiting across accounts (docs/store.md, 8.4): a call on home rings as waiting during work's, Hold & Answer
+/// holds work's and starts home's beside it, Resume swaps them, and the held call's end leaves nothing held.
+#[tokio::test]
+async fn hold_and_answer_and_resume_go_through_one_manager_across_accounts() {
+    use crate::store::calls::{RingLook, WaitingOffer};
+    let two = Two::new().await;
+    let (work, home) = (two.work_key(), two.home_key());
+    assert_eq!(two.home.ring_look("t"), RingLook::Ring, "no call: a ring");
+    let crate::calls::Start::Begin { generation: first, .. } = two.work.start_call("t", false) else { panic!("a new call") };
+    let joining = RingLook::Waiting { offers: vec![WaitingOffer::AnswerEnding, WaitingOffer::Decline] };
+    assert_eq!(two.home.ring_look("t"), joining, "work's call on its way in: waiting, without Hold & Answer");
+    assert!(two.work.call_joined(first));
+    assert_eq!(two.home.ring_look("t").waiting(), (true, true), "work's call up: Hold & Answer offered");
+    let answered = two.home.answer_holding("t", false);
+    let crate::calls::Start::Begin { generation: second, replaces: None } = answered.start else { panic!("home's call beside work's: {answered:?}") };
+    assert_eq!(answered.held, Some((work.conversation("t"), first)));
+    let current = two.app.calls().current_call();
+    assert_eq!((current, two.home.held_call()), (Some(home.conversation("t")), Some((work.conversation("t"), first))));
+    assert!(two.work.calls(|calls| !calls.in_call("t")) && two.home.calls(|calls| calls.in_call("t")));
+    // Resume waits for home's call to be up; then work's is current and home's held.
+    assert!(two.work.resume_held().is_none(), "home's call is on its way in");
+    assert!(two.home.call_joined(second));
+    let swap = two.work.resume_held().expect("resumed");
+    assert_eq!((swap.resumed, swap.held), ((work.conversation("t"), first), Some((home.conversation("t"), second))));
+    // Home's call, held, ends: nothing is held, and work's goes on.
+    assert!(two.home.held_over(second) && two.work.held_call().is_none());
+    assert_eq!(two.app.calls().current_call(), Some(work.conversation("t")));
+    two.work.sign_out();
+    two.home.sign_out();
+}
+
 #[tokio::test]
 async fn mine_holds_across_both_identities() {
     let two = Two::new().await;

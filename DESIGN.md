@@ -1013,6 +1013,13 @@ showing the window, as the Mac's notification has it; a click opens the conversa
 GNOME's notifications through the portal take buttons only, and a field typed into is unclear there (the portal's
 newer button purposes, Plasma's own reply field).
 
+**A call during a call** (call waiting) rings softly, the message sound once, and its notification's buttons are
+Decline, End & Answer and Hold & Answer (Dismiss, End & Join and Hold & Join for a group's call), Hold & Answer only
+while the call one is in is up and none is held; the dialog is titled Call Waiting, with the same three in the same
+places (Hold & Answer the suggested one where Answer is, End & Answer where Answer with Video is). A call on hold
+hides its window; the current call's window has an `AdwBanner` under its header, "On hold: Design review" with the
+button Resume. With no other call, the held call's own window comes back with the banner "On Hold" and Resume.
+
 **An incoming call** rings as an urgent notification (the notification portal), which GNOME shows as a banner even
 on Do Not Disturb: "Bob is calling" in a one-to-one, with Decline, Answer with Video and Answer; "Call in Design
 review" with "Bob started a call." in a group, with Dismiss, Join with Video and Join, as a group's call goes on
