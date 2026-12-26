@@ -58,8 +58,8 @@ the commit `vVERSION-build.BUILD` (signed; the commit must be on `origin/develop
 as a draft titled "Vox Nubis VERSION (build BUILD)" with the files and the notes from the commits (the Mac's since the
 last Mac release, Linux's since the last stable one), holds the uploaded files' sha256 to the build's, publishes it as
 a pre-release (never Latest), moves `vox-nubis@beta` in a clone of the tap (`ci/cask.py`; a commit "vox-nubis@beta
-VERSION (build BUILD)", the tap's README made again), and pushes the page with the feed (`site/build.py`) to the
-`gh-pages` branch. A build goes to beta once.
+VERSION (build BUILD)", the tap's README made again), and pushes Sparkle's feed alone (`appcast.xml`, from `site/build.py`) to
+the `gh-pages` branch; the page itself changes with a stable release or `page`. A build goes to beta once.
 
 **`publish BUILD stable`** does the same with the tag `vVERSION`, the title "Vox Nubis VERSION", GitHub's Latest, the
 notes the maintainer approved, `docs/releases/VERSION.md` committed on develop (`--notes FILE` for another file; none,
@@ -145,6 +145,10 @@ certificate expire together (2027-12-07): a release with an expired one stops at
 | The lab | the GNOME VM with `--vm`, the test VM, the matrix | | |
 
 ## Traps
+
+- **A beta pushes the feed alone** (since 2.1.0's beta): `site/` can hold a page meant for the next stable release
+  (2.1's, from 14775c4), and 2.1.0's beta publish put it live by rebuilding the whole page; it was put back by hand
+  (gh-pages f7776ca). `ci/release.sh page` still pushes all of `site/`: run it only when the page should change.
 
 - **The Mac's signing needs the maintainer's session:** over SSH the login keychain is locked, so `ci/mac.sh release`
   opens a Terminal window there. A prompt for the keychain (SecurityAgent) waits for the maintainer; the run says so.

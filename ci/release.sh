@@ -38,7 +38,8 @@
 #                                channel, and main moved to the commit; a build that was not on beta first only with
 #                                --straight. Both sign the disk image for Sparkle here (ci/sign-mac-update.sh,
 #                                VOX_NUBIS_SPARKLE_KEY, default ~/.config/vox-release/sparkle-ed25519.pem) and push
-#                                the page with the feed to the gh-pages branch, which GitHub Pages serves
+#                                to the gh-pages branch, which GitHub Pages serves: a beta the feed alone, a stable
+#                                release the page with the feed
 #   ci/release.sh page [--dry-run]
 #                                the page and Sparkle's feed built again from the releases on GitHub and pushed to
 #                                gh-pages, for a change to site/ that should not wait for a release
@@ -876,13 +877,18 @@ if not mine:
     sys.exit("the feed has no item for the release")
 print(f"({len(items)} item(s) in the feed)")
 PYTHON
-  push_pages "$site" "The page for $tag"
+  # A beta changes the feed alone: the page shows stable releases, and site/ may hold a page meant for the next one.
+  if [ "$channel" = beta ]; then
+    push_pages "$site" "The feed for $tag" appcast.xml
+  else
+    push_pages "$site" "The page for $tag"
+  fi
 }
 
-# The built page in SITE committed to the gh-pages branch as MESSAGE and pushed (`publish`, `page`); a dry run shows
-# what would change and pushes nothing.
+# The built page in SITE committed to the gh-pages branch as MESSAGE and pushed (`publish`, `page`); with ONLY, that
+# file of it alone, the rest of the branch kept. A dry run shows what would change and pushes nothing.
 push_pages() {
-  local site=$1 message=$2 pages remote
+  local site=$1 message=$2 only=${3:-} pages remote
   remote=$(git remote get-url origin)
   pages=$(mktemp -d)
   if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
@@ -892,8 +898,12 @@ push_pages() {
     git init --quiet --initial-branch gh-pages "$pages/site"
     git -C "$pages/site" remote add origin "$remote"
   fi
-  find "$pages/site" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-  cp -R "$site/." "$pages/site/"
+  if [ -n "$only" ]; then
+    cp "$site/$only" "$pages/site/$only"
+  else
+    find "$pages/site" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+    cp -R "$site/." "$pages/site/"
+  fi
   # Served as it is, with no Jekyll in between.
   touch "$pages/site/.nojekyll"
   git -C "$pages/site" add -A

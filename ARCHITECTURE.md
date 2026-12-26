@@ -3668,8 +3668,8 @@ checkout):
 - **`publish BUILD beta|stable [--notes FILE] [--straight]`** holds each file to the manifest's sha256, signs the disk
   image for Sparkle here (`ci/sign-mac-update.sh`, an Ed25519 signature over the file and the build number, the same
   each time), tags the commit (which must be on `origin/develop`), makes the release as a draft, holds its uploaded
-  files' sha256s to the build's, publishes it, moves the casks in a clone of the tap, and pushes the page with the feed
-  to the `gh-pages` branch, which GitHub Pages serves. Stable also moves `main` to the commit (forward only) and
+  files' sha256s to the build's, publishes it, moves the casks in a clone of the tap, and pushes to the `gh-pages` branch,
+  which GitHub Pages serves, the feed alone for a beta and the page with the feed for a stable release. Stable also moves `main` to the commit (forward only) and
   refuses a build that was never on beta unless `--straight` says so. A build goes to beta once.
 - **`check [REF]`** is the gate and the chat's contract tests against the lab's Nextcloud on Erebus; **`layout
   [BUNDLE]`** the packaging check, in seconds (`linux/packaging/layout-check.py`: the tarball's files against the
