@@ -36,7 +36,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | Of the built, unchecked | 4 | 11 |
 
 Of the 320 rows, 189 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-16 are **not yet** (a step brings it), 112 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
+17 are **not yet** (a step brings it), 111 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 2 gap rows make the 2 items below.
 
 ### The gaps, with a recommendation
