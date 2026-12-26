@@ -1,57 +1,393 @@
 <!doctype html>
+<!-- Vox Nubis's page, filled in for the releases there are by site/build.py, which replaces each name in double braces
+     and makes each shot in them (a name and its description) a picture from site/screenshots/, with its dark version
+     where there is one. Its look and rules: DESIGN.md, "The website". Every card is a speech bubble with its tail at
+     the lower left, as the icon's cloud is, on a calm sky; the app icon is the brand. -->
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vox Nubis for Nextcloud Talk</title>
-<meta name="description" content="A native client for Nextcloud Talk's chat and calls, on Linux and the Mac (unofficial).">
-<link rel="canonical" href="https://jakob.hviid.phd/vox-nubis/">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<style>
-  :root { color-scheme: light dark; --accent: #0082c9; }
-  body { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 46rem; margin: 0 auto;
-         padding: 2rem 1.25rem 3rem; }
-  header { display: flex; gap: 1rem; align-items: center; }
-  header img { width: 72px; height: 72px; }
-  h1 { font-size: 1.6rem; margin: 0; }
-  header p { margin: 0.2rem 0 0; opacity: 0.8; }
-  section { border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 12px;
-            padding: 0.4rem 1.2rem 0.8rem; margin-top: 1.5rem; }
-  h2 { font-size: 1.2rem; }
-  .when { font-weight: 600; margin-bottom: 0.3rem; }
-  pre { background: color-mix(in srgb, currentColor 8%, transparent); border-radius: 8px; padding: 0.6rem 0.8rem;
-        overflow-x: auto; }
-  code { font: 0.9em ui-monospace, monospace; }
-  a { color: var(--accent); }
-  .button { display: inline-block; background: var(--accent); color: white; border-radius: 8px;
-            padding: 0.45rem 1rem; text-decoration: none; font-weight: 600; }
-  footer { margin-top: 2rem; font-size: 0.85rem; opacity: 0.8; }
-</style>
+  <meta charset="utf-8">
+  <script>
+    // The appearance chosen with the bar's switch, before anything is drawn (DESIGN.md, "The website").
+    try { const chosen = localStorage.getItem("appearance"); if (chosen) document.documentElement.dataset.theme = chosen; } catch {}
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vox Nubis for Nextcloud Talk: chat and calls in a native app on Linux and the Mac</title>
+  <meta name="description" content="Vox Nubis is a native client for Nextcloud Talk's chat and calls, made for GNOME with GTK 4 and libadwaita and for the Mac with SwiftUI, on one core in Rust. Free and MIT licensed. Unofficial and independent.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#e9f1fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d1424" media="(prefers-color-scheme: dark)">
+  <meta property="og:title" content="Vox Nubis for Nextcloud Talk">
+  <meta property="og:description" content="Nextcloud Talk's chat and calls in a native app on Linux and the Mac. Unofficial and independent.">
+  <meta property="og:image" content="https://jakob.hviid.phd/vox-nubis/social-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:url" content="https://jakob.hviid.phd/vox-nubis/">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://jakob.hviid.phd/vox-nubis/">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="alternate" type="text/markdown" href="llms.txt" title="For LLMs">
+  <link rel="stylesheet" href="style.css">
 </head>
-<body>
-<header>
-  <img src="icon.svg" alt="">
-  <div>
-    <h1>Vox Nubis for Nextcloud Talk</h1>
-    <p>Chat and calls for Nextcloud Talk, as a native app on Linux and the Mac. Free and open source.</p>
-  </div>
-</header>
+<body data-os="other">
+  <a class="skip" href="#main">Skip to the content</a>
 
-<section>
-  <h2>Linux</h2>
-  <p class="when">Release 2.0.0, 25 December 2026: <a href="https://github.com/jakobhviid/vox-nubis/releases/tag/v2.0.0">its notes and files</a></p><p>With <a href="https://brew.sh">Homebrew</a>, which keeps it up to date:</p><pre><code>brew install --cask jakobhviid/tap/vox-nubis</code></pre><p>Or download it: <a href="https://github.com/jakobhviid/vox-nubis/releases/download/v2.0.0/vox-nubis-2.0.0-202612252007-x86_64.tar.gz">the tarball</a> (x86_64), which needs Fedora 44, Ubuntu 26.04 or newer, or Arch, or <a href="https://github.com/jakobhviid/vox-nubis/releases/download/v2.0.0/vox-nubis-2.0.0-202612252007-x86_64.flatpak">the Flatpak</a> for older systems.</p>
-</section>
+  <nav class="bar wrap" aria-label="Vox Nubis">
+    <a class="brand" href="#top"><picture><source srcset="icon-night.svg" media="(prefers-color-scheme: dark)"><img src="icon.svg" alt="" width="34" height="34"></picture><span>Vox Nubis</span></a>
+    <span class="links">
+      <a href="#features">Features</a>
+      <a href="#agents">AI agents</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#faq">FAQ</a>
+      <button class="appearance" type="button" aria-label="Switch between light and dark"></button>
+      <a class="pill" href="#get">Get Vox Nubis</a>
+    </span>
+  </nav>
 
-<section>
-  <h2>Mac</h2>
-  <p class="when">Release 2.0.0, 25 December 2026: <a href="https://github.com/jakobhviid/vox-nubis/releases/tag/v2.0.0">its notes and files</a></p><p><a class="button" href="https://github.com/jakobhviid/vox-nubis/releases/download/v2.0.0/vox-nubis-2.0.0-202612252007.dmg">Download for the Mac</a></p><p>For macOS 26 or later, on Apple silicon, signed and notarized. Open the disk image and drag Vox Nubis into Applications; it updates itself. Or with Homebrew:</p><pre><code>brew install --cask jakobhviid/tap/vox-nubis</code></pre>
-</section>
+  <header class="hero wrap" id="top">
+    <div class="hero-text">
+      <p class="eyebrow">For Nextcloud Talk</p>
+      <h1>Your conversations and calls, in an app made for your desktop.</h1>
+      <p class="lead">Vox Nubis is a native client for Nextcloud Talk: chat, calls and screen sharing with the people on
+        your Nextcloud, in a window that looks and behaves like the apps around it. Made for GNOME with GTK 4 and
+        libadwaita, and for the Mac with SwiftUI, on one core in Rust.</p>
+      <ul class="chips" aria-label="Platforms">
+        <li><span class="dot linux" aria-hidden="true"></span>Linux, made for GNOME</li>
+        <li><span class="dot mac" aria-hidden="true"></span>Mac, Apple silicon</li>
+      </ul>
+      <p class="actions">
+        <a class="button" href="#get">Get Vox Nubis</a>
+        <a class="button quiet" href="#platforms">See it on each platform</a>
+      </p>
+      <p class="version">Free and open source, MIT licensed. Stable 2.0.0, released 25 December 2026: <a href="https://github.com/jakobhviid/vox-nubis/releases/tag/v2.0.0">what is new</a>.</p>
+    </div>
+    <div class="hero-pictures">
+      <div class="window back"><picture><source srcset="screenshots/linux-chat-dark.webp" media="(prefers-color-scheme: dark)"><img src="screenshots/linux-chat.webp" alt="Vox Nubis on Linux: the conversation list beside a group conversation with a shared poster, reactions, a reply and a poll" width="2320" height="1400" fetchpriority="high" decoding="async"></picture></div>
+      <div class="window front"><picture><source srcset="screenshots/mac-chat-dark.webp" media="(prefers-color-scheme: dark)"><img src="screenshots/mac-chat.webp" alt="Vox Nubis on the Mac: the same conversation, in the Mac&#x27;s own style" width="2304" height="1392" loading="lazy" decoding="async"></picture></div>
+    </div>
+  </header>
 
-<footer>
-  <p>The source, the issues and every release: <a href="https://github.com/jakobhviid/vox-nubis">github.com/jakobhviid/vox-nubis</a>.</p>
-  <p>Vox Nubis is an independent, unofficial project. It is not affiliated with, endorsed by, or sponsored by
-    Nextcloud GmbH. “Nextcloud” and “Nextcloud Talk” are used only to describe the server this software works with,
-    and remain the marks of their owner.</p>
-</footer>
+  <aside class="notice wrap" aria-label="Not affiliated">
+    <p>Vox Nubis is an independent, unofficial project. It is not affiliated with, endorsed by, or sponsored by
+      Nextcloud GmbH. "Nextcloud" and "Nextcloud Talk" are used only to describe the server this software works with,
+      and remain the marks of their owner.</p>
+  </aside>
+
+  <main id="main">
+    <section id="platforms" class="wrap" aria-labelledby="platforms-title">
+      <header class="heading">
+        <p class="eyebrow">One app, two homes</p>
+        <h2 id="platforms-title">Made with each platform's own toolkit</h2>
+        <p class="intro">Talk's official desktop app is its web app in a browser frame. Vox Nubis is made natively for
+          each platform it runs on, so it moves, scrolls and speaks to screen readers the way that platform's apps do.
+          Underneath, both share one core in Rust: the Talk client, the outbox, the call engine and its layout, so they
+          behave alike.</p>
+      </header>
+      <div class="platforms">
+        <article class="bubble platform" id="on-linux">
+          <div class="shot"><picture><source srcset="screenshots/linux-call-dark.webp" media="(prefers-color-scheme: dark)"><img src="screenshots/linux-call.webp" alt="Vox Nubis on Linux: a call with four people in its own window, the conversation&#x27;s chat in a panel beside it" width="2320" height="1400" loading="lazy" decoding="async"></picture></div>
+          <div class="about">
+            <h3><span class="dot linux" aria-hidden="true"></span>Linux</h3>
+            <p>GTK 4 and libadwaita, made for GNOME. Closed, it keeps running for messages and calls with an icon in
+              the top bar, answers calls from their notification, and GNOME's search and Plasma's KRunner find your
+              conversations and people.</p>
+          </div>
+        </article>
+        <article class="bubble platform" id="on-mac">
+          <div class="shot"><picture><img src="screenshots/mac-call.webp" alt="Vox Nubis on the Mac: a call with four people, one with a raised hand, and the chat in an inspector" width="2314" height="1436" loading="lazy" decoding="async"></picture></div>
+          <div class="about">
+            <h3><span class="dot mac" aria-hidden="true"></span>Mac</h3>
+            <p>SwiftUI and AppKit, sandboxed, signed and notarized. Every command in the menu bar, a ringing panel for
+              calls, notifications you reply from, Quick Look for files, and VoiceOver throughout. Its call window is
+              always dark, as FaceTime's is.</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="features" class="wrap" aria-labelledby="features-title">
+      <header class="heading">
+        <p class="eyebrow">A closer look</p>
+        <h2 id="features-title">The whole of Talk, chat and calls</h2>
+        <p class="intro">Everything here is on both apps unless it says which. <a href="https://github.com/jakobhviid/vox-nubis/blob/main/docs/parity.md">The
+          parity list</a> has every feature side by side, and why the two differ where they do.</p>
+      </header>
+
+      <div class="features">
+        <div class="bubble feature">
+          <h3>Rich conversations</h3>
+          <p>Mentions, replies, reactions, polls, threads, pinned messages, link previews, Markdown, pictures with their
+            previews, and videos and voice messages that play in place. Read ticks and typing, both ways.</p>
+        </div>
+        <div class="bubble feature">
+          <h3>Never loses a message</h3>
+          <p>An outbox that never loses or doubles what you send, even offline: it waits and goes when you are back.
+            Drafts per conversation, editing and deleting, voice messages recorded in the field, Send Later, and the
+            messages you scheduled, to change or cancel.</p>
+        </div>
+        <div class="bubble feature">
+          <h3>Calls</h3>
+          <p>Audio and video over Talk's own signaling or its High Performance Backend, through TURN where nothing else
+            gets through. Echo cancellation and noise suppression, screen sharing, a grid or the speaker, raised hands,
+            reactions, and a small window to keep the call in reach.</p>
+        </div>
+        <div class="bubble feature">
+          <h3>Find anything</h3>
+          <p>Go To (Ctrl+K, ⌘K) for conversations, people, commands and messages, those seen before found even without
+            the server. Favourites, filters for unread, mentions and favourites, the archive, and an order of your own
+            by dragging.</p>
+        </div>
+        <div class="bubble feature">
+          <h3>Notifications that know</h3>
+          <p>Messages and rings arrive at once where the server has Client Push. Mark a message read from its
+            notification, answer or decline a call from its ring, and on the Mac reply in the notification. A message
+            read on another device leaves this one.</p>
+        </div>
+        <div class="bubble feature">
+          <h3>Everything Talk offers</h3>
+          <p>Conversation settings, participants and moderation, guests and passwords, the lobby, breakout rooms,
+            statuses and status messages. What a server does not support is not offered, so an older Talk never shows
+            a button that fails.</p>
+        </div>
+        <div class="bubble feature">
+          <h3>Starts where you left it</h3>
+          <p>The list and the messages last seen come from the device at once, before the server answers, and each
+            conversation opens again where you stopped reading. Video uses the GPU where the machine has one, so a day
+            of calls is kind to the battery.</p>
+        </div>
+        <div class="bubble feature">
+          <h3>For everyone</h3>
+          <p>Screen readers, reduced motion, higher contrast and larger text are followed. On the Mac, VoiceOver reads
+            every part, with rotors for messages, mentions and links. In English and Danish, with more languages
+            welcome.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="agents" class="band" aria-labelledby="agents-title">
+      <div class="wrap band-grid">
+        <div class="band-text">
+          <p class="eyebrow">AI agents, when you want them</p>
+          <h2 id="agents-title">Let an AI agent help, and approve every word it sends</h2>
+          <p>Vox Nubis can serve the AI agents you run on your own computer, through the Model Context Protocol (MCP):
+            an agent such as Claude Code, Codex or opencode can read your conversations, sum up a busy day or find what
+            someone said. It is off until you switch it on, in Preferences on Linux and Settings on the Mac.</p>
+          <ul class="ticks">
+            <li><strong>Three switches, each off:</strong> let agents read your conversations; let them see the window;
+              and, apart from those, let them act for you.</li>
+            <li><strong>Every message shown to you first,</strong> whole, with the agent's name and the conversation:
+              it goes only when you click Send, never by the Return key, and is dropped after 50 seconds.</li>
+            <li><strong>Sensitive conversations stay out:</strong> an agent never sees them, in the list, a search, a
+              picture of the window or the log, and cannot write to them.</li>
+            <li><strong>Added in one click:</strong> Vox Nubis finds the agents on your computer and adds itself to
+              their settings, or takes itself out, and lists what each agent did.</li>
+          </ul>
+          <p class="small">An agent that reads other people's messages can be steered by them, so read the whole message
+            and where it goes before you click Send. What an agent does with what it reads is up to it and whoever runs
+            it: a cloud model's agent sends it to its provider.</p>
+        </div>
+        <figure class="bubble snapshot agent">
+          <picture><source srcset="screenshots/linux-agent-dark.webp" media="(prefers-color-scheme: dark)"><img src="screenshots/linux-agent.webp" alt="An AI agent&#x27;s message waiting for approval in Vox Nubis on Linux: Research Assistant wants to send to Design Studio, the whole text, and Cancel and Send" width="2320" height="1400" loading="lazy" decoding="async"></picture>
+          <figcaption>An agent's message, waiting for your Send (Linux)</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="privacy" class="wrap" aria-labelledby="privacy-title">
+      <header class="heading">
+        <p class="eyebrow">Privacy and security</p>
+        <h2 id="privacy-title">Between you and your server</h2>
+        <p class="intro">Vox Nubis talks to the Nextcloud server you sign in to, and to the push, signaling and TURN
+          servers it names. There is no account with us, no analytics, no crash reports and no advertising.</p>
+      </header>
+      <div class="privacy">
+        <div>
+          <h3>Never your password</h3>
+          <p>Signing in goes through your server's own page in the browser and gives Vox Nubis an app password of its
+            own, kept in the keyring on Linux and the Keychain on the Mac. Signing out revokes it on the server.</p>
+        </div>
+        <div>
+          <h3>Certificates checked</h3>
+          <p>Every https connection is checked. A certificate your system does not trust, as many servers at home
+            have, is shown with its fingerprint, and trusted for that server alone once you say so.</p>
+        </div>
+        <div>
+          <h3>Kept close</h3>
+          <p>The cache that makes it fast is readable only by you, and text it frees is overwritten. Conversations you
+            mark sensitive stay out of its search index, and their notifications show no text. Signing out deletes it
+            all.</p>
+        </div>
+        <div>
+          <h3>Sandboxed where it can be</h3>
+          <p>The Mac app is sandboxed, and the Flatpak reaches the camera, the screen, files and the keyring through
+            the desktop's portals. Link previews are your server's; making them on your computer is a switch, and it
+            is off.</p>
+        </div>
+      </div>
+      <p class="aside-line">Everything Vox Nubis keeps, where it connects and what it changes on your server is in
+        <a href="https://github.com/jakobhviid/vox-nubis/blob/main/SECURITY.md">SECURITY.md</a>, which also says how to report a vulnerability.
+        This page sets no cookies, loads nothing from elsewhere, and counts no one.</p>
+    </section>
+
+    <section id="get" class="wrap" aria-labelledby="get-title">
+      <header class="heading">
+        <p class="eyebrow">Get Vox Nubis</p>
+        <h2 id="get-title">Free, on Linux and the Mac</h2>
+        <p class="intro">You need a Nextcloud server with Talk: your own, or one a provider runs for you. Each platform
+          has two channels: stable, the default, and beta, a step ahead.</p>
+      </header>
+      <div class="gets">
+        <article class="bubble get" id="get-linux">
+          <h3><span class="dot linux" aria-hidden="true"></span><span>Linux<small>x86_64, made for GNOME</small></span><span class="yours">Your system</span></h3>
+          <div class="channel stable"><p class="when"><span class="dot stable" aria-hidden="true"></span>Stable 2.0.0, 25 December 2026 · <a href="https://github.com/jakobhviid/vox-nubis/releases/tag/v2.0.0">notes and files</a></p><p>With <a href="https://brew.sh">Homebrew</a>, which keeps it up to date:</p><pre class="command"><code>brew install --cask jakobhviid/tap/vox-nubis</code></pre><p>Or without Homebrew: <a href="https://github.com/jakobhviid/vox-nubis/releases/download/v2.0.0/vox-nubis-2.0.0-202612252007-x86_64.tar.gz">the tarball</a> for Fedora 44, Ubuntu 26.04 or newer and Arch, or <a href="https://github.com/jakobhviid/vox-nubis/releases/download/v2.0.0/vox-nubis-2.0.0-202612252007-x86_64.flatpak">the Flatpak</a>, which runs on older systems too, with GNOME’s runtime from Flathub:</p><pre class="command"><code>flatpak install --user ./vox-nubis-2.0.0-202612252007-x86_64.flatpak</code></pre><details><summary>Installing the tarball</summary><p>It unpacks anywhere, here into <code>~/.local/opt</code>, with the app grid’s entry and icon, which its notifications need:</p><pre class="command"><code>mkdir -p ~/.local/opt ~/.local/share/applications
+tar -xzf vox-nubis-*-x86_64.tar.gz -C ~/.local/opt
+cp -r ~/.local/opt/vox-nubis/share/icons ~/.local/share/
+sed &quot;s|^Exec=vox-nubis|Exec=$HOME/.local/opt/vox-nubis/bin/vox-nubis|&quot; \
+  ~/.local/opt/vox-nubis/share/applications/dev.hviid.VoxNubis.desktop \
+  &gt; ~/.local/share/applications/dev.hviid.VoxNubis.desktop</code></pre></details></div><div class="channel beta"><p class="when"><span class="dot beta" aria-hidden="true"></span>Beta 2.1.0 (build 202612261127), 26 December 2026 · <a href="https://github.com/jakobhviid/vox-nubis/releases/tag/v2.1.0-build.202612261127">notes and files</a></p><p>Every beta and every stable release:</p><pre class="command"><code>brew install --cask jakobhviid/tap/vox-nubis@beta</code></pre></div>
+        </article>
+        <article class="bubble get" id="get-mac">
+          <h3><span class="dot mac" aria-hidden="true"></span><span>Mac<small>macOS 26 or later, Apple silicon</small></span><span class="yours">Your system</span></h3>
+          <div class="channel stable"><p class="when"><span class="dot stable" aria-hidden="true"></span>Stable 2.0.0, 25 December 2026 · <a href="https://github.com/jakobhviid/vox-nubis/releases/tag/v2.0.0">notes and files</a></p><p><a class="button" href="https://github.com/jakobhviid/vox-nubis/releases/download/v2.0.0/vox-nubis-2.0.0-202612252007.dmg">Download for the Mac</a></p><p>Signed and notarized by Apple. Open the disk image and drag Vox Nubis into Applications; it updates itself. Or with Homebrew:</p><pre class="command"><code>brew install --cask jakobhviid/tap/vox-nubis</code></pre></div><div class="channel beta"><p class="when"><span class="dot beta" aria-hidden="true"></span>Beta 2.1.0 (build 202612261127), 26 December 2026 · <a href="https://github.com/jakobhviid/vox-nubis/releases/tag/v2.1.0-build.202612261127">notes and files</a></p><p><a href="https://github.com/jakobhviid/vox-nubis/releases/download/v2.1.0-build.202612261127/vox-nubis-2.1.0-202612261127.dmg">The beta’s disk image</a>, or:</p><pre class="command"><code>brew install --cask jakobhviid/tap/vox-nubis@beta</code></pre><p>A beta updates itself to the next beta or release.</p></div>
+        </article>
+      </div>
+
+      <div class="bubble requirements" id="requirements">
+        <h3>What Vox Nubis needs</h3>
+        <dl>
+          <dt>Your server</dt>
+          <dd>Every release of the current Nextcloud major and the latest release of the one before, each with the
+            Talk that comes with it: in December 2026, every Nextcloud 35 with Talk 25, and Nextcloud 34.0.7 with Talk
+            24.0.11. The range moves with Nextcloud's releases. Talk's own signaling is enough, and its High Performance
+            Backend works too.</dd>
+          <dt>Linux</dt>
+          <dd>glibc 2.43 and GNOME 49's libraries or newer (libadwaita 1.8 and GTK 4.18): Fedora 44 and newer, Ubuntu
+            26.04 LTS and newer, Arch and other rolling distributions. On anything older, the Flatpak runs instead. The
+            top bar icon needs a tray: on GNOME, the AppIndicator extension.</dd>
+          <dt>Mac</dt>
+          <dd>macOS 26 or later, on Apple silicon. Intel Macs are not supported.</dd>
+        </dl>
+      </div>
+    </section>
+
+    <section id="faq" class="wrap" aria-labelledby="faq-title">
+      <header class="heading">
+        <p class="eyebrow">Questions</p>
+        <h2 id="faq-title">Asked before</h2>
+      </header>
+      <div class="faq">
+        <details>
+          <summary>Is Vox Nubis made by Nextcloud?</summary>
+          <p>No. It is an independent, unofficial client, written from Talk's documented API and how the server
+            behaves. Nextcloud's own are Talk's web app and its desktop and mobile apps.</p>
+        </details>
+        <details>
+          <summary>Does it work with my server?</summary>
+          <p>If it runs a supported Nextcloud with Talk (above), yes, with Talk's own signaling or the High Performance
+            Backend. Vox Nubis reads what your server supports rather than guessing from its version, and offers only
+            that. Older servers are not refused, but what they answer differently is not handled.</p>
+        </details>
+        <details>
+          <summary>Can I talk with people who use Talk's own apps?</summary>
+          <p>Yes. Messages, reactions and calls go both ways between Vox Nubis and Talk's own apps; it is checked
+            against Talk's web and desktop apps.</p>
+        </details>
+        <details>
+          <summary>My server has a certificate of its own. Does that work?</summary>
+          <p>Yes. Vox Nubis shows the certificate and its fingerprint, and once you trust it, it is accepted for that
+            server alone. A certificate that changes is asked about again.</p>
+        </details>
+        <details>
+          <summary>Can I sign in to more than one account?</summary>
+          <p>Not yet: one account at a time. More than one account is planned for Vox Nubis 3.0.</p>
+        </details>
+        <details>
+          <summary>Is there a version for Windows, the iPhone or Android?</summary>
+          <p>No: Vox Nubis is for Linux and the Mac. On phones, Talk's own mobile apps are there.</p>
+        </details>
+        <details>
+          <summary>Is it on Flathub?</summary>
+          <p>Not yet. Each release has a Flatpak bundle beside the tarball, which installs with GNOME's runtime from
+            Flathub, and Homebrew keeps the Linux and Mac apps up to date.</p>
+        </details>
+        <details>
+          <summary>Are calls end-to-end encrypted?</summary>
+          <p>Calls are encrypted on the way, as WebRTC's always are; through the High Performance Backend they are
+            decrypted there, as for Talk's own apps. End-to-end encrypted calls are not built yet.</p>
+        </details>
+        <details>
+          <summary>What does the name mean?</summary>
+          <p><i lang="la">Vox nubis</i> is Latin for "the voice of the cloud", and the icon is a cloud that is a speech
+            bubble, with a voice in it.</p>
+        </details>
+        <details>
+          <summary>Was AI used to make it?</summary>
+          <p>Parts of Vox Nubis were written with the assistance of AI coding agents. All changes are reviewed by the
+            maintainer.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+   <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <picture><source srcset="icon-night.svg" media="(prefers-color-scheme: dark)"><img src="icon.svg" alt="" width="44" height="44"></picture>
+      <p>Vox Nubis</p>
+    </div>
+    <div class="footer-text">
+      <p><strong>Credits.</strong> <a href="https://github.com/nextcloud/spreed">Nextcloud Talk</a>, the server all of
+        this talks to, and its documented API; and <a href="https://github.com/jakobhviid/verso">Verso</a>, the same
+        author's native Immich app, where Vox Nubis's architecture, rules and lab come from. More in
+        <a href="https://github.com/jakobhviid/vox-nubis/blob/main/CREDITS.md">CREDITS.md</a>.</p>
+      <p><strong>The people</strong> in the pictures are made up, on a test server.</p>
+      <p><strong>AI disclosure.</strong> Parts of this project were written with the assistance of AI coding agents.
+        All changes are reviewed by the maintainer.</p>
+      <p><strong>MIT license.</strong> By <a href="https://jakob.hviid.phd/">Jakob Hviid</a>, whose other software is
+        at <a href="https://jakob.hviid.phd/software/">jakob.hviid.phd/software</a>.
+        <a href="https://github.com/jakobhviid/vox-nubis">Source</a> · <a href="https://github.com/jakobhviid/vox-nubis/releases">Releases</a> ·
+        <a href="https://github.com/jakobhviid/vox-nubis/blob/main/SECURITY.md">Security</a> · For LLMs: <a href="llms.txt">llms.txt</a>.</p>
+    </div>
+   </div>
+  </footer>
+
+  <script>
+    // The visitor's platform first among the downloads, marked: the Mac or Linux.
+    const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+    const agent = navigator.userAgent || "";
+    if (/mac/i.test(platform) && !(navigator.maxTouchPoints > 1)) document.body.dataset.os = "macos";
+    else if (/linux/i.test(platform) && !/android/i.test(agent)) document.body.dataset.os = "linux";
+    // The bar's switch between light and dark, kept for the next visit. Pictures with a dark version follow it: their
+    // dark source is chosen always, never, or as the system says.
+    const root = document.documentElement;
+    const system = matchMedia("(prefers-color-scheme: dark)");
+    const darkSources = [...document.querySelectorAll('source[media="(prefers-color-scheme: dark)"]')];
+    const switcher = document.querySelector("button.appearance");
+    const isDark = () => root.dataset.theme ? root.dataset.theme === "dark" : system.matches;
+    const show = () => {
+      for (const source of darkSources) source.media = root.dataset.theme ? (root.dataset.theme === "dark" ? "all" : "not all") : "(prefers-color-scheme: dark)";
+      switcher.textContent = isDark() ? "\u2600\ufe0e" : "\u263e\ufe0e";
+      switcher.title = isDark() ? "Light" : "Dark";
+    };
+    switcher.addEventListener("click", () => {
+      root.dataset.theme = isDark() ? "light" : "dark";
+      try { localStorage.setItem("appearance", root.dataset.theme); } catch {}
+      show();
+    });
+    system.addEventListener("change", show);
+    show();
+    // A copy button on every command.
+    for (const block of document.querySelectorAll("pre.command")) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Copy";
+      button.setAttribute("aria-label", "Copy the command");
+      button.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(block.querySelector("code").textContent.trim()); button.textContent = "Copied"; }
+        catch { button.textContent = "Select it"; }
+        setTimeout(() => (button.textContent = "Copy"), 1500);
+      });
+      block.append(button);
+    }
+  </script>
 </body>
 </html>
