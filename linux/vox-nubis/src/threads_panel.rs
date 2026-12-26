@@ -347,6 +347,10 @@ fn fill_list(state: &State) {
                 ));
                 list.append(&item);
             }
+            // The list as last known, and why the server's could not be had, as the Mac says it under its list.
+            if let Some(failed) = &view.failed {
+                list.append(&adw::ActionRow::builder().title(glib::markup_escape_text(failed)).css_classes(["dim-label"]).activatable(false).build());
+            }
         }
     }
     state.shown.replace(Some(view));
