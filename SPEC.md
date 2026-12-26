@@ -475,8 +475,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   microphone on (and the camera, for a video call). Noise
   suppression is as chosen in Preferences. One call at a time, on every account: starting or joining another conversation's call hangs
   up the one this client is in. **Call waiting:** a call that starts in another conversation (on any account) during
-  a call rings softly, the message sound once rather than the ringtone, and its dialog (titled Call Waiting) or
-  notification offers Decline (Dismiss for a group), End & Answer (End & Join) and, while the call this client is in
+  a call rings softly, one short sound (the message sound; the system's Tink on the Mac) rather than the ringtone, and its dialog (titled Call Waiting; the Mac's panel
+  says it under the caller's words) or notification offers Decline (Dismiss for a group), End & Answer (End & Join) and, while the call this client is in
   is up and none is held, Hold & Answer (Hold & Join). End & Answer leaves the first call on the server and joins the
   new one. Hold & Answer keeps the first call connected, on hold: the others see this client muted with its camera
   off, nothing of the microphone, the camera or a shared screen goes out (the microphone, the speakers and the camera

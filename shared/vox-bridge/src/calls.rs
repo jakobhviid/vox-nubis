@@ -438,10 +438,30 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// The call resumed ([`Account::resume_call`]), and the one put on hold in its place, if any.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ResumedCall {
+    pub generation: u64,
+    pub token: String,
+    pub held: Option<u64>,
+}
+
+/// The call on hold ([`Account::held_call`]): "On hold: Design review" for the current call's window, and "On Hold"
+/// for its own.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct HeldCall {
+    pub token: String,
+    pub generation: u64,
+    pub line: String,
+    pub subtitle: String,
+}
+
 /// The call this client runs, shared by the account (which hangs it up) and its session object.
 #[derive(Default)]
 pub(crate) struct CallsShared {
     running: Mutex<Option<Arc<Running>>>,
+    /// The call on hold (call waiting's Hold & Answer): still connected, muted ([`vox_call::call::Call::set_held`]).
+    held: Mutex<Option<Arc<Running>>>,
     /// Breakout rooms opening and closing, read off each list ([`Account::breakout_call_move`]).
     follower: Mutex<Follower>,
 }
@@ -458,6 +478,15 @@ impl CallsShared {
 
     fn take_any(&self) -> Option<Arc<Running>> {
         locked(&self.running).take()
+    }
+
+    fn take_held(&self, generation: Generation) -> Option<Arc<Running>> {
+        let mut held = locked(&self.held);
+        if held.as_ref().is_some_and(|call| call.generation == generation) {
+            held.take()
+        } else {
+            None
+        }
     }
 
     /// The list says this client's call of `generation` is over (a moderator ended it, which the internal signaling
@@ -774,6 +803,8 @@ impl Running {
             CallEvent::Ended { reason } => {
                 log::info!("call: ended without leaving: {}", vox_core::failure::redact(&reason));
                 driver.calls(|controls| controls.ended(self.generation));
+                // On hold, the others ended it: nothing is held any more.
+                driver.held_over(self.generation);
                 if !self.stopped.swap(true, Ordering::Relaxed) {
                     self.listener.event(CallUpdate::Ended { words: core_calls::ended_words(&reason).to_string(), ending: CallEnding::from_reason(&reason) });
                 }
@@ -1297,6 +1328,12 @@ impl CallSession {
 
 /// What the call's window says while this client shares: "Sharing Your Screen" for a whole display, "Sharing
 /// Keynote" for an app's window (by the app's name), "Sharing a Window" without one.
+/// The button that takes the call on hold back (`vox_core::calls::resume_label`).
+#[uniffi::export]
+pub fn call_resume_label() -> String {
+    core_calls::resume_label().to_string()
+}
+
 #[uniffi::export]
 pub fn sharing_title(whole_screen: bool, app: Option<String>) -> String {
     if whole_screen { Shared::Screen.title() } else { Shared::Window(app).title() }
@@ -1563,6 +1600,90 @@ impl Account {
                 leave_on_server(&self.driver, &self.listener, &running);
             }
         }
+        // The call on hold, hung up (its own window, or Quit): it was in the call, so the server is told.
+        if let Some(running) = self.calls.take_held(generation) {
+            running.stop();
+            if self.driver.held_over(generation) {
+                leave_on_server(&self.driver, &self.listener, &running);
+            }
+        }
+    }
+
+    /// Hold & Answer, from a waiting ring's panel or notification (call waiting): as [`Account::begin_call`], with the
+    /// call this client is in, where it is up and none is held, put on hold rather than hung up
+    /// (`AccountDriver::answer_holding`): still connected, muted for the others, nothing of it played
+    /// ([`vox_call::call::Call::set_held`]). `held` in the plan names the call put on hold, whose devices Swift lets go.
+    pub fn hold_and_answer(&self, token: String, entry: CallEntry) -> Option<CallPlan> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return account.hold_and_answer(token, entry),
+        };
+        let (Some(session), Some(conversation)) = (self.driver.session(), self.driver.conversation(&token)) else { return None };
+        let consent = core_calls::needs_consent(&session.talk(), &conversation);
+        let sheet = call_basics::shows_sheet(entry.into(), consent);
+        let answered = self.driver.answer_holding(&token, sheet);
+        if let Some((_, held)) = answered.held {
+            let running = self.calls.take(held);
+            if let Some(running) = running {
+                running.call.set_held(true);
+                log::info!("call: generation {held} on hold");
+                *locked(&self.calls.held) = Some(running);
+            }
+        }
+        let Start::Begin { generation, replaces } = answered.start else { return None };
+        if let Some((_, replaced, phase)) = replaces {
+            if let Some(running) = self.calls.take(replaced) {
+                running.stop();
+                running.listener.event(CallUpdate::Ended { words: String::new(), ending: CallEnding::Replaced });
+                if phase.tells_server() {
+                    leave_on_server(&self.driver, &self.listener, &running);
+                }
+            }
+        }
+        Some(CallPlan {
+            generation,
+            present: false,
+            sheet,
+            consent,
+            name: conversation.display_name.clone(),
+            join_label: call_basics::join_label(consent).to_string(),
+            recording_line: consent.then(|| tr(call_basics::RECORDING_LINE).to_string()),
+            reactions: call_basics::reactions(&session.talk().config),
+            live_transcription: call_basics::live_transcription(&session.talk().config),
+        })
+    }
+
+    /// Resume ("On hold: …"'s button, or the held call's own window): the call on hold is this client's call again and
+    /// the current one, where one is up, goes on hold in its place (`AccountDriver::resume_held`). The resumed call's
+    /// listener hears who is in it again (its people, screens and hand), as what came while held was not drawn. None
+    /// when nothing is held, or the current call is on its way in.
+    pub fn resume_call(&self) -> Option<ResumedCall> {
+        let swap = self.driver.resume_held()?;
+        let resumed = self.calls.take_held(swap.resumed.1);
+        let current = locked(&self.calls.running).take();
+        if let Some(current) = current {
+            match swap.held.as_ref().is_some_and(|(_, held)| *held == current.generation) {
+                true => {
+                    current.call.set_held(true);
+                    *locked(&self.calls.held) = Some(current);
+                }
+                false => *locked(&self.calls.running) = Some(current),
+            }
+        }
+        let resumed = resumed?;
+        resumed.call.set_held(false);
+        resumed.tell_people();
+        *locked(&self.calls.running) = Some(resumed.clone());
+        log::info!("call: generation {} resumed", resumed.generation);
+        Some(ResumedCall { generation: resumed.generation, token: resumed.token.clone(), held: swap.held.map(|(_, generation)| generation) })
+    }
+
+    /// The call on hold, if any: its conversation's token and name, and its generation, for the call window's
+    /// "On hold: …" (`vox_core::calls::on_hold_line`).
+    pub fn held_call(&self) -> Option<HeldCall> {
+        let (key, generation) = self.driver.held_call()?;
+        let name = self.driver.app().conversation(&key).map(|conversation| conversation.display_name).unwrap_or_default();
+        Some(HeldCall { token: key.token.clone(), generation, line: core_calls::on_hold_line(&name), subtitle: core_calls::on_hold_subtitle().to_string() })
     }
 
     /// Whether the account may end the conversation's call for everyone: a moderator's
@@ -1616,6 +1737,10 @@ impl Account {
     /// Quitting during a call: hung up, and Talk told once, by the call's own leave, waiting a few seconds at most for
     /// its answer and the rest of that leave (the HPB's session, the conversation).
     pub async fn hang_up_for_quit(&self) {
+        // A call on hold is left as any hung up call.
+        if let Some((_, held)) = self.driver.held_call() {
+            self.hang_up(held);
+        }
         let current = self.driver.calls(|controls| controls.current().map(|(_, generation, phase)| (generation, phase)));
         let Some((generation, phase)) = current else { return };
         self.driver.calls(|controls| controls.hang_up(generation));
@@ -1699,7 +1824,11 @@ impl Account {
             crate::app::Routed::There(account, token) => return Box::pin(account.call_count(token)).await,
         };
         let session = ready_session(&self.driver).await?;
-        let left_behind = self.driver.calls(|controls| controls.sessions_left_behind(&token));
+        let mut left_behind = self.driver.calls(|controls| controls.sessions_left_behind(&token));
+        // The call on hold is this client's too, not the account's on another device; its Join is Resume.
+        if let Some(held) = locked(&self.calls.held).as_ref().filter(|held| held.token == token) {
+            left_behind.push(held.call.nextcloud_session());
+        }
         cancellable(None, async move {
             let peers = session.client.call_participants(&token).await?;
             let count = core_calls::call_count(&peers, &left_behind, &vox_core::store::identities::Own::user(&session.account.user_id));

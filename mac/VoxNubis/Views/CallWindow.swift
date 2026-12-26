@@ -116,6 +116,23 @@ struct CallWindowView: View {
         }
         .frame(minWidth: 480, minHeight: 360)
         .background(Color(white: 0.08))
+        // The call on hold: "On hold: Design review", or "On Hold" for this window's own, with Resume.
+        .safeAreaInset(edge: .top) {
+            if let line = model.holdLine {
+                HStack(spacing: 10) {
+                    Image(systemName: "pause.circle.fill").foregroundStyle(.secondary).accessibilityHidden(true)
+                    Text(line).font(.callout).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Button(callResumeLabel()) { model.resume() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(.regularMaterial)
+                .accessibilityElement(children: .contain)
+            }
+        }
         // Over the call, clear of a strip of people under the stage and of the controls floating over its foot.
         .overlay { ReactionsLayer(floating: model.floating, clearance: floats ? max(24, floatingLift + 8) : 72 + stripBelowHeight) }
         .overlay(alignment: .bottom) {

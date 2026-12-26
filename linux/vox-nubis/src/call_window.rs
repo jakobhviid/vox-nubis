@@ -915,6 +915,11 @@ impl CallWindow {
         self.camera_on.load(Ordering::Relaxed)
     }
 
+    /// The conversation's session the call is in, once joined.
+    pub fn session(&self) -> Option<String> {
+        self.call.borrow().as_ref().map(|call| call.nextcloud_session())
+    }
+
     /// The conversation's name.
     pub fn name(&self) -> &str {
         &self.name

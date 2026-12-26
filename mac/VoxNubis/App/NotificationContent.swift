@@ -11,6 +11,9 @@ import VoxCore
 enum NotificationContent {
     /// The categories, each with its actions.
     enum Category {
+        /// A call ringing during another call (call waiting): with Hold & Answer, and without it.
+        static let ringingWaiting = "ringing-waiting"
+        static let ringingWaitingEnd = "ringing-waiting-end"
         /// A message: Reply (typed in the notification) and Mark as Read.
         static let message = "message"
         /// A call that rings: Answer and Decline (Join and Dismiss for a group's call); the ringing panel is to come.
@@ -28,6 +31,8 @@ enum NotificationContent {
         static let decline = "decline"
         static let answer = "answer"
         static let answerWithVideo = "answer-with-video"
+        /// A waiting call's Hold & Answer (its End & Answer is `answer`, which hangs up the current call).
+        static let holdAndAnswer = "hold-and-answer"
     }
 
     /// What the notification is about, in its `userInfo`.
@@ -48,7 +53,7 @@ enum NotificationContent {
     /// The categories with their actions, in the person's language (the core's words). Reply runs without bringing
     /// the app forward (its text goes through the outbox), as do Mark as Read and Decline; Call Back opens the
     /// conversation.
-    static func categories(_ words: NotificationWords, decline: String, answer: String = tr("Answer", comment: "An incoming call's button, in its notification."), answerWithVideo: String = tr("Answer with Video", comment: "An incoming call's button, in its notification.")) -> Set<UNNotificationCategory> {
+    static func categories(_ words: NotificationWords, decline: String, answer: String = tr("Answer", comment: "An incoming call's button, in its notification."), answerWithVideo: String = tr("Answer with Video", comment: "An incoming call's button, in its notification."), endAndAnswer: String = "", holdAndAnswer: String = "") -> Set<UNNotificationCategory> {
         let reply = UNTextInputNotificationAction(identifier: Action.reply, title: words.reply, options: [],
                                                   icon: UNNotificationActionIcon(systemImageName: "arrowshape.turn.up.left"),
                                                   textInputButtonTitle: words.send, textInputPlaceholder: words.replyPlaceholder)
@@ -63,7 +68,14 @@ enum NotificationContent {
                                                 icon: UNNotificationActionIcon(systemImageName: "phone"))
         let videoAction = UNNotificationAction(identifier: Action.answerWithVideo, title: answerWithVideo, options: [.foreground],
                                                icon: UNNotificationActionIcon(systemImageName: "video"))
+        // Call waiting (a call during a call): End & Answer answers as Answer does, which hangs up the current call.
+        let endAction = UNNotificationAction(identifier: Action.answer, title: endAndAnswer, options: [.foreground],
+                                             icon: UNNotificationActionIcon(systemImageName: "phone.arrow.right"))
+        let holdAction = UNNotificationAction(identifier: Action.holdAndAnswer, title: holdAndAnswer, options: [.foreground],
+                                              icon: UNNotificationActionIcon(systemImageName: "pause.circle"))
         return [
+            UNNotificationCategory(identifier: Category.ringingWaiting, actions: [holdAction, endAction, declineAction], intentIdentifiers: [], options: []),
+            UNNotificationCategory(identifier: Category.ringingWaitingEnd, actions: [endAction, declineAction], intentIdentifiers: [], options: []),
             UNNotificationCategory(identifier: Category.message, actions: [reply, markRead], intentIdentifiers: [],
                                    options: [.hiddenPreviewsShowTitle]),
             UNNotificationCategory(identifier: Category.ringing, actions: [answerAction, videoAction, declineAction], intentIdentifiers: [], options: []),
@@ -127,7 +139,7 @@ enum NotificationContent {
         content.title = call.title
         content.body = call.body ?? ""
         content.threadIdentifier = call.token
-        content.categoryIdentifier = Category.ringing
+        content.categoryIdentifier = call.waiting ? (call.holdable ? Category.ringingWaiting : Category.ringingWaitingEnd) : Category.ringing
         content.userInfo = [Key.token: call.token, Key.kind: Category.ringing]
         content.sound = call.audible ? .default : nil
         content.interruptionLevel = .timeSensitive

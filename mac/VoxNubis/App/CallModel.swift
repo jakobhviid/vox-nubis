@@ -41,6 +41,14 @@ final class CallModel {
     }
     private(set) var token: String?
     private(set) var generation: UInt64 = 0
+    /// Another call, on hold (call waiting's Hold & Answer): still connected and muted for the others in the bridge,
+    /// its state kept here until Resume brings it back (`resume()`).
+    @ObservationIgnored private var parked: Parked?
+    /// This model's call is on hold, shown while no other call is current: the window says On Hold, with Resume.
+    private(set) var onHold = false
+    /// The call window's bar for the call on hold: "On hold: Design review" (another call parked) or "On Hold" (this
+    /// one), with Resume; none while nothing is held.
+    private(set) var holdLine: String?
     private(set) var plan: CallPlan?
     private(set) var people: [CallPerson] = []
     private(set) var speaking: Set<String> = []
@@ -171,16 +179,132 @@ final class CallModel {
         }
     }
 
+    /// A call on hold, as this model had it: what Resume puts back. What came for it while held (its people, screens,
+    /// hands) the bridge tells again as it is resumed.
+    private struct Parked {
+        let token: String
+        let generation: UInt64
+        let plan: CallPlan
+        let session: CallSession?
+        let people: [CallPerson]
+        let recording: CallRecording
+        let connectedAt: Date?
+        let layout: CallLayout
+        let hidesWithoutVideo: Bool
+        let canEndForEveryone: Bool
+        let muted: Bool
+        let cameraOn: Bool
+    }
+
     // MARK: Starting, joining, leaving
 
     /// Starts or joins the conversation's call (the toolbar, the call bar, Call Back), or answers it (the ring's
     /// Answer): its window opens, with the sheet before joining where the core says. `video`: with the camera on
     /// (Start Video Call, Join with Video, Answer with Video).
     func begin(_ token: String, entry: CallEntry, video: Bool = false) {
+        // The call on hold's own conversation: joining it is Resume.
+        if parked?.token == token || (onHold && self.token == token) {
+            resume()
+            return
+        }
         guard let plan = account.beginCall(token: token, entry: entry) else {
             Log.call.info("call: not begun, the conversation is not in the list or not connected")
             return
         }
+        start(token, plan: plan, video: video)
+    }
+
+    /// Hold & Answer, from a waiting ring's panel or notification: the call this client is in, where it is up, goes on
+    /// hold (the bridge keeps it connected and muted; here its devices are let go and its state kept), and the call in
+    /// `token` starts in the same window, which shows "On hold: …" with Resume.
+    func holdAndAnswer(_ token: String) {
+        guard let plan = account.holdAndAnswer(token: token, entry: .answer) else {
+            Log.call.info("call: not answered, the conversation is not in the list or not connected")
+            return
+        }
+        if let held = account.heldCall(), held.generation == generation, self.token != nil, !onHold {
+            parkCurrent()
+        }
+        start(token, plan: plan, video: false)
+    }
+
+    /// Resume (the bar's button, or joining the held call's conversation): the call on hold is current again, its
+    /// microphone and camera as the person had them, and the current one, where up, goes on hold in its place.
+    func resume() {
+        guard let resumed = account.resumeCall() else {
+            Log.call.info("call: not resumed, nothing is held or the current call is on its way in")
+            return
+        }
+        if onHold, resumed.generation == generation {
+            // This model's own call, shown on hold: it is current again in place.
+            onHold = false
+            attachMedia(camera: cameraWantedOnHold)
+            refreshHoldLine()
+            return
+        }
+        let other = parked
+        parked = nil
+        if resumed.held == generation, token != nil { parkCurrent() } else if token != nil { tearDown(keepingWindow: true) }
+        if let other, other.generation == resumed.generation { unpark(other, onHold: false) }
+        showWindow()
+    }
+
+    /// The camera this model's held call had, for its Resume in place.
+    @ObservationIgnored private var cameraWantedOnHold = false
+
+    private func parkCurrent() {
+        guard let token, let plan else { return }
+        parked = Parked(token: token, generation: generation, plan: plan, session: session, people: people, recording: recording,
+                        connectedAt: connectedAt, layout: layout, hidesWithoutVideo: hidesWithoutVideo,
+                        canEndForEveryone: canEndForEveryone, muted: muted, cameraOn: cameraOn)
+        Log.call.info("call: generation \(self.generation, privacy: .public) on hold")
+        tearDown(keepingWindow: true)
+    }
+
+    /// A parked call is this model's again: current (its devices opened again), or shown on hold (none opened).
+    private func unpark(_ call: Parked, onHold: Bool) {
+        token = call.token
+        plan = call.plan
+        generation = call.generation
+        session = call.session
+        people = call.people
+        recording = call.recording
+        connectedAt = call.connectedAt
+        layout = call.layout
+        hidesWithoutVideo = call.hidesWithoutVideo
+        canEndForEveryone = call.canEndForEveryone
+        muted = call.muted
+        stage = .inCall
+        self.onHold = onHold
+        cameraWantedOnHold = call.cameraOn
+        if !onHold { attachMedia(camera: call.cameraOn) }
+        refreshHoldLine()
+        rearrange()
+    }
+
+    private func attachMedia(camera: Bool) {
+        Task {
+            await startAudio()
+            audio.setMuted(muted)
+            audio.attach(session)
+            if camera { await setCamera(true) }
+        }
+    }
+
+    private func refreshHoldLine() {
+        if let parked { holdLine = account.heldCall().map(\.line) ?? parked.plan.name } else if onHold { holdLine = account.heldCall()?.subtitle } else { holdLine = nil }
+    }
+
+    /// The current call is gone (hung up, ended, replaced) while another is on hold: the held one comes back to the
+    /// window, still on hold, saying so with Resume, rather than resuming by itself (docs/store.md, D56).
+    private func showParked() {
+        guard let call = parked, token == nil else { return }
+        parked = nil
+        unpark(call, onHold: true)
+        showWindow()
+    }
+
+    private func start(_ token: String, plan: CallPlan, video: Bool) {
         // Its ring, and a missed call that went on, are done with: what shows them goes at the store's next take
         // (`Notifier.draw`).
         if plan.present {
@@ -204,6 +328,7 @@ final class CallModel {
             }
             showWindow()
         }
+        refreshHoldLine()
         Log.call.info("call: begun in a conversation, sheet \(plan.sheet, privacy: .public), video \(video, privacy: .public)")
         startStaleCheck()
         Task {
@@ -259,11 +384,14 @@ final class CallModel {
     func hangUp() {
         guard token != nil else { return }
         account.hangUp(generation: generation)
-        tearDown()
+        onHold = false
+        tearDown(keepingWindow: parked != nil)
+        showParked()
     }
 
     /// Quitting during a call: left, the server told directly, for a few seconds at most.
     func hangUpForQuit() async {
+        if let parked { account.hangUp(generation: parked.generation) }
         guard token != nil else { return }
         audio.attach(nil)
         audio.stop()
@@ -331,6 +459,8 @@ final class CallModel {
         reconnecting = false
         recording = .off
         forceMuted = false
+        onHold = false
+        holdLine = nil
         stage = .idle
         if !keepingWindow { closeWindow() }
     }
@@ -413,6 +543,14 @@ final class CallModel {
     // MARK: Updates
 
     private func handle(_ update: CallUpdate, of generation: UInt64) {
+        // The call on hold: only its end matters here; the rest is told again at Resume.
+        if let parked, generation == parked.generation {
+            if case .ended = update {
+                self.parked = nil
+                refreshHoldLine()
+            }
+            return
+        }
         guard generation == self.generation, token != nil else { return }
         switch update {
         case .joined(let overHpb):
@@ -477,6 +615,13 @@ final class CallModel {
             if let said = recordingAnnouncement(before: self.recording, now: recording) { VoiceOver.say(said, priority: .high) }
             self.recording = recording
         case .ended(let words, let ending):
+            // Another call is on hold: it comes back to the window, on hold (D56).
+            if parked != nil {
+                session = nil
+                tearDown(keepingWindow: true)
+                showParked()
+                return
+            }
             endedWithCamera = cameraOn
             audio.attach(nil)
             audio.stop()

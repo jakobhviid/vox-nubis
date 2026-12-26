@@ -37,6 +37,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private var declineTitle = ""
     private var answerTitle = tr("Answer", comment: "An incoming call's button, in its notification.")
     private var videoTitle = tr("Answer with Video", comment: "An incoming call's button, in its notification.")
+    /// A waiting call's End & Answer and Hold & Answer, as the core words them for the call that rings.
+    private var endTitle = ""
+    private var holdTitle = ""
 
     // MARK: Posting
 
@@ -131,12 +134,16 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// panel, a time-sensitive notification with Answer and Decline (Join and Dismiss for a group's call) announces it,
     /// silently, while the chosen ringtone rings (`Ringer`) as it does with the panel.
     func ring(_ call: RingingCall) {
-        if call.decline != declineTitle || call.answer != answerTitle || call.answerWithVideo != videoTitle {
+        if call.decline != declineTitle || call.answer != answerTitle || call.answerWithVideo != videoTitle
+            || call.endAndAnswer != endTitle || call.holdAndAnswer != holdTitle {
             declineTitle = call.decline
             answerTitle = call.answer
             videoTitle = call.answerWithVideo
+            endTitle = call.endAndAnswer
+            holdTitle = call.holdAndAnswer
             center.setNotificationCategories(NotificationContent.categories(notificationWords(), decline: declineTitle, answer: answerTitle,
-                                                                            answerWithVideo: videoTitle))
+                                                                            answerWithVideo: videoTitle, endAndAnswer: endTitle,
+                                                                            holdAndAnswer: holdTitle))
         }
         let content = NotificationContent.ringing(call)
         content.sound = nil
@@ -239,6 +246,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             // Joined at once, as the caller waits: no sheet before joining (unless the recording's consent is asked).
             await whenConnected()
             CallModel.shared.begin(token, entry: .answer, video: action == NotificationContent.Action.answerWithVideo)
+        case NotificationContent.Action.holdAndAnswer:
+            await whenConnected()
+            CallModel.shared.holdAndAnswer(token)
         case NotificationContent.Action.callBack:
             account.account.forgetMissed(token: token)
             // Starts a call here, or joins the one that goes on, after the sheet before joining; the conversation

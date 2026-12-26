@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 283 | 296 |
+| Built | 283 | 298 |
 | Partly | 1 | 7 |
-| Not built | 12 | 13 |
+| Not built | 12 | 11 |
 | N/A | 38 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 5 | 13 |
 
-Of the 334 rows, 194 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-18 are **not yet** (a step brings it), 119 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
+Of the 334 rows, 196 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+16 are **not yet** (a step brings it), 119 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 2 gap rows make the 2 items below.
 
 ### The gaps, with a recommendation
@@ -471,8 +471,8 @@ video, the Dock's bounce while ringing and the menu bar item's ring and call row
 | A moderator's Ring Again rings a call again | Built [14] | Built [14] | |
 | Call bar in a conversation, Join | Built | Built | |
 | Call bar: in the call on another device, Join Here | Built [14] | Built [14] | |
-| Call waiting: Decline, End & Answer, Hold & Answer, a soft tone | Built | Not built | not yet (round 6) |
-| A call on hold: muted, its devices let go, the "On hold" bar, Resume | Built | Not built | not yet (round 6) |
+| Call waiting: Decline, End & Answer, Hold & Answer, a soft tone | Built | Built | |
+| A call on hold: muted, its devices let go, the "On hold" bar, Resume | Built | Built | |
 | Tiles with names, who speaks | Built | Built | |
 | The call's length shown | Built (the window's subtitle) | Built (the toolbar, the window) | |
 | Mute, camera, device menus | Built | Built | |

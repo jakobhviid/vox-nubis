@@ -28,11 +28,17 @@ final class IncomingCallPanel {
         panel.setContentSize(NSSize(width: 420, height: 150))
         place(panel)
         panel.orderFrontRegardless()
-        let announcement = "\(call.title). \(call.answer), \(call.answerWithVideo), \(call.decline)"
+        let announcement = call.waiting
+            ? "\(call.waitingTitle). \(call.title). \(call.holdable ? call.holdAndAnswer + ", " : "")\(call.endAndAnswer), \(call.decline)"
+            : "\(call.title). \(call.answer), \(call.answerWithVideo), \(call.decline)"
         NSAccessibility.post(element: panel, notification: .announcementRequested,
                              userInfo: [.announcement: announcement, .priority: NSAccessibilityPriorityLevel.high.rawValue])
         Log.app.info("notifications: a call rings in the panel, audible \(call.audible, privacy: .public)")
-        if call.audible { Ringer.shared.start(call.token) } else { Ringer.shared.stop() }
+        // During another call it rings softly, a short tone once over the call (docs/store.md, D55).
+        if call.waiting {
+            Ringer.shared.stop()
+            if call.audible { NSSound(named: "Tink")?.play() }
+        } else if call.audible { Ringer.shared.start(call.token) } else { Ringer.shared.stop() }
     }
 
     /// The call in `token` stopped ringing, was answered or declined: the panel goes.
@@ -49,6 +55,14 @@ final class IncomingCallPanel {
         Log.app.info("notifications: answered in the panel, video \(video, privacy: .public)")
         hide()
         CallModel.shared.begin(token, entry: .answer, video: video)
+    }
+
+    /// A waiting call's Hold & Answer: the call this client is in goes on hold, and this one is answered.
+    func holdAndAnswer() {
+        guard let token else { return }
+        Log.app.info("notifications: held and answered in the panel")
+        hide()
+        CallModel.shared.holdAndAnswer(token)
     }
 
     func decline() {
@@ -108,15 +122,24 @@ private struct IncomingCallView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(call.title).font(.headline).lineLimit(2)
                 if let body = call.body { Text(body).font(.callout).lineLimit(1) }
-                Text(appLine).font(.caption).foregroundStyle(.secondary)
+                Text(call.waiting ? call.waitingTitle : appLine).font(.caption).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 10) {
                 choice(call.decline, symbol: "phone.down.fill", tint: .red) { IncomingCallPanel.shared.decline() }
                     .keyboardShortcut(.cancelAction)
-                choice(call.answerWithVideo, symbol: "video.fill", tint: nil) { IncomingCallPanel.shared.answer(video: true) }
-                choice(call.answer, symbol: "phone.fill", tint: .green) { IncomingCallPanel.shared.answer(video: false) }
-                    .keyboardShortcut(.defaultAction)
+                if call.waiting {
+                    // End & Answer hangs up the call this client is in, as Answer does during a call.
+                    choice(call.endAndAnswer, symbol: "phone.arrow.right.fill", tint: nil) { IncomingCallPanel.shared.answer(video: false) }
+                    if call.holdable {
+                        choice(call.holdAndAnswer, symbol: "pause.fill", tint: .green) { IncomingCallPanel.shared.holdAndAnswer() }
+                            .keyboardShortcut(.defaultAction)
+                    }
+                } else {
+                    choice(call.answerWithVideo, symbol: "video.fill", tint: nil) { IncomingCallPanel.shared.answer(video: true) }
+                    choice(call.answer, symbol: "phone.fill", tint: .green) { IncomingCallPanel.shared.answer(video: false) }
+                        .keyboardShortcut(.defaultAction)
+                }
             }
         }
         .padding(16)

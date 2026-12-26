@@ -71,8 +71,12 @@ struct NotificationChecks {
                "no sender, no intent")
 
         // A ring, and a missed call in the Mac's clock.
-        let ring = NotificationContent.ringing(RingingCall(token: "abc", title: "Bob is calling", body: nil, audible: false, important: false, answer: "Answer", answerWithVideo: "Answer with Video", decline: "Decline", waiting: false))
+        let ring = NotificationContent.ringing(RingingCall(token: "abc", title: "Bob is calling", body: nil, audible: false, important: false, answer: "Answer", answerWithVideo: "Answer with Video", decline: "Decline", waiting: false, holdable: false, endAndAnswer: "End & Answer", holdAndAnswer: "Hold & Answer", waitingTitle: "Call Waiting"))
         expect(ring.interruptionLevel == .timeSensitive && ring.sound == nil && ring.categoryIdentifier == "ringing", "a ring is time-sensitive, silent when not audible")
+        let waiting = NotificationContent.ringing(RingingCall(token: "abc", title: "Bob is calling", body: nil, audible: false, important: false, answer: "Answer", answerWithVideo: "Answer with Video", decline: "Decline", waiting: true, holdable: true, endAndAnswer: "End & Answer", holdAndAnswer: "Hold & Answer", waitingTitle: "Call Waiting"))
+        expect(waiting.categoryIdentifier == "ringing-waiting", "a call during a call offers End & Answer and Hold & Answer: \(waiting.categoryIdentifier)")
+        let notHoldable = NotificationContent.ringing(RingingCall(token: "abc", title: "Bob is calling", body: nil, audible: false, important: false, answer: "Answer", answerWithVideo: "Answer with Video", decline: "Decline", waiting: true, holdable: false, endAndAnswer: "End & Answer", holdAndAnswer: "Hold & Answer", waitingTitle: "Call Waiting"))
+        expect(notHoldable.categoryIdentifier == "ringing-waiting-end", "with a call on hold already, End & Answer alone: \(notHoldable.categoryIdentifier)")
         let call = MissedCall(token: "abc", title: "Missed call from Bob", caller: "Bob", group: false, rangAt: 1_800_000_000, goesOn: false)
         let missed = NotificationContent.missed(call)
         expect(missed.title == "Missed call from Bob" && missed.body == "At " + Later.clock(1_800_000_000), "the missed call's words: \(missed.body)")

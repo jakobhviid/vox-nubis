@@ -1255,6 +1255,11 @@ sits (`incoming-call.png`):
   issue). With Ring in a Panel off, the call is a time-sensitive notification with Answer, Answer with Video and
   Decline instead, posted silently while the ringtone rings, so the ring is the same either way.
 - **Answering with no window open** opens the call window alone, as on Linux.
+- **A call during a call** (call waiting, SPEC.md, "Calls") rings in the same panel, softly: the system's Tink once
+  in place of the ringtone, and "Call Waiting" in place of the app's line. Its round buttons are Decline (red), End &
+  Answer and Hold & Answer (green, the default) where Answer with Video and Answer are (Dismiss, End & Join and Hold &
+  Join for a group's call); End & Answer and Decline alone while a call is held already. With Ring in a Panel off,
+  the notification has the same buttons.
 
 Ringing a Mac where Vox Nubis is not running is not possible: Nextcloud's push proxy pushes, as far as is known, only
 to Nextcloud's own apps (ROADMAP.md, M1; unverified whether it could serve a third-party Mac app). Open at Login is
@@ -1393,6 +1398,11 @@ as FaceTime's is: a call's pictures read best on dark (`call-grid.png`, `call-sp
   Without Video, Show Mini Window); and Leave in red, with a chevron for End Call for Everyone… for moderators, which
   asks first. Each button's tooltip says what a press does and its key ("Mute (⇧⌘M)"). More holds Video Effects…, so
   the system's effects are one click away during the call.
+- **A call on hold** (call waiting's Hold & Answer) leaves the window to the new call, whose window has a bar under
+  the title bar, "On hold: Design review" with a pause sign and Resume (a small prominent button), on the window's
+  material, as Linux's banner. Resume swaps the two calls in the same window. When the current call ends, the held
+  one comes back to the window, still on hold, its bar saying "On Hold" with Resume; its microphone, camera and
+  speakers stay let go until then.
 - **"You are muted"** shows as a small bubble over the controls when the microphone hears speech while muted, as
   Teams and FaceTime say it, with Unmute in it; once per stretch of speech.
 - **Raised hands are numbered** in the order they were raised, on the tile and in People, so the moderator takes

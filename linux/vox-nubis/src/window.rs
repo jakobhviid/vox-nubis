@@ -1199,9 +1199,14 @@ impl Window {
         self.refresh_call_buttons();
     }
 
-    /// Hangs up whatever call this client has in `token` (the conversation header's Leave).
+    /// Hangs up whatever call this client has in `token` (the conversation header's Leave), the call on hold too.
     pub fn hang_up_in(self: &Rc<Self>, token: &str) {
         let bare = ConversationKey::token_of(token);
+        let held = self.held.borrow().as_ref().filter(|held| held.token() == bare).map(|held| held.generation());
+        if let Some(generation) = held {
+            self.hang_up(generation);
+            return;
+        }
         let generation = self.driver_for(token).calls(|controls| controls.current().filter(|(current, _, _)| *current == bare).map(|(_, generation, _)| generation));
         if let Some(generation) = generation {
             self.hang_up(generation);
@@ -1425,7 +1430,12 @@ impl Window {
 
     /// The sessions this client left in the conversation's call whose leave the server has not confirmed.
     pub fn sessions_left_behind(&self, token: &str) -> Vec<String> {
-        self.driver_for(token).calls(|controls| controls.sessions_left_behind(ConversationKey::token_of(token)))
+        let mut sessions = self.driver_for(token).calls(|controls| controls.sessions_left_behind(ConversationKey::token_of(token)));
+        // The call on hold is this client's too, not the account's on another device; its Join is Resume.
+        if let Some(held) = self.held.borrow().as_ref().filter(|held| held.token() == ConversationKey::token_of(token)) {
+            sessions.extend(held.session());
+        }
+        sessions
     }
 
     /// Whether this client is in the conversation's call, or joining it.
