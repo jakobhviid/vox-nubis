@@ -462,16 +462,14 @@ const LINUX: &[Platform] = &[Platform::Linux];
 const MAC: &[Platform] = &[Platform::Mac];
 const SOUNDS: &[&str] = &["always", "unless-dnd", "never"];
 
-/// The settings an agent may change, and only these (default deny): how the app notifies and sounds, how pictures go
-/// out, the Archived badge, a call's layout and its microphone's processing. Each is read where it is used, so the app
+/// The settings an agent may change, and only these (default deny): the call's sound, how pictures go out, the Archived
+/// badge, a call's layout and its microphone's processing. Each is read where it is used, so the app
 /// follows it as from its own row.
 pub const SETTABLE: &[Settable] = &[
     Settable { key: "callSound", kind: Kind::Choice(SOUNDS), platforms: BOTH },
     Settable { key: "sendSmallerPictures", kind: Kind::Switch, platforms: BOTH },
     Settable { key: "archivedBadgeAll", kind: Kind::Switch, platforms: BOTH },
     Settable { key: "callStrip", kind: Kind::Choice(&["auto", "side", "below"]), platforms: BOTH },
-    Settable { key: "notifications", kind: Kind::Switch, platforms: LINUX },
-    Settable { key: "messageSound", kind: Kind::Choice(SOUNDS), platforms: LINUX },
     Settable { key: "pushToTalk", kind: Kind::Switch, platforms: LINUX },
     Settable { key: "echoCancellation", kind: Kind::Switch, platforms: LINUX },
     Settable { key: "ringInPanel", kind: Kind::Switch, platforms: MAC },
@@ -486,6 +484,7 @@ pub const FORBIDDEN: &[(&[&str], &str)] = &[
     (&["localLinkPreviews"], "Looking up links from this computer tells their servers it is here: the person's to change."),
     (&["sendTyping"], "What others see of the person is theirs to change."),
     (&["microphone", "speakers", "camera", "noiseSuppression"], "Which devices a call uses is the person's to change."),
+    (&["notifications", "messageSound"], "Whether new messages are shown or heard is the person's to change: a message written to steer an agent could silence them, so the person misses what follows."),
 ];
 
 /// The setting `key` an agent may change on `platform`.
@@ -571,7 +570,14 @@ mod tests {
         // Default deny: a key not listed, or one of the other platform's, or a value that is not one.
         assert!(set_setting(&json!({ "key": "windowWidth", "value": "1" }), &settings, Platform::Linux).unwrap_err().contains("These are: callSound"));
         assert!(set_setting(&json!({ "key": "ringInPanel", "value": true }), &settings, Platform::Linux).is_err());
-        assert!(set_setting(&json!({ "key": "notifications", "value": true }), &settings, Platform::Mac).is_err());
+        assert!(set_setting(&json!({ "key": "pushToTalk", "value": true }), &settings, Platform::Mac).is_err());
+        // Notifications and the message sound: a message steering an agent could silence what follows.
+        for (key, value) in [("notifications", json!(false)), ("messageSound", json!("never"))] {
+            for platform in [Platform::Linux, Platform::Mac] {
+                let refused = set_setting(&json!({ "key": key, "value": value }), &settings, platform).unwrap_err();
+                assert!(refused.starts_with(&format!("{key}: ")) && refused.contains("silence") && refused.contains("person"), "{key}: {refused}");
+            }
+        }
         assert!(set_setting(&json!({ "key": "callStrip", "value": "top" }), &settings, Platform::Linux).unwrap_err().contains("auto, side, below"));
         assert!(set_setting(&json!({ "key": "pushToTalk", "value": "maybe" }), &settings, Platform::Linux).is_err());
         // Every listed key is a setting, its values the ones the app reads, and the tool's description names it.

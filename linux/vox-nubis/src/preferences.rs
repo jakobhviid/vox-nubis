@@ -209,12 +209,10 @@ pub fn follow_agent(key: &str, settings: &vox_linux::store::Settings) {
     let placements = [vox_core::call_layout::StripPlacement::Auto, vox_core::call_layout::StripPlacement::Side, vox_core::call_layout::StripPlacement::Below];
     let sound = |key: &str| SOUND_CHOICES.iter().position(|(choice, _)| *choice == vox_core::sounds::SoundChoice::parse(key)).unwrap_or(1) as u32;
     let (id, on, selected) = match key {
-        "notifications" => (SettingId::ShowNotifications, Some(settings.notifications), None),
         "sendSmallerPictures" => (SettingId::SendPicturesSmaller, Some(settings.send_smaller_pictures), None),
         "archivedBadgeAll" => (SettingId::CountEveryUnread, Some(settings.archived_badge_all), None),
         "pushToTalk" => (SettingId::PushToTalk, Some(settings.push_to_talk), None),
         "echoCancellation" => (SettingId::EchoCancellation, Some(settings.echo_cancellation), None),
-        "messageSound" => (SettingId::MessageSound, None, Some(sound(&settings.message_sound))),
         "callSound" => (SettingId::CallSound, None, Some(sound(&settings.call_sound))),
         "callStrip" => {
             let current = vox_core::call_layout::StripPlacement::parse(&settings.call_strip);

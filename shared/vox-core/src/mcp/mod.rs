@@ -236,7 +236,7 @@ pub const TOOLS: &[Tool] = &[
     Tool {
         name: "set_setting",
         title: "Change a Setting",
-        description: "Changes one of Vox Nubis's own settings on this computer, as its row in the settings does: `key` and `value` as get_settings shows them. Only these: on both apps callSound (always, unless-dnd or never), sendSmallerPictures, archivedBadgeAll and callStrip (auto, side or below); on Linux also notifications, messageSound (always, unless-dnd or never), pushToTalk and echoCancellation; on the Mac also ringInPanel and miniWindowWhenHidden. Never the AI Agents page's own settings, the account's or its sign-in, nor what decides when Vox Nubis runs, what it looks up or which devices it uses.",
+        description: "Changes one of Vox Nubis's own settings on this computer, as its row in the settings does: `key` and `value` as get_settings shows them. Only these: on both apps callSound (always, unless-dnd or never), sendSmallerPictures, archivedBadgeAll and callStrip (auto, side or below); on Linux also pushToTalk and echoCancellation; on the Mac also ringInPanel and miniWindowWhenHidden. Never the AI Agents page's own settings, the account's or its sign-in, whether new messages are shown or heard, nor what decides when Vox Nubis runs, what it looks up or which devices it uses.",
         arguments: r#"{"type":"object","properties":{"key":{"type":"string"},"value":{"type":["string","boolean"]}},"required":["key","value"],"additionalProperties":false}"#,
         group: Group::Act,
         untrusted: false,

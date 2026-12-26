@@ -3286,14 +3286,16 @@ are built; meetings are the ROADMAP's.
     is fetched again so its row follows. A reaction fetches it too; Mark Read and Mark Unread follow their own rules.
   - **The settings an agent may change are a list in the core** (`act::SETTABLE`), any other key refused, so a new
     setting is closed to agents until it is added: on both apps `callSound`, `sendSmallerPictures`, `archivedBadgeAll`
-    and `callStrip`; on Linux also `notifications`, `messageSound`, `pushToTalk` and `echoCancellation`; on the Mac also
-    `ringInPanel` and `miniWindowWhenHidden`, each with its values. Each is read where it is used, so the app follows it
+    and `callStrip`; on Linux also `pushToTalk` and `echoCancellation`; on the Mac also `ringInPanel` and
+    `miniWindowWhenHidden`, each with its values. Each is read where it is used, so the app follows it
     as it follows its own row: Linux keeps the file, draws the list again for the Archived badge, and an open
     Preferences' row shows the new value (`preferences::follow_agent`); the Mac keeps it through the bridge
     (`Account::mcp_set_setting`) and reads its settings model again. Refused with a reason of their own
     (`act::FORBIDDEN`): the AI Agents page's own switches (an agent never widens what it may do), when Vox Nubis runs
     (`startAtLogin`, `keepRunning`, `stayInDock`: when agents reach it), `localLinkPreviews` (which tells link servers
-    the computer is there), `sendTyping` and the devices and their processing. The account's settings and its sign-in
+    the computer is there), `sendTyping`, the devices and their processing, and `notifications` and `messageSound`:
+    a message written to steer an agent could silence the person's notifications, so they miss what follows (which
+    is why Linux, where both have an apply path, keeps them off the list too). The account's settings and its sign-in
     are not in `settings.json`, so nothing reaches them. `get_settings` stays a read, in the window's group.
   - **Prompt injection, named where the switch is:** an agent that reads other people's messages and may send is a
     path for words in a message to make it leak a chat elsewhere. The switch's line says so in plain words; the server's

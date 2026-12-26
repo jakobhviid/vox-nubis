@@ -1297,9 +1297,9 @@ send messages they confirm one by one, react, mark read, set their status and ch
   to the newest message as the row's Mark as Read, or with `read` false unread as Mark as Unread), `set_status`
   (`status` online, away, busy, dnd or invisible; `message`, or `clearMessage`) and `set_setting` (a `key` and `value`
   as `get_settings` shows them, among `callSound`, `sendSmallerPictures`, `archivedBadgeAll` and `callStrip` on both,
-  `notifications`, `messageSound`, `pushToTalk` and `echoCancellation` on Linux, `ringInPanel` and
-  `miniWindowWhenHidden` on the Mac; never the AI Agents page's own, the account's or its sign-in, nor when Vox Nubis
-  runs, what it looks up or which devices it uses, each refused with why).
+  `pushToTalk` and `echoCancellation` on Linux, `ringInPanel` and `miniWindowWhenHidden` on the Mac; never the AI
+  Agents page's own, the account's or its sign-in, whether new messages are shown or heard (`notifications`,
+  `messageSound`), nor when Vox Nubis runs, what it looks up or which devices it uses, each refused with why).
   - **Every message is confirmed in the app:** before an agent's message goes, Vox Nubis shows its main window and asks
     over it ("Claude Code wants to send to Design review", the agent named by its client, then where in the
     conversation, the thread or the message replied to, and the whole text), with Cancel and Send. Only Send sends it.
