@@ -65,9 +65,11 @@ wait_for "$P" "$VM" "xdg-desktop-portal on the session bus" /usr/local/bin/in-se
   --method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.Settings version
 
 # GNOME starts in the overview; leave it so windows are visible. Eval is only
-# allowed with --unsafe-mode.
+# allowed with --unsafe-mode. Arch's GNOME 51, without a display manager, posts "Screen Lock disabled" from System at
+# its start, which stays over the top of every screenshot: the shell's own notices go.
 out=$(is gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \
-  --method org.gnome.Shell.Eval 'Main.overview.hide(); true')
+  --method org.gnome.Shell.Eval 'Main.overview.hide();
+    Main.messageTray.getSources().filter(source => source.title === "System").forEach(source => source.destroy()); true')
 [ "$out" = "(true, 'true')" ] || die "Eval failed (is --unsafe-mode on?): $out"
 
 step "session up: $(is gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell \

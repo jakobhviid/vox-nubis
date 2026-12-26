@@ -50,7 +50,14 @@ step "launching $VM ($DISTRO/cloud VM, 4 vCPU, 8 GiB, 30 GiB)"
 inc launch "images:$DISTRO/cloud" "$VM" --vm --project "$P" -c user.expires="$(expires_at)" \
   -c limits.cpu=4 -c limits.memory=8GiB -d root,size=30GiB \
   -c cloud-init.user-data="$userdata" ${secureboot[@]+"${secureboot[@]}"} </dev/null
-wait_cloud_init "$P" "$VM"
+# Ubuntu 26.04's image restarts once in its first seconds (its first boot lasts about 3 s), and Incus says STOPPED in
+# between, which wait_for takes for a failure: a VM that is running again within a minute is waited for again.
+for try in 1 2 3; do
+  wait_cloud_init "$P" "$VM" && break
+  [ "$try" -lt 3 ] || die "cloud-init did not finish on $VM"
+  for _ in $(seq 30); do [ "$(state "$P" "$VM")" = RUNNING ] && break; sleep 2; done
+  step "$VM restarted during its first boot: waiting for cloud-init again"
+done
 step "cloud-init done"
 case $DISTRO in
 fedora/44)
@@ -82,9 +89,12 @@ ubuntu/*)
 # AppIndicator extension, the apps files open in), but Firefox, a snap that needs snapd running; and what the lab's
 # helpers use. GDM stays off: session.sh starts the shell headless.
 step "apt install ubuntu-desktop-minimal (a few minutes)"
-vm sh -c 'export DEBIAN_FRONTEND=noninteractive; apt-get -q update >/var/log/gnome-vm-apt.log 2>&1 &&
-  apt-get -y install ubuntu-desktop-minimal firefox- strace pulseaudio-utils xdg-user-dirs \
-    >>/var/log/gnome-vm-apt.log 2>&1 || { tail -20 /var/log/gnome-vm-apt.log; exit 1; }' \
+vm sh -c 'export DEBIAN_FRONTEND=noninteractive; for try in 1 2 3; do
+    apt-get -q update >>/var/log/gnome-vm-apt.log 2>&1 &&
+    apt-get -y install ubuntu-desktop-minimal firefox- strace pulseaudio-utils xdg-user-dirs \
+      >>/var/log/gnome-vm-apt.log 2>&1 && exit 0
+    echo "apt: try $try failed, again in 30 s" >&2; sleep 30
+  done; tail -20 /var/log/gnome-vm-apt.log; exit 1' \
   || die "apt install failed (log: /var/log/gnome-vm-apt.log in the VM)"
 vm sh -c 'systemctl disable --now gdm3.service gdm.service 2>/dev/null; systemctl set-default multi-user.target' || true
 ;;
@@ -92,8 +102,11 @@ archlinux)
 # Arch's gnome group, as an Arch user installs GNOME, with PipeWire's sound server (the group leaves the choice to the
 # user); GDM stays off.
 step "pacman -S gnome (a few minutes)"
-vm sh -c 'pacman -Syu --noconfirm --needed gnome pipewire-pulse wireplumber libpulse strace xdg-user-dirs \
-    >/var/log/gnome-vm-pacman.log 2>&1 || { tail -20 /var/log/gnome-vm-pacman.log; exit 1; }' \
+vm sh -c 'for try in 1 2 3; do
+    pacman -Syu --noconfirm --needed gnome pipewire-pulse wireplumber libpulse strace xdg-user-dirs \
+      >>/var/log/gnome-vm-pacman.log 2>&1 && exit 0
+    echo "pacman: try $try failed, again in 30 s" >&2; sleep 30
+  done; tail -20 /var/log/gnome-vm-pacman.log; exit 1' \
   || die "pacman failed (log: /var/log/gnome-vm-pacman.log in the VM)"
 vm sh -c 'systemctl disable --now gdm.service 2>/dev/null; systemctl set-default multi-user.target' || true
 ;;

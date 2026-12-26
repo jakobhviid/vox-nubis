@@ -22,6 +22,10 @@ several at 8 GiB each. Sharing one VM through a lock was tried and cost more in 
 its dock and AppIndicator) or `GNOME_DISTRO=archlinux` (GNOME 51, without AppIndicator) with a VM name of its own
 (`GNOME_VM=ind-vox-ubuntu2604-1`, `ind-vox-arch-1`) build those instead; the rest is the same. They check the release
 tarball as a user installs it (README.md, "Install"; the `lab-packaging-matrix` skill checks it without a desktop).
+The pool's `ubuntu` and `arch` machines are these (`lab/pool.sh lease ubuntu|arch`): Ubuntu builds in about 7 minutes,
+Arch in about 2. Ubuntu 26.04's image restarts once in its first seconds, which `up.sh` waits out (Incus says
+STOPPED in between); `apt` and `pacman` get three tries, 30 s apart, for a slow mirror. `session.sh` closes the
+"Screen Lock disabled" notice Arch's shell posts at its start without a display manager.
 
 ## The loop
 
