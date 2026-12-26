@@ -493,8 +493,8 @@ Remove per client are built on both apps
   - *Two log lines in `driver.rs`* still go to the standard error with `eprintln!` (kept out of the store's stage 1,
     which works in that file): to the `log` facade once it is merged.
 - **Act, what is left of it** (built on both apps, ARCHITECTURE.md, "Vox Nubis for AI agents", Act):
-  - *The activity list on disk:* each act is in this run's list and the app's log; a list kept across runs waits for
-    the store's stage 2 (docs/store.md, 10).
+  - *The activity list on disk:* each act is in this run's list and the app's log; stage 2's database has an
+    `agent_log` table that nothing writes yet (docs/store.md, 10), where a list kept across runs would go.
   - *An agent's Mark Read leaves the desktop notifications:* the intent's answer (`Acted::withdraw`) names them, as
     for the person's own Mark Read, but `mcp::act` drops it: the apps' tools should take them off the desktop.
   - *The limits are a first choice* (3 sends a minute and 20 an hour, 20 other acts a minute; 50 s to answer a
@@ -502,8 +502,8 @@ Remove per client are built on both apps
   - *`set_setting`'s allowed list* (`mcp::act::SETTABLE`) grows only with settings whose apply path both apps have;
     everything else is refused by default.
   - *send_message's answer names no message:* the driver's send keeps Talk's answer to itself, so an agent that wants
-    to react to what it sent, or reply to it, reads the conversation again first. To give the id once the store's
-    outbox answers with the message (docs/store.md, stage 2).
+    to react to what it sent, or reply to it, reads the conversation again first. To give the id, the driver's send
+    would hand Talk's answer back.
 - **Add and Remove per client, later:** Zed, Windsurf and LM Studio; VS Code's other profiles, VS Code Insiders and
   VSCodium; Codex's `CODEX_HOME` (a desktop app does not see a shell's environment). Install links (Cursor's, VS
   Code's `vscode:mcp/install`) or a Claude Desktop `.mcpb`, if the Flatpak's commands and file chooser turn out to be

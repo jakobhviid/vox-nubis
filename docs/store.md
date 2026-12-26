@@ -882,8 +882,8 @@ ROADMAP.md, "Vox Nubis for AI agents": the app serves MCP on its own socket; Rea
   the person's own sends stay in the conversation's outbox until 4a. `Origin::Agent` carries the agent's number in the
   activity, which the ticket carries (`Why::Agent`). A message and a status message are queued
   `AwaitingConfirmation`; the person's Send is a call that releases it (`AccountDriver::confirm`), not an intent of its
-  own, as it writes nothing; Cancel or no answer drops it unsent (`decline`). The `agent_log` table waits for stage 2's
-  disk: the activity stays in memory for the run.
+  own, as it writes nothing; Cancel or no answer drops it unsent (`decline`). Stage 2's database has an `agent_log` table
+  (`vox-disk`) that nothing writes yet: the activity stays in memory for the run.
 - **Interface:** "what the app reports" (ROADMAP.md's order, step 2) is a subscription's `take` with `reset`: the same
   rows on both apps, which is what lets agents verify the store's stages without screenshots alone.
 
