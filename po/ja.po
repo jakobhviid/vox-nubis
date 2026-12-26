@@ -625,7 +625,7 @@ msgstr ""
 #: linux/vox-nubis/src/window.rs:3148
 #: linux/vox-nubis/src/window.rs:3349
 #: mac/VoxNubis/App/AgentTools.swift:284
-#: mac/VoxNubis/App/VoxNubisApp.swift:165
+#: mac/VoxNubis/App/VoxNubisApp.swift:168
 #: mac/VoxNubis/Views/AccountFoot.swift:183
 #: mac/VoxNubis/Views/BreakoutRooms.swift:56
 #: mac/VoxNubis/Views/BreakoutRooms.swift:62
@@ -639,7 +639,7 @@ msgstr ""
 #: mac/VoxNubis/Views/DetailsSheets.swift:217
 #: mac/VoxNubis/Views/DetailsSheets.swift:249
 #: mac/VoxNubis/Views/ForwardSheet.swift:77
-#: mac/VoxNubis/Views/MainWindow.swift:511
+#: mac/VoxNubis/Views/MainWindow.swift:516
 #: mac/VoxNubis/Views/NewConversation.swift:90
 #: mac/VoxNubis/Views/NewConversation.swift:473
 #: mac/VoxNubis/Views/PollSheets.swift:76
@@ -1414,7 +1414,7 @@ msgstr ""
 #. The conversation's toolbar button that starts a call without the camera.
 #: linux/vox-nubis/src/conversation.rs:426
 #: linux/vox-nubis/src/conversation.rs:3530
-#: mac/VoxNubis/Views/MainWindow.swift:302
+#: mac/VoxNubis/Views/MainWindow.swift:307
 msgid "Start Audio Call"
 msgstr ""
 
@@ -1424,7 +1424,7 @@ msgstr ""
 #: linux/vox-nubis/src/conversation.rs:3427
 #: linux/vox-nubis/src/conversation.rs:3531
 #: shared/vox-core/src/palette/commands.rs:225
-#: mac/VoxNubis/Views/MainWindow.swift:306
+#: mac/VoxNubis/Views/MainWindow.swift:311
 msgid "Start Video Call"
 msgstr ""
 
@@ -1539,8 +1539,8 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:474
 #: linux/vox-nubis/src/threads_panel.rs:70
 #: shared/vox-core/src/palette/commands.rs:201
-#: mac/VoxNubis/Views/MainWindow.swift:254
-#: mac/VoxNubis/Views/MainWindow.swift:269
+#: mac/VoxNubis/Views/MainWindow.swift:259
+#: mac/VoxNubis/Views/MainWindow.swift:274
 #: mac/VoxNubis/Views/ThreadPane.swift:32
 msgid "Threads"
 msgstr ""
@@ -2374,7 +2374,7 @@ msgstr ""
 #: linux/vox-nubis/src/palette.rs:1951
 #: shared/vox-bridge/src/palette.rs:392
 #: mac/VoxNubis/App/VoxNubisApp.swift:41
-#: mac/VoxNubis/Views/MainWindow.swift:504
+#: mac/VoxNubis/Views/MainWindow.swift:509
 msgid "Conversation"
 msgstr ""
 
@@ -2661,6 +2661,7 @@ msgstr ""
 #: linux/vox-nubis/src/forward_dialog.rs:39
 #: linux/vox-nubis/src/palette.rs:1886
 #: mac/VoxNubis/Views/ForwardSheet.swift:66
+#: mac/VoxNubis/Views/SendToCard.swift:31
 msgid "No Conversations Found"
 msgstr ""
 
@@ -3328,6 +3329,7 @@ msgstr ""
 #: shared/vox-core/src/conversations.rs:174
 #: mac/VoxNubis/Views/ConversationRowView.swift:68
 #: mac/VoxNubis/Views/GoToCard.swift:315
+#: mac/VoxNubis/Views/SendToCard.swift:116
 msgid "Archived"
 msgstr ""
 
@@ -3359,7 +3361,7 @@ msgstr ""
 #: shared/vox-bridge/src/palette.rs:414
 #: mac/VoxNubis/Views/DetailsInspector.swift:27
 #: mac/VoxNubis/Views/DetailsInspector.swift:55
-#: mac/VoxNubis/Views/MainWindow.swift:287
+#: mac/VoxNubis/Views/MainWindow.swift:292
 msgid "Details"
 msgstr ""
 
@@ -4155,7 +4157,7 @@ msgstr ""
 #: linux/vox-nubis/src/shortcuts.rs:48
 #: linux/vox-nubis/src/window.rs:1566
 #: linux/vox-nubis/src/window.rs:1624
-#: mac/VoxNubis/App/VoxNubisApp.swift:164
+#: mac/VoxNubis/App/VoxNubisApp.swift:167
 msgid "Quit"
 msgstr ""
 
@@ -4206,7 +4208,7 @@ msgstr ""
 #. A hidden button for Command-L, which goes to the message field.
 #: linux/vox-nubis/src/shortcuts.rs:75
 #: shared/vox-core/src/palette/commands.rs:256
-#: mac/VoxNubis/Views/MainWindow.swift:190
+#: mac/VoxNubis/Views/MainWindow.swift:195
 msgid "Go to Message Field"
 msgstr ""
 
@@ -4734,13 +4736,13 @@ msgstr ""
 #. the dialog before leaving a conversation.
 #. Below the question before leaving a conversation.
 #: linux/vox-nubis/src/window.rs:1853
-#: mac/VoxNubis/Views/MainWindow.swift:514
+#: mac/VoxNubis/Views/MainWindow.swift:519
 msgid "You can only come back if someone adds you, or it is open to join. Archived instead, it stays yours, out of the list."
 msgstr ""
 
 #. Below the question before leaving a conversation.
 #: linux/vox-nubis/src/window.rs:1855
-#: mac/VoxNubis/Views/MainWindow.swift:515
+#: mac/VoxNubis/Views/MainWindow.swift:520
 msgid "You can only come back if someone adds you, or it is open to join."
 msgstr ""
 
@@ -4751,7 +4753,7 @@ msgstr ""
 
 #. The button in the question before leaving that archives the conversation instead.
 #: linux/vox-nubis/src/window.rs:1863
-#: mac/VoxNubis/Views/MainWindow.swift:508
+#: mac/VoxNubis/Views/MainWindow.swift:513
 msgid "Archive Instead"
 msgstr ""
 
@@ -4759,7 +4761,7 @@ msgstr ""
 #. The button that leaves the conversation, in its question.
 #: linux/vox-nubis/src/window.rs:1865
 #: mac/VoxNubis/Views/CallWindow.swift:413
-#: mac/VoxNubis/Views/MainWindow.swift:506
+#: mac/VoxNubis/Views/MainWindow.swift:511
 #: mac/VoxNubis/Views/MiniWindow.swift:482
 msgid "Leave"
 msgstr ""
@@ -4930,7 +4932,7 @@ msgstr "サインアウト"
 
 #. The main window's right side while no conversation is chosen.
 #: linux/vox-nubis/src/window.rs:3468
-#: mac/VoxNubis/Views/MainWindow.swift:219
+#: mac/VoxNubis/Views/MainWindow.swift:224
 msgid "No Conversation Open"
 msgstr ""
 
@@ -4944,7 +4946,7 @@ msgstr ""
 #: linux/vox-nubis/src/window.rs:3608
 #: linux/vox-nubis/src/window.rs:3769
 #: shared/vox-core/src/conversations.rs:285
-#: mac/VoxNubis/Views/MainWindow.swift:339
+#: mac/VoxNubis/Views/MainWindow.swift:344
 msgid "A call is on"
 msgstr ""
 
@@ -8025,6 +8027,17 @@ msgstr ""
 msgid "Choose"
 msgstr ""
 
+#. Send To, the card that opens for files dropped on the Dock icon: its field's placeholder. {name} is the file's name.
+#: mac/VoxNubis/App/DockDrop.swift:103
+msgid "Send “{name}” to…"
+msgstr ""
+
+#. Send To, the card that opens for files dropped on the Dock icon: its field's placeholder for several files.
+#: mac/VoxNubis/App/DockDrop.swift:105
+msgid "Send {count} file to…"
+msgid_plural "Send {count} files to…"
+msgstr[0] ""
+
 #. The find bar in a conversation, while the server is searched.
 #. New Conversation, while the server is asked for people.
 #: mac/VoxNubis/App/Find.swift:48
@@ -8139,22 +8152,22 @@ msgid "Call"
 msgstr ""
 
 #. The question when one quits the app during a call.
-#: mac/VoxNubis/App/VoxNubisApp.swift:161
+#: mac/VoxNubis/App/VoxNubisApp.swift:164
 msgid "Leave the call and quit?"
 msgstr ""
 
 #. Below the question when one quits during a call. {name} is the conversation's name.
-#: mac/VoxNubis/App/VoxNubisApp.swift:162
+#: mac/VoxNubis/App/VoxNubisApp.swift:165
 msgid "Quitting Vox Nubis leaves the call in {name}."
 msgstr ""
 
 #. Below the question when one quits during a call whose conversation has no name yet.
-#: mac/VoxNubis/App/VoxNubisApp.swift:163
+#: mac/VoxNubis/App/VoxNubisApp.swift:166
 msgid "Quitting Vox Nubis leaves the call."
 msgstr ""
 
 #. The checkbox in a question that stops the app from asking it again.
-#: mac/VoxNubis/App/VoxNubisApp.swift:167
+#: mac/VoxNubis/App/VoxNubisApp.swift:170
 msgid "Don't ask again"
 msgstr ""
 
@@ -8710,32 +8723,32 @@ msgid "New Conversation (⌘N)"
 msgstr ""
 
 #. Under No Conversation Open.
-#: mac/VoxNubis/Views/MainWindow.swift:220
+#: mac/VoxNubis/Views/MainWindow.swift:225
 msgid "Choose one from the list, or press ⌘K to go to one."
 msgstr ""
 
 #. The tooltip of the details button, with its key.
-#: mac/VoxNubis/Views/MainWindow.swift:289
+#: mac/VoxNubis/Views/MainWindow.swift:294
 msgid "Hide Details (⌥⌘I)"
 msgstr ""
 
 #. The tooltip of the details button, with its key.
-#: mac/VoxNubis/Views/MainWindow.swift:289
+#: mac/VoxNubis/Views/MainWindow.swift:294
 msgid "Show Details (⌥⌘I)"
 msgstr ""
 
 #. The tooltip of the conversation's name in the toolbar, which shows the details, with its key.
-#: mac/VoxNubis/Views/MainWindow.swift:360
+#: mac/VoxNubis/Views/MainWindow.swift:365
 msgid "Details (⌥⌘I)"
 msgstr ""
 
 #. What VoiceOver says of the conversation's name in the toolbar.
-#: mac/VoxNubis/Views/MainWindow.swift:363
+#: mac/VoxNubis/Views/MainWindow.swift:368
 msgid "Shows or hides the details"
 msgstr ""
 
 #. The question before leaving a conversation. {name} is its name.
-#: mac/VoxNubis/Views/MainWindow.swift:504
+#: mac/VoxNubis/Views/MainWindow.swift:509
 msgid "Leave {name}?"
 msgstr ""
 
@@ -8875,6 +8888,11 @@ msgstr ""
 #. Scheduled Messages, under Nothing scheduled.
 #: mac/VoxNubis/Views/ScheduledMessages.swift:93
 msgid "Send Later, in the + menu, schedules what you type."
+msgstr ""
+
+#. What VoiceOver calls the card that chooses a conversation for files dropped on the Dock icon.
+#: mac/VoxNubis/Views/SendToCard.swift:44
+msgid "Send To"
 msgstr ""
 
 #. Settings, Accounts: the tooltip of the dimmed + button while signed in.

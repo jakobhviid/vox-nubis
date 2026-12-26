@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 265 | 273 |
+| Built | 265 | 274 |
 | Partly | 1 | 7 |
 | Not built | 13 | 16 |
-| N/A | 35 | 18 |
+| N/A | 36 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 10 |
 
-Of the 314 rows, 188 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-20 are **not yet** (a step brings it), 103 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
+Of the 315 rows, 188 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+20 are **not yet** (a step brings it), 104 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 2 gap rows make the 2 items below.
 
 ### The gaps, with a recommendation
@@ -912,6 +912,7 @@ Each platform's own; a row only one platform can have is N/A on the other.
 | App icon following the style | Built [1] | Partly [1] | not yet (step 17's open items) |
 | GNOME Shell search provider | Built [2] | N/A | on purpose |
 | KRunner | Built (unchecked) [2] | N/A | on purpose |
+| Files dropped on the Dock icon: Send To | N/A | Built [3] | on purpose |
 | Spotlight: conversations | N/A | Not built | not yet (step 13) |
 | Share extension | N/A | Not built | not yet (step 13) |
 | Handoff | N/A | Not built | not yet (step 13) |
@@ -928,6 +929,9 @@ Each platform's own; a row only one platform can have is N/A on the other.
    app's icon opening Go To with the words (DESIGN.md, "The desktop's search"). KRunner has the same answers through
    its D-Bus runner, called on the GNOME VM but not seen in Plasma. Not checked: the Flatpak (its exported files),
    Ubuntu's and Arch's sessions.
+3. A card in Go To's look picks the conversation, and the files wait on its composer's shelf (SPEC.md, "The Mac's own
+   integration"). GNOME's dash opens a dropped file only with an app that registers the file's type, which a chat
+   app has no business claiming for every file; on Linux files are dropped on the window or a conversation's row.
 
 ## AI agents (MCP)
 

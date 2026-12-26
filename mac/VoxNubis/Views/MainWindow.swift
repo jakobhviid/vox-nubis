@@ -118,6 +118,11 @@ struct MainWindow: View {
             if goTo.showing { GoToCard(model: goTo) }
         }
         .animation(.easeOut(duration: 0.15), value: goTo.showing)
+        // Send To, the same card for files dropped on the Dock icon.
+        .overlay {
+            if SendTo.shared.showing { SendToCard(model: SendTo.shared) }
+        }
+        .animation(.easeOut(duration: 0.15), value: SendTo.shared.showing)
         .onChange(of: GoToRequest.shared.serial) { _, _ in takeGoToRequest() }
         .onAppear { takeGoToRequest() }
         .background { MessageFieldKey { commands.run("go-to-message-field") } }

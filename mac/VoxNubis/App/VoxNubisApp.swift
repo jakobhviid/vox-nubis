@@ -122,8 +122,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// The login item helper's URL, and files dropped on the Dock icon or opened with the app (Send To's card).
     func application(_ application: NSApplication, open urls: [URL]) {
-        Launch.opened(urls)
+        let (files, others) = OpenedURLs.split(urls)
+        Launch.opened(others)
+        SendTo.shared.receive(files)
     }
 
     /// Closing the last window does not quit, as Messages and Mail run on with no window (docs/mac-design.md,

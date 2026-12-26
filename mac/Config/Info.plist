@@ -38,6 +38,22 @@
 			<array><string>$(VOX_URL_SCHEME)</string></array>
 		</dict>
 	</array>
+	<!-- Any file dropped on the Dock icon, or opened with the app, goes to Send To's card (DockDrop.swift). The rank
+	     None accepts a drop and never makes the app a file's default; no document class, so AppKit hands the files to
+	     application(_:open:). -->
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>File to Send</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>None</string>
+			<key>LSItemContentTypes</key>
+			<array><string>public.data</string></array>
+		</dict>
+	</array>
 	<!-- What a drag from the timeline carries to another conversation's row, inside the app (RowDrop). -->
 	<key>UTExportedTypeDeclarations</key>
 	<array>

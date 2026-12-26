@@ -555,7 +555,7 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### What the Mac adds (M3 step 13)
 
-- (Mac) The share extension, Spotlight's conversations, Handoff's link, Translate, files dropped on the Dock icon; later
+- (Mac) The share extension, Spotlight's conversations, Handoff's link, Translate; later
   App Intents with the Focus filter, and widgets. The share extension has no target or entitlements of its own
   in `mac/project.yml` yet, and nothing indexes conversations for Spotlight (no Core Spotlight); README.md names
   neither until they ship.

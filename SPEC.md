@@ -1228,6 +1228,15 @@ as the new version on its own (`vox_core::update_restart`; ARCHITECTURE.md, "Res
   none of its windows shows; with it on, it runs on as if its window had been closed.
 - Signed out, the search finds nothing.
 
+### The Mac's own integration
+
+- **Files dropped on the Dock icon,** or opened with Vox Nubis from Finder's Open With, open Send To over the main
+  window: a card in Go To's look, with the conversations that take files (Forward…'s order: favourites, then the
+  most recent, archived ones last; ranked as Go To ranks them once something is typed). The one chosen opens with
+  the files waiting on its composer's shelf, as pasted files wait, and Return sends them. Escape or a click outside
+  lets them go, and nothing is sent. Signed out, the window shows the sign-in page. A folder is not taken. Vox Nubis
+  never becomes a file's default app: it accepts any file dropped on it, at the rank that opens nothing by itself.
+
 ### Statuses
 
 - While signed in, the app tells the server the person is here, as Nextcloud's own clients do (`user_status`'s

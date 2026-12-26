@@ -735,7 +735,7 @@ at the trailing side, the three aligned on the field's first line. Not SwiftUI's
   review", and dropped on the timeline or the field they are sent. The highlight shows only while the drag is over
   it (HIG, "Drag and drop"). A link or text goes into the composer; text dropped in the field lands where it is
   dropped (the text view's own). A file card dragged from the timeline is not taken back. Dropped on the Dock icon,
-  files will open a chooser of conversations as Forward's (step 13).
+  files open Send To, a card of conversations in Go To's look ("What the Mac adds").
 - **Paste:** text pastes as text, without its styles; files copied in Finder and a picture on the clipboard (a
   screenshot with ⌃⇧⌘4, an image copied in Safari) wait as thumbnails in a shelf inside the field until Return sends
   them (the files first, then the text) or Escape drops them, as on Linux, as a picture pasted by mistake would
@@ -1563,7 +1563,7 @@ conversation (SPEC.md, "Archived conversations"), and the bar goes at once; the 
 | Services ("Send with Vox Nubis") | **Out** | The share extension covers it, in the place people look today |
 | Widgets | **Later** | Favourites with their unread counts on the desktop. Little a menu bar item does not already show |
 | AppleScript | **Out** | App Intents cover automation in the system's current way, and Shortcuts runs them; a scripting dictionary is a second interface to keep |
-| Drop on the Dock icon | **In** | Files dropped on it open the Forward chooser |
+| Drop on the Dock icon | **In** | Files dropped on it, or opened with the app, open Send To: Go To's card with the conversations that take files, in Forward…'s order. The one chosen opens with the files on its composer's shelf, sent with Return, so a wrong pick costs nothing (SPEC.md, "The Mac's own integration") |
 | Talk links (`https://.../call/<token>`) | **Later** | macOS gives a web link to an app only through Universal Links of the server's own domain, which a client cannot set for every server. A Services item or a share from Safari ("Open in Vox Nubis") is the way, with the share extension |
 
 ## Where the Mac differs from Linux, on purpose
