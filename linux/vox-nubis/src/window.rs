@@ -3461,6 +3461,8 @@ impl Window {
     /// main window, with its own account's session.
     pub fn open_conversation(self: &Rc<Self>, named: &str) {
         let Some(key) = self.key_of(named) else { return };
+        // A federated pair's quiet copy (its notification, say) opens the copy shown (`AppStore::opens`).
+        let key = self.app.opens(&key);
         let Some(driver) = self.entry(&key.account).map(|entry| entry.driver) else { return };
         let Some(session) = driver.session() else { return };
         let session_key = session.account.key();
@@ -3893,6 +3895,7 @@ impl Window {
             let key = vox_core::store::AccountKey::of(&account);
             self.app.set_status_override(&key, settings.account(key.as_str()).status_override());
         }
+        self.app.set_pair_choices(settings.pair_choices());
         self.relabel();
         self.show_accounts_menu();
     }
@@ -4001,6 +4004,21 @@ impl Window {
         }
         // Closing the window leaves the app running in the background, so quitting has a place of its own.
         self.leaving_section.append(Some(tr("Quit")), Some("app.quit"));
+    }
+
+    /// Read and Write As, in a federated pair's conversation menu: copy `key` shows the conversation from now on, in
+    /// the list's row and here, and what is written there goes as its account (`AppStore::choose_copy`); kept for the
+    /// next launch (`Settings::pairs`).
+    pub fn read_as(self: &Rc<Self>, key: &ConversationKey) {
+        if self.open_key().as_ref() == Some(key) {
+            return;
+        }
+        let Some((origin, account)) = self.app.choose_copy(key) else { return };
+        let mut settings = self.store.settings();
+        settings.pairs.insert(origin, account.to_string());
+        let _ = self.store.save_settings(&settings);
+        self.render_list();
+        self.open_conversation(&key.id());
     }
 
     /// The account a conversation was started as, kept for the next New Conversation (`accounts::starting_account`).

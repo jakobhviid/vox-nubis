@@ -521,6 +521,12 @@ impl Platform {
         let (Some(app), Some(key)) = (self.app.upgrade(), locked(&self.kept_key).clone()) else { return token.to_string() };
         app.named(&vox_core::store::AccountKey::from_kept(key).conversation(token))
     }
+
+    /// [`Platform::named`] of what opens for `token`: its federated pair's shown copy where it is a quiet one.
+    fn named_opening(&self, token: &str) -> String {
+        let (Some(app), Some(key)) = (self.app.upgrade(), locked(&self.kept_key).clone()) else { return token.to_string() };
+        app.named(&app.store.opens(&vox_core::store::AccountKey::from_kept(key).conversation(token)))
+    }
 }
 
 impl AccountPlatform for Platform {
@@ -565,8 +571,9 @@ impl AccountPlatform for Platform {
             CoreEvent::OwnStatus { status, message, icon, offered } => AccountEvent::OwnStatus { status: status.map(Status::from), message, icon, offered },
             CoreEvent::Post(posting) => match AccountEvent::notify(posting) {
                 Some(AccountEvent::Notify { mut notifications }) => {
+                    // A federated pair's quiet copy's alert opens the copy shown (`AppStore::opens`).
                     for notification in &mut notifications {
-                        notification.token = notification.token.as_deref().map(|token| self.named(token));
+                        notification.token = notification.token.as_deref().map(|token| self.named_opening(token));
                     }
                     AccountEvent::Notify { notifications }
                 }

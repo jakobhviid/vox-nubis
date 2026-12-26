@@ -120,7 +120,34 @@ impl Own {
     }
 
     fn is_other(&self, actor_id: &str) -> bool {
-        self.others.iter().any(|other| other.eq_ignore_ascii_case(actor_id))
+        self.other_of(actor_id).is_some()
+    }
+
+    /// Which of one's other accounts a message is from, where it is one of them as a federated actor: the account
+    /// whose label it is drawn with on the trailing side.
+    pub fn other_account(&self, message: &Message) -> Option<AccountKey> {
+        (message.actor_type == ActorType::FederatedUsers).then(|| self.other_of(&message.actor_id)).flatten().map(AccountKey::from_kept)
+    }
+
+    /// [`Own::other_account`] by Talk's names alone.
+    pub fn other_account_of(&self, actor_type: &str, actor_id: &str) -> Option<AccountKey> {
+        (actor_type == "federated_users").then(|| self.other_of(actor_id)).flatten().map(AccountKey::from_kept)
+    }
+
+    /// The other account's cloud id `actor_id` is. A server names a federated actor by the cloud id the invitation
+    /// gave, which has a scheme where the invitation named one (`ann@http://cloud.example.com`, as Talk wants over plain
+    /// HTTP), and an account's key never has one: they are compared without it.
+    fn other_of(&self, actor_id: &str) -> Option<&str> {
+        let wanted = comparable_cloud_id(actor_id);
+        self.others.iter().find(|other| comparable_cloud_id(other) == wanted).map(String::as_str)
+    }
+}
+
+/// A cloud id as compared: the user as it is but for case, the server without its scheme or a trailing slash.
+fn comparable_cloud_id(cloud_id: &str) -> (String, String) {
+    match cloud_id.rsplit_once('@') {
+        Some((user, server)) => (user.to_lowercase(), super::pairs::server_part(server)),
+        None => (cloud_id.to_lowercase(), String::new()),
     }
 }
 
@@ -158,6 +185,11 @@ mod tests {
         assert!(!at_work.is_mine(&message("federated_users", "bob@home.example.org/nextcloud")));
         assert!(!at_work.is_mine(&message("guests", "ann")));
         assert!(identities.is_mine(&work, "federated_users", "annie@home.example.org/nextcloud"));
+        // The cloud id as an invitation over plain HTTP gives it, with its scheme: the same account.
+        assert!(at_work.is_mine(&message("federated_users", "annie@http://HOME.example.org/nextcloud/")));
+        assert_eq!(at_work.other_account(&message("federated_users", "annie@https://home.example.org/nextcloud")), Some(home.clone()));
+        assert_eq!(at_work.other_account(&message("users", "annie")), None);
+        assert_eq!(at_work.other_account_of("federated_users", "bob@home.example.org/nextcloud"), None);
         // Signed out: no longer one's own.
         identities.signed_out(&home);
         assert!(!identities.own(&work).is_mine(&message("federated_users", "annie@home.example.org/nextcloud")));

@@ -321,6 +321,17 @@ struct ListCommands: Commands {
             Text(MenuCommand.itemTitle("notify-off")).tag(Notifications.off)
         }
         .disabled(row == nil)
+        // A federated pair (`vox_core::store::pairs`): which of one's accounts reads the conversation and writes in it.
+        let readAs = row.map { AppModel.shared.app.readAsChoices(named: $0.token) } ?? []
+        if !readAs.isEmpty {
+            Picker(tr("Read and Write As", comment: "A Conversation menu submenu where two of one's accounts take part in the conversation: the account chosen shows it and sends as itself."), selection: Binding(get: { readAs.first(where: \.chosen)?.named ?? "" }, set: { named in
+                if AppModel.shared.app.readAs(named: named) { Opening.show(named) }
+            })) {
+                ForEach(readAs, id: \.named) { choice in
+                    Text(choice.name).tag(choice.named)
+                }
+            }
+        }
         Divider()
         // What the details offer (`vox_core::details::Offers`), dimmed where they are not offered, as a menu bar item is
         // never hidden.

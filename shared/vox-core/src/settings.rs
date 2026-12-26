@@ -192,6 +192,9 @@ pub struct Settings {
     /// The account a conversation was last started as, by key: New Conversation starts as it where the filter names
     /// none (`accounts::starting_account`).
     pub last_account: String,
+    /// The copy of each federated pair the person reads and sends as (`store::pairs`): the account's key, by the
+    /// pair's origin (`pairs::Origin::id`). A pair with none shows its host's copy.
+    pub pairs: std::collections::HashMap<String, String>,
 }
 
 impl Settings {
@@ -261,6 +264,12 @@ impl Settings {
             list.retain(|kept| kept != key);
         }
         self.manual_order.remove(key);
+        self.pairs.retain(|_, account| account != key);
+    }
+
+    /// The person's choices of a federated pair's copy, as the app's store takes them (`AppStore::set_pair_choices`).
+    pub fn pair_choices(&self) -> std::collections::HashMap<String, crate::store::AccountKey> {
+        self.pairs.iter().map(|(origin, account)| (origin.clone(), crate::store::AccountKey::from_kept(account.as_str()))).collect()
     }
 
     /// The list's account filter, as the merged list takes it: every account where it names none, or one no longer
@@ -356,6 +365,7 @@ impl Default for Settings {
             accounts: Default::default(),
             account_filter: String::new(),
             last_account: String::new(),
+            pairs: Default::default(),
         }
     }
 }

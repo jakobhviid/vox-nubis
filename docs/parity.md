@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 278 | 291 |
+| Built | 281 | 294 |
 | Partly | 1 | 8 |
 | Not built | 12 | 12 |
 | N/A | 38 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 5 | 13 |
+| Of the built, unchecked | 8 | 16 |
 
-Of the 329 rows, 192 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-18 are **not yet** (a step brings it), 116 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
+Of the 332 rows, 193 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+18 are **not yet** (a step brings it), 118 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 2 gap rows make the 2 items below.
 
 ### The gaps, with a recommendation
@@ -747,6 +747,9 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Spotlight with every account's conversations | N/A | Built (unchecked) | on purpose: Spotlight is the Mac's; GNOME's search provider already folds every account |
 | The MCP tools with every account (`account`, each answer naming it) | Built | Built | |
 | New Conversation "As" an account | Built | Built | |
+| Two of one's accounts in one conversation (federation): one row, unread and alerts once, read on both | Built (unchecked) | Built (unchecked) | |
+| Read and Write As, the copy of such a conversation | Built (unchecked) | Built (unchecked) | on purpose: the header's conversation menu on GNOME, the menu bar's Conversation menu on the Mac |
+| One's other account's messages as one's own, with its label | Built (unchecked) | Built (unchecked) | on purpose: the label before the time on GNOME, over the bubble on the Mac, whose bubbles show no time |
 | Focus filter per account | N/A | Not built | on purpose: GNOME has no Focus; not yet on the Mac (ROADMAP.md, "Left open by the accounts UI round") |
 
 1. The Mac adds Show Certificate… (the system's panel). Its browser half is unchecked: the lab has no HTTPS.

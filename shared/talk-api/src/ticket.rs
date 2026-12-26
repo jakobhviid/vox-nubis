@@ -42,6 +42,9 @@ pub enum ConsequenceRule {
     /// An account the person added given the app's values of Talk's settings for all, where its own differ (SPEC.md,
     /// "More than one account"), with a notice and Undo.
     AppValuesForAddedAccount,
+    /// A federated conversation one reads on one account read on one's other accounts' copies of it too (SPEC.md,
+    /// "More than one account"): one conversation, read once.
+    ReadPairedCopy,
 }
 
 /// The protocol's writes: presence and sessions, not state the person changes.

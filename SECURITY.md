@@ -28,7 +28,8 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
 - **The accounts** (each one's server address, login name, user id, display name, and the certificates you trusted
   for it: each one's host, SHA-256 fingerprint, subject and expiry) in `$XDG_CONFIG_HOME/vox-nubis/accounts.json`, in
   the order they were added (the first in 2.x's `account.json` too, so 2.x reads it); each account's label,
-  colour, lasting status and server's name in `settings.json` beside it.
+  colour, lasting status and server's name in `settings.json` beside it, and for a conversation two of your accounts
+  take part in, which one you read and write it as (its host's address and token there, and that account's key).
 - **Each account's database,** two SQLite files (SPEC.md, "What it keeps"). In
   `$XDG_DATA_HOME/vox-nubis/<account>/state.sqlite3`: drafts, unsent messages, Grid or Speaker View per conversation,
   the Manual order, the messages scheduled from this computer, and which thread replies were seen. In
@@ -122,6 +123,9 @@ Beyond what you do in it, Vox Nubis writes to your account on the server:
   back after where you did not change it meanwhile. It says only that you are in a call, never on which account.
 - **An account you add, its settings in Talk:** Share Read Status, Share When You Are Typing and Unarchive on New
   Messages are set as your other accounts have them where they differ, once, as you add it, with a notice and Undo.
+- **Your read marker on your other account,** in a conversation two of your accounts take part in (federation): what
+  you read as one is marked read as the other too, on that account's server, up to the same message, as if you had
+  read it there (others see it where that account shares its read status).
 
 ## What it changes on your computer
 

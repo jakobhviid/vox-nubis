@@ -67,11 +67,16 @@ fn conversation(token: &str, name: &str, activity: i64, unread: u32) -> serde_js
 
 /// Account `user` on the server at `server`, signed in, in `app`, its list `listed`.
 fn signed_in(app: &Arc<AppStore>, server: &str, user: &str, listed: &[serde_json::Value]) -> AccountDriver {
+    signed_in_having(app, server, user, listed, &["archived-conversations-v2"])
+}
+
+/// [`signed_in`], its Talk having `features`.
+fn signed_in_having(app: &Arc<AppStore>, server: &str, user: &str, listed: &[serde_json::Value], features: &[&str]) -> AccountDriver {
     let driver = AccountDriver::in_app(app.clone(), Handle::current(), Arc::new(Quiet), Arc::new(MemoryCredentials::default()), "test");
     let client = Client::new(server, "test").unwrap().signed_in(Credentials { login_name: user.into(), app_password: "none".into() });
     let talk = TalkCapabilities {
         version: "22.0.0".into(),
-        features: ["archived-conversations-v2".to_string()].into(),
+        features: features.iter().map(|feature| feature.to_string()).collect(),
         chat: talk_api::capabilities::ChatConfig { max_length: 32000, read_privacy_private: false, typing_privacy_private: false },
         attachments: talk_api::capabilities::AttachmentsConfig { allowed: true, folder: "/Talk".into(), conversation_subfolders: false },
         config: json!({}),
@@ -425,4 +430,63 @@ async fn in_a_call_every_account_shows_it_and_gets_its_earlier_status_back_unles
     for driver in [work, home_driver, lab_driver] {
         driver.sign_out();
     }
+}
+
+#[tokio::test]
+async fn a_federated_pair_is_one_row_counted_once_and_read_on_both_copies() {
+    // Work hosts "Federated review"; home has its federated copy, as the lab's two servers list it.
+    let work_list = vec![conversation("host1", "Federated review", 30, 2), conversation("w", "Budget", 10, 0)];
+    let (work_server, at_work) = serve(work_list.clone(), false).await;
+    let mut proxy = conversation("proxy1", "Federated review", 30, 2);
+    proxy["remoteServer"] = json!(work_server.trim_end_matches('/'));
+    proxy["remoteToken"] = json!("host1");
+    let home_list = vec![proxy, conversation("h", "Family", 20, 1)];
+    let (home_server, at_home) = serve(home_list.clone(), false).await;
+    let app = AppStore::new();
+    let features = ["archived-conversations-v2", "chat-read-marker"];
+    let work = signed_in_having(&app, &work_server, "ann", &work_list, &features);
+    let home = signed_in_having(&app, &home_server, "annie", &home_list, &features);
+    let (work_key, home_key) = (work.account_key().unwrap(), home.account_key().unwrap());
+    // One row, the host's copy by default; the other quiet.
+    let rows = app.rows(&ListView::default(), &[]);
+    assert_eq!(names(&rows.conversations), [(work_key.to_string(), "Federated review".into()), (home_key.to_string(), "Family".into()), (work_key.to_string(), "Budget".into())]);
+    assert_eq!(app.summary(&Accounts::All).unread_conversations, 2, "the pair's unread counted once, with Family's");
+    assert_eq!(app.quiet_tokens(&home_key), std::collections::HashSet::from(["proxy1".to_string()]));
+    assert!(app.quiet_tokens(&work_key).is_empty());
+    // The person chooses home's copy: its row in the pair's place, work's copy quiet.
+    let (origin, chosen) = app.choose_copy(&home_key.conversation("proxy1")).unwrap();
+    assert_eq!((origin.as_str(), &chosen), (format!("host1 {}", work_server.trim_start_matches("http://").trim_end_matches('/')).as_str(), &home_key));
+    let rows = app.rows(&ListView::default(), &[]);
+    assert_eq!(rows.conversations.iter().map(|row| row.key.clone()).collect::<Vec<_>>(), [home_key.conversation("proxy1"), home_key.conversation("h"), work_key.conversation("w")]);
+    assert_eq!(app.quiet_tokens(&work_key), std::collections::HashSet::from(["host1".to_string()]));
+    // A message alerts once, whichever copy tells it first; a quiet copy's alert opens the shown copy.
+    let pairs = app.pairs();
+    assert!(app.first_alert(&pairs, &work_key.conversation("host1"), 2741));
+    assert!(!app.first_alert(&pairs, &home_key.conversation("proxy1"), 2741), "the other copy's alert of the same message");
+    assert!(app.first_alert(&pairs, &home_key.conversation("proxy1"), 2742));
+    assert!(app.first_alert(&pairs, &work_key.conversation("w"), 2741), "not in a pair");
+    assert_eq!(app.opens(&work_key.conversation("host1")), home_key.conversation("proxy1"));
+    assert_eq!(app.opens(&work_key.conversation("w")), work_key.conversation("w"));
+    // Filtered to work: work's copy shows, and counts.
+    let only_work = ListView { accounts: Accounts::One(work_key.clone()), ..ListView::default() };
+    assert_eq!(names(&app.rows(&only_work, &[]).conversations), [(work_key.to_string(), "Federated review".into()), (work_key.to_string(), "Budget".into())]);
+    assert_eq!(app.summary(&Accounts::One(work_key.clone())).unread_conversations, 1);
+    // Reading the shown copy reads the other: the same message id on both servers, once each.
+    home.act(Origin::Person(Gesture::Click), Action::MarkRead { conversation: home_key.conversation("proxy1"), up_to: 2741 });
+    let read = |noted: &Arc<StdMutex<Vec<String>>>, token: &str| noted.lock().unwrap().iter().filter(|line| line.starts_with("POST") && line.contains(&format!("/chat/{token}/read"))).count();
+    until(|| read(&at_home, "proxy1") == 1 && read(&at_work, "host1") == 1).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!((read(&at_home, "proxy1"), read(&at_work, "host1")), (1, 1), "the copy's read is not read back again");
+    // A copy whose server keeps no read marker is left.
+    let (plain_server, at_plain) = serve(work_list.clone(), false).await;
+    let plain_app = AppStore::new();
+    let _plain = signed_in(&plain_app, &plain_server, "ann", &work_list);
+    let mut proxy = conversation("proxy2", "Federated review", 30, 2);
+    proxy["remoteServer"] = json!(plain_server);
+    proxy["remoteToken"] = json!("host1");
+    let (other_server, _) = serve(vec![proxy.clone()], false).await;
+    let other = signed_in_having(&plain_app, &other_server, "annie", &[proxy], &features);
+    other.act(Origin::Person(Gesture::Click), Action::MarkRead { conversation: other.key("proxy2").unwrap(), up_to: 2741 });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(read(&at_plain, "host1"), 0);
 }

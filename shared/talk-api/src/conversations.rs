@@ -455,6 +455,13 @@ pub struct Conversation {
     /// ([`Conversation::needs_recording_consent`]).
     #[serde(default)]
     pub recording_consent: u8,
+    /// A federated conversation's host (capability `federation-v1`): the base URL of the server it lives on, with
+    /// its scheme (`https://cloud.example.com`); none on the host's own copy and in a conversation not federated.
+    #[serde(default)]
+    pub remote_server: Option<String>,
+    /// A federated conversation's token on its host; none where [`Conversation::remote_server`] is.
+    #[serde(default)]
+    pub remote_token: Option<String>,
 }
 
 fn default_listable() -> Listable {

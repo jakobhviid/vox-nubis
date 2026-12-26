@@ -27,8 +27,24 @@ unread. What is left of a step is below under its area.
 extension's pictures. Round 5 (the confirmation kinds, one status for all with In a Call on Every Account, Talk's
 settings one for all, Go To, Spotlight and the MCP tools with every account) is on the branch `round-5`, through the
 gate, the Mac's checks and the lab rows, waiting for review. Left from these:
-- **Round 5 left:** the Mac's Go To message mode, server people and Conversations with (D43); the Focus filter and
-  the federated pairs, not started; the rest under "Left open by the accounts UI round".
+- **Round 5 left:** the Mac's Go To message mode, server people and Conversations with (D43); the Focus filter; the
+  rest under "Left open by the accounts UI round".
+- **Round 5b, paused 2026-12-26 (branch `round-5b` in slot b, not pushed):**
+  - *Done, committed:* step 1, the federated pairs in the core and on both apps (`store::pairs`, D44 to D50), with
+    tests and docs; `cargo check` and the core's, the bridge's and talk-api's tests pass. Not run: the full gate
+    (clippy), the Mac's build and `mac/check.py` (the Swift of Read and Write As and the sent-as label is unbuilt),
+    the lab rows (parity marks them unchecked).
+  - *Half-done:* `AppStore::set_focus` (the accounts a Focus keeps) is in the core, used by nothing yet: step 2's
+    start.
+  - *Lab state:* ind-vox-nc-1 and ind-vox-nc-release-1 have `federation_enabled` and `ocm_signed_request_disabled`
+    on (set them back at the round's end); sb-ann, sb-ben and sb-cat on nc-1 have new passwords and sb-ann exists on
+    release-1, in `~/scratch/round-5b/creds.env` (0600); the pair is "Federated review", host `jougsmda` on nc-1
+    (sb-cat's), proxy `zq3cja4g` on release-1. Post to either only through the instance's own name as Host
+    (`~/scratch/round-5b/ocs.sh`), or the host drops the federated participant (docs/store.md, 9).
+  - *Next:* the full gate; the Mac's sync, build and checks; the pairs' lab rows on GNOME (two accounts at
+    `ind-vox-nc-1.incus:8280` and `ind-vox-nc-release-1.incus:8380`) and the Mac VM (`/etc/hosts` names, reverse
+    tunnels on 8280 and 8380); the skill's federation steps; then steps 2 to 4 of the brief (the Focus filter, D43's
+    leftovers, the smaller leftovers).
 - (Mac) **The share sheet with two accounts:** the pictures beside the list per account (merged by hand when the
   share's pictures were rebased on round 4) are not tried in the lab: two accounts signed in, both accounts'
   pictures in the sheet, light and dark, and removing one account removes its folder.
@@ -218,8 +234,6 @@ s list poll stays with Client Push too.
     messages' actions (`palette::sources`, `palette::messages::actions`), and Linux's palette and call window, compare
     with the account's user id. Right for one account; with federated pairs they go through `store::identities`
     too.
-  - *The pairs are not built* (D13): `talk_api`'s `Conversation` does not read `remoteServer` and `remoteToken` yet,
-    and nothing pairs a proxy's copy with the host's; the probe's findings are in `docs/store.md`, 9.
   - *Fan-out outcomes:* the apps show the first failure's words as before; naming the accounts that failed waits for
     a second account.
 - **Left open by the accounts UI round** (`docs/store.md`, 9, "As built in the accounts UI round"; SPEC.md, "More
@@ -252,6 +266,13 @@ s list poll stays with Client Push too.
     stays where it was, with nothing said.
   - *Forwarding stays in one account* (Talk forwards within a server): the dialog lists the message's account's
     conversations, and a message dragged onto another account's row is not taken.
+- **Left open by round 5b** (`docs/store.md`, 9, "As built in round 5b"):
+  - *The pairs, account-scoped still:* the mention list offers one's other identity in a pair's conversation, and
+    the participants one may add and Go To's people compare with the account's user alone (above, "Left open by the
+    accounts stage").
+  - *Linux's Read and Write As* is in the conversation menu as the view opens: a pair formed while it is open (an
+    invitation accepted meanwhile) shows the choice once the conversation is opened again.
+  - *A quiet copy's notification* shows its own account's label, though it opens the shown copy.
 - **The rest of the plan, below, is the agreed scope the design follows.**
 
 Why: many of the bugs fixed in the
@@ -351,9 +372,9 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 - **What the store holds for it** is built (`docs/store.md`, 11, the accounts stage): everything keyed by account, the
   merged list a view over them with the account filter as a parameter; the set of one's identities across accounts
   (whose message is one's own); status and Talk's settings as app-wide intents that reach each account and answer for
-  each; one call manager above the accounts; capabilities per conversation. Not built: the pairs of one conversation
-  seen from two accounts (the probe's findings are in `docs/store.md`, 9). What a person sees of it is built on
-  both apps (SPEC.md, "More than one account"); above, "Left open by the accounts UI round".
+  each; one call manager above the accounts; capabilities per conversation; the pairs of one conversation seen from
+  two accounts (`store::pairs`, round 5b). What a person sees of it is built on both apps (SPEC.md, "More than one
+  account"); above, "Left open by the accounts UI round" and "Left open by round 5b".
 
 ## To build
 

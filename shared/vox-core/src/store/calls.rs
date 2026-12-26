@@ -421,11 +421,16 @@ impl CallsFeed {
     }
 
     /// What changed since the last take, from `rings` as they are now; `look` says how a ringing call shows (whether
-    /// it is audible, whether it waits).
-    pub fn take(&mut self, rings: &Rings, look: impl Fn(&Conversation) -> (bool, bool)) -> CallsChanges {
+    /// it is audible, whether it waits). The conversations of `quiet` (a federated pair's quiet copies,
+    /// `store::pairs`) neither ring nor tell a missed call: the pair's shown copy does.
+    pub fn take(&mut self, rings: &Rings, quiet: &std::collections::HashSet<String>, look: impl Fn(&Conversation) -> (bool, bool)) -> CallsChanges {
         self.woken = false;
-        let now: HashMap<&str, (u64, &Conversation)> = rings.ringing_now().map(|(token, number, conversation)| (token, (number, conversation))).collect();
-        let mut changes = CallsChanges { effects: std::mem::take(&mut self.effects), ..CallsChanges::default() };
+        let now: HashMap<&str, (u64, &Conversation)> = rings.ringing_now().filter(|(token, _, _)| !quiet.contains(*token)).map(|(token, number, conversation)| (token, (number, conversation))).collect();
+        let mut effects = std::mem::take(&mut self.effects);
+        effects.retain(|effect| match effect {
+            CallEffect::Missed { token, .. } | CallEffect::MissedOver { token, .. } | CallEffect::MissedJoined { token } => !quiet.contains(token),
+        });
+        let mut changes = CallsChanges { effects, ..CallsChanges::default() };
         self.delivered.retain(|token, number| {
             let still = now.get(token.as_str()).is_some_and(|(now, _)| now == number);
             if !still {
@@ -1040,7 +1045,7 @@ mod tests {
     }
 
     fn taken(feed: &mut CallsFeed, ringer: &Rings) -> (Vec<String>, Vec<CallEffect>, Vec<String>) {
-        let changes = feed.take(ringer, |_| (true, false));
+        let changes = feed.take(ringer, &Default::default(), |_| (true, false));
         (changes.stopped, changes.effects, changes.started.into_iter().map(|ring| ring.token).collect())
     }
 

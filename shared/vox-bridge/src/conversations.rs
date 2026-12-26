@@ -738,9 +738,9 @@ impl Account {
     }
 
     /// The conversations the Mac's Spotlight indexes, by name and picture (`vox_core::sidebar::system_indexed`): none
-    /// marked sensitive.
+    /// marked sensitive, and a federated pair once, as its shown copy (`store::pairs`).
     pub fn system_indexed(&self) -> Vec<ConversationRow> {
-        let list = self.driver.list();
+        let list = self.driver.account_key().and_then(|key| self.app.store.shown_list(&key)).unwrap_or_else(|| self.driver.list());
         self.rows(sidebar::system_indexed(&list))
     }
 

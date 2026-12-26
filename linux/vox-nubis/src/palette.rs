@@ -351,7 +351,9 @@ fn places_of(window: &Rc<Window>) -> Vec<(vox_core::account::Account, String, Ar
         .filter_map(|(index, driver)| {
             let account = driver.session().map(|session| session.account).or_else(|| (index == 0).then(|| window.kept_account()).flatten())?;
             let label = driver.account_key().map(|key| window.label_of(&key).text).unwrap_or_default();
-            Some((account, label, driver.list()))
+            // A federated pair is one place, its shown copy (`store::pairs`).
+            let list = driver.account_key().and_then(|key| window.app.shown_list(&key)).unwrap_or_else(|| driver.list());
+            Some((account, label, list))
         })
         .collect()
 }

@@ -910,9 +910,8 @@ What the store holds for it, so stage 1 does not paint it into a corner:
   `actor_id` with the session's user id goes through it.
 - **Federated pairs:** a conversation whose `remoteServer` and `remoteToken` are another signed-in account's server
   and a token in it is the same conversation seen from two accounts. One row (the copy the person chose, kept
-  locally; the host's by default is the proposal), notifications and unread counted once, the other copy kept quietly
-  for sending as the other identity. `talk_api` reads the two fields first; the probe ROADMAP.md asks for (the fields
-  across Talk versions, on two lab servers) comes before this part is built.
+  locally; the host's by default), notifications and unread counted once, the other copy kept quietly for sending as
+  the other identity. Built in round 5b (below).
 - **App-wide intents:** `SetStatus { scope: AllAccounts }` and settings for all fan out to each account's lane, with
   one outcome listing the accounts it failed for; an account's lasting override is a local fact the fan-out skips.
   A status set elsewhere is not fought: nothing writes on observing. **Built in round 5:** In a Call on Every Account
@@ -927,8 +926,8 @@ What the store holds for it, so stage 1 does not paint it into a corner:
   holds today's `CallControls` at first).
 - **Built** in the accounts stage (section 11): the `AppStore` holding N accounts, the merged list with the account
   filter, intents reaching their own account's lane, `Here` per conversation key, the identities, the fan-out of
-  status and Talk's settings, and the call manager keyed by `ConversationKey`. Not built: the pairs, the labels, adding
-  and removing an account in the apps.
+  status and Talk's settings, and the call manager keyed by `ConversationKey`; the labels, adding and removing an
+  account in the apps in the accounts UI round; the pairs in round 5b.
 - **As built in the accounts UI round** (2026-12-26; SPEC.md, "More than one account"):
   - *One app store per run:* Linux's window makes the `AppStore` once and each account's driver with
     `AccountDriver::in_app`; its accounts are a list of entries (driver and open conversations), the first made before
@@ -955,6 +954,30 @@ What the store holds for it, so stage 1 does not paint it into a corner:
   - *Go To and the desktop's search* fold every signed-in account's places, each entry already naming its account
     (`palette::conversation_id`), the label on the row's second line.
 
+- **As built in round 5b** (2026-12-26; SPEC.md, "More than one account", "Two of one's accounts in one
+  conversation"):
+  - *The pairs* (`store::pairs`): `talk_api`'s `Conversation` reads `remoteServer` and `remoteToken`; each copy's
+    origin is its host's server (scheme, trailing slash and case dropped) and its token there, a host's copy its own
+    account's server and token. Copies of one origin on two or more accounts are a pair (`Pairs::of`, over every
+    account's list each time it is asked, as the lists are small), the host's copy first, then the accounts' order.
+  - *What shows* (`Pair::shown`): the person's choice (`AppStore::choose_copy`, `settings.json` `pairs`, D44), else the
+    first copy (D45); with the accounts a filter or a Focus keeps, the chosen copy where kept, else the first kept
+    (D46). `AppStore::rows`, `summary` and `shown_list` (Go To, the desktop's search, Spotlight) leave the quiet
+    copies out.
+  - *Alerts* (D47): a message alerts once, the first copy to tell it posting (`AppStore::first_alert`, by the origin
+    and the message's id); a quiet copy's alert opens the shown copy (`AppStore::opens`). Rings and missed calls
+    come from the shown copy alone (`AccountDriver::ringing`, `take_calls`).
+  - *Reading* (D48): a `MarkRead` of a copy queues one on each other copy behind it, of the consequence
+    `ReadPairedCopy` (`AccountDriver::read_other_copies`), where its server has `chat-read-marker`; a read of that
+    rule is not read back.
+  - *One's other identity* (D50): `Own` compares cloud ids without their scheme, and `Own::other_account` names the
+    account a federated actor is, whose label the apps draw with the message.
+  - *The choice in the apps* (D49): Read and Write As in the conversation's menu (Linux's header menu; the Mac's
+    Conversation menu, `VoxApp::read_as_choices` and `read_as`), choosing a copy opening it in place.
+  - *Tests:* `store::pairs` (the probe's fields, a choice, a filter, a third server's conversation, the scheme and
+    case), `identities` (a cloud id with a scheme), and against two fake servers
+    `a_federated_pair_is_one_row_counted_once_and_read_on_both_copies` (`driver/accounts.rs`).
+
 **The federation probe** (lab, 2026-12-26, for the pairing): one conversation hosted on Nextcloud 35.0.4 with Talk
 25.0.10 (`ind-vox-nc-1`) with a user of Nextcloud 34.0.7 with Talk 24.0.11 (`ind-vox-nc-old-1`) invited, and one the
 other way round; a message sent from each side of each. What pairs the two copies, alike on both Talk versions:
@@ -977,8 +1000,18 @@ other way round; a message sent from each side of each. What pairs the two copie
 - **What differs:** the proxy's `lastMessage` has no `id` (nor `token`) on either version, the host's has; Talk 25
   lists `federation-v1`, `federation-v2` and `federated-shared-items` as Talk 24 does, and its `features-local` names
   what a proxy does not have (favourites, archiving, sensitive, important, tags, read status and others), which
-  `ConversationCapabilities` already narrows. The two servers federate with `federation_enabled` set in Talk's app
-  config and nothing else: the lab leaves it off, and the probe set it back.
+  `ConversationCapabilities` already narrows. Talk 25 keeps a read marker on a proxy's copy (`chat-read-marker` is
+  not in `features-local`), and the marker's ids are the host's.
+- **Alerts differ by copy** (round 5b, Nextcloud 35.0.4 with Talk 25.0.10 on both): the host notifies its own user as
+  its notification level says; the proxy's server notifies its user only of mentions of its own identity, not of
+  every message, whatever its level. Each copy's unread count and `lastMessage` follow the host's messages.
+- **What the lab needs** (the `lab-nextcloud-server` skill has the steps): `federation_enabled` in Talk's app config
+  on both servers; between two Nextcloud 35 servers OCM's signed requests off too (`ocm_signed_request_disabled`),
+  as each signs for an `https://` key id the other cannot fetch over HTTP. A server names itself (the cloud ids, the
+  invitation's `remoteServerUrl`, its notifications) by the host the request came in on, so every request on either
+  side goes to the instance's own name (`ind-vox-nc-1.incus:8280`), never the tunnel's `127.0.0.1`: a proxy that
+  cannot match a host's notification answers `RESOURCE_NOT_FOUND`, and the host then drops the federated
+  participant. The lab leaves federation off; a check sets it back.
 
 ## 10. What MCP needs from it
 
@@ -1728,3 +1761,15 @@ reasoning.
 | D41 | Go To's members seen | (a) by account and token; (b) by token | (a): two accounts with one token (a federated pair) have members of their own, and a person on one server is not the same user id on another |
 | D42 | Message mode's server search with more than one account | (a) every account's server at once, a page each, and the next page of each with more as the list nears its end; (b) one account at a time | (a): one list of results, ranked as they come, and no account waits behind another's slow server |
 | D43 | The Mac's Go To with more than one account | (a) every account's places, and message mode, the server's people and Conversations with the first account's until a draft for someone carries its account; (b) all at once | (a): places are what Go To is used for most; a person found on another account's server would be written to as the first account, which `PersonDraft` cannot yet say otherwise |
+
+**Made in round 5b (2026-12-26),** each where the design left it open; the maintainer may change any:
+
+| # | Decision | Options | Made |
+|---|---|---|---|
+| D44 | Where the person's choice of a pair's copy is kept | (a) `settings.json` (`pairs`), by the pair's origin (its host and token there); (b) each account's database | (a): read before any account's database opens, as the labels are (D19), and the origin names the pair whichever account lists it first |
+| D45 | Which copy shows where none was chosen | (a) the host's, else (a third server's conversation) the first account's; (b) always the first account's | (a): D13's, and the host's copy has everything a proxy lacks (favourites, archiving, read status) |
+| D46 | A filter or a Focus that leaves the chosen copy's account out | (a) the copy of an account it keeps shows; (b) the pair is hidden | (a): the conversation is that account's too, and a filter or Focus on it would otherwise lose a conversation it is in |
+| D47 | How a pair's alerts are told once | (a) each copy's server alerts what it alerts, and a message alerts once, the first copy to tell it posting; (b) only the shown copy alerts | (a): the copies' servers alert differently (the host by its level, a proxy only the mentions of its own identity), so (b) would lose a mention of the other identity, or every message where the proxy's copy shows |
+| D48 | Which reads reach the other copies | (a) every read marker moved forward (`MarkRead`, the person's and what was seen), to copies behind it; (b) Mark Unread too | (a): reading once is what the design asks; Mark Unread is the person's choice on the copy they see, and the quiet copy counts nothing anyway |
+| D49 | Where the copy is chosen | (a) the conversation's menu, Read and Write As, its accounts by label; (b) the details pane | (a): a choice made rarely, beside the conversation's other states (its notifications); the composer's placeholder already names the account |
+| D50 | How one's other identity's message shows | (a) one's own, on the trailing side, its account's label before the time (Linux) or over the bubble (the Mac, whose bubbles show no time), no read mark; (b) another person's | (a): the design's; the read mark is the account's own messages', which the other identity's are not |

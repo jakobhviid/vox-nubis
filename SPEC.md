@@ -1150,6 +1150,18 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   account's server's, each with its label; a message or person found opens or is written to on its own account.
   Members seen in a conversation are kept per account and conversation, so two accounts with one token keep theirs
   apart.
+- **Two of one's accounts in one conversation** (federation, `store::pairs`): a conversation one account takes part
+  in from another server, where another of one's accounts takes part too (one of them its host, or both invited from
+  a third server), is one row, shown as one account's copy: the one chosen in the conversation's menu (Read and Write
+  As, beneath the account names), else its host's, else the first account's; a filter or a Focus that leaves that
+  account out shows the copy of the account it keeps. The row, its unread count, its header, its composer ("Message
+  Federated review as Work") and what is sent are that account's; Go To, the desktop's search and Spotlight list it
+  once. The other copy is kept quietly: no row, no count, no ring. A message alerts once, whichever account's server
+  tells it first (each tells its own: the host its user's notification level, an invited server the mentions of its
+  own user), and its notification opens the copy shown. Reading one copy reads the others as far, where their server
+  keeps a read marker (Talk with `chat-read-marker`). Messages from one's other account are one's own, on the trailing
+  side, with that account's label (before the time on Linux, over the bubble on the Mac) and no read mark. Kept in
+  `settings.json` (`pairs`), by the conversation's host and its token there.
 - **What stays one account's** for now (ROADMAP.md, "Left open by the accounts UI round"): the account menu's
   picture, and on the Mac Go To's message mode, the people its server finds and Conversations with, which are the
   first account's.

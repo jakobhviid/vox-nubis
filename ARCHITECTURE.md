@@ -473,6 +473,21 @@ of the core's rules; the account's driver runs it.
   Whose messages are one's own is `store::identities`: `Own::is_mine` holds one's user and one's other accounts as
   `federated_users`, `Own::is_account` this account's user alone (what it may edit or delete); no view compares an
   actor with the session's user. Both apps hold every account through it.
+- **Federated pairs** (`store::pairs`; docs/store.md, 9, D44 to D49): one conversation two of one's accounts take
+  part in, each from its own server, is one row. Each copy has an origin, its host's server and its token there
+  (`remoteServer` and `remoteToken` on a proxy's copy, its own account's server and token on the host's); copies of
+  one origin on two or more accounts are a pair, whichever account hosts it. The copy shown is the one the person
+  chose in the conversation's menu (Read and Write As, kept in `settings.json`, `pairs`), else the host's, else the
+  first account's; under a filter or a Focus that leaves it out, the first copy kept. The others are quiet: left out of
+  the merged list, the summary, Go To's places, the desktop's search and Spotlight (`AppStore::shown_list`), and
+  their notifications and rings are not told (`AccountDriver::tell`, `ringing`, `take_calls`). They stay in their
+  account's store, fetched as any conversation, so choosing one shows it at once. A read of one copy reads the others
+  as far (`AccountDriver::read_other_copies`, the consequence `ReadPairedCopy`): message ids are the host's on every
+  copy, so the marker is the same id. Messages from one's other identity are one's own (`Own::other_account`, cloud
+  ids compared without their scheme, as an invitation over HTTP keeps one), drawn on the trailing side with the
+  label of the account they were sent as. **Not chosen:** keeping both rows with a link between them, which counts
+  and notifies each message twice; and telling a pair's alerts once by the message's id across copies, which would
+  post a copy whose row is not shown, and open it.
 - **In a call on every account** (`store::in_call`, the setting In a Call on Every Account, on by default): as this
   client's call is up (`AccountDriver::call_joined`) the other accounts the status for all reaches, each showing online
   or away, are set busy with Talk's own predefined message `call` ("In a call"), what Talk sets on the call's own
@@ -567,6 +582,7 @@ event never causes a write.
 | Leaving a call as the app quits | `protocol(LeaveCallOnQuit)` | Not left in a call nobody hears |
 | The other accounts shown in a call while this client is in one, and each one's earlier status put back after where nothing changed it | `consequence(InCallForAll)` | The person's call, with the setting In a Call on Every Account on (SPEC.md, "More than one account") |
 | An account the person added given the app's values of Talk's settings where its own differ, once it connects | `consequence(AppValuesForAddedAccount)` | Part of the person's adding it, said in a notice with Undo (SPEC.md, "More than one account") |
+| A federated conversation's other copies read as far as the copy the person read (two of one's accounts in it) | `consequence(ReadPairedCopy)` | One conversation is read once (SPEC.md, "More than one account") |
 | A leave the server has not confirmed, told again | `protocol(LeaveAgain)` | The same leave, until Talk confirms it |
 | Unarchive on New Messages given at connect | `protocol(UnarchiveDefault)` | Decided with the maintainer (the review's B2); told once, with the way to the setting |
 | An AI agent's message, reaction, read marker, status and status message | `Agent(n)`, with its intent's number | Allowed by the person's switch, Allow Acting for You; each message (but to Note to self) and status message confirmed by the person in the app first, Do Not Disturb confirmed first or allowed the agent for good ("Vox Nubis for AI agents", Act) |

@@ -945,8 +945,15 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
     if is_pinned(message) {
         foot.append(&gtk::Image::builder().icon_name("vox-pin-symbolic").pixel_size(12).tooltip_text(tr("Pinned")).css_classes(["message-time"]).build());
     }
-    foot.append(&gtk::Label::builder().label(util::clock(message.timestamp)).css_classes(["message-time"]).build());
-    let status = own.then(|| (message.id, status_mark(view, &foot, message.id)));
+    // One's own message sent as one's other account (a federated pair): the time names it ("Private · 12:57").
+    let sent_as = own.then(|| view.other_identity(message)).flatten();
+    let time = match &sent_as {
+        Some(label) => vox_core::accounts::label_and_time(label, &util::clock(message.timestamp)),
+        None => util::clock(message.timestamp),
+    };
+    foot.append(&gtk::Label::builder().label(&time).css_classes(["message-time"]).build());
+    // The read mark is this account's own messages'.
+    let status = (own && sent_as.is_none()).then(|| (message.id, status_mark(view, &foot, message.id)));
     match trailing {
         Some(text) => {
             bubble.remove(&text);
@@ -966,7 +973,11 @@ fn message_row(view: &Rc<ConversationView>, message: &Message, grouped: bool, ow
         column.append(&reaction_chips(view, message, own));
     }
     attach_menu(view, &row, &bubble, message, own, text_label.as_ref());
-    view.describe_row(&row, RowInfo { label: vox_core::labels::message_label(message, own, &util::clock(message.timestamp), crate::heif::shows_as_picture), newest: message.id, status, actions: Some(actions.downgrade()), gap: None });
+    let spoken_time = match &sent_as {
+        Some(label) => vox_core::accounts::spoken_time(label, &util::clock(message.timestamp)),
+        None => util::clock(message.timestamp),
+    };
+    view.describe_row(&row, RowInfo { label: vox_core::labels::message_label(message, own, &spoken_time, crate::heif::shows_as_picture), newest: message.id, status, actions: Some(actions.downgrade()), gap: None });
     row.upcast()
 }
 

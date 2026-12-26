@@ -12,6 +12,9 @@
 //! - **Identities** ([`Identities`]): whose message is one's own, from the set of one's actors on every account.
 //! - **The merged list** ([`AppStore::rows`]) and **the summary** ([`AppStore::summary`]) over the accounts the
 //!   filter keeps ([`Accounts`]).
+//! - **Federated pairs** ([`AppStore::pairs`], `store::pairs`): one conversation on two of one's accounts is one row,
+//!   the copy the person chose ([`AppStore::choose_copy`]); the others are quiet: no row, no count, no ring, and a
+//!   message alerts once whichever copy tells it ([`AppStore::first_alert`]).
 //! - **Intents by key** ([`AppStore::act`], [`AppStore::act_and_wait`]): an intent reaches its own account's lane,
 //!   never another's.
 //! - **App-wide intents** ([`AppStore::set_status`], [`AppStore::set_talk_setting`]): fanned out to each account's
@@ -26,6 +29,7 @@ use super::calls::CallManager;
 use super::identities::{Identities, Own};
 use super::intents::{Action, IntentId, Origin};
 use super::keys::{AccountKey, ConversationKey};
+use super::pairs::Pairs;
 use super::summary::{AppSummary, Part};
 use super::views::{ListRows, ListView, Row};
 use crate::driver::{AccountDriver, Acted, WeakDriver};
@@ -55,7 +59,17 @@ pub struct AppStore {
     in_call: Mutex<super::in_call::InCall>,
     /// The setting In a Call on Every Account turned off (it is on by default).
     in_call_off: std::sync::atomic::AtomicBool,
+    /// The copy of each federated pair the person chose, by its origin's id (`pairs::Origin::id`): the platform keeps
+    /// them in `settings.json` and gives them at each start.
+    pair_choices: Mutex<HashMap<String, AccountKey>>,
+    /// The accounts a Focus keeps, while one is on ([`AppStore::set_focus`]).
+    focus: Mutex<Option<Vec<AccountKey>>>,
+    /// The federated pairs' messages alerted, by the pair's origin and the message's id ([`AppStore::first_alert`]).
+    told: Mutex<std::collections::HashSet<(String, i64)>>,
 }
+
+/// How many pairs' messages [`AppStore::first_alert`] keeps before it starts again.
+const TOLD_KEPT: usize = 512;
 
 impl std::fmt::Debug for AppStore {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -270,31 +284,124 @@ impl AppStore {
         locked(&self.status_overrides).get(key).copied()
     }
 
+    // Federated pairs.
+
+    /// Every federated pair among the accounts' lists (`store::pairs`), with the person's choices.
+    pub fn pairs(&self) -> Pairs {
+        let lists = self.lists();
+        self.pairs_of(&lists)
+    }
+
+    fn lists(&self) -> Vec<(AccountKey, Arc<crate::conversations::ConversationList>)> {
+        self.drivers().into_iter().map(|(key, driver)| (key, driver.list())).collect()
+    }
+
+    fn pairs_of(&self, lists: &[(AccountKey, Arc<crate::conversations::ConversationList>)]) -> Pairs {
+        let borrowed: Vec<(AccountKey, &crate::conversations::ConversationList)> = lists.iter().map(|(key, list)| (key.clone(), list.as_ref())).collect();
+        Pairs::of(&borrowed, &locked(&self.pair_choices))
+    }
+
+    /// The person's choices of a pair's copy as the platform kept them (`Settings::pairs`), at a start.
+    pub fn set_pair_choices(&self, choices: HashMap<String, AccountKey>) {
+        *locked(&self.pair_choices) = choices;
+        self.wake_watchers();
+    }
+
+    /// The person chose conversation `key` as its pair's copy to read and send as: its row in the pair's place, the
+    /// other copies quiet. What the platform keeps (the origin's id and the account), none where `key` is in no pair.
+    pub fn choose_copy(&self, key: &ConversationKey) -> Option<(String, AccountKey)> {
+        let origin = self.pairs().of_copy(key)?.origin.id();
+        locked(&self.pair_choices).insert(origin.clone(), key.account.clone());
+        self.wake_watchers();
+        Some((origin, key.account.clone()))
+    }
+
+    /// The copies quiet for rings, by account and token: no ring and no missed call from them, as their pair's shown
+    /// copy rings for it. Every account is kept, but those a Focus hides ([`AppStore::set_focus`]).
+    pub fn quiet_copies(&self) -> std::collections::HashSet<ConversationKey> {
+        let focus = locked(&self.focus).clone();
+        self.pairs().quiet(|account| focus.as_ref().is_none_or(|kept| kept.contains(account)))
+    }
+
+    /// [`AppStore::quiet_copies`] of account `key`, by token.
+    pub fn quiet_tokens(&self, key: &AccountKey) -> std::collections::HashSet<String> {
+        self.quiet_copies().into_iter().filter(|copy| &copy.account == key).map(|copy| copy.token).collect()
+    }
+
+    /// Account `key`'s list as what lists every account shows it (Go To, the desktop's search, Spotlight, an agent's
+    /// list): without its quiet copies, as the merged list shows it with every account.
+    pub fn shown_list(&self, key: &AccountKey) -> Option<Arc<crate::conversations::ConversationList>> {
+        let lists = self.lists();
+        let quiet = self.pairs_of(&lists).quiet(|_| true);
+        lists.into_iter().find(|(kept, _)| kept == key).map(|(key, list)| without_quiet(&key, list, &quiet))
+    }
+
+    /// Whether message `message` of conversation `key` is to alert: always outside a federated pair; in one, only the
+    /// first time any of its copies tells it (message ids are the host's on every copy), so one message alerts once.
+    pub fn first_alert(&self, pairs: &Pairs, key: &ConversationKey, message: i64) -> bool {
+        let Some(pair) = pairs.of_copy(key) else { return true };
+        let mut told = locked(&self.told);
+        let first = told.insert((pair.origin.id(), message));
+        // Kept small: a message is told within minutes of another copy's telling it.
+        if told.len() > TOLD_KEPT {
+            told.clear();
+            told.insert((pair.origin.id(), message));
+        }
+        first
+    }
+
+    /// The conversation to open for `key`: its pair's shown copy where it is a quiet one (a notification from it),
+    /// else itself.
+    pub fn opens(&self, key: &ConversationKey) -> ConversationKey {
+        let focus = locked(&self.focus).clone();
+        self.pairs().shown(key, |account| focus.as_ref().is_none_or(|kept| kept.contains(account)))
+    }
+
+    // A Focus (the Mac's Focus filters, D27).
+
+    /// The accounts a Focus keeps, while one is on (`None`: no Focus filter, or one keeping every account): the others'
+    /// banners and rings go quiet, and a pair's copy on an account it keeps speaks for it.
+    pub fn set_focus(&self, accounts: Option<Vec<AccountKey>>) {
+        *locked(&self.focus) = accounts;
+        self.wake_watchers();
+    }
+
+    pub fn focus(&self) -> Option<Vec<AccountKey>> {
+        locked(&self.focus).clone()
+    }
+
     // The merged list.
 
     /// The merged list (`store::views::rows`): the rows of `view` over every account its Accounts keep, each row
-    /// carrying its account. `shown_before`: the filter's rows the view delivered last.
+    /// carrying its account, a federated pair's quiet copies left out. `shown_before`: the filter's rows the view
+    /// delivered last.
     pub fn rows(&self, view: &ListView, shown_before: &[ConversationKey]) -> ListRows<Row> {
-        let lists: Vec<(AccountKey, Arc<crate::conversations::ConversationList>)> = self.drivers().into_iter().map(|(key, driver)| (key, driver.list())).collect();
+        let lists = self.lists();
+        let quiet = self.pairs_of(&lists).quiet(|account| view.accounts.keeps(account));
+        let lists: Vec<(AccountKey, Arc<crate::conversations::ConversationList>)> = lists.into_iter().map(|(key, list)| (key.clone(), without_quiet(&key, list, &quiet))).collect();
         let borrowed: Vec<(AccountKey, &crate::conversations::ConversationList)> = lists.iter().map(|(key, list)| (key.clone(), list.as_ref())).collect();
         super::views::rows(&borrowed, view, shown_before)
     }
 
     /// The summary over the accounts `accounts` keeps: the Dock's and the top bar's count, the newest conversation
-    /// counted, the menu bar item's badge.
+    /// counted, the menu bar item's badge. A federated pair counts once, as its shown copy.
     pub fn summary(&self, accounts: &Accounts) -> AppSummary {
-        let parts: Vec<Part> = self
-            .drivers()
+        let drivers = self.drivers();
+        let lists: Vec<(AccountKey, Arc<crate::conversations::ConversationList>)> = drivers.iter().map(|(key, driver)| (key.clone(), driver.list())).collect();
+        let quiet = self.pairs_of(&lists).quiet(|account| accounts.keeps(account));
+        let in_call = self.calls().current_call().is_some();
+        let parts: Vec<Part> = drivers
             .into_iter()
-            .filter(|(key, _)| accounts.keeps(key))
-            .map(|(key, driver)| {
-                let summary = driver.summary();
-                let newest = summary.first_unread.as_deref().and_then(|token| driver.conversation(token)).map(|conversation| conversation.last_activity);
+            .zip(lists)
+            .filter(|((key, _), _)| accounts.keeps(key))
+            .map(|((key, driver), (_, list))| {
                 let ringing = !driver.ringing().is_empty();
+                let list = without_quiet(&key, list, &quiet);
+                let summary = super::summary::summary(&list, ringing, in_call);
+                let newest = summary.first_unread.as_deref().and_then(|token| list.get(token)).map(|conversation| conversation.last_activity);
                 Part { account: key, summary, newest, ringing }
             })
             .collect();
-        let in_call = self.calls().current_call().is_some();
         super::summary::merged(&parts, in_call)
     }
 
@@ -317,6 +424,16 @@ impl AppStore {
         for watcher in watchers {
             watcher();
         }
+    }
+}
+
+/// Account `key`'s list without its copies in `quiet` (the same list where it has none).
+fn without_quiet(key: &AccountKey, list: Arc<crate::conversations::ConversationList>, quiet: &std::collections::HashSet<ConversationKey>) -> Arc<crate::conversations::ConversationList> {
+    let tokens: std::collections::HashSet<String> = quiet.iter().filter(|copy| &copy.account == key).map(|copy| copy.token.clone()).collect();
+    if tokens.is_empty() {
+        list
+    } else {
+        Arc::new(list.without(&tokens))
     }
 }
 

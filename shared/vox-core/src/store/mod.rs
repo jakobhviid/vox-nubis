@@ -24,6 +24,7 @@
 //! - [`app`]: the app's store above the accounts: every account's driver by its key, the call manager, whose messages
 //!   are one's own, the merged list and summary, and the intents for all accounts.
 //! - [`identities`]: whose message is one's own, from one's actors on every account signed in.
+//! - [`pairs`]: one conversation seen from two of one's accounts (federation), and which copy shows.
 //! - [`summary`]: the account's summary (stage 4a): the Dock's and the top bar's count, the menu bar item's badge.
 //! - [`views`]: the list's view (the filter, the order, the search, the selected row), its rows and their diffs.
 //! - [`feed`]: a view delivered as a wake, then a take of what changed.
@@ -44,6 +45,7 @@ pub mod intents;
 pub mod keys;
 pub mod notifications;
 pub mod open;
+pub mod pairs;
 pub mod participants;
 pub mod pending;
 pub mod read;

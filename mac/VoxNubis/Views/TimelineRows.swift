@@ -250,6 +250,10 @@ struct MessageRow: View {
                     if showsPeople && !message.grouped {
                         Text(message.author).font(.system(size: 11)).foregroundStyle(.secondary).padding(.leading, 12)
                     }
+                    // One's own message sent as one's other account (a federated pair): that account's label over it.
+                    if let sentAs = message.sentAs, !message.grouped {
+                        Text(sentAs).font(.system(size: 11)).foregroundStyle(.secondary).padding(.trailing, 12)
+                    }
                     if let emoji = message.largeEmoji, !message.deleted {
                         Text(emoji).font(.system(size: 48 * TextSize.scale))
                             .help(TimelineFormat.full(message.timestamp))
@@ -1008,7 +1012,7 @@ struct HoverBar: View {
     var body: some View {
         let offers = context.model.offers(for: message)
         HStack(spacing: 0) {
-            Text(TimelineFormat.clock(message.timestamp))
+            Text(message.sentAs.map { accountLabelAnd(label: $0, line: TimelineFormat.clock(message.timestamp)) } ?? TimelineFormat.clock(message.timestamp))
                 .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
                 .padding(.horizontal, 6)
             if offers.react {

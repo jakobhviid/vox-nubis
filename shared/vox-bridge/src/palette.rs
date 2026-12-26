@@ -797,7 +797,8 @@ impl Palette {
             .iter()
             .map(|(key, _)| (key.to_string(), if several { labels.iter().find(|label| label.key == key.as_str()).map(|label| label.text.clone()).unwrap_or_default() } else { String::new() }))
             .collect();
-        let lists: Vec<Arc<vox_core::conversations::ConversationList>> = accounts.iter().map(|(_, each)| each.list()).collect();
+        // A federated pair is one place, its shown copy (`store::pairs`).
+        let lists: Vec<Arc<vox_core::conversations::ConversationList>> = accounts.iter().map(|(key, each)| app.store.shown_list(key).unwrap_or_else(|| each.list())).collect();
         let members_version = self.account.palette.members_version.load(Ordering::SeqCst);
         let mut state = locked(&self.state);
         let fresh = state.folded.as_ref().is_some_and(|folded| {

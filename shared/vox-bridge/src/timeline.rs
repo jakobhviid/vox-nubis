@@ -185,6 +185,9 @@ pub struct MessageView {
     /// and a click opens the thread.
     pub thread_line: Option<String>,
     pub replyable: bool,
+    /// One's own message sent as one's other account, in a federated pair's conversation (`Own::other_account`): that
+    /// account's label, drawn before its time ("Private · 12:57"); none for this account's own and others'.
+    pub sent_as: Option<String>,
     /// What VoiceOver says for it (Linux's words), its state (sent, read) aside.
     pub label: String,
 }
@@ -732,6 +735,9 @@ impl Inner {
             })
             .collect();
         let plain = talk_api::rich::names_text(&message.message, &message.message_parameters);
+        let sent_as = if own { self.sent_as(message) } else { None };
+        let time = self.listener.clock(message.timestamp);
+        let spoken_time = sent_as.as_deref().map_or_else(|| time.clone(), |label| vox_core::accounts::spoken_time(label, &time));
         MessageView {
             id: message.id,
             actor_type: actor_type(&message.actor_type).to_string(),
@@ -757,8 +763,20 @@ impl Inner {
             thread_id: message.thread(),
             thread_line: message.thread().filter(|thread| *thread != message.id).map(|_| vox_core::threads::in_thread_line(message.thread_title.as_deref().unwrap_or_default())),
             replyable: message.is_replyable && !message.is_deleted(),
-            label: vox_core::labels::message_label(message, own, &self.listener.clock(message.timestamp), shows_as_picture),
+            sent_as,
+            label: vox_core::labels::message_label(message, own, &spoken_time, shows_as_picture),
         }
+    }
+
+    /// The label of one's other account `message` is from as a federated actor (its name where it has no label).
+    fn sent_as(&self, message: &Message) -> Option<String> {
+        let other = self.own.other_account(message)?;
+        let accounts = self.files.accounts();
+        let label = vox_core::accounts::labels(&accounts, &self.settings.get().accounts).of(&other).text;
+        if !label.is_empty() {
+            return Some(label);
+        }
+        Some(accounts.iter().find(|account| account.key() == other.as_str()).map_or_else(|| other.to_string(), |account| account.display_name.clone()))
     }
 
     /// Takes a snapshot from the driver.

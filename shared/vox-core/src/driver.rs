@@ -763,9 +763,31 @@ impl AccountDriver {
         self.app_calls().current_call().filter(|key| key.account == account).map(|key| key.token)
     }
 
+    /// This account's federated copies that are quiet (`store::pairs`): another account's copy of the conversation
+    /// shows, and speaks for it. Asked with no lock held: it reads every account's list.
+    fn quiet_tokens(&self) -> std::collections::HashSet<String> {
+        let Some(key) = self.account_key() else { return Default::default() };
+        self.inner.app.quiet_tokens(&key)
+    }
+
     fn tell(&self, events: Vec<AccountEvent>) {
         let mut list_changed = false;
         let mut back = false;
+        // A federated pair's message alerts once, whichever copy's server tells it first (`AppStore::first_alert`):
+        // each copy's server alerts what it alerts (the host its user's level, a proxy the mentions of its own
+        // identity), and a later copy's alert of the same message is not posted.
+        let key = if events.iter().any(|event| matches!(event, AccountEvent::Post(_))) { self.account_key() } else { None };
+        let pairs = key.as_ref().map(|_| self.inner.app.pairs()).filter(|pairs| !pairs.is_empty());
+        let events = events.into_iter().filter_map(|event| match (event, &key, &pairs) {
+            (AccountEvent::Post(mut posting), Some(key), Some(pairs)) => {
+                posting.posted.retain(|posted| match (&posted.token, posted.message_id) {
+                    (Some(token), Some(message)) => self.inner.app.first_alert(pairs, &key.conversation(token.as_str()), message),
+                    _ => true,
+                });
+                (!posting.posted.is_empty()).then_some(AccountEvent::Post(posting))
+            }
+            (event, _, _) => Some(event),
+        });
         for event in events {
             list_changed |= matches!(event, AccountEvent::ListUpdated { .. });
             // The banner goes: the server answers again after it could not be reached.
@@ -1967,7 +1989,34 @@ impl AccountDriver {
             self.threads_changed(&token);
         }
         self.run_lane(intent.action.lane());
+        self.read_other_copies(&intent);
         intent.id
+    }
+
+    /// A read of a federated pair's copy reads its other copies too (`store::pairs`), as far as each has not read
+    /// that far: one conversation, read once. Message ids are the host's on every copy, so the marker is the same id.
+    /// A copy whose server keeps no read marker (no `chat-read-marker`) is left. With no lock held: it asks the app's
+    /// store, which reads every account's list.
+    fn read_other_copies(&self, intent: &Intent) {
+        let Action::MarkRead { conversation, up_to } = &intent.action else { return };
+        if matches!(intent.origin, Origin::Consequence { rule: ConsequenceRule::ReadPairedCopy, .. }) {
+            return;
+        }
+        let app = self.inner.app.clone();
+        for other in app.pairs().others(conversation) {
+            let Some(driver) = app.account(&other.account) else { continue };
+            let behind = driver.conversation(&other.token).is_some_and(|copy| copy.last_read_message < *up_to);
+            if behind && driver.keeps_read_marker() {
+                driver.act(Origin::Consequence { of: Some(intent.id), rule: ConsequenceRule::ReadPairedCopy }, Action::MarkRead { conversation: other, up_to: *up_to });
+            }
+        }
+    }
+
+    /// Whether the account's server keeps a read marker (`chat-read-marker`), which Talk 25 keeps in a federated
+    /// conversation too (it is not among its `features-local`).
+    fn keeps_read_marker(&self) -> bool {
+        let state = self.state();
+        state.session.as_ref().and_then(|session| session.capabilities.talk.as_ref()).is_some_and(|talk| talk.has("chat-read-marker"))
     }
 
     /// Sends the intents of one lane, one at a time, in order, until none waits there. A conversation's messages lane
@@ -2840,12 +2889,13 @@ impl AccountDriver {
     /// account's status, read now) and whether it waits behind this client's call.
     pub fn take_calls(&self) -> CallsChanges {
         let alerting = self.inner.platform.alerting();
+        let quiet = self.quiet_tokens();
         let mut state = self.state();
         let status = state.own_status;
         let account = state_key(&state).unwrap_or_else(|| AccountKey::from_kept(""));
         let manager = self.app_calls();
         let State { calls_feed, rings, .. } = &mut *state;
-        calls_feed.take(rings, |conversation| (alerting.rings(status, conversation.is_important), manager.ring_look(&account.conversation(&conversation.token)) != RingLook::Ring))
+        calls_feed.take(rings, &quiet, |conversation| (alerting.rings(status, conversation.is_important), manager.ring_look(&account.conversation(&conversation.token)) != RingLook::Ring))
     }
 
     /// The missed call of a call that rang out is done with (opened from its notification, which the desktop takes
@@ -2859,9 +2909,13 @@ impl AccountDriver {
         self.state().rings.missed_goes_on(token)
     }
 
-    /// The conversations whose calls ring.
+    /// The conversations whose calls ring, but a federated pair's quiet copies (`store::pairs`): its shown copy
+    /// rings for it.
     pub fn ringing(&self) -> Vec<String> {
-        self.state().rings.ringing()
+        let quiet = self.quiet_tokens();
+        let mut ringing = self.state().rings.ringing();
+        ringing.retain(|token| !quiet.contains(token));
+        ringing
     }
 
     // This client's call.

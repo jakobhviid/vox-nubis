@@ -867,6 +867,13 @@ impl ConversationView {
         self.account.own()
     }
 
+    /// The label of one's other account a message is from, as a federated actor here (`Own::other_account`): one's
+    /// own message, drawn on the trailing side with the label it was sent as. None for this account's own.
+    pub fn other_identity(&self, message: &Message) -> Option<String> {
+        let account = self.own().other_account(message)?;
+        Some(self.window.upgrade()?.account_name(&account))
+    }
+
     /// A toast in the window the view is in: over the panel in the call window.
     pub fn toast(&self, text: &str) {
         match &self.panel {
@@ -1509,6 +1516,20 @@ impl ConversationView {
             }
             menu.append_section(None, &section);
         }
+        // A federated pair (`store::pairs`): which of one's accounts the conversation is read and written as.
+        if let (Some(window), Some(key)) = (self.window.upgrade(), self.account.key(&self.token)) {
+            if let Some(pair) = window.app.pairs().of_copy(&key) {
+                let section = gio::Menu::new();
+                for copy in &pair.copies {
+                    let item = gio::MenuItem::new(Some(&window.account_name(&copy.account)), None);
+                    item.set_action_and_target_value(Some("conversation.read-as"), Some(&copy.id().to_variant()));
+                    section.append_item(&item);
+                }
+                // Translators: the heading of the conversation menu's choice of account, where two of one's accounts
+                // take part in the conversation: the one chosen shows it and sends as itself.
+                menu.append_section(Some(tr("Read and Write As")), &section);
+            }
+        }
         let menu_button = gtk::MenuButton::builder().icon_name("view-more-symbolic").menu_model(&menu).tooltip_text(tr("Conversation Menu")).build();
         header.pack_end(&menu_button);
         header.pack_end(&details_button);
@@ -1569,6 +1590,20 @@ impl ConversationView {
 
     fn add_actions(self: &Rc<Self>) {
         let group = gio::SimpleActionGroup::new();
+        // The copy of a federated pair to read and write as: this one, until another is chosen (`Window::read_as`).
+        let here = self.account.key(&self.token).map(|key| key.id()).unwrap_or_default();
+        let read_as = gio::SimpleAction::new_stateful("read-as", Some(glib::VariantTy::STRING), &here.to_variant());
+        read_as.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, chosen| {
+                let Some(key) = chosen.and_then(|chosen| chosen.get::<String>()).and_then(|chosen| vox_core::store::ConversationKey::from_id(&chosen)) else { return };
+                if let Some(window) = this.window.upgrade() {
+                    window.read_as(&key);
+                }
+            }
+        ));
+        group.add_action(&read_as);
         let unread = gio::SimpleAction::new("mark-unread", None);
         unread.connect_activate(glib::clone!(
             #[weak(rename_to = this)]

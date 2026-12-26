@@ -90,6 +90,7 @@ impl VoxApp {
         let palette = crate::palette::PaletteShared::open(&files.paths().data);
         let store = AppStore::new();
         store.set_in_call_for_all(settings.get().in_call_for_all);
+        store.set_pair_choices(settings.get().pair_choices());
         Arc::new(Self {
             store,
             files,
@@ -181,6 +182,36 @@ impl VoxApp {
         self.store.wake_lists();
     }
 
+    /// A federated pair's copies (`vox_core::store::pairs`), for the conversation menu's Read and Write As: each
+    /// copy as Swift names it, by its account's name, the one shown chosen. Empty where `named` is in no pair.
+    pub fn read_as_choices(&self, named: String) -> Vec<ReadAsChoice> {
+        let Some(key) = self.key_of(&named) else { return Vec::new() };
+        let pairs = self.store.pairs();
+        let Some(pair) = pairs.of_copy(&key) else { return Vec::new() };
+        let accounts = self.files.accounts();
+        let labels = core_accounts::labels(&accounts, &self.settings.get().accounts);
+        let shown = pair.chosen_or_first().clone();
+        pair.copies
+            .iter()
+            .map(|copy| {
+                let label = labels.of(&copy.account).text;
+                let name = if label.is_empty() { accounts.iter().find(|account| account.key() == copy.account.as_str()).map_or_else(|| copy.account.to_string(), |account| account.display_name.clone()) } else { label };
+                ReadAsChoice { named: self.named(copy), name, chosen: *copy == shown }
+            })
+            .collect()
+    }
+
+    /// Read and Write As: the copy `named` shows its pair's conversation from now on, in the list and the window, and
+    /// what is written there goes as its account; kept in `settings.json` (`pairs`). Whether it was a pair's copy.
+    pub fn read_as(&self, named: String) -> bool {
+        let Some(key) = self.key_of(&named) else { return false };
+        let Some((origin, account)) = self.store.choose_copy(&key) else { return false };
+        self.settings.change(|settings| {
+            settings.pairs.insert(origin, account.to_string());
+        });
+        true
+    }
+
     /// The account New Conversation starts as: the filter's, else the one last started from, else the first
     /// (`vox_core::accounts::starting_account`).
     pub fn starting_account(&self) -> Option<String> {
@@ -243,6 +274,22 @@ impl VoxApp {
     pub(crate) fn named(&self, key: &ConversationKey) -> String {
         if self.primary().as_ref() == Some(&key.account) { key.token.clone() } else { key.id() }
     }
+
+    /// The conversation Swift names `named`: another account's by its id, the primary's by its token.
+    pub(crate) fn key_of(&self, named: &str) -> Option<ConversationKey> {
+        ConversationKey::from_id(named).or_else(|| Some(self.primary()?.conversation(named)))
+    }
+}
+
+/// One of a federated pair's copies, as the conversation menu's Read and Write As offers it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ReadAsChoice {
+    /// The copy, as Swift names a conversation (module docs).
+    pub named: String,
+    /// Its account's label, or name where it has none.
+    pub name: String,
+    /// The copy that shows now.
+    pub chosen: bool,
 }
 
 /// The label colours in the order they are offered, with their names.

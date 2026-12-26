@@ -438,6 +438,13 @@ impl ConversationList {
         self.by_token.insert(conversation.token.clone(), conversation);
     }
 
+    /// The list without the conversations of `tokens` (a federated pair's quiet copies, `store::pairs`).
+    pub fn without(&self, tokens: &std::collections::HashSet<String>) -> Self {
+        let mut list = self.clone();
+        list.by_token.retain(|token, _| !tokens.contains(token));
+        list
+    }
+
     pub fn remove(&mut self, token: &str) -> Option<Conversation> {
         self.by_token.remove(token)
     }
