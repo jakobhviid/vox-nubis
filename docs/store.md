@@ -1465,10 +1465,12 @@ user, as the analysis did.
   `a_failed_fetch_is_said_and_what_was_known_stays`; `a_rename_shows_at_once_and_the_answer_is_the_servers_word`;
   `a_refused_rename_shows_the_servers_title_again`; `a_level_shows_at_once_and_a_newer_one_wins`;
   `the_timeline_moves_a_thread_up_and_a_page_takes_its_messages`; `the_caches_runs_seed_a_page_and_fetch_nothing`;
+  `a_page_wanted_after_the_timeline_came_shows_what_it_held`;
   against a fake server, `a_rename_and_a_level_show_at_once_and_a_refusal_shows_the_servers_title_again` and
   `a_start_without_the_server_shows_the_threads_as_last_kept`.
 - **As built** (what the design left open, decided as its reasoning points):
-  - *One `Held` per conversation while a view wants its threads* (`store::threads::Threads`): the list as the server
+  - *One `Held` per conversation a view wants the threads of or a timeline shows* (`store::threads::Threads`), so a
+    list or page wanted after the timeline came starts from what it holds: the list as the server
     last gave it (`threads::ThreadList`, the 50 with the newest activity), whether it is the cache's or this run's,
     one fetch at a time with another after it where one was wanted meanwhile (only its answer shows), and the pages
     of the threads a pane shows. Views draw `ThreadsView` and `ThreadPage` and hear `ConversationEvent::Threads`

@@ -394,7 +394,9 @@ impl Threads {
     /// as the timeline holds them. Returns whether what shows changed, and the threads whose newest page is to be
     /// fetched again (a message of theirs came or changed; not for the cache's runs).
     pub fn timeline(&mut self, token: &str, held_messages: &[&Message], cached: bool) -> (bool, Vec<i64>) {
-        let Some(held) = self.by_token.get_mut(token) else { return (false, Vec::new()) };
+        // Held whether or not a view wants the threads yet: a page or the list wanted after the timeline came (the
+        // Mac's Threads popover, opened later) starts from what it holds, as one wanted before it does.
+        let held = self.by_token.entry(token.to_string()).or_default();
         let mut sorted: Vec<&Message> = held_messages.to_vec();
         sorted.sort_by_key(|message| message.id);
         let mut changed = false;
@@ -741,5 +743,13 @@ mod tests {
         assert!(fetch.is_empty());
         threads.want_page("t", 10);
         assert_eq!(threads.page("t", 10).unwrap().messages.len(), 1);
+    }
+
+    #[test]
+    fn a_page_wanted_after_the_timeline_came_shows_what_it_held() {
+        let mut threads = Threads::default();
+        threads.timeline("t", &[&reply(30, 10, 1)], false);
+        threads.want_page("t", 10);
+        assert_eq!(threads.page("t", 10).unwrap().messages.len(), 1, "the server cannot be reached: the timeline's messages show");
     }
 }
