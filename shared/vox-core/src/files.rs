@@ -509,6 +509,34 @@ impl AccountFiles {
         Self::write(disk, &key, &batch)
     }
 
+    /// What was seen of each conversation's threads, kept while a reply is not seen (`store::read::Kept`, the
+    /// `thread_seen` table): nothing in a run kept to the files, where it lasts the run.
+    pub fn kept_reads(&self, account: &str) -> HashMap<String, crate::store::read::Kept> {
+        let Some((disk, key)) = self.disk(account) else { return HashMap::new() };
+        match disk.rows(&key, Table::ThreadSeen) {
+            Ok(rows) => rows.into_iter().filter_map(|row| Some((row.token, serde_json::from_str(&row.row).ok()?))).collect(),
+            Err(error) => {
+                log::warn!("what was seen of the threads was not read: {error}");
+                HashMap::new()
+            }
+        }
+    }
+
+    /// Keeps what changed of the read state and drops what is no longer kept, in one batch, only while the account is
+    /// kept: nothing in a run kept to the files.
+    pub fn keep_reads(&self, account: &str, changed: &[(String, crate::store::read::Kept)], gone: &[String]) -> std::io::Result<()> {
+        if !self.keeps(account) {
+            return Ok(());
+        }
+        let Some((disk, key)) = self.disk(account) else { return Ok(()) };
+        let mut batch: Vec<Write> = changed
+            .iter()
+            .map(|(token, kept)| Write::Put { table: Table::ThreadSeen, row: Row::new(token, 0, serde_json::to_string(kept).expect("serialisable")) })
+            .collect();
+        batch.extend(gone.iter().map(|token| Write::Remove { table: Table::ThreadSeen, token: token.clone(), item: 0 }));
+        Self::write(disk, &key, &batch)
+    }
+
     /// The cached messages holding every word of `text` (`palette::messages::query_words`), newest first, by
     /// conversation: never a sensitive conversation's. Nothing in a run kept to the files.
     pub fn search_cached(&self, account: &str, text: &str, limit: usize) -> Vec<(String, Message)> {

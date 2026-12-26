@@ -14,9 +14,9 @@
 //! for all of them, each view with its own handle ([`ConversationDriver::join`], [`OpenConversations`]), and
 //! `crate::views` decides who hears what and keeps the draft and the "New Messages" line they share.
 //!
-//! **What stays the platform's:** what is on screen, and so what has been seen (the read marker's
-//! [`crate::timeline::ReadMarker`] is kept by the view, which sends [`Command::MarkRead`]); where the view scrolls; the
-//! "New Messages" line's place; files as the platform's own references ([`FileReferences`]) and what it makes of a
+//! **What stays the platform's:** what is on screen, and so what has been seen, which each view tells the account's
+//! driver (`AccountDriver::saw`: the read state is the store's, one for every view, `store::read`); where the view
+//! scrolls; the "New Messages" line's place; files as the platform's own references ([`FileReferences`]) and what it makes of a
 //! picture before it is sent ([`ConversationPlatform::prepare_file`]).
 
 use talk_api::IntentTicket;
@@ -63,12 +63,6 @@ pub enum Command {
     Delete { id: i64 },
     React { id: i64, emoji: String },
     Pin { id: i64, pinned: bool },
-    /// The person has seen the messages up to this one (PRINCIPLES.md, 2).
-    MarkRead { up_to: i64 },
-    /// Mark Unread from Here: the read marker goes back to before this message.
-    MarkUnreadFrom { id: i64 },
-    /// Undo after Mark Unread from Here: the read marker goes back to where it was.
-    MoveReadMarker { to: i64 },
     Retry { reference_id: String },
     Discard { reference_id: String },
     /// Edit on a pending or failed message: it comes out of the outbox into the composer, if it has not left.
@@ -88,6 +82,8 @@ pub struct Snapshot {
     pub items: Vec<Item>,
     pub has_older: bool,
     pub last_common_read: Option<i64>,
+    /// The newest message the server gave (`Timeline::read_to`), for the read state: none before it gave anything.
+    pub read_to: Option<i64>,
     /// The answer to [`Command::FillGap`]: the view keeps the person's place as the page comes in beside the gap.
     pub filled_gap: bool,
     /// The runs as last seen, from the cache, shown while the server's come (the first snapshot only).
@@ -95,7 +91,7 @@ pub struct Snapshot {
 }
 
 fn snapshot(timeline: &Timeline) -> Snapshot {
-    Snapshot { items: items_of(timeline), has_older: timeline.has_older(), last_common_read: timeline.last_common_read(), filled_gap: false, cached: false }
+    Snapshot { items: items_of(timeline), has_older: timeline.has_older(), last_common_read: timeline.last_common_read(), read_to: timeline.read_to(), filled_gap: false, cached: false }
 }
 
 /// What the driver tells the platform.
@@ -118,13 +114,12 @@ pub enum ConversationEvent {
     Changed(Box<Conversation>),
     /// A change the server took, said in passing.
     Done(&'static str),
-    /// The server took a read marker.
+    /// Writing in the conversation read it: the server took this read marker (the platform tells the account's
+    /// driver, `AccountDriver::read_by_writing`).
     Read { marker: i64 },
-    /// The server took the marker Mark Unread from Here put back, and has the conversation so after (with
-    /// `federation-v1`).
-    MarkedUnread { marker: i64, conversation: Option<Box<Conversation>> },
-    /// Mark Unread from Here failed (a problem says why): the view takes it back.
-    MarkUnreadFailed,
+    /// The conversation's read state in the store changed (what was seen, the marker, a thread's replies, from any
+    /// view or another device): the views draw it again from `AccountDriver::reading`.
+    ReadChanged,
     /// The server refused the credential: the driver stopped.
     SignedOut,
     /// The conversation is gone: deleted, or the account removed from it.
@@ -354,7 +349,6 @@ impl ConversationDriver {
             commands: receiver,
             platform: views.clone(),
             asker: None,
-            read_told: std::sync::atomic::AtomicI64::new(i64::MIN),
             files,
             cursor: cursor.clone(),
             store: account_files,
@@ -556,6 +550,14 @@ impl OpenConversations {
         driver
     }
 
+    /// The read state of `token` changed in the store: every view of it hears (`ConversationEvent::ReadChanged`).
+    pub fn read_changed(&self, token: &str) {
+        let inner = lock(&self.open).get(token).and_then(Weak::upgrade);
+        if let Some(inner) = inner.filter(|inner| inner.alive.load(Ordering::Relaxed)) {
+            inner.views.tell(ConversationEvent::ReadChanged, None);
+        }
+    }
+
     /// Whether `token` is open in a view now.
     pub fn is_open(&self, token: &str) -> bool {
         lock(&self.open).get(token).and_then(Weak::upgrade).is_some_and(|inner| inner.alive.load(Ordering::Relaxed))
@@ -600,9 +602,6 @@ struct CommandTask {
     platform: Arc<Views>,
     /// The view whose command is being done, which hears its answers.
     asker: Option<ViewId>,
-    /// The newest read marker the server took from here (`i64::MIN` before any), so the same mark from two views
-    /// goes once.
-    read_told: std::sync::atomic::AtomicI64,
     files: Arc<dyn FileReferences>,
     /// The newest message seen and the common read, for the waiting task.
     cursor: Arc<Mutex<(Option<i64>, Option<i64>)>>,
@@ -647,9 +646,6 @@ impl CommandTask {
     }
 
     fn tell(&self, event: ConversationEvent) {
-        if let ConversationEvent::Read { marker } | ConversationEvent::MarkedUnread { marker, .. } = &event {
-            self.read_told.store(*marker, Ordering::Relaxed);
-        }
         self.platform.tell(event, self.asker);
     }
 
@@ -1046,45 +1042,6 @@ impl CommandTask {
                     self.tell(ConversationEvent::Done(if pinned { tr("Pinned for everyone") } else { tr("Unpinned") }));
                 }
                 result.map(|_| ()).map_err(|error| Failure::of(if pinned { Action::Pin } else { Action::Unpin }, &error))
-            }
-            // Marked already, from this view or another: not again; the view hears the marker the server has, so it
-            // stops asking.
-            Command::MarkRead { up_to } if up_to <= self.read_told.load(Ordering::Relaxed) => {
-                *changed = false;
-                self.tell(ConversationEvent::Read { marker: self.read_told.load(Ordering::Relaxed) });
-                Ok(())
-            }
-            Command::MarkRead { up_to } => {
-                *changed = false;
-                // Nothing from the server yet (a cached view): nothing to mark. A failure is not said: the view asks
-                // again with what is seen next.
-                if let Ok(Some(marker)) = self.chat.mark_read_up_to(up_to).await {
-                    self.tell(ConversationEvent::Read { marker });
-                }
-                Ok(())
-            }
-            Command::MarkUnreadFrom { id } => {
-                *changed = false;
-                match self.chat.mark_unread_from(id).await {
-                    Ok(Some((marker, conversation))) => {
-                        self.tell(ConversationEvent::MarkedUnread { marker, conversation: conversation.map(Box::new) });
-                        Ok(())
-                    }
-                    failed => {
-                        self.tell(ConversationEvent::MarkUnreadFailed);
-                        Err(failed.err().map_or_else(|| Failure::from(tr("The message is gone from the conversation").to_string()), |error| Failure::of(Action::MarkUnread, &error)))
-                    }
-                }
-            }
-            Command::MoveReadMarker { to } => {
-                *changed = false;
-                match self.chat.move_read_marker(to).await {
-                    Ok(_) => {
-                        self.tell(ConversationEvent::Read { marker: to });
-                        Ok(())
-                    }
-                    Err(error) => Err(Failure::of(Action::MarkUnread, &error)),
-                }
             }
             Command::Retry { reference_id } => {
                 self.chat.timeline_mut().retry(&reference_id);

@@ -526,23 +526,11 @@ impl Timeline {
         self.last_common_read.is_some_and(|read| message_id <= read)
     }
 
-    /// The read marker to send once the person has seen up to message `seen` (PRINCIPLES.md, 2): `seen` itself while
-    /// newer messages are shown below it, and the newest the server gave once the newest shown is seen, so messages
-    /// the timeline does not show (reactions, edits) are read with it, and never behind one's own sent message
-    /// ([`Timeline::read_marker`]). `None` before the server has given anything.
-    pub fn read_marker_for(&self, seen: i64) -> Option<i64> {
+    /// The newest message the server gave, for the read marker (`store::read::Held`): [`Timeline::read_marker`] once
+    /// the server has given anything, `None` before (a cached view has nothing to mark).
+    pub fn read_to(&self) -> Option<i64> {
         self.newest_seen?;
-        let newest = self.read_marker()?;
-        let newest_shown = self.messages.keys().next_back().copied().unwrap_or(0);
-        Some(if seen >= newest_shown { newest } else { seen.min(newest) })
-    }
-
-    /// Where the read marker goes when the person marks the conversation unread from message `id` (Mark Unread from
-    /// Here): the message the timeline holds before it, or the id just below it when none is loaded before it (Talk
-    /// counts what comes after the marker by id, and takes any id up to the newest). `None` for a message it does not
-    /// hold.
-    pub fn marker_before(&self, id: i64) -> Option<i64> {
-        self.messages.contains_key(&id).then(|| self.messages.range(..id).next_back().map_or(id - 1, |(before, _)| *before))
+        self.read_marker()
     }
 
     /// How many messages after `after` someone else wrote: what the person has not seen yet. One's own messages and
@@ -891,8 +879,8 @@ pub fn offers_unread_from_here(message: &Message, own_user: &str) -> bool {
 }
 
 /// What the person has seen of a conversation, and what the server was told (PRINCIPLES.md, 2): the marker moves
-/// forward only as far as the person has looked. The app says what came into view ([`ReadMarker::see`]); the marker
-/// to send is what was seen and not yet confirmed.
+/// forward only as far as the person has looked. The store keeps one per open conversation (`store::read`), which the
+/// views tell what came into view ([`ReadMarker::see`]); the marker to send is what was seen and not yet confirmed.
 ///
 /// The person may put it back themselves (Mark Unread from Here, [`ReadMarker::hold`]). Then it is held where they
 /// put it, as Slack holds it: what is on screen, and what arrives and is seen, does not read the conversation again
@@ -945,6 +933,11 @@ impl ReadMarker {
 
     pub fn seen(&self) -> i64 {
         self.seen
+    }
+
+    /// The marker the server took last, as far as this knows.
+    pub fn confirmed_marker(&self) -> i64 {
+        self.confirmed
     }
 
     /// What to send: the newest seen, while the server has an older marker and the person has not held it back.
@@ -1154,10 +1147,11 @@ pub(crate) mod tests {
         let mut theirs = message(30, "c");
         theirs.actor_id = "bob".into();
         timeline.apply_new(page(vec![message(10, "a"), message(20, "b"), theirs.clone()], None));
-        assert_eq!(timeline.marker_before(30), Some(20));
+        let held = crate::store::read::Held::of(&crate::rows::items_of(&timeline), "alice", timeline.read_to());
+        assert_eq!(held.marker_before(30), Some(20));
         // The oldest loaded: the id below it, as Talk counts by id.
-        assert_eq!(timeline.marker_before(10), Some(9));
-        assert_eq!(timeline.marker_before(25), None);
+        assert_eq!(held.marker_before(10), Some(9));
+        assert_eq!(held.marker_before(25), None);
         // Offered on others' messages only, not deleted ones or system messages.
         assert!(offers_unread_from_here(&theirs, "alice"));
         assert!(!offers_unread_from_here(&message(20, "b"), "alice"));
@@ -1172,14 +1166,15 @@ pub(crate) mod tests {
     #[test]
     fn the_marker_sent_is_what_was_seen() {
         let mut timeline = Timeline::new();
-        assert_eq!(timeline.read_marker_for(5), None);
+        let held = |timeline: &Timeline| crate::store::read::Held::of(&crate::rows::items_of(timeline), "alice", timeline.read_to());
+        assert_eq!(held(&timeline).marker_for(5), None);
         let mut others = message(30, "c");
         others.actor_id = "bob".into();
         // 40 is a reaction, which the timeline does not show.
         timeline.apply_new(page(vec![message(10, "a"), message(20, "b"), others, system(40, "reaction", None)], None));
         // Seen up to 20 with 30 below: 20. The newest shown seen: the newest given, past what is not shown.
-        assert_eq!(timeline.read_marker_for(20), Some(20));
-        assert_eq!(timeline.read_marker_for(30), Some(40));
+        assert_eq!(held(&timeline).marker_for(20), Some(20));
+        assert_eq!(held(&timeline).marker_for(30), Some(40));
         // Only others' messages count as unread.
         assert_eq!(timeline.unread_after(10, "alice"), 1);
         assert_eq!(timeline.unread_after(30, "alice"), 0);
@@ -1296,7 +1291,7 @@ pub(crate) mod tests {
         // What came after the cache was written is not known: the newest run holds up to its newest message.
         assert_eq!(restored.gaps(), vec![Gap { after: 43, before: 91 }]);
         assert_eq!((restored.older_offset(), restored.has_older(), restored.newest_seen()), (Some(38), true, None));
-        assert_eq!(restored.read_marker_for(100), None, "nothing from the server yet: nothing to mark");
+        assert_eq!(restored.read_to(), None, "nothing from the server yet: nothing to mark");
         // A gap from the cache fills from the server as any.
         let mut filling = restored.clone();
         filling.apply_gap(page(ascending(44..=53), Some(53)), Gap { after: 43, before: 91 }, GapEdge::Older, 10);
@@ -1541,7 +1536,7 @@ pub(crate) mod tests {
         timeline.apply_message(message(61, "mine"));
         assert_eq!(timeline.newest_seen(), Some(60));
         assert_eq!(timeline.read_marker(), Some(61));
-        assert_eq!(timeline.read_marker_for(61), Some(61));
+        assert_eq!(crate::store::read::Held::of(&crate::rows::items_of(&timeline), "alice", timeline.read_to()).marker_for(61), Some(61));
         // Hidden messages seen while waiting (a reaction) move it on too.
         timeline.apply_new(page(vec![], Some(63)));
         assert_eq!(timeline.read_marker(), Some(63));

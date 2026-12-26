@@ -191,7 +191,8 @@ enum Step {
     Beside(Option<String>),
     InUse(bool),
     Network(bool),
-    ThreadsUnread(String, u32),
+    /// A thread's own view showed it up to a reply: seen, which writes nothing by itself.
+    SawThread(String, i64),
     /// The heartbeat's timer.
     Beat,
 }
@@ -277,7 +278,8 @@ impl Replay {
             Step::Notifications | Step::PushNotification => driver.fetch_notifications(),
             Step::Newest(token) => {
                 if let Some(message) = self.message(token) {
-                    driver.timeline_held(token, [&message], false);
+                    let newest = Some(message.id);
+                    driver.timeline_held(token, &[crate::rows::Item::Message(Box::new(message))], newest, false);
                 }
             }
             Step::Feed => {
@@ -288,7 +290,7 @@ impl Replay {
             Step::Beside(token) => drop(driver.set_beside(token.as_deref())),
             Step::InUse(in_use) => driver.set_in_use(*in_use),
             Step::Network(up) => driver.network_changed(*up),
-            Step::ThreadsUnread(token, replies) => drop(driver.threads_unread(token, *replies)),
+            Step::SawThread(token, reply) => drop(driver.saw_thread(token, 1, *reply)),
             Step::Beat => driver.beat(),
         }
         self.quiet().await;
@@ -385,7 +387,7 @@ fn fixed_trace() -> Vec<Step> {
         Step::Server(ReadOnly { token: token("b") }),
         Step::Newest(token("b")),
         Step::Feed,
-        Step::ThreadsUnread(token("b"), 2),
+        Step::SawThread(token("b"), 2),
         Step::Server(Call { token: token("c"), on: true }),
         Step::List,
         Step::Beside(Some(token("c"))),
@@ -452,7 +454,7 @@ fn random_trace(seed: u64, length: usize) -> Vec<Step> {
                 15 => Step::Open(yes.then_some(token)),
                 16 => Step::Beside(yes.then_some(token)),
                 17 => Step::InUse(yes),
-                18 => Step::ThreadsUnread(token, random.below(3) as u32),
+                18 => Step::SawThread(token, random.below(3) as i64),
                 _ => {
                     if yes {
                         Step::Beat

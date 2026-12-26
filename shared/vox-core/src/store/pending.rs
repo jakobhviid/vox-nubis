@@ -177,6 +177,11 @@ impl Attendee {
         }
     }
 
+    /// A field no longer pending, whatever its intent: the person moved the read marker by hand since.
+    pub fn drop(&mut self, field: AttendeeField) {
+        self.fields.remove(&field);
+    }
+
     /// Whether any field is still pending.
     pub fn is_empty(&self) -> bool {
         self.fields.is_empty()

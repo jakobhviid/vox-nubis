@@ -713,8 +713,8 @@ What every app does with a conversation, as `vox-core` decides it. The apps' own
 ### The read marker
 
 History and waiting never move the read marker or mark notifications read. The app moves the marker as far as the
-person has seen (`vox_core::timeline::ReadMarker`), and only forward, unless the person puts it back (Mark Unread
-from Here, below):
+person has seen (`vox_core::timeline::ReadMarker`, one per conversation in the store, whichever window shows it), and
+only forward, unless the person puts it back (Mark Unread from Here, below):
 
 - Only while the window is the active one and the conversation shows. At the foot of the timeline every message is
   seen; scrolled up, the newest message whose row's foot is on screen (or whose row fills it).
@@ -724,27 +724,32 @@ from Here, below):
   messages under it, and what is below the view is not read until it is seen. It gets there in two steps: the line
   scrolled into view (at the view's foot, where nothing unread shows), then to the top once it is laid out.
 - The marker sent is the newest message seen, or, once the newest shown message is seen, the newest the server gave,
-  so hidden system messages after it are read too (`Timeline::read_marker_for`), and never one behind a message of
-  one's own just sent (`Timeline::read_marker`), so one's own messages never count as unread. It goes half a second after it
-  settles, one request for a scroll rather than one per row; a failed one is sent again with what is seen next.
+  so hidden system messages after it are read too (`store::read::Held::marker_for`), and never one behind a message
+  of one's own just sent (`Timeline::read_marker`), so one's own messages never count as unread. It goes half a
+  second after it settles, one request for a scroll rather than one per row; a failed one, or one seen while the
+  connection was gone, is sent again once the server answers the next list. Nothing is sent from the cached messages
+  alone, before the server gave the timeline anything.
 - Sending a message reads the whole conversation, as the timeline jumps to its foot.
 - **Mark Unread from Here,** in a message's menu, puts the marker on the message before it (the one the timeline
-  holds before it, or the id below it when it is the oldest loaded: `Timeline::marker_before`). The "New Messages"
+  holds before it, or the id below it when it is the oldest loaded: `store::read::Held::marker_before`). The "New Messages"
   line moves to the message at once, the conversation's row shows the count the server answers (with
   `federation-v1`; else the list is fetched again), without a notification, and a toast says "Marked unread", with
   Undo, which puts the marker back where the server had it. The message and those after it stay unread while they
   are on screen: scrolling, jumping to the newest and new messages seen do not read the conversation again until the
   person leaves it and comes back (another conversation opened and this one again, or, in a narrow window, back to
-  the list and in again), or writes in it (`ReadMarker::hold`). Coming back, the timeline opens at the line as for
+  the list and in again), or writes in it (`ReadMarker::hold`). The hold is the conversation's: the call's chat beside
+  it does not read it either. Coming back, the timeline opens at the line as for
   any unread conversation. It is offered on others' messages only: the line goes before a message someone else
   wrote, and one's own messages are not counted unread in the timeline. If the server refuses, the line and the
   marker stay as they were, and the error is said.
 
 Talk puts the marker on the newest shown message at or before the one given, as hidden system messages (edits,
 reactions, deletions) do not count; any id up to that it takes as given, behind where the marker was too, and its
-unread count is the messages after the marker (one's own included, system messages not). Each time the server takes a marker, the conversation list's count for the open conversation is what the timeline
-still has unread after it (messages from others), until the server's list has taken the marker or has messages the
-timeline has not.
+unread count is the messages after the marker (one's own included, system messages not). While the server has not
+taken a marker yet, the conversation list's count for the open conversation is what the timeline still has unread
+after it (messages from others), until the server's list has taken the marker or has messages the timeline has not.
+A marker moved on another device, seen in any list or fetch, takes the notifications about the messages it passed
+off this desktop at once (not a reaction's or a call's), and the open conversation's marker follows it.
 
 ### Pinned messages
 
@@ -789,16 +794,17 @@ nothing else would go; a drag says it as it drops.
   thread from it loads the first message and opens the thread there. In a thread, no message quotes the thread's
   first message, which Talk makes every reply's parent.
 - **A thread's reply is read when it is seen:** its summary on screen, or the thread view open in the window in
-  front. Talk has one read marker per conversation, and the replies' marks are the app's own
-  (`vox_core::threads::Seen`). Seeing a summary moves the marker no further than the thread's first message
+  front, in either window showing the conversation. Talk has one read marker per conversation, and the replies' marks
+  are the app's own (`vox_core::threads::Seen`, one per conversation). Seeing a summary moves the marker no further than the thread's first message
   (`ThreadItem::reads`), so main messages under it not seen stay unread; the thread view does not move it. A main
   message read does move it past a reply folded into a summary further up and not seen, as holding it back would
-  leave the main messages unread on every device: the reply's own mark holds here while the conversation is open.
+  leave the main messages unread on every device: the reply's own mark holds here.
   While a thread has replies not seen and its summary is off screen, the conversation says so at its foot ("New
   reply in Release date", "New replies in 2 threads"); going there opens the newest such thread in place. The
-  conversation's row counts those replies while it is open (the main window's view counts them; the call's chat
-  leaves the row to it), and the Threads list marks their threads. Opened again, after a restart, or on another
-  device, Talk's marker decides.
+  conversation's row counts those replies, and the toolbar's Threads button (the Mac) and the details' Threads row
+  (Linux) count them, and the Threads list marks their threads. A reply passed by the marker and not seen stays new
+  after the conversation closes and after a restart (kept on disk while it is unseen), until it is seen, or the
+  marker moved on another device, whose read reads the threads too.
 - Following a thread (Default, the conversation's level; All Messages; Mentions Only; Off) is set on the thread
   itself, from the thread view, and is the server's: it decides what notifies on every client. Talk 25 notifies a
   thread set to Off or Mentions Only anyway where the conversation's own level is Default and the server's default

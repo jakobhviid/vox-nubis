@@ -67,8 +67,8 @@ memory up to 10 minutes; attendee changes shown at once; the feed as a wake and 
 3.0; sensitive conversations cached but out of search and agents; Linux's cached list built in stage 2 for both apps;
 the non-person writes as listed; rings from the call notification, Decline local; a federated pair's row chosen per
 pair; messages of a conversation unopened for 90 days dropped from the cache). Stages 0 (the groundwork), 1 (the
-list and archive state) and 2 (one persistence layer) are in (ARCHITECTURE.md, "The store"); stage 3, read state and
-threads, is next. Where this section and the design differ,
+list and archive state), 2 (one persistence layer) and 3 (read state and threads) are in (ARCHITECTURE.md, "The
+store"); stage 4a, the apps' derived state, is next. Where this section and the design differ,
 the design is the later word: Client Push names no conversation (only the notifications list's diff does), and the 30
 s list poll stays with Client Push too.
 - **Left open by stages 0 and 1, for the stages that follow:**
@@ -112,8 +112,8 @@ s list poll stays with Client Push too.
     may be lost (it is fetched again). Drafts, the outbox, places and layouts are written as they change.
   - *No list cursor is kept:* the first list after a start is a full one. Keeping the cursor would make it
     incremental, at the risk of trusting a stale one.
-  - *Tables made for later stages,* written by nothing yet: `thread_seen` and `threads` (stage 3), `agent_log` (MCP's
-    log, kept in memory meanwhile). The intents' queue holds the outbox; D5's pending intents join it in 4a.
+  - *Tables made for later stages,* written by nothing yet: `threads` (stage 3 left the threads' list out, below),
+    `agent_log` (MCP's log, kept in memory meanwhile). Stage 3 writes `thread_seen`. The intents' queue holds the outbox; D5's pending intents join it in 4a.
   - *Drafts are written on the caller's thread,* as their files were (a small transaction); batching them with the
     list is open if it shows in a profile.
   - *A conversation picked before the first connection* does not show its cached messages: Linux opens nothing until
@@ -125,6 +125,18 @@ s list poll stays with Client Push too.
     its `.migrated` copy replaces the earlier one (the database already held what that one had).
   - *Not checked in the lab yet:* the Mac's message scheduled here and posted while the app was closed
     (docs/parity.md).
+- **Left open by stage 3** (`docs/store.md`, 11, stage 3's "As built"):
+  - *The threads' list, a thread's messages and replies are not the store's yet:* stage 3 as the design writes it
+    moves the read state and the counts; the Threads list and the thread pane fetch as before, and the `threads`
+    table stays unwritten. A reply in a thread is a send (stage 4a); renaming a thread and its level are direct
+    writes with the person's ticket, not intents, so they show after the answer. Moving them into the store, with
+    the list cached for an offline start, is open.
+  - *Offline, a marker seen is not pending* (D5): it goes again once the next list is answered; Mark Unread from Here
+    offline fails at once, the line put back and the error said, as other intents do until 4a.
+  - *A Threads count needs the timeline:* the store counts the replies of a conversation whose timeline it has held
+    this run, or kept on disk; one never opened since a reply came counts none (Talk keeps no mark per thread, and
+    fetching every conversation's threads would cost a request each). The Mac's Threads popover marks its rows from
+    the open timeline's threads only.
 - **The rest of the plan, below, is the agreed scope the design follows.**
 
 Why: many of the bugs fixed in the
@@ -150,7 +162,7 @@ hover bar on two rows.
 - **Writes come from the person's actions alone,** never from watching state (B1's lesson); in ARCHITECTURE.md and
   checked in reviews.
 - **What Talk cannot hold, kept locally and merged over the server's state:** a thread reply not yet seen past Talk's
-  one read marker (today in memory for one run).
+  one read marker (on disk since stage 3).
 - **Calls from the server's `call` notification,** as Talk's own clients ring (agreed with the maintainer on
   2026-12-25, for 3.0.0; the analysis of a call the account started ringing its own Mac): a new source of truth for
   calls, so it belongs in the store's design. The notifications list gains the rings (new `call` notifications) and
@@ -287,12 +299,6 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 - (both) **A Threads view across conversations** (followed threads, the API wrapped). Design review 2.4; large.
 - (both) **Thread replies said to the screen reader** like any other new message (`vox_core::arrivals`); as
   threads have a view of their own, a reply in a thread not shown could be left out.
-- (both) **What was seen in a thread** is kept in memory; reopened, Talk's read marker decides (a reply passed by it
-  reads as read).
-- (both) **One conversation in two places keeps two marks of what was seen in its threads:** the main window's
-  timeline and the call's chat each keep their own `threads::Seen`, so a reply seen in the call's chat is still new in
-  the main window (only the main window's view counts the row). Sharing one `Seen` between the views, kept in the
-  core's `views` as the draft is, would make them agree.
 - (Mac) **The thread pane's field** has no mentions, files or Send Later (plain text, decided for now).
 - (both) **Talk 25 notifies a thread set to Off or Mentions Only** where the conversation's level is Default and the
   server's group default is all messages (ARCHITECTURE.md, "Pins and threads are messages too"). Report it upstream.

@@ -236,8 +236,8 @@ GNOME app and the Mac app run the same logic rather than two copies that drift: 
 conversation list with its refreshes on Client Push's events and timers (`updates`), the notifications to post,
 withdraw and dismiss once read (`notifications`), the calls that ring and when a ring becomes a missed call
 (`ringing`), the status heartbeat (`presence`), this client's call and its leaves the server has not confirmed
-(`calls`), and the changes made here that a list asked for before them must not undo, with the open conversation's
-read marks and newest message (`store::account_list`, "The store"). Each rule lives in one of those pure modules, with its tests; the
+(`calls`), and the changes made here that a list asked for before them must not undo, with every conversation's
+read state and the open timeline's newest message (`store::account_list`, `store::read`, "The store"). Each rule lives in one of those pure modules, with its tests; the
 driver only runs them.
 
 - **Inputs and events.** The platform gives the driver what only it knows, as calls: the network came or went (GIO's
@@ -310,8 +310,8 @@ tells the driver.
 
 One state for each account in the core, which both apps draw from, with every change the person makes as a typed
 intent: 3.0.0's first part, designed in `docs/store.md` (its decisions D1 to D14 taken as it recommends) and built in
-the stages its section 11 lists. Stages 0 to 2 are in: groundwork that changes nothing a person sees, the
-conversation list and archive state, then one persistence layer. It lives in `vox_core::store`, pure, like the rest
+the stages its section 11 lists. Stages 0 to 3 are in: groundwork that changes nothing a person sees, the
+conversation list and archive state, one persistence layer, then read state and threads. It lives in `vox_core::store`, pure, like the rest
 of the core's rules; the account's driver runs it.
 
 - **Keys carry the account** (`store::keys`): `AccountKey` (`Account::key`), `ConversationKey { account, token }`,
@@ -331,7 +331,8 @@ of the core's rules; the account's driver runs it.
 - **Intents** (`store::intents`): an `Intent` is an `Action` on a key with an `Origin`, in an `IntentState`
   (awaiting the person's confirmation, waiting, on its way, done, failed). Every attendee-level change on a
   conversation is one: favourite, archive, important, sensitive, the notifications, call notifications, tags, Mark
-  Read, Mark Unread, moving the read marker, Leave, Delete, and a new one-to-one. Each has its lane (the
+  Read (from a row, a notification, or what the timeline shows, `Gesture::Seen`), Mark Unread, Mark Unread from
+  Here, moving the read marker, Leave, Delete, and a new one-to-one. Each has its lane (the
   conversation's state; the account's for a new one-to-one), how a newer one coalesces with an older one not yet sent,
   and the action that undoes each, a new intent of the person's (`Gesture::Undo`) rather than a rollback. An AI
   agent's writes (MCP's Act, "Vox Nubis for AI agents") are intents too, of `Origin::Agent`: a message and a reaction
@@ -351,11 +352,24 @@ of the core's rules; the account's driver runs it.
   4a. Unarchiving after the person wrote is an intent too, of `Origin::Consequence` (its `of` none until the send is
   an intent itself).
 - **Worked out, never patched** (`AccountList::worked_out`): a row shows the last server snapshot of its
-  conversation, the open timeline's newest message over it, the pending fields, the open conversation's read mark
-  and its threads' floor, worked out again as any of them changes. A write outside the intents that answers with the
+  conversation, the open timeline's newest message over it, the pending fields, and the read state's count (a read
+  marker the server has not taken, and the threads' replies the marker passed unseen, `store::read`), worked out
+  again as any of them changes. A write outside the intents that answers with the
   conversation (a setting of the conversation's own, a conversation made or found by a link, a breakout room, a
   notification's reply read) goes in as a server snapshot as of now (`AccountDriver::answer`), held against lists
   that left before it, never over a pending field.
+- **Read state** (`store::read`, stage 3): one read marker (`timeline::ReadMarker`: what was seen, what was told,
+  the hold of Mark Unread from Here) and one `threads::Seen` per conversation, whichever view shows it. The views
+  report what they have on screen (`AccountDriver::saw`, `saw_thread`) and draw what the store gives
+  (`AccountDriver::reading`, after `ConversationEvent::ReadChanged`): the summaries' new replies, the jump button's
+  count, the threads with new replies, the Threads count. The store needs the open timeline's facts for it
+  (`read::Held`, taken in `timeline_held`, with the newest message the server gave, `Snapshot::read_to`, so nothing
+  is sent from the cache). The marker for what was seen goes as a `MarkRead` intent of `Gesture::Seen`; one refused
+  or sent offline goes again with the next list. A reply the marker passed unseen is kept on disk while it is unseen
+  (`thread_seen`), and the row counts it beside the server's count. A marker rising in any snapshot (a list, a
+  conversation fetched alone, an answer) withdraws the notifications about messages at or before it, never a
+  reaction's or a call's (Fix 4), and fetches them again; a rise this device did not tell, while the conversation
+  is not open, reads its threads too.
 - **Targeted refresh** (`store::refresh`), the smallest part of D8: a conversation is marked stale, and the driver
   fetches it alone (`GET /room/{token}`), one fetch per conversation at a time and another after it if marked again
   meanwhile; a 404 takes it out of the list, a 401 signs out. What marks it: a refusal, the conversation's driver
@@ -378,7 +392,7 @@ of the core's rules; the account's driver runs it.
   shelf that must survive and one that may go (D3), written in batches (`disk::Write`), whole or not at all.
   `vox_disk::SqliteDisk` implements it on both apps (D1, D2); `MemoryDisk` serves the tests.
 - **Two database files per account:** `data/<account>/state.sqlite3` (the outbox, drafts, call layouts, the manual
-  order, the messages scheduled here) and `cache/<account>/cache.sqlite3` (the cached list, the conversations' runs
+  order, the messages scheduled here, the thread replies seen past the read marker) and `cache/<account>/cache.sqlite3` (the cached list, the conversations' runs
   of messages, the places they were left at, the offline search's index), on one connection with the cache attached,
   in WAL mode, private to their owner (0600 in folders 0700), the cache with `secure_delete`. Each table is rows of
   the store's JSON by conversation and number, so a field Talk adds needs no step. Versions are each file's
@@ -447,8 +461,7 @@ event never causes a write.
 
 The open conversation's running logic is the core's `conversation::ConversationDriver`, beside the account's driver
 and shaped like it, so both apps' timelines run the same loops: the conversation's `ChatSession` driven by one task,
-one command at a time (load, send, edit, delete, react, pin, read marks, Mark Unread from Here and its Undo, retry,
-discard, take back, previews, a message gone to, a thread opened, a page into a gap); waiting for new messages (shorter
+one command at a time (load, send, edit, delete, react, pin, retry, discard, take back, previews, a message gone to, a thread opened, a page into a gap); waiting for new messages (shorter
 while the window shows, given up when it shows again, `updates::ChatWait`); the outbox kept on disk before each send
 and tried again every 10 s while it holds anything; a file's upload beside the other commands, so a reaction or an
 edit does not wait for it; the person's own changes kept against a page that crossed them (`apply_new_keeping`);
@@ -459,7 +472,8 @@ session's state, looking or not.
 - **Inputs and events.** The platform calls `send(Command)`, `typed(has_text)` (the composer changed), `set_shown`
   (the window shows or not) and `close`; `left()` is done once the signaling session has left, for Quit to wait on.
   The driver tells `ConversationEvent`s from its runtime: a `Snapshot` of the timeline after each change (its entries
-  owned, `rows::Item`), the typing line, a preview, a read marker the server took, Mark Unread from Here's answer, a
+  owned, `rows::Item`, with the newest message the server gave, `read_to`), the typing line, a preview, the marker
+  writing set (`Read`, which the platform gives the store), that the store's read state changed (`ReadChanged`), a
   message taken back into the composer, an upload's progress, a revealed message, an edit refused, what failed (in
   words, `failure`), that a failure of the connection is over, and the conversation fetched again after a refusal.
 - **Rows in the core.** `rows::layout` makes a snapshot's items the list's rows, each with a key that names it across
@@ -485,13 +499,13 @@ session's state, looking or not.
   apps count looking the same way; each says what shows and what has the focus in its own terms (GTK's visible,
   suspended and active; AppKit's occlusion and the control active state).
 - **More than one view** of the same conversation share the driver ("One conversation in two places").
-- **What stays the platform's:** what is on screen, and so what has been seen (the view keeps
-  `timeline::ReadMarker` and sends `MarkRead`), where the view scrolls, and the "New Messages" line's place; a file
+- **What stays the platform's:** what is on screen (the view tells the store, `AccountDriver::saw`, which keeps what
+  has been seen and sends `MarkRead`, "The store"), where the view scrolls, and the "New Messages" line's place; a file
   as the platform's reference (`session::FileReferences`) and what it does with a picture before sending
   (`ConversationPlatform::prepare_file`: Send Pictures Smaller on Linux) and after (`file_sent`).
 - **Tested** by the rows', typing's and timeline's unit tests, and `conversation_contract` against the lab's
-  Nextcloud (open, a message arriving, sending with its pending state and read marker, an edit, a reaction, a read
-  mark, another session's typing heard and named, closing with the signaling session left and the cache written).
+  Nextcloud (open, a message arriving, sending with its pending state and read marker, an edit, a reaction, another
+  session's typing heard and named, closing with the signaling session left and the cache written).
 
 ### One conversation in two places
 
@@ -506,22 +520,22 @@ follows them as Linux's panel does:
 
 - **One timeline, one outbox, one wait, one signaling session:** a message sent from either view goes once and shows
   in both; a view joining hears the timeline and the typing line as they are at once.
-- **Who hears what:** the timeline, typing, previews, an upload's progress, read markers the server took (Mark
-  Unread from Here's too), a failure being over and the conversation gone go to every view; the answer to a view's
-  own command (a problem, a toast's text, a message taken back, a message gone to, an edit refused, Mark Unread from
-  Here failing, the page into a gap it scrolled to) to that view, or to the first view left when it closed, so a
-  message taken back is never lost; what the app does once (the conversation fetched again after a refusal, signed
-  out, a problem nobody asked about, as the outbox's retries) to the first view.
+- **Who hears what:** the timeline, typing, previews, an upload's progress, the store's read state changing
+  (`ReadChanged`), a failure being over and the conversation gone go to every view; the answer to a view's own
+  command (a problem, a toast's text, a message taken back, a message gone to, an edit refused, the page into a gap
+  it scrolled to) to that view, or to the first view left when it closed, so a message taken back is never lost; what
+  the app does once (the conversation fetched again after a refusal, signed out, a problem nobody asked about, as the
+  outbox's retries, the marker writing set) to the first view.
 - **Shown and typing:** the conversation shows while any view shows (the shorter wait), the person looks while any
   view shows with its window's focus (the session active, `vox_core::attention`), and one's own typing is told while
   any view's composer has text.
 - **New messages said (the Mac):** each of the bridge's views gathers its own arrivals (`vox_core::arrivals`) from
   the timeline it hears and says them only while told to (`Conversation::set_saying`, while that view's window is
   key and the app active), so a message shown in both views is said once, by the view in front.
-- **Read marks:** each view keeps its own `timeline::ReadMarker` for what it has on screen, and sends `MarkRead`; the
-  driver sends a mark at or below the last the server took from here only as an answer (`Read` with that marker), so
-  two views marking the same message cost one request. Mark Unread from Here in one view holds the other views' marks
-  too (they hear `MarkedUnread`), until each releases its own as it does with one view (writing, coming back).
+- **Read marks** are the store's (`store::read`): one marker and one `threads::Seen` per conversation, whichever
+  view sees. Each view tells the account's driver what it has on screen (`saw`, `saw_thread`), the driver sends one
+  `MarkRead`, and every view draws the change (`ReadChanged`), so a reply seen in the call's chat is seen in the main
+  window. Mark Unread from Here holds the marker for every view until the person writes or comes back.
 - **The draft and the reply being written** are the conversation's: a view tells the driver its composer's draft as
   it changes (`set_draft`, the same `drafts::Draft` the platform keeps), the other views' composers follow
   (`ConversationEvent::Draft`), and a view opening beside another takes the driver's (`draft`) before the platform's
@@ -531,8 +545,8 @@ follows them as Linux's panel does:
   others (`move_line`, `ConversationEvent::Line`).
 - **Notifications:** the account's driver has the conversation shown beside a call as an input of its own
   (`AccountDriver::set_beside`): no notification alerts about it while it shows, whether its window is in use or not,
-  and showing it takes its notifications off the desktop, as opening one does. Its read marks and newest message go
-  through the account's driver as the open conversation's do.
+  and showing it takes its notifications off the desktop, as opening one does. Its read state is the store's, as
+  the open conversation's is (`set_beside` opens it there).
 
 On the Mac the bridge's `Account` keeps the account's `OpenConversations`, so the main window's `Conversation` and
 the Chat inspector's are two views of one driver. `Account.openConversationBesideCall` opens the inspector's at the
@@ -668,8 +682,9 @@ one given: hidden system messages do not count (*verified*, Talk 25).
 **Mark Unread from Here holds the marker until the person leaves.** Talk takes a marker behind where it was and
 counts the messages after it (*verified*, Talk 25), so Mark Unread from Here is one `POST /chat/{token}/read`. The
 hard part is the timeline, which reads what is on screen: right after the request, the chosen message is still on
-screen and would be read again at once. So `ReadMarker::hold` keeps the marker where the person put it until they
-leave the conversation and come back, or write in it, as Slack does; Signal and Telegram mark only a whole
+screen and would be read again at once. So the store's hold (`ReadMarker::hold` in `store::read`, one for every view
+of the conversation) keeps the marker where the person put it until they leave the conversation and come back, or
+write in it, as Slack does; Signal and Telegram mark only a whole
 conversation unread, and Slack is where people learnt marking from a message. Alternatives that lost: releasing it
 when new messages arrive and are seen, or on a jump to the newest, would read the conversation again while the person
 is still in it, which is what they asked not to happen; holding it until the next time the app starts would leave a
@@ -813,18 +828,18 @@ notifier skips a thread set to Off or Mentions Only in its first round (members 
 Messages) but not in its second (members at Default where the server's group default is all messages), so a thread's
 level only quiets those who set their conversation's level themselves (*verified*, Talk 25.0.10 in the lab).
 
-**What is new in a thread is the view's, not the server's.** Talk has one read marker per conversation and none per
-thread, so a reply folded into a summary off screen would read as soon as anything newer at the foot was seen.
-`vox_core::threads::Seen` is kept per open view, as `ReadMarker` is: where each thread was seen up to (its summary's
-row on screen, its replies open under it, or the thread view open in the window in front), from the marker the
-conversation opened at. `rows::Layout` takes it and fills `ThreadItem.unread`, which the summary, the pill
-(`attention_line`) and the threads' entry point read. At the foot the marker moves only as far as
-`threads::newest_at_foot` allows, the newest message shown on its own or folded but seen, so it never passes a reply
-not seen; the thread view does not move it at all (`saw_thread` marks the thread seen in the view), as the marker
-says what the timeline has shown. The list row follows the open timeline's newest message without counting it, so
-`AccountList::threads_unread` keeps a floor under the row's count while the conversation is open, through read marks
-and list fetches, and drops it when the conversation is left, where Talk's marker decides again. `Seen` is kept in
-memory only: a reply seen in one session and passed by the marker stays read, and one not passed stays new.
+**What is new in a thread is the app's, not the server's.** Talk has one read marker per conversation and none per
+thread, so a reply folded into a summary off screen would read as soon as anything newer at the foot was seen. The
+store keeps one `vox_core::threads::Seen` per conversation beside its marker (`store::read`): where each thread was
+seen up to (its summary's row on screen in any view, its replies open under it, or the thread view open in the window
+in front), from the marker the conversation opened at. `rows::Layout` takes it and fills `ThreadItem.unread`; the
+store's `Reading` gives the summaries, the pill (`attention_line`), the threads' list and the Threads count the same
+numbers, from the facts of the open timeline (`store::read::Held`). At the foot the marker moves only as far as
+`Held::newest_at_foot` allows, the newest message shown on its own or folded but seen, so it never passes a reply not
+seen; the thread view does not move it at all (`saw_thread`), as the marker says what the timeline has shown. A
+reply the marker passed unseen stays new after the conversation closes and after a restart (`thread_seen` keeps it,
+docs/store.md, stage 3): the row counts it beside the server's count, and it goes once seen, or once the marker rose
+on another device (a read there reads its threads too).
 
 **Polls are fetched, not followed.** Creating a poll posts a `talk-poll` object; a vote posts `poll_voted` with no
 parent and closing posts `poll_closed`, so a timeline cannot apply them and the app fetches the poll again to show
@@ -2578,21 +2593,22 @@ The open conversation crosses the bridge as `vox_bridge::timeline::Conversation`
 - **The platform's answers while laying out.** `TimelineListener::day` and `clock` ask Swift for the calendar day a
   time falls on and for the time as the person's clock shows it, so days and times are the system's.
 - **Events in order.** `TimelineListener::event` is called on the bridge's runtime in the driver's order, as the
-  account's events are: changes, the typing line, a link card, the pin bar, problems, read marks with what is left
-  unread below, a message taken back, an upload's progress, a revealed message, an edit refused, Mark Unread from
-  Here's answer, the conversation gone, signed out.
+  account's events are: changes (with the store's read state: what is unread below, the threads with new replies),
+  the typing line, a link card, the pin bar, problems, a message taken back, an upload's progress, a revealed message,
+  an edit refused, Mark Unread from Here's answer to the view that asked, the conversation gone, signed out.
 - **Calls.** Send (with a reply), edit, delete, react, pin, hide the pin, retry, discard, take back, older messages,
   a page into a gap, reveal a message and find its row, open a thread in place, a link card, `saw(newest, keys,
-  at_foot)` (the read marker follows `timeline::ReadMarker`, as on Linux, and the rows on screen mark their threads
-  seen, `threads::Seen`), `saw_thread` (the thread pane open in the key window), Mark Unread from Here and its undo (`MarkedUnread` tells the
-  marker it was at; `undo_mark_unread` puts the line and the server's marker back while the conversation is open, and
-  `Account::act` with `ListAction::MoveReadMarker` does it for a closed one), a reminder (`set_reminder`), what may be done to a message
+  at_foot)` (told to the store, `AccountDriver::saw`, which moves the one marker and marks the threads seen, as on
+  Linux), `saw_thread` (the thread pane open in the key window), Mark Unread from Here and its undo (`MarkedUnread`
+  tells the marker it was at; `undo_mark_unread` puts the line and the server's marker back while the conversation is
+  open, and `Account::act` with `ListAction::MoveReadMarker` does it for a closed one), a reminder (`set_reminder`), what may be done to a message
   (`actions`), the quick reactions, and async reads:
   who reacted (`vox_core::reactions`), a file's preview, a link card's picture, a person's picture, and a file
   downloaded into the app's cache for Quick Look, Save to Downloads and drags.
-- **The list follows.** As the timeline takes messages and read marks, the bridge moves the list's row
-  (`timeline_held`, `read`) and the list tells its listeners, as Linux's window does; a message that changes the
-  conversation has the store fetch it ("The store", targeted refresh).
+- **The list follows.** As the timeline takes messages, the bridge tells the store (`timeline_held`), whose row and
+  read state follow, and the list tells its listeners, as Linux's window does; a message that changes the
+  conversation has the store fetch it ("The store", targeted refresh). The row's `thread_replies` is the toolbar's
+  Threads count, there whether the window or the timeline came first.
 
 On the Swift side (`mac/VoxNubis/App/TimelineModel.swift`, `mac/VoxNubis/Views/Timeline*.swift`,
 `ConversationPane.swift`):

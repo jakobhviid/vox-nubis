@@ -27,7 +27,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 258 | 262 |
+| Built | 259 | 263 |
 | Partly | 1 | 9 |
 | Not built | 15 | 20 |
 | N/A | 35 | 18 |
@@ -35,7 +35,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 9 |
 
-Of the 309 rows, 179 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+Of the 310 rows, 180 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 23 are **not yet** (a step brings it), 102 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
@@ -99,6 +99,7 @@ The rows behind each are marked **gap** in the tables below.
 | A thread's title in the timeline | Built | Built | |
 | Following a thread | Built (bell menu) | Built (bell menu) | |
 | New thread replies marked (summary, pill, entry point) | Built | Built [16] | |
+| A reply not seen stays new after closing and a restart, one mark for both windows | Built | Built [16] | |
 | Poll card | Built | Built | |
 | Voting, results, ending a poll | Built | Built [7] | |
 | Find in Conversation | Built | Built | |
@@ -162,8 +163,8 @@ The rows behind each are marked **gap** in the tables below.
    reactions as badges on the bubble's upper corner, where Linux has chips under it. What each shows is the same.
 15. Both draw a deleted message in its bubble, on its side, with "Message deleted" in italics; Linux has its time at
    the foot, as every bubble there does, and the Mac on the hover bar, as for every message.
-16. Both mark a thread's replies not seen the same way, from the core (`threads::Seen`, `unread_threads`,
-   `attention_line`): a dot and "2 new replies" on the summary, the pill at the timeline's foot, the conversation's
+16. Both mark a thread's replies not seen the same way, from the core's store (one `threads::Seen` per conversation in
+   `store::read`, its `Reading`, `attention_line`): a dot and "2 new replies" on the summary, the pill at the timeline's foot, the conversation's
    row counting them, and the threads' entry point. Linux's entry point is the details panel's Threads row with the
    count beside its arrow (it has no Threads button in the header bar); the Mac's is the toolbar's Threads button with
    an accent count inside it, as the call window's Chat button counts (a `.badge` on a toolbar item is cut off by its

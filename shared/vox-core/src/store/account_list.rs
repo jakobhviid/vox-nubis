@@ -4,9 +4,10 @@
 //!
 //! **What shows is worked out, never patched in place** (docs/store.md, 2.4): for each conversation, the server's
 //! snapshot (the newest of the lists, the conversation fetched alone, a write's answer), then the open timeline's
-//! newest message, then the intents' pending fields ([`crate::store::pending::Attendee`]), then the open
-//! conversation's read mark, then its threads' unseen replies. A change to any of them works that conversation out
-//! again, so none of them can drop another (docs/store.md, F2).
+//! newest message, then the intents' pending fields ([`crate::store::pending::Attendee`]), then the read rules
+//! ([`crate::store::read`]): a read marker the server has not taken counts what the timeline has left, and the
+//! threads' replies not seen that the marker passed count besides. A change to any of them works that conversation
+//! out again, so none of them can drop another (docs/store.md, F2).
 //!
 //! **Rules.**
 //! - One list is asked for at a time. Asked for while one is on its way (which may have left before a change), another
@@ -18,23 +19,25 @@
 //!   ([`crate::store::pending`]): a list asked for while a favourite is on its way never takes the star back
 //!   (docs/store.md, F1).
 //! - A conversation left or deleted here stays out of lists that left before it went; one made here stays in them.
-//! - A read mark the open conversation set holds where a list was answered before the server took it: the row counts
-//!   what the timeline has left unread, unless the list has something newer. Marks of conversations no longer open
-//!   are dropped, as the server has them by then.
+//! - A read marker an intent set holds where a list was answered before the server took it: the row counts what the
+//!   timeline has left unread after it (nothing, for a conversation not open), unless the list has something newer.
+//! - A read marker that rose in any snapshot is told ([`AccountList::take_rises`]): the notifications it settles leave
+//!   the desktop (docs/store.md, 4.5), and the read state follows it ([`Reads::rose`]).
 //! - The open conversation's row follows its timeline's newest message (Talk keeps some out of the list's last
 //!   message, an unpin's notice), until the list has something newer.
 
 use super::clock::Clock;
-use super::intents::Intent;
+use super::intents::{AttendeeField, FieldValue, Intent};
 use super::pending::Attendee;
+use super::read::Reads;
 use crate::conversations::{follow_timeline, ConversationList, ListChanges};
 use std::collections::HashMap;
 use std::sync::Arc;
 use talk_api::chat::Message;
 use talk_api::conversations::{Conversation, ConversationList as Fetched};
 
-/// A read marker the open conversation set: the marker, the messages from others the timeline still has unread after
-/// it, and the newest message the timeline held then.
+/// A read marker the server has not taken yet: the marker, the messages from others the timeline has unread after it,
+/// and the newest message the timeline holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReadMark {
     pub marker: i64,
@@ -97,10 +100,10 @@ pub struct AccountList {
     gone_here: HashMap<String, Clock>,
     /// The intents' pending fields, by conversation.
     pending: HashMap<String, Attendee>,
-    read_marks: HashMap<String, ReadMark>,
-    /// The open conversation's thread replies not seen yet ([`AccountList::threads_unread`]): its row counts at least
-    /// that many.
-    thread_floors: HashMap<String, u32>,
+    /// Every conversation's read state (`store::read`).
+    reads: Reads,
+    /// Read markers that rose in the snapshots taken since the driver last asked ([`AccountList::take_rises`]).
+    rises: Vec<(String, i64)>,
     followed: HashMap<String, Message>,
     open: Option<String>,
 }
@@ -200,6 +203,7 @@ impl AccountList {
     pub fn answered(&mut self, request: Request, fetched: Fetched) -> ListChanges {
         let sent = request.sent();
         let tokens: Vec<String> = fetched.conversations.iter().map(|conversation| conversation.token.clone()).collect();
+        let markers: HashMap<String, i64> = tokens.iter().filter_map(|token| Some((token.clone(), self.server.get(token)?.last_read_message))).collect();
         let mut changes = self.server.apply(fetched, request.since, request.now);
         // Snapshots newer than this list stay; older ones are the list's now.
         self.held.retain(|_, (at, _)| *at >= sent);
@@ -220,12 +224,26 @@ impl AccountList {
         self.followed.retain(|token, message| {
             server.get(token).is_some_and(|conversation| conversation.last_message.as_ref().is_none_or(|last| last.id <= message.id))
         });
-        let open = self.open.clone();
-        self.read_marks.retain(|token, _| Some(token) == open.as_ref());
-        self.thread_floors.retain(|token, _| Some(token) == open.as_ref());
+        // A marker that rose against the snapshot held before, once the snapshots newer than this list are back.
+        let mut rises: Vec<(String, i64)> = markers
+            .iter()
+            .filter_map(|(token, before)| self.server.get(token).map(|conversation| conversation.last_read_message).filter(|after| after > before).map(|after| (token.clone(), after)))
+            .collect();
+        rises.sort();
+        for (token, marker) in &rises {
+            self.reads.rose(token, *marker);
+        }
+        changes.read_further = rises.clone();
+        self.rises.extend(rises);
         self.work_out_all();
         changes.removed.retain(|token| self.shown.get(token).is_none());
         changes
+    }
+
+    /// The read markers that rose in the snapshots taken since the last call, by conversation: the notifications they
+    /// settle leave the desktop (docs/store.md, 4.5).
+    pub fn take_rises(&mut self) -> Vec<(String, i64)> {
+        std::mem::take(&mut self.rises)
     }
 
     /// A conversation fetched alone by a request that left at `sent`: `Some`, the server's snapshot, unless one
@@ -238,6 +256,7 @@ impl AccountList {
                 self.server.remove(token);
                 self.held.remove(token);
                 self.pending.remove(token);
+                self.reads.gone(token);
                 self.work_out(token)
             }
         }
@@ -264,8 +283,14 @@ impl AccountList {
                 self.pending.remove(&token);
             }
         }
+        let before = self.server.get(&token).map(|known| known.last_read_message);
+        let marker = conversation.last_read_message;
         self.server.upsert(conversation.clone());
         self.held.insert(token.clone(), (at, conversation));
+        if before.is_some_and(|before| marker > before) {
+            self.reads.rose(&token, marker);
+            self.rises.push((token.clone(), marker));
+        }
         self.work_out(&token)
     }
 
@@ -336,6 +361,7 @@ impl AccountList {
         self.gone_here.insert(token.to_string(), now);
         self.held.remove(token);
         self.pending.remove(token);
+        self.reads.gone(token);
         self.server.remove(token);
         self.work_out(token);
     }
@@ -356,34 +382,36 @@ impl AccountList {
         self.open.as_deref()
     }
 
-    /// The open conversation was marked read up to `mark`: its row counts what the timeline has left, at once and in
-    /// lists answered before the server took the mark. A newer mark known already wins. True when the row changed.
-    pub fn read(&mut self, token: &str, mark: ReadMark) -> bool {
-        let mark = match self.read_marks.get(token) {
-            Some(known) if known.marker > mark.marker => *known,
-            _ => mark,
-        };
-        self.read_marks.insert(token.to_string(), mark);
-        self.work_out(token)
+    /// The read state of every conversation (`store::read`), to ask.
+    pub fn reads(&self) -> &Reads {
+        &self.reads
     }
 
-    /// The open conversation's threads hold `replies` new replies the person has not seen (`crate::threads`): its row
-    /// counts at least that many while it is open, whatever the server counts. The timeline follows its newest message
-    /// into the row without counting it, as a message at the foot is read at once; a reply folded into a summary off
-    /// screen is not, and Talk's one read marker passes it as soon as a newer message is read. True when the row
-    /// changed.
-    pub fn threads_unread(&mut self, token: &str, replies: u32) -> bool {
-        if replies == 0 {
-            self.thread_floors.remove(token);
-        } else {
-            self.thread_floors.insert(token.to_string(), replies);
-        }
-        self.work_out(token)
+    /// Changes one conversation's read state, and works its row out again: what `change` answers, and whether the
+    /// row changed (its unread count, or its threads' unseen replies).
+    pub fn read_state<R>(&mut self, token: &str, change: impl FnOnce(&mut Reads) -> R) -> (R, bool) {
+        let replies = self.reads.replies(token);
+        let answer = change(&mut self.reads);
+        // The row's Threads count is the store's too (`Reads::replies`).
+        let threads_changed = self.reads.replies(token) != replies;
+        (answer, self.work_out(token) | threads_changed)
     }
 
-    /// The person marked the conversation unread: its count is the server's again.
+    /// What the disk kept of the read state, at a start.
+    pub fn restore_reads(&mut self, kept: HashMap<String, super::read::Kept>) {
+        self.reads.restore(kept);
+        self.work_out_all();
+    }
+
+    /// The person moved the marker by hand (Mark Unread, Mark Unread from Here, its Undo): a read marker an earlier
+    /// intent set no longer holds over the server's count. True when the row changed.
     pub fn forget_read_mark(&mut self, token: &str) -> bool {
-        self.read_marks.remove(token);
+        if let Some(attendee) = self.pending.get_mut(token) {
+            attendee.drop(AttendeeField::ReadMarker);
+            if attendee.is_empty() {
+                self.pending.remove(token);
+            }
+        }
         self.work_out(token)
     }
 
@@ -407,13 +435,17 @@ impl AccountList {
         }
         if let Some(attendee) = self.pending.get(token) {
             attendee.show(&mut conversation);
+            // A read marker the server has not taken: the row counts what the timeline has left after it.
+            if let Some(FieldValue::Marker(marker)) = attendee.pending(AttendeeField::ReadMarker).map(|pending| &pending.value) {
+                let (left, newest) = self.reads.left_after(token, *marker).unwrap_or((0, *marker));
+                let mark = ReadMark { marker: *marker, left, newest };
+                if mark.lowers(&conversation) {
+                    mark.apply(&mut conversation);
+                }
+            }
         }
-        if let Some(mark) = self.read_marks.get(token).filter(|mark| mark.lowers(&conversation)) {
-            mark.apply(&mut conversation);
-        }
-        if let Some(&replies) = self.thread_floors.get(token) {
-            conversation.unread_messages = conversation.unread_messages.max(replies);
-        }
+        // The threads' replies not seen that the marker passed: Talk no longer counts them.
+        conversation.unread_messages += self.reads.passed(token, conversation.last_read_message);
         Some(conversation)
     }
 
@@ -533,16 +565,56 @@ mod tests {
         assert!(list.pending("a").is_none());
     }
 
+    fn by(actor: &str, id: i64, thread: Option<i64>) -> Message {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "token": "a", "actorType": "users", "actorId": actor, "timestamp": id, "messageType": "comment",
+            "systemMessage": "", "message": "x", "threadId": thread.unwrap_or(id), "isThread": thread.is_some()
+        }))
+        .unwrap()
+    }
+
+    /// Bob's thread 2 with Carol's reply 3 folded into it, then Bob's 4 and 5; the account is Ann.
+    fn timeline(newest: i64) -> crate::store::read::Held {
+        use crate::rows::{Item, ThreadItem};
+        let thread = ThreadItem {
+            root: 2,
+            root_actor: "bob".into(),
+            title: "Plans".into(),
+            replies: 1,
+            last: None,
+            held: vec![by("carol", 3, Some(2))],
+            open: false,
+            not_shown: 0,
+            newest: 3,
+            unread: 0,
+        };
+        let mut items = vec![Item::Message(Box::new(by("bob", 2, Some(2)))), Item::Thread(Box::new(thread))];
+        items.extend((4..=newest).map(|id| Item::Message(Box::new(by("bob", id, None)))));
+        crate::store::read::Held::of(&items, "ann", Some(newest))
+    }
+
+    /// The conversation open, its timeline held, the person having seen it at the foot and the mark queued and sent.
+    fn read_at_foot(list: &mut AccountList, id: u64, newest: i64) -> (Intent, Clock) {
+        list.read_state("a", |reads| reads.held("a", timeline(newest)));
+        list.read_state("a", |reads| reads.saw("a", newest, &["m2", &format!("m{newest}")], true));
+        let up_to = list.reads().to_send("a").expect("a marker to send");
+        let read = Intent { id: IntentId(id), origin: Origin::Person(Gesture::Seen), action: Action::MarkRead { conversation: key("a"), up_to } };
+        list.change(&read);
+        let sent = list.tick();
+        list.intent_sent(&read, sent);
+        (read, sent)
+    }
+
     #[test]
-    fn a_setting_answered_keeps_the_rows_read_mark_and_thread_count() {
+    fn the_rows_thread_count_survives_a_setting_change_and_a_newer_read() {
         let mut list = listed(vec![conversation("a", 3, 5)]);
         list.set_open(Some("a"));
-        list.read("a", ReadMark { marker: 5, left: 0, newest: 5 });
-        list.threads_unread("a", 1);
-        assert_eq!(list.get("a").unwrap().unread_messages, 1, "the thread's reply, not the server's three");
+        list.read_state("a", |reads| reads.open("a", 0));
+        let (read, read_sent) = read_at_foot(&mut list, 1, 5);
+        assert_eq!(list.get("a").unwrap().unread_messages, 1, "Carol's folded reply, not the server's three");
         // The notifications set from the details: the answer is the conversation as the server has it, which has
         // not taken the read mark yet and counts three.
-        let level = intent(1, Action::SetNotificationLevel { conversation: key("a"), level: talk_api::conversations::NotificationLevel::Always });
+        let level = intent(2, Action::SetNotificationLevel { conversation: key("a"), level: talk_api::conversations::NotificationLevel::Always });
         list.change(&level);
         let sent = list.tick();
         list.intent_sent(&level, sent);
@@ -551,13 +623,35 @@ mod tests {
         list.intent_answered(&level, sent, Some(answer));
         let shown = list.get("a").unwrap();
         assert_eq!((shown.notification_level, shown.unread_messages, shown.last_read_message), (1, 1, 5), "docs/store.md, F2");
-        // A conversation fetched alone keeps them too.
+        // The mark answered, then the server's word on it: the reply still counts, Talk's marker past it.
+        list.intent_answered(&read, read_sent, None);
         let sent = list.tick();
-        list.fetched_alone("a", sent, Some(conversation("a", 3, 5)));
+        let mut fetched = conversation("a", 0, 5);
+        fetched.last_read_message = 5;
+        list.fetched_alone("a", sent, Some(fetched.clone()));
         assert_eq!(list.get("a").unwrap().unread_messages, 1);
-        // So does an answer from outside the intents (a room setting).
-        list.answer(conversation("a", 3, 5));
+        list.answer(fetched);
+        assert_eq!(list.get("a").unwrap().unread_messages, 1, "an answer from outside the intents keeps it too");
+        // A newer message read at the foot: the reply still counts.
+        let (read, sent) = read_at_foot(&mut list, 3, 7);
+        list.intent_answered(&read, sent, None);
         assert_eq!(list.get("a").unwrap().unread_messages, 1);
+        // Its summary seen: the server's count again.
+        list.read_state("a", |reads| reads.saw("a", 2, &["t2"], false));
+        assert_eq!(list.get("a").unwrap().unread_messages, 0);
+    }
+
+    #[test]
+    fn the_threads_count_is_there_for_a_conversation_opened_before_its_window() {
+        // The count is the store's, from the timeline as it is held, not a side effect of a view laying it out.
+        let mut list = listed(vec![conversation("a", 1, 5)]);
+        list.read_state("a", |reads| reads.open("a", 0));
+        list.read_state("a", |reads| reads.held("a", timeline(5)));
+        assert_eq!(list.reads().replies("a"), 1);
+        assert_eq!(list.reads().reading("a").threads.len(), 1);
+        // Closed, the count stays with the row.
+        list.read_state("a", |reads| reads.close("a"));
+        assert_eq!(list.reads().replies("a"), 1);
     }
 
     #[test]
@@ -641,28 +735,31 @@ mod tests {
 
     #[test]
     fn the_open_conversations_read_mark_holds_until_the_server_has_it() {
-        let mut list = AccountList::default();
-        let first = list.request(0).unwrap();
-        list.back();
-        list.answered(first, full(vec![conversation("a", 3, 5)]));
+        let mut list = listed(vec![conversation("a", 3, 5)]);
         list.set_open(Some("a"));
-        assert!(list.read("a", ReadMark { marker: 5, left: 0, newest: 5 }));
-        assert_eq!(list.get("a").unwrap().unread_messages, 0);
+        list.read_state("a", |reads| reads.open("a", 0));
+        list.read_state("a", |reads| reads.held("a", timeline(5)));
+        // Read up to Bob's 4, not the foot: the row counts what the timeline has left, his 5 (and Carol's reply).
+        list.read_state("a", |reads| reads.saw("a", 4, &["m4"], false));
+        let up_to = list.reads().to_send("a").unwrap();
+        assert_eq!(up_to, 4);
+        let read = Intent { id: IntentId(1), origin: Origin::Person(Gesture::Seen), action: Action::MarkRead { conversation: key("a"), up_to } };
+        list.change(&read);
+        assert_eq!(list.get("a").unwrap().unread_messages, 2, "Bob's 5 and Carol's folded 3");
         // A list answered before the server took the mark still counts 3: the mark holds.
         let request = list.request(10).unwrap();
+        let sent = list.tick();
+        list.intent_sent(&read, sent);
         list.back();
         list.answered(request, full(vec![conversation("a", 3, 5)]));
-        assert_eq!(list.get("a").unwrap().unread_messages, 0);
-        // Something newer in the list: the server's count.
+        assert_eq!(list.get("a").unwrap().unread_messages, 2);
+        // Something newer in a list after the mark finished: the server's count, and the reply.
+        list.intent_answered(&read, sent, None);
         let request = list.request(20).unwrap();
         list.back();
-        list.answered(request, full(vec![conversation("a", 4, 7)]));
-        assert_eq!(list.get("a").unwrap().unread_messages, 4);
-        // Closed, the mark is dropped at the next list.
-        list.set_open(None);
-        let request = list.request(30).unwrap();
-        list.back();
-        list.answered(request, full(vec![conversation("a", 3, 5)]));
+        let mut newer = conversation("a", 2, 7);
+        newer.last_read_message = 4;
+        list.answered(request, full(vec![newer]));
         assert_eq!(list.get("a").unwrap().unread_messages, 3);
     }
 
@@ -698,29 +795,34 @@ mod tests {
     }
 
     #[test]
-    fn a_threads_unseen_replies_count_in_its_row() {
-        let mut list = AccountList::default();
+    fn a_marker_that_rose_in_any_snapshot_is_told() {
+        let mut list = listed(vec![conversation("a", 3, 5), conversation("b", 1, 5)]);
+        assert!(list.take_rises().is_empty(), "the first list moves nothing");
+        // Read on another device: the next list, a conversation fetched alone and an answer each tell it.
+        let mut read = conversation("a", 0, 5);
+        read.last_read_message = 5;
         let request = list.request(10).unwrap();
         list.back();
-        list.answered(request, full(vec![conversation("t", 0, 20)]));
-        assert!(list.threads_unread("t", 1), "a reply folded off screen counts");
-        assert_eq!(list.get("t").unwrap().unread_messages, 1);
-        assert!(!list.threads_unread("t", 1), "already counted");
-        // A newer message read moves Talk's one marker past the reply: the row still counts it.
-        list.set_open(Some("t"));
-        list.read("t", ReadMark { marker: 25, left: 0, newest: 25 });
-        assert_eq!(list.get("t").unwrap().unread_messages, 1);
+        list.answered(request, full(vec![read, conversation("b", 1, 5)]));
+        assert_eq!(list.take_rises(), vec![("a".to_string(), 5)]);
+        let mut fetched = conversation("b", 0, 5);
+        fetched.last_read_message = 5;
+        let sent = list.tick();
+        list.fetched_alone("b", sent, Some(fetched.clone()));
+        assert_eq!(list.take_rises(), vec![("b".to_string(), 5)], "a room fetch with a higher marker too");
+        list.answer(fetched);
+        assert!(list.take_rises().is_empty(), "the same marker again");
+        // A list that left before a newer snapshot does not tell a rise it does not keep.
         let request = list.request(20).unwrap();
+        let mut newest = conversation("b", 0, 9);
+        newest.last_read_message = 9;
+        let sent = list.tick();
+        list.fetched_alone("b", sent, Some(newest));
+        list.take_rises();
+        let mut older = conversation("b", 0, 7);
+        older.last_read_message = 7;
         list.back();
-        list.answered(request, full(vec![conversation("t", 0, 25)]));
-        assert_eq!(list.get("t").unwrap().unread_messages, 1, "a list from the server does not lower it either");
-        // Seen: the timeline's count again, at once.
-        assert!(list.threads_unread("t", 0));
-        assert_eq!(list.get("t").unwrap().unread_messages, 0);
-        let request = list.request(30).unwrap();
-        list.back();
-        list.answered(request, full(vec![conversation("t", 0, 25)]));
-        assert_eq!(list.get("t").unwrap().unread_messages, 0);
-        assert!(!list.threads_unread("gone", 2));
+        list.answered(request, full(vec![older]));
+        assert!(list.take_rises().is_empty());
     }
 }

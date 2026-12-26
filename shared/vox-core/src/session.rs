@@ -11,7 +11,6 @@ use crate::timeline::{Applied, Gap, GapEdge, OutgoingContent, OutgoingState, Tim
 use std::time::Duration;
 use talk_api::capabilities::TalkCapabilities;
 use talk_api::chat::{ChatPage, SendMessage};
-use talk_api::conversations::Conversation;
 use talk_api::files::{AttachFailure, AttachTarget, AttachmentMeta};
 use talk_api::Client;
 use crate::i18n::{fill, tr, tr_n};
@@ -535,28 +534,6 @@ impl ChatSession {
         let read_after_writing = talk_api::IntentTicket::consequence(talk_api::ConsequenceRule::ReadAfterWriting);
         self.client.mark_read(&read_after_writing, &self.token, newest).await?;
         Ok(Some(newest))
-    }
-
-    /// Moves the read marker to what the person has seen, message `seen` and those before it
-    /// ([`Timeline::read_marker_for`]); the marker sent, `None` before the server has given anything.
-    pub async fn mark_read_up_to(&mut self, seen: i64) -> talk_api::Result<Option<i64>> {
-        let Some(marker) = self.timeline.read_marker_for(seen) else { return Ok(None) };
-        self.client.mark_read(&IntentTicket::seen(), &self.token, marker).await?;
-        Ok(Some(marker))
-    }
-
-    /// Marks the conversation unread from message `id` (Mark Unread from Here): the read marker goes back to the
-    /// message before it ([`Timeline::marker_before`]), which Talk takes behind where it was. The marker sent and the
-    /// conversation as the server has it after (servers with `federation-v1`); `None` for a message not held.
-    pub async fn mark_unread_from(&mut self, id: i64) -> talk_api::Result<Option<(i64, Option<Conversation>)>> {
-        let Some(marker) = self.timeline.marker_before(id) else { return Ok(None) };
-        let conversation = self.client.mark_read(&IntentTicket::person(), &self.token, marker).await?;
-        Ok(Some((marker, conversation)))
-    }
-
-    /// Puts the read marker at `marker` exactly, behind or ahead of where it is (Undo after Mark Unread from Here).
-    pub async fn move_read_marker(&mut self, marker: i64) -> talk_api::Result<Option<Conversation>> {
-        self.client.mark_read(&IntentTicket::person(), &self.token, marker).await
     }
 
     /// The preview card for a message's link, resolving it on first ask. `None` for a message without one, or

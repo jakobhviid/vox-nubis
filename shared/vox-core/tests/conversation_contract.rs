@@ -95,7 +95,7 @@ async fn the_driver_receives_sends_edits_reacts_reads_and_hears_typing() {
         Opening { local_previews: false, shown: true },
     );
     // Opened: the newest messages, nothing cached yet.
-    let first = wait_for("opened", &mut events, 20, |event| message_in(event, |message| message.message == "Before opening")).await;
+    wait_for("opened", &mut events, 20, |event| message_in(event, |message| message.message == "Before opening")).await;
 
     // A message from someone else arrives by waiting.
     alice.send_message(&IntentTicket::person(), &token, &SendMessage { message: "While open".into(), ..Default::default() }).await.unwrap();
@@ -124,10 +124,6 @@ async fn the_driver_receives_sends_edits_reacts_reads_and_hears_typing() {
     wait_for("edited", &mut events, 20, |event| message_in(event, |message| message.id == sent.id && message.message == "From the driver, edited")).await;
     driver.send(Command::React { id: arrived.id, emoji: "👍".into() });
     wait_for("reacted", &mut events, 20, |event| message_in(event, |message| message.id == arrived.id && message.reactions_self.contains(&"👍".to_string()))).await;
-
-    // The read marker as the view sends it.
-    driver.send(Command::MarkRead { up_to: first.id });
-    wait_for("marked read", &mut events, 20, |event| matches!(event, ConversationEvent::Read { .. }).then_some(())).await;
 
     // Typing: alice's signaling session tells bob's, and the line names her.
     let typing_alice = alice.fresh_session();
@@ -217,10 +213,6 @@ async fn two_views_of_one_conversation_share_its_driver() {
     assert_eq!(panel_view.draft().map(|draft| draft.text).as_deref(), Some("Half written"));
     panel_view.move_line(sent.id - 1);
     wait_for("the line", &mut main, 5, |event| matches!(event, ConversationEvent::Line(after) if *after == sent.id - 1).then_some(())).await;
-
-    // Both views mark what they saw: the server takes it once (a mark at or below the last is not sent again).
-    main_view.send(Command::MarkRead { up_to: sent.id });
-    panel_view.send(Command::MarkRead { up_to: sent.id });
 
     // The main window moves to another conversation: the panel's view goes on, and hears a new message.
     main_view.close();

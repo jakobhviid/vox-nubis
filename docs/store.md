@@ -1071,6 +1071,44 @@ user, as the analysis did.
   Push: the analysis's L7).
 - **Risk:** medium (the read marker is PRINCIPLES.md, 2's). **Back out:** revert; the `thread_seen` table is left
   unread.
+- **As built** (what the design left open, decided as its reasoning points):
+  - *Where it lives:* `store::read::Reads`, inside `AccountList`, so a row is worked out from the read state in the
+    same step as everything else. Per conversation: the `ReadMarker` (seen, told, the hold), the `Seen`, what was
+    asked of the server and what this device told it, Mark Unread from Here's Undo (the marker and the line), and,
+    while a view shows it, the open timeline's facts (`read::Held`: which messages are others' and shown, each
+    thread's replies, the newest the server gave).
+  - *The views report, the store decides:* `AccountDriver::saw` (the newest message on screen, the rows' keys, at
+    the foot or not), `saw_thread`, `read_seen` (sends the marker for what was seen, as `MarkRead` of
+    `Gesture::Seen`, half a second after the view rests, as before). Every view of the conversation hears
+    `ConversationEvent::ReadChanged` and draws `AccountDriver::reading` (`OpenConversations::read_changed`, given to
+    the driver with `watch_views`); a view never keeps a copy. `ConversationDriver` lost its read commands; it keeps
+    `Read { marker }` for the marker writing set, which one view hands the store (`read_by_writing`).
+  - *The store needs the timeline's facts* to count the jump button and the replies, and to choose the marker
+    (`Held::marker_for`, `marker_before`, moved from `Timeline`). `timeline_held` takes the snapshot's items and its
+    `read_to` (the newest message the server gave; none from the cache, so nothing is sent before the server gave the
+    timeline anything), before the view lays the snapshot out.
+  - *The row's count* is the server's, or what the open timeline leaves after a marker the server has not taken
+    (`ReadMark::lowers`, as stage 1), plus the threads' replies not seen at or before the marker (`Reads::passed`),
+    added rather than a floor: the server's count holds the replies after its marker already.
+  - *What is kept on disk:* in `thread_seen` (item 0 per conversation), only while a reply passed by the marker is
+    unseen: the `Seen`, the unseen replies by thread, and the marker this device told. It is written with the list
+    (`keep_list_soon`, the changed rows and the gone ones) and read at start, so the row counts the reply before the
+    conversation opens.
+  - *Another device's read:* a marker that rose beyond what this device told, while no view shows the conversation,
+    reads its threads too (`Seen::read_to`), as the person read them there; with a view open, the marker takes it and
+    the view's own `Seen` stays.
+  - *Fix 4 on every snapshot:* a list, a conversation fetched alone and an answer each give the markers that rose
+    (`AccountList::take_rises`); the notifications about messages at or before them are withdrawn at once (never a
+    reaction's or a call's) and the list fetched to confirm. Mark Read's own dismissals are told by the driver itself
+    (`AccountEvent::Withdraw`); the apps no longer pass them on.
+  - *Offline:* intents still fail at once (D5 waits for 4a). A refused or offline seen marker puts what was asked
+    back to the server's, so the next `read_seen`, and every list answered (`read_seen_everywhere`), sends it again.
+    Mark Unread from Here (`Action::MarkUnreadFrom`, a barrier, undone by `MoveReadMarker`) failing puts the line
+    back in every view and says why.
+  - *The row's Threads count* is `ConversationRow::thread_replies` on the Mac (`AccountDriver::threads_replies`), and
+    the details' Threads row on Linux; a change of it alone touches the list (`AccountList::read_state`).
+  - *Left out:* the threads' list, a thread's messages and replies stay fetched as before, and `threads` unwritten
+    (ROADMAP.md, "Left open by stage 3"). A reply is a send (4a).
 
 ### Stage 4a: the apps' derived state into the core (timeline, details, summary)
 

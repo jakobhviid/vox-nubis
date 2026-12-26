@@ -19,7 +19,9 @@
 //! may call back into it from [`AccountPlatform::event`].
 
 use crate::account::{Account, CredentialStore};
-use crate::store::account_list::{AccountList, ReadMark};
+use crate::store::account_list::AccountList;
+use crate::store::read::{Held, Kept, Reading};
+use crate::store::Gesture;
 use crate::store::intents::{Lane, Queue};
 use crate::store::refresh::Refresh;
 use crate::store::{AccountKey, Action, Clock, ConversationKey, Intent, IntentId, Origin};
@@ -195,15 +197,6 @@ pub fn leave_outcome(answer: Result<talk_api::Result<()>, tokio::time::error::El
     }
 }
 
-/// What reading a conversation changed ([`AccountDriver::read`]).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Read {
-    /// The conversation's row changed.
-    pub row_changed: bool,
-    /// Notifications to take off the desktop: dismissed on the server too.
-    pub withdraw: Vec<i64>,
-}
-
 struct State {
     session: Option<Session>,
     /// What connecting tries, kept for trying again.
@@ -249,6 +242,8 @@ struct State {
     /// written; and whether a write is due.
     kept: HashMap<String, Conversation>,
     keeping: bool,
+    /// The read state as the disk last kept it, so only what changed is written.
+    kept_reads: HashMap<String, Kept>,
 }
 
 /// What waits for an intent's outcome ([`AccountDriver::act_and_wait`]).
@@ -259,8 +254,6 @@ type Waiter = tokio::sync::oneshot::Sender<talk_api::Result<Acted>>;
 pub struct Acted {
     /// The conversation as the server answered it, where the answer carries it (a new one-to-one's).
     pub conversation: Option<Conversation>,
-    /// Notifications Mark as Read took off the desktop: dismissed on the server too.
-    pub withdraw: Vec<i64>,
 }
 
 /// Sends an intent's request, with its ticket: the conversation where the answer carries it.
@@ -275,7 +268,7 @@ async fn send(client: &Client, intent: &Intent) -> talk_api::Result<Option<Conve
         Action::SetCallNotifications { conversation, on } => client.set_call_notifications(&ticket, &conversation.token, *on).await.map(Some),
         Action::SetTags { conversation, tag_ids } => client.assign_tags(&ticket, &conversation.token, tag_ids).await.map(Some),
         Action::MarkRead { conversation, up_to } => client.mark_read(&ticket, &conversation.token, *up_to).await,
-        Action::MoveReadMarker { conversation, to } => client.mark_read(&ticket, &conversation.token, *to).await,
+        Action::MoveReadMarker { conversation, to } | Action::MarkUnreadFrom { conversation, to, .. } => client.mark_read(&ticket, &conversation.token, *to).await,
         Action::MarkUnread { conversation } => client.mark_unread(&ticket, &conversation.token).await,
         Action::Leave { conversation } => client.remove_self(&ticket, &conversation.token).await.map(|()| None),
         Action::DeleteConversation { conversation } => client.delete_conversation(&ticket, &conversation.token).await.map(|()| None),
@@ -321,6 +314,9 @@ struct Inner {
     progress: watch::Sender<u64>,
     /// The account's files, where the store keeps what it keeps ([`AccountDriver::keep_with`]).
     files: std::sync::OnceLock<crate::files::AccountFiles>,
+    /// The conversations open in the platform's views, told when their read state changes
+    /// ([`AccountDriver::watch_views`]).
+    views: std::sync::OnceLock<crate::conversation::OpenConversations>,
 }
 
 /// The account while it runs. Cheap to clone: every clone is the same driver.
@@ -360,6 +356,7 @@ impl AccountDriver {
             watchers: Vec::new(),
             kept: HashMap::new(),
             keeping: false,
+            kept_reads: HashMap::new(),
         };
         let inner = Inner {
             runtime,
@@ -371,6 +368,7 @@ impl AccountDriver {
             network: watch::channel(true).0,
             progress: watch::channel(0).0,
             files: std::sync::OnceLock::new(),
+            views: std::sync::OnceLock::new(),
         };
         Self { inner: Arc::new(inner) }
     }
@@ -393,14 +391,16 @@ impl AccountDriver {
     async fn restore(&self, account: &Account) {
         let Some(files) = self.files() else { return };
         let key = account.key();
-        let read = tokio::task::spawn_blocking(move || (files.cached_list(&key), files.scheduled_here(&key))).await;
-        let Ok((listed, waiting)) = read else { return };
+        let read = tokio::task::spawn_blocking(move || (files.cached_list(&key), files.scheduled_here(&key), files.kept_reads(&key))).await;
+        let Ok((listed, waiting, reads)) = read else { return };
         let restored = {
             let mut state = self.state();
             if state.session.is_some() {
                 return;
             }
             state.scheduled_here.restore(waiting);
+            state.kept_reads = reads.clone();
+            state.list.restore_reads(reads);
             state.kept = listed.iter().map(|conversation| (conversation.token.clone(), conversation.clone())).collect();
             let count = listed.len();
             state.list.restore(listed).then_some(count)
@@ -435,12 +435,28 @@ impl AccountDriver {
                 for token in &gone {
                     state.kept.remove(token);
                 }
-                (!changed.is_empty() || !gone.is_empty()).then_some((key, changed, gone))
+                // The read state of the threads, where it changed.
+                let reads = state.list.reads().kept();
+                let reads_changed: Vec<(String, Kept)> = reads.iter().filter(|(token, kept)| state.kept_reads.get(*token) != Some(*kept)).map(|(token, kept)| (token.clone(), kept.clone())).collect();
+                let reads_gone: Vec<String> = state.kept_reads.keys().filter(|token| !reads.contains_key(*token)).cloned().collect();
+                state.kept_reads = reads;
+                let any = !changed.is_empty() || !gone.is_empty() || !reads_changed.is_empty() || !reads_gone.is_empty();
+                any.then_some((key, changed, gone, reads_changed, reads_gone))
             };
-            let Some((key, changed, gone)) = due else { return };
-            let written = tokio::task::spawn_blocking(move || files.keep_list(&key, &changed, &gone)).await;
-            if let Ok(Err(error)) = written {
-                log::warn!("the cached list was not kept: {error}");
+            let Some((key, changed, gone, reads_changed, reads_gone)) = due else { return };
+            let written = tokio::task::spawn_blocking(move || {
+                let list = if changed.is_empty() && gone.is_empty() { Ok(()) } else { files.keep_list(&key, &changed, &gone) };
+                let reads = if reads_changed.is_empty() && reads_gone.is_empty() { Ok(()) } else { files.keep_reads(&key, &reads_changed, &reads_gone) };
+                (list, reads)
+            })
+            .await;
+            if let Ok((list, reads)) = written {
+                if let Err(error) = list {
+                    log::warn!("the cached list was not kept: {error}");
+                }
+                if let Err(error) = reads {
+                    log::warn!("what was seen of the threads was not kept: {error}");
+                }
             }
         });
     }
@@ -866,14 +882,14 @@ impl AccountDriver {
         };
         let mut events = Vec::new();
         let mut unarchive_due = None;
-        let (capabilities_changed, checks, retries, settled) = {
+        let (capabilities_changed, checks, retries, rises) = {
             let mut state = self.state();
             if state.connection.answered() {
                 events.push(AccountEvent::Banner(state.connection.banner()));
             }
             let changes = state.list.answered(request, fetched);
             // A read marker moved elsewhere: the server drops the notifications it settles, unannounced.
-            let settled = !state.inbox.settled_by_read(&changes.read_further).is_empty();
+            let rises = state.list.take_rises();
             let list = state.list.list();
             // The rings, read off the list: each new call is checked before it rings (`ringing`, "The gate").
             let calling = state.calls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string());
@@ -911,14 +927,19 @@ impl AccountDriver {
                 let archived = list.all().any(|conversation| conversation.is_archived);
                 unarchive_due = state.session.clone().map(|session| (session, archived));
             }
-            (changes.capabilities_changed, checks, retries, settled)
+            (changes.capabilities_changed, checks, retries, rises)
         };
         if capabilities_changed {
             self.refresh_capabilities();
         }
-        if settled {
-            self.fetch_notifications();
+        self.settle_read(&rises);
+        if let Some(views) = self.inner.views.get() {
+            for (token, _) in &rises {
+                views.read_changed(token);
+            }
         }
+        // What was seen and not told (the connection was gone) goes now.
+        self.read_seen_everywhere();
         for (generation, token, client) in retries {
             let driver = self.clone();
             self.spawn(async move {
@@ -998,62 +1019,196 @@ impl AccountDriver {
     /// link): the server's snapshot as of now, newer than lists that left before. What was done here over it stays.
     /// The platform and the list's feeds hear.
     pub fn answer(&self, conversation: Conversation) {
-        self.state().list.answer(conversation);
+        let token = conversation.token.clone();
+        let rises = {
+            let mut state = self.state();
+            state.list.answer(conversation);
+            state.list.take_rises()
+        };
         self.list_touched();
+        if !rises.is_empty() {
+            self.settle_read(&rises);
+            if let Some(views) = self.inner.views.get() {
+                views.read_changed(&token);
+            }
+        }
     }
 
     /// The conversation open in the app (`None`: none is). Opening one reads it: the notifications about it to take
-    /// off the desktop at once (the server's go as it is marked read, [`AccountDriver::read`]).
+    /// off the desktop at once (the server's go as it is marked read, [`AccountDriver::read_seen`]). Its read state
+    /// starts from its marker as the row shows it; a conversation no longer open or beside a call keeps only what was
+    /// seen of its threads (`store::read`).
     pub fn set_open(&self, token: Option<&str>) -> Vec<i64> {
         let mut state = self.state();
+        let before = state.list.open().map(str::to_string);
         state.list.set_open(token);
+        let beside = state.beside.clone();
+        Self::follow_views(&mut state, before, beside);
         token.map(|token| state.inbox.for_conversation(token)).unwrap_or_default()
     }
 
     /// The conversation shown beside a call, in the call window's chat (`None`: none shows), as the open one beside it
     /// (ARCHITECTURE.md, "One conversation in two places"): no notification alerts about it while it shows, whether its
     /// window is in use or not, as a call's window is watched; showing it takes its notifications off the desktop, as
-    /// opening a conversation does. Its read marks and newest message go through [`AccountDriver::read`] and
-    /// [`AccountDriver::timeline_newest`], as the open one's do.
+    /// opening a conversation does. Its read state is the store's, one with the main window's where both show it.
     pub fn set_beside(&self, token: Option<&str>) -> Vec<i64> {
         let mut state = self.state();
+        let before = state.beside.clone();
         state.beside = token.map(str::to_string);
+        let open = state.list.open().map(str::to_string);
+        Self::follow_views(&mut state, before, open);
         token.map(|token| state.inbox.for_conversation(token)).unwrap_or_default()
     }
 
-    /// The open conversation was marked read up to `mark`: its row follows at once, and its notifications about what
-    /// was read are dismissed on the server, on every device (history and waiting never mark them read).
-    pub fn read(&self, token: &str, mark: ReadMark) -> Read {
-        let (read, client) = {
-            let mut state = self.state();
-            let row_changed = state.list.read(token, mark);
-            let Some(client) = state.session.as_ref().map(|session| session.client.clone()) else { return Read { row_changed, withdraw: Vec::new() } };
-            let withdraw = state.inbox.read_up_to(token, mark.marker);
-            for id in &withdraw {
-                state.inbox.dismissed(*id);
-            }
-            (Read { row_changed, withdraw }, client)
-        };
-        if !read.withdraw.is_empty() {
-            let ids = read.withdraw.clone();
-            self.spawn(async move {
-                for id in ids {
-                    let _ = client.delete_notification(&IntentTicket::consequence(ConsequenceRule::DismissReadNotifications), id).await;
-                }
-            });
+    /// The read state follows the conversations the views show: `before`, the one a view showed until now, closes
+    /// unless `other` (the other place) still shows it; the open and beside ones open, from the marker their row shows.
+    fn follow_views(state: &mut State, before: Option<String>, other: Option<String>) {
+        let showing: Vec<String> = [state.list.open().map(str::to_string), state.beside.clone()].into_iter().flatten().collect();
+        if let Some(before) = before.filter(|before| !showing.contains(before) && other.as_ref() != Some(before)) {
+            state.list.read_state(&before, |reads| reads.close(&before));
         }
-        read
+        for token in showing {
+            let Some(marker) = state.list.get(&token).map(|conversation| conversation.last_read_message) else { continue };
+            state.list.read_state(&token, |reads| reads.open(&token, marker));
+        }
     }
 
-    /// The person marked the conversation unread from its timeline: its count is the server's again.
-    pub fn forget_read_mark(&self, token: &str) {
-        self.state().list.forget_read_mark(token);
+    /// Lets the driver tell the platform's views of a conversation that its read state changed
+    /// (`ConversationEvent::ReadChanged`): the open conversations of this account. Given once, by the platform that
+    /// opens them.
+    pub fn watch_views(&self, views: crate::conversation::OpenConversations) {
+        let _ = self.inner.views.set(views);
     }
 
-    /// The open conversation's threads hold this many new replies the person has not seen: its row counts at least
-    /// that many ([`AccountList::threads_unread`]). True when the row changed.
-    pub fn threads_unread(&self, token: &str, replies: u32) -> bool {
-        self.state().list.threads_unread(token, replies)
+    /// The views of `token` hear that its read state changed, the row follows, and the disk keeps it.
+    fn read_changed(&self, token: &str, row_changed: bool) {
+        if let Some(views) = self.inner.views.get() {
+            views.read_changed(token);
+        }
+        if row_changed {
+            self.list_touched();
+        } else {
+            self.keep_list_soon();
+        }
+    }
+
+    /// What a view of the conversation draws of its read state (`store::read::Reading`): what was seen of its threads
+    /// for the summaries, the jump button's count, the threads with new replies and their count, and whether Mark
+    /// Unread from Here holds the marker.
+    pub fn reading(&self, token: &str) -> Reading {
+        self.state().list.reads().reading(token)
+    }
+
+    /// The replies from others not seen in a conversation's threads: its Threads count, open or not.
+    pub fn thread_replies(&self, token: &str) -> u32 {
+        self.state().list.reads().replies(token)
+    }
+
+    /// Every conversation's Threads count where it has one (`AccountDriver::thread_replies`), for the list's rows.
+    pub fn threads_replies(&self) -> HashMap<String, u32> {
+        self.state().list.reads().all_replies()
+    }
+
+    /// A view has these rows on screen while its window is in use (`store::read::Reads::saw`): `newest`, the newest
+    /// message they stand for, `keys` their keys, `at_foot` whether the newest row shows. Every view of the
+    /// conversation hears what changed. Nothing is sent: [`AccountDriver::read_seen`] sends the marker.
+    pub fn saw(&self, token: &str, newest: i64, keys: &[&str], at_foot: bool) -> bool {
+        let (changed, row_changed) = self.state().list.read_state(token, |reads| reads.saw(token, newest, keys, at_foot));
+        if changed {
+            self.read_changed(token, row_changed);
+        }
+        changed
+    }
+
+    /// A thread's own view shows it up to this reply: its replies up to it are seen, in every view and the row.
+    pub fn saw_thread(&self, token: &str, root: i64, up_to: i64) -> bool {
+        let (changed, row_changed) = self.state().list.read_state(token, |reads| reads.saw_thread(token, root, up_to));
+        if changed {
+            self.read_changed(token, row_changed);
+        }
+        changed
+    }
+
+    /// The read marker follows what the person has seen (SPEC.md, "The read marker"): the marker for it is sent as an
+    /// intent of the person's (`Gesture::Seen`), where there is one to send; its notifications are dismissed as it
+    /// goes. The views call it once what is on screen has settled.
+    pub fn read_seen(&self, token: &str) {
+        let action = {
+            let mut state = self.state();
+            let Some(key) = state.session.as_ref().map(|session| AccountKey::of(&session.account).conversation(token)) else { return };
+            let Some(up_to) = state.list.reads().to_send(token) else { return };
+            state.list.read_state(token, |reads| reads.asking(token, up_to));
+            Action::MarkRead { conversation: key, up_to }
+        };
+        self.act(Origin::Person(Gesture::Seen), action);
+    }
+
+    /// Sends what was seen and not yet told in every conversation a view shows: the connection is back.
+    fn read_seen_everywhere(&self) {
+        let tokens: Vec<String> = {
+            let state = self.state();
+            [state.list.open().map(str::to_string), state.beside.clone()].into_iter().flatten().collect()
+        };
+        for token in tokens {
+            self.read_seen(&token);
+        }
+    }
+
+    /// Mark Unread from Here on `message`, with the "New Messages" line at `line` before it: the marker is held at
+    /// once in every view, and goes back to the message before it on the server. The marker it moved back from, for
+    /// Undo; refused, the line to draw again with the error.
+    pub async fn mark_unread_from(&self, token: &str, message: i64, line: i64) -> Result<i64, (crate::failure::Failure, Option<i64>)> {
+        let (key, moved) = {
+            let mut state = self.state();
+            let key = state.session.as_ref().map(|session| AccountKey::of(&session.account).conversation(token));
+            let (moved, _) = state.list.read_state(token, |reads| reads.mark_unread_from(token, message, line));
+            (key, moved)
+        };
+        let (Some(key), Some((to, before))) = (key, moved) else {
+            return Err((crate::failure::Failure::from(crate::i18n::tr("The message is gone from the conversation").to_string()), self.unread_from_failed(token)));
+        };
+        self.read_changed(token, false);
+        match self.act_and_wait(Origin::Person(Gesture::Menu), Action::MarkUnreadFrom { conversation: key, message, to }).await {
+            Ok(_) => Ok(before),
+            Err(error) => Err((crate::failure::Failure::of(crate::failure::Action::MarkUnread, &error), self.unread_from_failed(token))),
+        }
+    }
+
+    fn unread_from_failed(&self, token: &str) -> Option<i64> {
+        let (line, row_changed) = self.state().list.read_state(token, |reads| reads.unread_from_failed(token));
+        self.read_changed(token, row_changed);
+        line
+    }
+
+    /// Undo after Mark Unread from Here: the marker goes back to where it was, and what is on screen reads again. The
+    /// line to draw it at; none where there is nothing to take back (the person wrote or came back since).
+    pub fn undo_mark_unread(&self, token: &str) -> Option<i64> {
+        let ((marker, line), key) = {
+            let mut state = self.state();
+            let key = state.session.as_ref().map(|session| AccountKey::of(&session.account).conversation(token))?;
+            let (undo, _) = state.list.read_state(token, |reads| reads.take_undo(token));
+            (undo?, key)
+        };
+        self.act(Origin::Person(Gesture::Undo), Action::MoveReadMarker { conversation: key, to: marker });
+        self.read_changed(token, false);
+        Some(line)
+    }
+
+    /// The person came back to the conversation, or wrote in it: what is on screen reads it again (the hold of Mark
+    /// Unread from Here goes).
+    pub fn came_back(&self, token: &str) {
+        let ((), row_changed) = self.state().list.read_state(token, |reads| reads.release(token));
+        self.read_changed(token, row_changed);
+    }
+
+    /// Writing in the conversation read it up to `marker` (`ConversationEvent::Read`): the store takes it as told
+    /// from here, and the hold of Mark Unread from Here goes.
+    pub fn read_by_writing(&self, token: &str, marker: i64) {
+        let (_, row_changed) = self.state().list.read_state(token, |reads| {
+            reads.release(token);
+            reads.answered(token, marker)
+        });
+        self.read_changed(token, row_changed);
     }
 
     /// The open conversation's newest message: its row follows it. True when the row changed. It never unarchives
@@ -1228,7 +1383,7 @@ impl AccountDriver {
             let mut changed = state.list.change(&intent);
             match &intent.action {
                 // Marking unread or moving the marker by hand: the open conversation's read marks no longer hold.
-                Action::MarkUnread { conversation } | Action::MoveReadMarker { conversation, .. } => {
+                Action::MarkUnread { conversation } | Action::MoveReadMarker { conversation, .. } | Action::MarkUnreadFrom { conversation, .. } => {
                     changed |= state.list.forget_read_mark(&conversation.token);
                 }
                 _ => {}
@@ -1304,13 +1459,28 @@ impl AccountDriver {
             return self.signed_out_by_server();
         }
         let mut removed = Vec::new();
-        let (waiter, reply) = {
+        let mut read_changed = None;
+        let (waiter, reply, rises) = {
             let mut state = self.state();
             let state = &mut *state;
             let waiter = state.intents.finish(intent.id).and_then(|queued| queued.waiter);
             let key = intent.action.conversation().cloned();
             let reply = match result {
                 Ok(answer) => {
+                    // The read state takes the marker the server took from here.
+                    match &intent.action {
+                        Action::MarkRead { conversation, up_to } => {
+                            let token = conversation.token.clone();
+                            state.list.read_state(&token, |reads| reads.answered(&token, *up_to));
+                            read_changed = Some(token);
+                        }
+                        Action::MarkUnreadFrom { conversation, to, .. } | Action::MoveReadMarker { conversation, to } => {
+                            let token = conversation.token.clone();
+                            state.list.read_state(&token, |reads| reads.moved_to(&token, *to));
+                            read_changed = Some(token);
+                        }
+                        _ => {}
+                    }
                     match (&intent.action, &key) {
                         (Action::Leave { .. } | Action::DeleteConversation { .. }, Some(key)) => {
                             state.list.gone(&key.token);
@@ -1322,25 +1492,40 @@ impl AccountDriver {
                     }
                     // Mark as Unread and moving the marker answer the conversation only with `federation-v1`: without
                     // it, the conversation is fetched alone, not the whole list.
-                    if let (Action::MarkUnread { .. } | Action::MoveReadMarker { .. }, None, Some(key)) = (&intent.action, &answer, &key) {
+                    if let (Action::MarkUnread { .. } | Action::MoveReadMarker { .. } | Action::MarkUnreadFrom { .. }, None, Some(key)) = (&intent.action, &answer, &key) {
                         state.refresh.mark(key.clone());
                     }
                     // An agent's message or reaction: the row's last message and unread count follow from the server.
                     if let (Action::Send { .. } | Action::React { .. }, Some(key)) = (&intent.action, &key) {
                         state.refresh.mark(key.clone());
                     }
-                    Ok(Acted { conversation: answer, withdraw })
+                    Ok(Acted { conversation: answer })
                 }
                 Err(error) => {
                     state.list.intent_failed(&intent);
+                    // What was seen is asked for again with the next look, or once the connection is back.
+                    if let Action::MarkRead { conversation, .. } = &intent.action {
+                        let token = conversation.token.clone();
+                        state.list.read_state(&token, |reads| reads.failed(&token));
+                    }
                     if let Some(key) = key {
                         state.refresh.mark(key);
                     }
                     Err(error)
                 }
             };
-            (waiter, reply)
+            (waiter, reply, state.list.take_rises())
         };
+        // Mark Read took the notifications it read off the desktop (and dismissed them on the server).
+        if !withdraw.is_empty() {
+            self.tell(vec![AccountEvent::Withdraw(withdraw.clone())]);
+        }
+        self.settle_read(&rises);
+        if let Some(token) = read_changed {
+            if let Some(views) = self.inner.views.get() {
+                views.read_changed(&token);
+            }
+        }
         if let Err(error) = &reply {
             eprintln!("vox-nubis: {} failed: {}", intent.action.what(), crate::failure::redact(&error.to_string()));
         }
@@ -1394,28 +1579,52 @@ impl AccountDriver {
             // Not answered: the next list brings it.
             Err(_) => None,
         };
-        let (changed, again) = {
+        let (changed, again, rises) = {
             let mut state = self.state();
             let changed = answer.map(|answer| (answer.is_none(), state.list.fetched_alone(&key.token, sent, answer)));
-            (changed, state.refresh.back(key))
+            let rises = state.list.take_rises();
+            (changed, state.refresh.back(key), rises)
         };
         if let Some((gone, true)) = changed {
             let removed = if gone { vec![key.token.clone()] } else { Vec::new() };
             self.tell(vec![AccountEvent::ListUpdated { removed, call_over: None }]);
+        }
+        if !rises.is_empty() {
+            self.settle_read(&rises);
+            if let Some(views) = self.inner.views.get() {
+                views.read_changed(&key.token);
+            }
         }
         if again {
             self.plan_refresh();
         }
     }
 
-    /// The open conversation's timeline holds these messages (`cached`: as kept on this device, not yet from the
-    /// server): its row follows the newest, and those new since the last look mark the conversation stale where they
-    /// change it (`store::refresh::arrival_marks_stale`: a system message that changes it, or someone else's
-    /// message while it is archived), so it is fetched at once. True when the row changed.
-    pub fn timeline_held<'a>(&self, token: &str, held: impl IntoIterator<Item = &'a Message>, cached: bool) -> bool {
-        let held: Vec<&Message> = held.into_iter().collect();
-        // Looked at before the row follows them, so the list's own last message is the one it fetched.
-        let marked = !cached && {
+    /// Read markers rose in a snapshot (a list, a conversation fetched alone, an answer): the notifications about
+    /// messages up to them leave the desktop at once, and the notifications are fetched again, so the server's list
+    /// confirms it (docs/store.md, 4.5). Talk drops a chat notification at or before the marker as its list is next
+    /// read, but keeps a reaction's; a call's goes with its ring.
+    fn settle_read(&self, rises: &[(String, i64)]) {
+        if rises.is_empty() {
+            return;
+        }
+        let settled = self.state().inbox.settled_by_read(rises);
+        if settled.is_empty() {
+            return;
+        }
+        self.tell(vec![AccountEvent::Withdraw(settled)]);
+        self.fetch_notifications();
+    }
+
+    /// The open conversation's timeline changed (a snapshot's `items`; `newest`, the newest message the server gave,
+    /// none before it gave anything; `cached`: as kept on this device, not yet from the server): the read state takes
+    /// what it needs of it (`store::read::Held`), its row follows the newest message, and those new since the last look
+    /// mark the conversation stale where they change it (`store::refresh::arrival_marks_stale`: a system message that
+    /// changes it, or someone else's message while it is archived), so it is fetched at once. True when the row
+    /// changed.
+    pub fn timeline_held(&self, token: &str, items: &[crate::rows::Item], newest: Option<i64>, cached: bool) -> bool {
+        let held: Vec<&Message> = crate::rows::held_messages(items).collect();
+        let (marked, read_changed, row_changed) = {
             let mut state = self.state();
             let state = &mut *state;
             match state.session.as_ref() {
@@ -1423,12 +1632,20 @@ impl AccountDriver {
                     let key = AccountKey::of(&session.account).conversation(token);
                     let own_user = session.account.user_id.clone();
                     let listed = state.list.get(token).cloned();
-                    state.refresh.arrived(&key, listed.as_ref(), held.iter().copied(), &own_user)
+                    // Looked at before the row follows them, so the list's own last message is the one it fetched.
+                    let marked = !cached && state.refresh.arrived(&key, listed.as_ref(), held.iter().copied(), &own_user);
+                    let facts = Held::of(items, &own_user, newest);
+                    let (read_changed, row_changed) = state.list.read_state(token, |reads| reads.held(token, facts));
+                    (marked, read_changed, row_changed)
                 }
-                None => false,
+                None => (false, false, false),
             }
         };
-        let changed = held.iter().max_by_key(|message| message.id).is_some_and(|newest| self.timeline_newest(token, newest));
+        // The views take what they draw of it after this, from their own snapshot (`AccountDriver::reading`).
+        if read_changed {
+            self.keep_list_soon();
+        }
+        let changed = row_changed | held.iter().max_by_key(|message| message.id).is_some_and(|newest| self.timeline_newest(token, newest));
         if marked {
             self.plan_refresh();
         }
@@ -2345,6 +2562,213 @@ mod tests {
         settle().await;
         assert_eq!(fetches(), 1);
         assert!(log.lock().unwrap().contains(&"event Withdraw".to_string()), "gone from the server: withdrawn here");
+        driver.sign_out();
+    }
+
+    /// A driver signed in as Ann against `server`, its events noted by `platform`.
+    fn signed_in(server: &str, platform: Arc<dyn AccountPlatform>) -> AccountDriver {
+        let driver = AccountDriver::new(Handle::current(), platform, Arc::new(MemoryCredentials::default()), "test");
+        let client = Client::new(server, "test").unwrap().signed_in(talk_api::Credentials { login_name: "ann".into(), app_password: "none".into() });
+        let server_version = talk_api::capabilities::ServerVersion { major: 35, minor: 0, micro: 0, string: "35.0.0".into() };
+        let capabilities = Capabilities { server: server_version, talk: None, reference_api: false, push: None, user_status: None };
+        let account = Account { server: server.to_string(), login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), trusted_certificates: Vec::new() };
+        driver.state().session = Some(Session { account, client, capabilities, network: NetworkWatch::default() });
+        driver
+    }
+
+    fn listed(driver: &AccountDriver, conversations: Vec<Conversation>) {
+        let request = driver.state().list.request(crate::now_seconds()).unwrap();
+        driver.state().list.back();
+        driver.list_answered(request, request.number, Ok(talk_api::conversations::ConversationList { conversations, talk_hash: None, modified_before: None }));
+    }
+
+    fn read_to(token: &str, marker: i64, unread: u32, last: i64) -> Conversation {
+        serde_json::from_value(serde_json::json!({
+            "id": 1, "token": token, "type": 2, "displayName": token, "participantType": 3, "lastActivity": 1, "lastReadMessage": marker,
+            "unreadMessages": unread,
+            "lastMessage": { "id": last, "token": token, "actorType": "users", "actorId": "ben", "actorDisplayName": "Ben", "timestamp": last,
+                "message": "Hi", "systemMessage": "", "messageType": "comment" }
+        }))
+        .unwrap()
+    }
+
+    /// Talk's notification `id` about `object_id`; `kind` "reaction" and "mention" make it one of those.
+    fn notification(id: i64, object_type: &str, object_id: &str, kind: &str) -> talk_api::notifications::Notification {
+        let subject = if kind == "reaction" { serde_json::json!({ "reaction": { "type": "highlight", "id": "1", "name": "+1" } }) } else { serde_json::json!({}) };
+        let message = if kind == "mention" { serde_json::json!({ "mention-user1": { "type": "user", "id": "ann", "name": "Ann" } }) } else { serde_json::json!({}) };
+        serde_json::from_value(serde_json::json!({
+            "notification_id": id, "app": "spreed", "user": "ann", "datetime": "2026-12-25T15:04:19+00:00", "object_type": object_type,
+            "object_id": object_id, "subjectRichParameters": subject, "messageRichParameters": message, "shouldNotify": true
+        }))
+        .unwrap()
+    }
+
+    /// The room `t` as the server gives it alone, read up to `marker` of 5.
+    fn room(marker: i64) -> serde_json::Value {
+        serde_json::json!({ "id": 1, "token": "t", "type": 2, "displayName": "t", "participantType": 3, "lastActivity": 1, "lastReadMessage": marker,
+            "unreadMessages": (5 - marker).max(0) })
+    }
+
+    /// Ben's messages 4 and 5 in "t", as a snapshot's items.
+    fn bens(token: &str, ids: std::ops::RangeInclusive<i64>) -> Vec<crate::rows::Item> {
+        ids.map(|id| {
+            let message: Message = serde_json::from_value(serde_json::json!({
+                "id": id, "token": token, "actorType": "users", "actorId": "ben", "timestamp": id, "messageType": "comment", "systemMessage": "", "message": "x"
+            }))
+            .unwrap();
+            crate::rows::Item::Message(Box::new(message))
+        })
+        .collect()
+    }
+
+    #[tokio::test]
+    async fn a_read_marker_moved_elsewhere_withdraws_its_notifications_not_reactions_or_calls() {
+        fn answer(line: &str) -> (u16, serde_json::Value) {
+            match line {
+                "GET /ocs/v2.php/apps/notifications/api/v2/notifications" => (200, serde_json::json!([])),
+                _ => (404, serde_json::json!({})),
+            }
+        }
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let server = scripted_server(log.clone(), answer).await;
+        let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
+        let driver = signed_in(&server, recorder.clone());
+        driver.state().inbox.apply(
+            talk_api::notifications::NotificationsPage::Changed {
+                notifications: vec![
+                    notification(1, "chat", "t/11", "chat"),
+                    notification(2, "chat", "t/12", "mention"),
+                    notification(3, "chat", "t/10", "reaction"),
+                    notification(4, "call", "t", "call"),
+                    notification(5, "chat", "u/11", "chat"),
+                ],
+                etag: None,
+            },
+            None,
+        );
+        listed(&driver, vec![read_to("t", 10, 2, 12), read_to("u", 10, 1, 11)]);
+        settle().await;
+        recorder.0.lock().unwrap().clear();
+        // Read on another device up to 12: the message and the mention leave the desktop at once; the reaction, the
+        // call and the other conversation's stay. The notifications are fetched again to confirm it.
+        listed(&driver, vec![read_to("t", 12, 0, 12), read_to("u", 10, 1, 11)]);
+        settle().await;
+        let events = recorder.0.lock().unwrap().clone();
+        assert!(events.contains(&"Withdraw([1, 2])".to_string()), "{events:?}");
+        assert!(log.lock().unwrap().contains(&"GET /ocs/v2.php/apps/notifications/api/v2/notifications".to_string()));
+        driver.sign_out();
+    }
+
+    #[tokio::test]
+    async fn a_room_fetch_with_a_higher_marker_withdraws_too() {
+        fn answer(line: &str) -> (u16, serde_json::Value) {
+            match line {
+                "GET /ocs/v2.php/apps/spreed/api/v4/room/t" => (200, serde_json::json!({ "id": 1, "token": "t", "type": 2, "displayName": "t", "participantType": 3,
+                    "lastActivity": 1, "lastReadMessage": 11, "unreadMessages": 0 })),
+                "GET /ocs/v2.php/apps/notifications/api/v2/notifications" => (200, serde_json::json!([])),
+                _ => (404, serde_json::json!({})),
+            }
+        }
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let server = scripted_server(log.clone(), answer).await;
+        let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
+        let driver = signed_in(&server, recorder.clone());
+        driver.state().inbox.apply(talk_api::notifications::NotificationsPage::Changed { notifications: vec![notification(1, "chat", "t/11", "chat")], etag: None }, None);
+        listed(&driver, vec![read_to("t", 10, 1, 11)]);
+        settle().await;
+        driver.stale("t");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !recorder.0.lock().unwrap().iter().any(|event| event == "Withdraw([1])") && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(recorder.0.lock().unwrap().contains(&"Withdraw([1])".to_string()), "a conversation fetched alone settles it too");
+        driver.sign_out();
+    }
+
+    #[tokio::test]
+    async fn the_marker_follows_what_was_seen_and_goes_again_once_the_connection_is_back() {
+        static TRIES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        fn answer(line: &str) -> (u16, serde_json::Value) {
+            match line {
+                // The first try finds the server gone; the next goes through.
+                "POST /ocs/v2.php/apps/spreed/api/v1/chat/t/read" if TRIES.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 => (503, serde_json::json!({})),
+                "POST /ocs/v2.php/apps/spreed/api/v1/chat/t/read" => (200, room(5)),
+                "GET /ocs/v2.php/apps/spreed/api/v4/room/t" if TRIES.load(std::sync::atomic::Ordering::SeqCst) < 2 => (200, room(3)),
+                "GET /ocs/v2.php/apps/spreed/api/v4/room/t" => (200, room(5)),
+                "GET /ocs/v2.php/apps/notifications/api/v2/notifications" => (200, serde_json::json!([])),
+                _ => (404, serde_json::json!({})),
+            }
+        }
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let server = scripted_server(log.clone(), answer).await;
+        let driver = signed_in(&server, Arc::new(Noting(log.clone())));
+        let tickets = Arc::new(Mutex::new(Vec::new()));
+        let noted = tickets.clone();
+        {
+            let mut state = driver.state();
+            let session = state.session.as_mut().unwrap();
+            session.client = driver.watching(session.client.clone()).on_tickets(move |ticket| noted.lock().unwrap().push(*ticket));
+        }
+        listed(&driver, vec![read_to("t", 3, 2, 5)]);
+        driver.set_open(Some("t"));
+        driver.timeline_held("t", &bens("t", 4..=5), Some(5), false);
+        assert_eq!(driver.reading("t").unread_below, 2);
+        // Seen at the foot: the marker goes, as the person's (`Gesture::Seen`), and the row reads at once.
+        assert!(driver.saw("t", 5, &["m4", "m5"], true));
+        assert_eq!(driver.reading("t").unread_below, 0);
+        driver.read_seen("t");
+        settle().await;
+        let reads = || log.lock().unwrap().iter().filter(|line| *line == "POST /ocs/v2.php/apps/spreed/api/v1/chat/t/read").count();
+        assert_eq!(reads(), 1);
+        assert_eq!(driver.conversation("t").unwrap().unread_messages, 2, "refused: the server's count shows again");
+        // Seen again: not sent twice while the connection is gone, but once it answers (the next list).
+        driver.read_seen("t");
+        settle().await;
+        assert_eq!(reads(), 2, "a failed mark is asked again");
+        assert_eq!(driver.conversation("t").unwrap().unread_messages, 0);
+        driver.read_seen("t");
+        settle().await;
+        assert_eq!(reads(), 2, "taken: nothing more to send");
+        // The server's echo of it is not another device's read.
+        listed(&driver, vec![read_to("t", 5, 0, 5)]);
+        settle().await;
+        assert_eq!(reads(), 2);
+        assert!(tickets.lock().unwrap().iter().all(|ticket| ticket.why() == talk_api::Why::Seen), "{:?}", tickets.lock().unwrap());
+        driver.sign_out();
+    }
+
+    #[tokio::test]
+    async fn mark_unread_from_here_through_the_driver_holds_the_marker_and_undo_puts_it_back() {
+        static POSTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        fn answer(line: &str) -> (u16, serde_json::Value) {
+            // The marker moves to 5 and back to 6.
+            let marker = || if POSTS.load(std::sync::atomic::Ordering::SeqCst) == 1 { 5 } else { 6 };
+            match line {
+                "POST /ocs/v2.php/apps/spreed/api/v1/chat/t/read" => {
+                    POSTS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    (200, room(marker()))
+                }
+                "GET /ocs/v2.php/apps/spreed/api/v4/room/t" => (200, room(marker())),
+                _ => (404, serde_json::json!({})),
+            }
+        }
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let server = scripted_server(log.clone(), answer).await;
+        let driver = signed_in(&server, Arc::new(Noting(log.clone())));
+        listed(&driver, vec![read_to("t", 6, 0, 6)]);
+        driver.set_open(Some("t"));
+        driver.timeline_held("t", &bens("t", 4..=6), Some(6), false);
+        assert_eq!(driver.mark_unread_from("t", 5, 6).await.ok(), Some(6), "Undo goes back to 6");
+        assert!(driver.reading("t").held);
+        driver.saw("t", 6, &["m6"], true);
+        driver.read_seen("t");
+        settle().await;
+        assert_eq!(log.lock().unwrap().iter().filter(|line| line.starts_with("POST")).count(), 1, "held: what is on screen does not read it");
+        assert_eq!(driver.undo_mark_unread("t"), Some(6), "the line goes back");
+        settle().await;
+        assert!(!driver.reading("t").held);
+        assert_eq!(log.lock().unwrap().iter().filter(|line| line.starts_with("POST")).count(), 2);
+        assert_eq!(driver.undo_mark_unread("t"), None);
         driver.sign_out();
     }
 

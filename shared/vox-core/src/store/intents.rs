@@ -3,7 +3,8 @@
 //!
 //! Stage 1 has every attendee-level change on a conversation (favourite, archive, important, sensitive, the
 //! notifications, call notifications, tags, Mark Read, Mark Unread, moving the read marker), leaving or deleting a
-//! conversation, and starting a one-to-one. The account's driver runs them (`AccountDriver::act`): the fields each
+//! conversation, and starting a one-to-one. Stage 3 adds the read marker following what the person has seen (Mark
+//! Read of `Gesture::Seen`) and Mark Unread from Here. The account's driver runs them (`AccountDriver::act`): the fields each
 //! one changes show at once as pending ([`Action::pending`]), and its request carries the ticket the intent gives
 //! ([`Intent::ticket`]). The rest of the design's table comes with the stages that move each write into the store.
 //!
@@ -116,8 +117,11 @@ pub enum Action {
     SetCallNotifications { conversation: ConversationKey, on: bool },
     /// The account's own tags on the conversation: exactly these.
     SetTags { conversation: ConversationKey, tag_ids: Vec<String> },
-    /// The read marker up to a message: from a row, a notification, or what the timeline shows.
+    /// The read marker up to a message: from a row, a notification, or what the timeline shows (`Gesture::Seen`,
+    /// `store::read`).
     MarkRead { conversation: ConversationKey, up_to: i64 },
+    /// Mark Unread from Here on `message`: the read marker back to `to`, the message held before it.
+    MarkUnreadFrom { conversation: ConversationKey, message: i64, to: i64 },
     /// The read marker to a message, back or forth: Mark Unread from Here, and undoing a read.
     MoveReadMarker { conversation: ConversationKey, to: i64 },
     /// The whole conversation unread (the row's Mark as Unread).
@@ -163,7 +167,8 @@ pub enum AttendeeField {
     NotificationLevel,
     CallNotifications,
     Tags,
-    /// The read marker a row's Mark as Read set: the conversation read up to it, while the server has not taken it.
+    /// The read marker a Mark Read set: the conversation read up to it, while the server has not taken it. Shown by
+    /// the read rules (`AccountList`), which count what the timeline has left after it.
     ReadMarker,
 }
 
@@ -191,8 +196,8 @@ impl AttendeeField {
         }
     }
 
-    /// Shows `value` in `conversation`. A read marker shows only where it knows better than the server's
-    /// (`ReadMark::lowers`): the server had not taken it, and has nothing newer than it.
+    /// Shows `value` in `conversation`. A read marker is the read rules' to show (`AccountList`), with what the
+    /// timeline has left after it.
     pub fn show(self, value: &FieldValue, conversation: &mut Conversation) {
         match (self, value) {
             (Self::Favorite, FieldValue::Flag(on)) => conversation.is_favorite = *on,
@@ -202,12 +207,6 @@ impl AttendeeField {
             (Self::NotificationLevel, FieldValue::Level(level)) => conversation.notification_level = *level,
             (Self::CallNotifications, FieldValue::Level(on)) => conversation.notification_calls = *on,
             (Self::Tags, FieldValue::Tags(tags)) => conversation.tag_ids = tags.clone(),
-            (Self::ReadMarker, FieldValue::Marker(marker)) => {
-                let mark = super::account_list::ReadMark { marker: *marker, left: 0, newest: *marker };
-                if mark.lowers(conversation) {
-                    mark.apply(conversation);
-                }
-            }
             _ => {}
         }
     }
@@ -225,6 +224,7 @@ impl Action {
             | Action::SetCallNotifications { conversation, .. }
             | Action::SetTags { conversation, .. }
             | Action::MarkRead { conversation, .. }
+            | Action::MarkUnreadFrom { conversation, .. }
             | Action::MoveReadMarker { conversation, .. }
             | Action::MarkUnread { conversation }
             | Action::Leave { conversation }
@@ -269,6 +269,7 @@ impl Action {
             Action::SetCallNotifications { .. } => "the call notifications",
             Action::SetTags { .. } => "tagging",
             Action::MarkRead { .. } => "marking read",
+            Action::MarkUnreadFrom { .. } => "marking unread from a message",
             Action::MoveReadMarker { .. } => "moving the read marker",
             Action::MarkUnread { .. } => "marking unread",
             Action::Leave { .. } => "leaving",
@@ -284,7 +285,7 @@ impl Action {
 
     /// Nothing queued after this one merges with what was queued before it: moving the marker by hand.
     pub fn is_barrier(&self) -> bool {
-        matches!(self, Action::MoveReadMarker { .. })
+        matches!(self, Action::MoveReadMarker { .. } | Action::MarkUnreadFrom { .. })
     }
 
     /// The fields it shows at once, before the server answers (D6): an attendee's own. Mark as Unread, leaving,
@@ -302,6 +303,7 @@ impl Action {
             Action::SetTags { tag_ids, .. } => vec![(F::Tags, V::Tags(tag_ids.clone()))],
             Action::MarkRead { up_to, .. } => vec![(F::ReadMarker, V::Marker(*up_to))],
             Action::MoveReadMarker { .. }
+            | Action::MarkUnreadFrom { .. }
             | Action::MarkUnread { .. }
             | Action::Leave { .. }
             | Action::DeleteConversation { .. }
@@ -348,7 +350,7 @@ impl Action {
             }
             Action::SetCallNotifications { .. } => Some(Action::SetCallNotifications { conversation, on: before.notification_calls != 0 }),
             Action::SetTags { .. } => Some(Action::SetTags { conversation, tag_ids: before.tag_ids.clone() }),
-            Action::MarkRead { .. } | Action::MoveReadMarker { .. } | Action::MarkUnread { .. } => {
+            Action::MarkRead { .. } | Action::MoveReadMarker { .. } | Action::MarkUnread { .. } | Action::MarkUnreadFrom { .. } => {
                 Some(Action::MoveReadMarker { conversation, to: before.last_read_message })
             }
             Action::Leave { .. }

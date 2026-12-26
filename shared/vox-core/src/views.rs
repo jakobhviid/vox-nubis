@@ -43,19 +43,18 @@ fn audience(event: &ConversationEvent) -> Audience {
         | ConversationEvent::Typing(_)
         | ConversationEvent::Preview { .. }
         | ConversationEvent::Progress { .. }
-        | ConversationEvent::Read { .. }
-        | ConversationEvent::MarkedUnread { .. }
+        | ConversationEvent::ReadChanged
         | ConversationEvent::ProblemOver(_)
         | ConversationEvent::Gone => Audience::All,
         ConversationEvent::Problem(_)
         | ConversationEvent::Done(_)
         | ConversationEvent::TakenBack { .. }
         | ConversationEvent::Revealed { .. }
-        | ConversationEvent::EditFailed { .. }
-        | ConversationEvent::MarkUnreadFailed => Audience::Asker,
+        | ConversationEvent::EditFailed { .. } => Audience::Asker,
         // Told by the views themselves, to the others (`Views::set_draft`, `Views::move_line`).
         ConversationEvent::Draft(_) | ConversationEvent::Line(_) => Audience::All,
-        ConversationEvent::Changed(_) | ConversationEvent::SignedOut => Audience::First,
+        // Writing read it: one view tells the store (`AccountDriver::read_by_writing`), which tells them all.
+        ConversationEvent::Changed(_) | ConversationEvent::SignedOut | ConversationEvent::Read { .. } => Audience::First,
     }
 }
 
@@ -296,8 +295,7 @@ mod tests {
                 ConversationEvent::Problem(text) => format!("problem {text}"),
                 ConversationEvent::TakenBack { text, .. } => format!("taken back {text}"),
                 ConversationEvent::Read { marker } => format!("read {marker}"),
-                ConversationEvent::MarkedUnread { marker, .. } => format!("marked unread {marker}"),
-                ConversationEvent::MarkUnreadFailed => "mark unread failed".into(),
+                ConversationEvent::ReadChanged => "read changed".into(),
                 ConversationEvent::Changed(_) => "changed".into(),
                 ConversationEvent::SignedOut => "signed out".into(),
                 ConversationEvent::Draft(draft) => format!("draft {}", draft.text),
@@ -309,7 +307,7 @@ mod tests {
     }
 
     fn snapshot(cached: bool, filled_gap: bool) -> Snapshot {
-        Snapshot { items: Vec::new(), has_older: false, last_common_read: None, filled_gap, cached }
+        Snapshot { items: Vec::new(), has_older: false, last_common_read: None, read_to: None, filled_gap, cached }
     }
 
     fn two() -> (Views, Arc<Heard>, Arc<Heard>, ViewId) {
@@ -350,8 +348,8 @@ mod tests {
         views.tell(ConversationEvent::TakenBack { text: "hi".into(), reply_to: None, reply_from: None }, Some(panel_id));
         assert!(main.take().is_empty());
         assert_eq!(panel.take(), ["taken back hi"]);
-        views.tell(ConversationEvent::MarkUnreadFailed, Some(0));
-        assert_eq!(main.take(), ["mark unread failed"]);
+        views.tell(ConversationEvent::Problem("Not marked unread".into()), Some(0));
+        assert_eq!(main.take(), ["problem Not marked unread"]);
         assert!(panel.take().is_empty());
         assert!(!views.remove(panel_id));
         views.tell(ConversationEvent::TakenBack { text: "lost?".into(), reply_to: None, reply_from: None }, Some(panel_id));
@@ -373,12 +371,13 @@ mod tests {
     }
 
     #[test]
-    fn read_marks_reach_every_view() {
+    fn writing_reads_through_one_view_and_the_stores_read_state_reaches_every_view() {
         let (views, main, panel, panel_id) = two();
+        // One view tells the store the marker writing set; the store's change then reaches both.
         views.tell(ConversationEvent::Read { marker: 12 }, Some(panel_id));
-        views.tell(ConversationEvent::MarkedUnread { marker: 9, conversation: None }, Some(0));
-        let both = vec!["read 12".to_string(), "marked unread 9".to_string()];
-        assert_eq!((main.take(), panel.take()), (both.clone(), both));
+        views.tell(ConversationEvent::ReadChanged, None);
+        assert_eq!(main.take(), ["read 12", "read changed"]);
+        assert_eq!(panel.take(), ["read changed"]);
     }
 
     #[test]
