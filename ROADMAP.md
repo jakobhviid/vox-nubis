@@ -571,6 +571,20 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### Vox Nubis for AI agents (MCP), both apps, after 2.0.0
 
+- (both) **Which of an agent's actions ask, and how often** (decided with the maintainer, 2026-12-26). Each action
+  Act offers is one of three kinds, and a new one is sorted before it is built:
+  1. *Every time:* what other people receive as content from the person (a message, a file, a poll), as each says
+     something new and cannot be unsent. Not for Note to self, which reaches nobody else.
+  2. *Once per agent, remembered and revocable:* what changes only the person's own state, visibly and undoably, but
+     can keep things from them: Do Not Disturb today, muting or archiving later. The first ask offers Allow Once,
+     Always Allow for (the agent) and Don't Allow; the AI Agents page lists each agent's lasting allowances with a
+     way to take each back.
+  3. *Never,* beyond Allow Acting for You: small, reversible actions (a reaction, read or unread, Online, Away,
+     Invisible, the settings `SETTABLE` lists).
+
+  To build: Do Not Disturb moves from every time (the 2.1 review's fix, a970ec6) to the second kind, and a message to
+  Note to self stops asking.
+
 Decided by the maintainer (2026-12-25): Vox Nubis gets MCP. The server, the `--mcp` bridge, the AI Agents page with its
 activity list, the Interface group, Read, Act (its own switch, off by default, each message confirmed) and Add and
 Remove per client are built on both apps
