@@ -1163,3 +1163,41 @@ says it is `Passive`, which GNOME's AppIndicator extension hides at once.
   under the group's heading says where it shows and when a new one shows there (in the dash and the window switcher
   once Vox Nubis starts again, and in the app grid from the next login). Not in the Flatpak (ARCHITECTURE.md, "The app
   icon's choice").
+
+## The website
+
+Vox Nubis's page, at `jakob.hviid.phd/vox-nubis` and for `jakob.hviid.phd/software`, is built from `site/` after
+Verso's (Verso's DESIGN.md, "The website").
+- **Speech bubbles on a sky.** Vox Nubis is a cloud that speaks, so every card on the page is a speech bubble: white
+  (`#1a2438` in the dark), round, its tail at the lower left as the icon's cloud has it, on a calm sky from `#e9f1fb`
+  (`#0d1424` in the dark). The one band across the page, AI agents, is a shade deeper. The icon's blues are the accent
+  (`#0d5fd8`, and `#8fd6ff` in the dark).
+- **The app icon is the brand** in the bar and the footer, By Day in light and By Night in dark. Each platform has a
+  dot of its own (Linux orange, the Mac grey) wherever the page speaks of one platform.
+- **Honest about each platform.** The page claims only what is built on both apps, or names the platform it is on,
+  as docs/parity.md records it; a feature in the README or SPEC.md that parity.md lists as not built is left out.
+- **Light or dark** as the system says, until the switch in the bar chooses; the choice is kept for the next visit,
+  and the pictures with a dark version follow it.
+- **Measured:** text keeps 4.5:1 on every ground it stands on, in both appearances (the least is the link on the AI
+  agents band, 5.5:1); buttons keep it too.
+- **Responsive** from 390 pixels wide: one column on a narrow screen, and below 520 pixels the cards closer to the edge and each command its full
+  width under its Copy button.
+- **Accessible:** a skip link, landmarks (the bar, the hero, the notice, main, the footer), every section labelled by
+  its heading, alt text on every screenshot that says what it shows, focus rings in the accent colour, and smooth
+  scrolling only without reduced motion.
+- **Fast and private:** one HTML file and one stylesheet, the system's fonts, no framework, nothing loaded from
+  elsewhere, no cookies and no counting; the pictures are WebP, those below the first screen loaded as they come near.
+- **Built for the releases there are** by `site/build.py`, and built again by `ci/release.sh publish` for every
+  release and beta, with Sparkle's feed (`appcast.xml`) beside it. Each platform's card has its stable channel (a green
+  dot, its version and day, the Homebrew cask, and on Linux the tarball and the Flatpak with their commands), and
+  beneath it, past a dashed rule, its beta (a blue dot); the Mac's stable shows as Coming without a disk image. The
+  visitor's platform is marked Your system, and on the Mac its card comes first.
+- **Published with the release it describes:** the page describes develop, so it is published by the release that
+  carries what it shows, not by `ci/release.sh page` before then.
+- **The screenshots** (`site/screenshots/`, `{{shot NAME|ALT}}` in the page) are of the apps themselves on the lab's
+  Nextcloud, with lab users of the screenshots' own and made-up people (the footer says so); no password, host name or
+  email shows. Each is a window at 2x, WebP at quality 80 with its transparent corners; each has a `-dark` twin where
+  the app follows the system. The Mac's call window is dark in both appearances, so it has one. A shot not taken yet
+  leaves no frame, and the build lists it.
+- **The shared link's card** is `site/social-preview.html`, rendered at 1200 by 630 as `site/social-preview.png`,
+  and `site/llms.txt` says what Vox Nubis is for language models, in Verso's form.

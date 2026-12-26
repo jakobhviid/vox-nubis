@@ -36,10 +36,18 @@ restart after an update, so that one hop took a click on "Install and Relaunch")
 ## 2.1: the Mac's group calls first
 
 Agreed with the maintainer on 2026-12-25, after 2.0.0, in this order:
-- (both) **The website** (a priority before the public release, the maintainer, 2026-12-23): `site/` has a first page
-  and the feed; Verso's full page is the pattern (`style.css`, the screenshots, `llms.txt`, the social preview; Verso's
-  DESIGN.md, "The website"), and its place on `jakob.hviid.phd` (the `jakobhviid.github.io` repository) beside Verso
-  and Immich Mount.
+- (both) **The website** (a priority before the public release, the maintainer, 2026-12-23): the full page is built in
+  `site/` and checked locally (DESIGN.md, "The website"): the page, `style.css`, screenshots of both apps from the lab,
+  `llms.txt` and the social preview, built by `site/build.py` with the feed. Not done:
+  - **Publishing it**, with the release that carries what it describes (MCP's act switch, voice messages recorded in
+    the field and the rest of develop past 2.0.0): `ci/release.sh publish` for 2.1, or `ci/release.sh page` once 2.1
+    is out. `jakob.hviid.phd/vox-nubis` serves the first page until then.
+  - **Its place on `jakob.hviid.phd`** (the `jakobhviid.github.io` repository), beside Verso and Immich Mount: waiting
+    for the maintainer.
+  - **The Mac's screenshots from a 2.1 build** (they are of 2.0.0), and a Mac screenshot of an agent's message waiting
+    for Send beside Linux's.
+  - **README.md names a share extension and Spotlight on the Mac**, which docs/parity.md lists as not built; the page
+    leaves them out. The README to match parity.md, or the features built.
 
 ## 3.0.0: one state for each account in the core, and more than one account
 
