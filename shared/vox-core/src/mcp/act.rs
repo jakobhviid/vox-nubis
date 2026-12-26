@@ -330,8 +330,17 @@ pub async fn answered(id: u64, answer: Answer) -> Option<String> {
             let what = waiting.held_what();
             let Waiting { outcome, held, .. } = waiting;
             Some(match outcome.await {
-                Ok(Ok(_)) => match &held {
-                    Held::Message { conversation } => request.data(&json!({ "sent": true, "conversation": conversation, "confirmedByPerson": true }), true),
+                Ok(Ok(acted)) => match &held {
+                    Held::Message { conversation } => match (acted.message, acted.not_sent) {
+                        (Some(message), _) => request.data(&json!({ "sent": true, "message": message, "conversation": conversation, "confirmedByPerson": true }), true),
+                        (None, Some(why)) => request.text(&format!("{before}The person confirmed it, and it was not sent: {why}. It stays in the conversation's outbox, failed."), true),
+                        // Kept in the outbox while the server cannot be reached, or until its echo is looked for.
+                        (None, None) => request.data(
+                            &json!({ "sent": false, "waiting": true, "conversation": conversation, "confirmedByPerson": true,
+                                "note": "The server could not be reached: the message waits in the outbox and goes by itself once it can. Its id is not known yet." }),
+                            true,
+                        ),
+                    },
                     Held::StatusMessage => request.text(&format!("{before}The person confirmed it: the status message is set."), false),
                 },
                 Ok(Err(error)) => request.text(&format!("{before}{}", failed(what, &error)), true),
@@ -722,6 +731,7 @@ mod tests {
         let sent = answered(asked.id, Answer::Confirmed).await.unwrap();
         assert_eq!(result(&sent)["isError"], false, "{sent}");
         assert!(sent.contains("confirmedByPerson"));
+        assert!(words(&sent).contains("\"message\": 30"), "the answer names the message's id: {sent}");
         assert_eq!(posts(), 1);
         assert!(answered(asked.id, Answer::Confirmed).await.is_none(), "answered once");
         let agent = request.agent().unwrap();

@@ -3342,7 +3342,9 @@ are built; meetings are the ROADMAP's.
     the dialog closes itself and nothing is sent ("no answer"), which the agent is told. 50 seconds is under the 60
     seconds Codex gives a tool by default, so an agent hears the person's answer rather than its own timeout; a Send
     that comes later is taken as no answer. One confirmation is up at a time, for all agents: a second message
-    while one waits is refused, so dialogs never pile up.
+    while one waits is refused, so dialogs never pile up. Sent, the answer names the message's id (`message`, from
+    the send's `Acted::message`), so the agent can react or reply to it; with the server out of reach the message
+    waits in the outbox, goes by itself, and the agent is told it waits (`waiting`).
   - **Not chosen: the client's confirmation** (MCP's elicitation, or a client's own "allow this tool?"). Clients
     differ in whether they show it, how and to whom (some approve a tool once for good), and the words shown would be
     the agent's own; the app's dialog is the same on every client and shows what will go.
