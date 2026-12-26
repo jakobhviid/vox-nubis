@@ -7,7 +7,7 @@
 //! settings catalog's keywords (`settings_rows`), which follow the same rules. The English title is matched too, in a
 //! translated app (the maintainer's decision), never the English aliases.
 
-use crate::i18n::{to_translate, tr};
+use crate::i18n::{fill, to_translate, tr};
 use quickpick::{Command, Entry, Kind, Registry};
 use crate::allowed::{Here, Offer};
 use talk_api::conversations::{Conversation, ConversationType};
@@ -34,6 +34,8 @@ pub struct Context {
 /// offer), and its state.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ConversationContext {
+    /// Its name, as the list shows it: a one-to-one's is the other person's ("Conversations with Anna Berg").
+    pub name: String,
     pub one_to_one: bool,
     pub group: bool,
     pub favorite: bool,
@@ -73,6 +75,7 @@ impl ConversationContext {
         // Files and polls are written, and wait with writing; where they can never be, they are not offered.
         let like_writing = |possible: bool| if possible { here.write } else { Offer::No };
         ConversationContext {
+            name: conversation.display_name.clone(),
             one_to_one: conversation.kind == ConversationType::OneToOne,
             group,
             favorite: conversation.is_favorite,
@@ -137,6 +140,8 @@ pub struct Definition {
     pub exclusive: Option<&'static str>,
     /// The line under the title, where the title says little alone: what the statuses set ("Away" sets the status).
     pub detail: Option<&'static str>,
+    /// Enter opens a list in Go To itself, in place (message mode, Conversations with Anna): "›" at the row's end.
+    pub opens_list: bool,
 }
 
 fn open(context: &Context) -> Option<&ConversationContext> {
@@ -180,7 +185,7 @@ fn status_is_not(context: &Context, status: &str) -> bool {
 }
 
 const fn command(name: &'static str, title: &'static str, applies: fn(&Context) -> bool) -> Definition {
-    Definition { name, title, mac_title: None, aliases: "", mac_aliases: None, linux: None, mac: None, destructive: false, only: None, applies, held: never, exclusive: None, detail: None }
+    Definition { name, title, mac_title: None, aliases: "", mac_aliases: None, linux: None, mac: None, destructive: false, only: None, applies, held: never, exclusive: None, detail: None, opens_list: false }
 }
 
 // Translators: the line under the statuses in Go To (Online, Away, Busy…): what they set.
@@ -193,7 +198,16 @@ pub const COMMANDS: &[Definition] = &[
     Definition { aliases: crate::to_translate_in!("keywords", "chat, message, group"), linux: Some("<Control>n"), mac: Some("⌘N"), ..command("new-conversation", to_translate("New Conversation…"), |context| context.signed_in) },
     Definition { mac: Some("⇧⌘N"), only: Some(Platform::Mac), ..command("new-group", to_translate("New Group…"), |context| context.signed_in) },
     command("join-open-conversation", to_translate("Join Open Conversation…"), |context| context.signed_in && context.open_conversations_listed),
-    Definition { linux: Some("<Control><Shift>k"), mac: Some("⇧⌘K"), ..command("search-messages", to_translate("Search Messages"), |context| context.signed_in) },
+    Definition { linux: Some("<Control><Shift>k"), mac: Some("⇧⌘K"), opens_list: true, ..command("search-messages", to_translate("Search Messages"), |context| context.signed_in) },
+    // The open conversation's ways into message mode and its people (docs/palette.md, decision 10): each opens a list
+    // in Go To, its name filled in by `offered`.
+    // Translators: a Go To command: searches the messages of the conversation open.
+    Definition { opens_list: true, ..command("search-here", to_translate("Search Messages Here"), |context| open(context).is_some()) },
+    // Translators: a Go To command on an open one-to-one: the conversations both are in. {name} is the other person's.
+    Definition { opens_list: true, ..command("conversations-with", to_translate("Conversations with {name}"), |context| with(context, |conversation| conversation.one_to_one)) },
+    // Translators: a Go To command on an open one-to-one: searches the messages they wrote. {name} is the other
+    // person's.
+    Definition { opens_list: true, ..command("messages-from", to_translate("Messages from {name}"), |context| with(context, |conversation| conversation.one_to_one)) },
     // The Mac's Find… opens a bar that asks for the term first, hence its ellipsis (Edit > Find, as Notes' and Mail's).
     Definition { mac_title: Some(to_translate("Find in Conversation…")), linux: Some("<Control>f"), mac: Some("⌘F"), ..command("find-in-conversation", to_translate("Find in Conversation"), |context| open(context).is_some()) },
     // The Mac's inspector key and words, as Messages' Show Details (View > Show Details).
@@ -304,7 +318,7 @@ impl Definition {
             _ => self.aliases,
         };
         let aliases: Vec<String> = if aliases.is_empty() { Vec::new() } else { tr(aliases).split(',').map(|alias| alias.trim().to_string()).filter(|alias| !alias.is_empty()).collect() };
-        let entry = Entry::new(id(self.name), Kind::Command, title).other_title(english).aliases(aliases).shortcut(self.key(platform)).destructive(self.destructive);
+        let entry = Entry::new(id(self.name), Kind::Command, title).other_title(english).aliases(aliases).shortcut(self.key(platform)).destructive(self.destructive).opens_list(self.opens_list);
         match self.detail {
             Some(detail) => entry.detail(tr(detail)),
             None => entry,
@@ -328,15 +342,23 @@ pub fn held(name: &str, context: &Context) -> Option<&'static str> {
     definition(name).and_then(|definition| (definition.held)(context))
 }
 
-/// The commands Go To offers in `context`, from `registry`: those that apply, each that waits with why as its line.
+/// The commands Go To offers in `context`, from `registry`: those that apply, each that waits with why as its line,
+/// and the open conversation's name in the titles that name it ("Conversations with Anna Berg").
 pub fn offered(registry: &Registry<Context>, context: &Context) -> Vec<Entry> {
+    let named = |title: &str| match &context.conversation {
+        Some(conversation) if title.contains("{name}") => fill(title, &[("name", &conversation.name)]),
+        _ => title.to_string(),
+    };
     registry
         .applicable(context)
         .map(|entry| {
             let name = entry.id.strip_prefix("cmd:").unwrap_or(&entry.id);
+            let mut entry = entry.clone();
+            entry.title = named(&entry.title);
+            entry.other_title = entry.other_title.as_deref().map(named);
             match held(name, context) {
-                Some(why) => entry.clone().detail(why),
-                None => entry.clone(),
+                Some(why) => entry.detail(why),
+                None => entry,
             }
         })
         .collect()
@@ -398,6 +420,28 @@ mod tests {
         let shown = titles(&registry, &calling);
         assert!(shown.contains(&"Unmute".to_string()) && shown.contains(&"Leave Call".to_string()) && !shown.contains(&"Mute".to_string()));
         assert!(!shown.contains(&"Start Call".to_string()), "already in a call");
+    }
+
+    #[test]
+    fn the_open_conversations_commands_name_it_and_open_a_list() {
+        for platform in [Platform::Linux, Platform::Mac] {
+            let registry = registry(platform);
+            let one_to_one = ConversationContext { name: "Anna Berg".into(), one_to_one: true, ..ConversationContext::default() };
+            let context = Context { signed_in: true, conversation: Some(one_to_one), ..Context::default() };
+            let offered = offered(&registry, &context);
+            let shown = |name: &str| offered.iter().find(|entry| entry.id == id(name)).map(|entry| (entry.title.clone(), entry.opens_list));
+            assert_eq!(shown("conversations-with"), Some(("Conversations with Anna Berg".to_string(), true)));
+            assert_eq!(shown("messages-from"), Some(("Messages from Anna Berg".to_string(), true)));
+            assert_eq!(shown("search-here"), Some(("Search Messages Here".to_string(), true)));
+            assert_eq!(shown("search-messages").map(|(_, list)| list), Some(true));
+            assert_eq!(shown("conversation-details").map(|(_, list)| list), Some(false), "it shows the details beside");
+            assert_eq!(shown("open-in-new-window").is_some(), platform == Platform::Mac);
+            let group = Context { conversation: Some(ConversationContext { name: "Design review".into(), group: true, ..ConversationContext::default() }), ..context.clone() };
+            let offered = super::offered(&registry, &group);
+            assert!(offered.iter().any(|entry| entry.id == id("search-here")));
+            assert!(!offered.iter().any(|entry| entry.id == id("conversations-with") || entry.id == id("messages-from")), "a group's people are many");
+            assert!(!super::offered(&registry, &Context { conversation: None, ..context }).iter().any(|entry| entry.id == id("search-here")));
+        }
     }
 
     fn talk() -> crate::allowed::ConversationCapabilities {

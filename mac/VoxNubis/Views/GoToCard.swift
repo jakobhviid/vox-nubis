@@ -5,7 +5,8 @@ import VoxCore
 /// Go To's card (docs/palette.md, "Mac"; ⌘K, ⇧⌘K): a glass card over the top centre of the window, as Spotlight's on
 /// macOS 27 (a field at its top, the results under it in the same glass, the chosen row on a quiet rounded fill),
 /// not a sheet and not a panel. The focus stays in the field; the arrows, Page Up and Page Down move the chosen row;
-/// Return does its one thing; → at the end of the text or Tab shows its actions; Escape goes back, then closes.
+/// Return does its one thing, and no other key acts on a row (docs/palette.md, rule 1); Escape goes back a level, then
+/// closes, and Delete in the empty field goes back a level too.
 /// VoiceOver hears the chosen row as one line, and the card is modal for it while it shows.
 struct GoToCard: View {
     @Bindable var model: GoToModel
@@ -69,12 +70,9 @@ struct GoToCard: View {
                 .font(.title2)
                 .focused($fieldFocused)
                 .onSubmit { model.activate() }
-                .onKeyPress(keys: [.upArrow, .downArrow, .pageUp, .pageDown, .tab, .rightArrow, .leftArrow, .return, .escape],
+                .onKeyPress(keys: [.upArrow, .downArrow, .pageUp, .pageDown, .tab, .escape],
                             phases: [.down, .repeat]) { press in key(press) }
-                .modifier(DeleteKeys(forgetArmed: fieldFocused && model.text.isEmpty && model.mode == .main && model.aside == nil
-                                         && model.selectedRow.map { !$0.id.isEmpty } == true,
-                                     atStartArmed: fieldFocused && caretAtStart && model.mode == .messages,
-                                     forget: { model.forgetSelected() },
+                .modifier(DeleteKeys(atStartArmed: fieldFocused && caretAtStart && (model.mode == .messages || model.aside != nil),
                                      backspace: { model.backspaceAtStart() }))
                 .accessibilityLabel(palettePlaceholder(messages: model.mode == .messages))
         }
@@ -87,33 +85,15 @@ struct GoToCard: View {
         .onChange(of: model.focusSerial) { _, _ in fieldFocused = true }
     }
 
-    /// The caret at the end of the text with nothing selected: → shows the actions only then.
-    private var caretAtEnd: Bool {
-        guard let selection else { return true }
-        switch selection.indices {
-        case .selection(let range): return range.isEmpty && range.lowerBound == model.text.endIndex
-        default: return false
-        }
-    }
-
     private func key(_ press: KeyPress) -> KeyPress.Result {
         switch press.key {
         case .upArrow: model.move(by: -1)
         case .downArrow: model.move(by: 1)
         case .pageUp: model.move(by: -8)
         case .pageDown: model.move(by: 8)
-        case .tab:
-            if press.modifiers.contains(.shift) { return model.leaveAside() ? .handled : .ignored }
-            _ = model.showActions()
-        case .rightArrow:
-            guard caretAtEnd, model.showActions() else { return .ignored }
-        case .leftArrow:
-            guard model.aside != nil, model.leaveAside() else { return .ignored }
-        case .return:
-            guard press.modifiers.contains(.command) else { return .ignored }
-            model.activate(inNewWindow: true)
-        case .escape:
-            if !model.leaveAside() { model.close(givingFocusBack: true) }
+        // Tab stays in the field: the card has nowhere else for the focus, and no key but Return acts on a row.
+        case .tab: break
+        case .escape: model.escape()
         default:
             return .ignored
         }
@@ -141,17 +121,11 @@ struct GoToCard: View {
                                 model.selected = index
                                 model.activate()
                             }
-                            // VoiceOver's default action chooses the row; a place's or a person's actions (→ and Tab)
-                            // are a custom action.
+                            // VoiceOver's default action chooses the row, as Return does.
                             .accessibilityAction {
                                 guard row.selectable else { return }
                                 model.selected = index
                                 model.activate()
-                            }
-                            .accessibilityAction(named: tr("Show Actions", comment: "Go To, a VoiceOver action on a conversation or person: show what can be done with it.")) {
-                                guard row.kind == .conversation || row.kind == .person else { return }
-                                model.selected = index
-                                _ = model.showActions()
                             }
                     }
                 }
@@ -168,31 +142,25 @@ struct GoToCard: View {
 }
 
 /// Delete (backspace) in Go To's field, which never reaches `onKeyPress` (the field's editor takes it first, as New
-/// Conversation's To: field found), watched for in the app's events while the card shows: ⌘⌫ on a row of the empty list
-/// forgets it (docs/palette.md, "Forgetting one row"), and Delete at the start of message mode's text takes its filter
-/// off, then leaves message mode. Anywhere else, Delete and ⌘⌫ edit the text as they always do.
+/// Conversation's To: field found), watched for in the app's events while the card shows: Delete at the start of
+/// message mode's text takes its filter off, then leaves message mode, and in the empty field over the conversations
+/// with someone goes back to the results. Anywhere else, Delete edits the text as it always does.
 private struct DeleteKeys: ViewModifier {
-    let forgetArmed: Bool
     let atStartArmed: Bool
-    let forget: () -> Void
     let backspace: () -> Bool
     @State private var watch = Watch()
 
     /// The monitor's view of the field, kept current from the view.
     final class Watch {
-        var forgetArmed = false
         var atStartArmed = false
-        var forget: () -> Void = {}
         var backspace: () -> Bool = { false }
         var monitor: Any?
     }
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: [forgetArmed, atStartArmed], initial: true) {
-                watch.forgetArmed = forgetArmed
+            .onChange(of: atStartArmed, initial: true) {
                 watch.atStartArmed = atStartArmed
-                watch.forget = forget
                 watch.backspace = backspace
             }
             .onAppear {
@@ -200,10 +168,6 @@ private struct DeleteKeys: ViewModifier {
                 watch.monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
                     guard event.keyCode == 51 else { return event } // Delete (backspace)
                     let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-                    if modifiers == .command && watch.forgetArmed {
-                        watch.forget()
-                        return nil
-                    }
                     if modifiers.isEmpty && watch.atStartArmed && watch.backspace() { return nil }
                     return event
                 }
@@ -290,7 +254,7 @@ private struct Chip: View {
 }
 
 /// A row: a picture or a symbol for its kind, the title with the letters that matched in bold, the second line dim,
-/// then the kind in a word and the key, always, as the menus draw keys.
+/// then the kind in a word and the key, always, as the menus draw keys, and "›" where Return opens a list in place.
 struct GoToRowView: View {
     let row: PaletteRow
     let chosen: Bool
@@ -322,6 +286,10 @@ struct GoToRowView: View {
             if let key = row.shortcut {
                 Text(key).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                     .frame(minWidth: 34, alignment: .trailing)
+            }
+            // Return opens a list in the card's place (docs/palette.md, rule 2); VoiceOver hears it in the row's line.
+            if row.opensList {
+                Text("›").font(.title3).foregroundStyle(.secondary).accessibilityHidden(true)
             }
         }
         .padding(.horizontal, 8)
@@ -366,9 +334,6 @@ struct GoToRowView: View {
             } else if row.kind == .heading && row.id.isEmpty {
                 // Conversations with someone: a heading over several.
                 symbol("person.2")
-            } else if row.kind == .heading, row.messageId != nil {
-                // A message found's actions: its author's picture, by name, not the line's.
-                PictureCircle(drawn: nil, fallback: .initials(row.detail ?? row.title), size: 26)
             } else {
                 PictureCircle(drawn: nil, fallback: .initials(row.title), size: 26)
                     .presence(row.presence, size: 8)
@@ -384,26 +349,14 @@ struct GoToRowView: View {
             symbol("text.magnifyingglass")
         case .searching:
             ProgressView().controlSize(.small)
-        case .action:
-            symbol(Self.symbol(row.action))
+        case .call:
+            symbol("phone")
+        case .videoCall:
+            symbol("video")
         }
     }
 
     private func symbol(_ name: String) -> some View {
         Image(systemName: name).font(.body).foregroundStyle(.secondary)
-    }
-
-    private static func symbol(_ action: PaletteAction?) -> String {
-        switch action {
-        case .open, .chat: "bubble.left"
-        case .call: "phone"
-        case .videoCall: "video"
-        case .details: "info.circle"
-        case .searchHere, .messagesFrom: "text.magnifyingglass"
-        case .conversationsWith: "person.2"
-        case .showInConversation: "arrow.right.circle"
-        case .replyPrivately: "person.crop.circle"
-        case nil: "circle"
-        }
     }
 }

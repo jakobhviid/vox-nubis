@@ -1,7 +1,7 @@
 import SwiftUI
 import VoxCore
 
-/// Writing to someone without a one-to-one, from Go To (docs/palette.md, "Actions on a picked row"; the maintainer's
+/// Writing to someone without a one-to-one, from Go To (docs/palette.md, "Enter on a row"; the maintainer's
 /// first decision): in the main window's detail, where a conversation would be, their picture and name and a field
 /// in the composer's glass. Nothing is made on the server until Return: then the one-to-one is made (or found), opened
 /// and the message sent in it (`ConversationList.start(with:text:)`). Linux's `person_composer.rs` is the same page.

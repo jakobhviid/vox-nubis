@@ -12,7 +12,7 @@ enum MenuCommand {
 
     /// The commands the app runs from Go To, each with a menu item (or the system's own, `systemItems`).
     static let runs: [String] = [
-        "search-messages",
+        "search-messages", "search-here", "conversations-with", "messages-from",
         "mark-read", "mark-unread", "add-favorite", "remove-favorite",
         "notify-all", "notify-mentions", "notify-off",
         "archive", "unarchive", "copy-link", "open-in-browser", "open-in-new-window",

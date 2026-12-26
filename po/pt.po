@@ -35,12 +35,12 @@ msgstr ""
 #. The heading over the cameras, in a call's menu.
 #. The join sheet's switch for the camera.
 #: linux/vox-linux/src/media.rs:178
-#: linux/vox-nubis/src/call_window.rs:1099
-#: linux/vox-nubis/src/call_window.rs:1654
+#: linux/vox-nubis/src/call_window.rs:1104
+#: linux/vox-nubis/src/call_window.rs:1659
 #: linux/vox-nubis/src/prejoin.rs:135
 #: shared/vox-core/src/settings_rows.rs:570
-#: mac/VoxNubis/Views/CallWindow.swift:790
-#: mac/VoxNubis/Views/CallWindow.swift:1045
+#: mac/VoxNubis/Views/CallWindow.swift:807
+#: mac/VoxNubis/Views/CallWindow.swift:1062
 msgid "Camera"
 msgstr ""
 
@@ -62,12 +62,12 @@ msgstr ""
 #. a toast in a call when one speaks while muted.
 #. A call's button that turns the microphone on.
 #: linux/vox-linux/src/tray.rs:177
-#: linux/vox-nubis/src/call_window.rs:2518
+#: linux/vox-nubis/src/call_window.rs:2523
 #: linux/vox-nubis/src/prejoin.rs:101
-#: shared/vox-core/src/palette/commands.rs:228
-#: mac/VoxNubis/Views/CallWindow.swift:347
-#: mac/VoxNubis/Views/CallWindow.swift:488
-#: mac/VoxNubis/Views/MiniWindow.swift:452
+#: shared/vox-core/src/palette/commands.rs:242
+#: mac/VoxNubis/Views/CallWindow.swift:364
+#: mac/VoxNubis/Views/CallWindow.swift:505
+#: mac/VoxNubis/Views/MiniWindow.swift:453
 msgid "Unmute"
 msgstr ""
 
@@ -78,23 +78,23 @@ msgstr ""
 #: linux/vox-nubis/src/player.rs:103
 #: linux/vox-nubis/src/prejoin.rs:71
 #: linux/vox-nubis/src/prejoin.rs:101
-#: shared/vox-core/src/palette/commands.rs:227
-#: mac/VoxNubis/Views/CallWindow.swift:347
-#: mac/VoxNubis/Views/MiniWindow.swift:452
+#: shared/vox-core/src/palette/commands.rs:241
+#: mac/VoxNubis/Views/CallWindow.swift:364
+#: mac/VoxNubis/Views/MiniWindow.swift:453
 msgid "Mute"
 msgstr ""
 
 #: linux/vox-linux/src/tray.rs:178
 #: linux/vox-nubis/src/conversation.rs:3589
-#: shared/vox-core/src/palette/commands.rs:236
+#: shared/vox-core/src/palette/commands.rs:250
 msgid "Show Call"
 msgstr ""
 
 #: linux/vox-linux/src/tray.rs:179
-#: linux/vox-nubis/src/call_window.rs:1076
+#: linux/vox-nubis/src/call_window.rs:1081
 #: linux/vox-nubis/src/compact.rs:100
 #: linux/vox-nubis/src/conversation.rs:430
-#: shared/vox-core/src/palette/commands.rs:241
+#: shared/vox-core/src/palette/commands.rs:255
 msgid "Leave Call"
 msgstr ""
 
@@ -373,7 +373,7 @@ msgstr ""
 #: linux/vox-nubis/src/breakout_rooms.rs:587
 #: linux/vox-nubis/src/certificates.rs:209
 #: linux/vox-nubis/src/details.rs:1386
-#: linux/vox-nubis/src/window.rs:4053
+#: linux/vox-nubis/src/window.rs:4063
 #: mac/VoxNubis/Views/BreakoutRooms.swift:59
 #: mac/VoxNubis/Views/DetailsInspector.swift:380
 #: mac/VoxNubis/Views/DetailsSheets.swift:21
@@ -642,7 +642,7 @@ msgstr ""
 #. The button that stops signing in.
 #: linux/vox-nubis/src/breakout_rooms.rs:587
 #: linux/vox-nubis/src/breakout_rooms.rs:609
-#: linux/vox-nubis/src/call_window.rs:1666
+#: linux/vox-nubis/src/call_window.rs:1671
 #: linux/vox-nubis/src/certificates.rs:108
 #: linux/vox-nubis/src/conversation.rs:3032
 #: linux/vox-nubis/src/details.rs:1080
@@ -658,10 +658,10 @@ msgstr ""
 #: linux/vox-nubis/src/status_dialog.rs:90
 #: linux/vox-nubis/src/threads_panel.rs:415
 #: linux/vox-nubis/src/window.rs:232
-#: linux/vox-nubis/src/window.rs:2114
-#: linux/vox-nubis/src/window.rs:3717
-#: linux/vox-nubis/src/window.rs:4053
-#: linux/vox-nubis/src/window.rs:4180
+#: linux/vox-nubis/src/window.rs:2124
+#: linux/vox-nubis/src/window.rs:3727
+#: linux/vox-nubis/src/window.rs:4063
+#: linux/vox-nubis/src/window.rs:4190
 #: shared/vox-core/src/mcp/act.rs:396
 #: mac/Share/ShareSheet.swift:68
 #: mac/VoxNubis/App/VoxNubisApp.swift:175
@@ -669,7 +669,7 @@ msgstr ""
 #: mac/VoxNubis/Views/BreakoutRooms.swift:56
 #: mac/VoxNubis/Views/BreakoutRooms.swift:62
 #: mac/VoxNubis/Views/CallWindow.swift:86
-#: mac/VoxNubis/Views/CallWindow.swift:1080
+#: mac/VoxNubis/Views/CallWindow.swift:1097
 #: mac/VoxNubis/Views/CertificateSheet.swift:60
 #: mac/VoxNubis/Views/Composer.swift:201
 #: mac/VoxNubis/Views/ComposerTextView.swift:299
@@ -678,7 +678,7 @@ msgstr ""
 #: mac/VoxNubis/Views/DetailsSheets.swift:217
 #: mac/VoxNubis/Views/DetailsSheets.swift:249
 #: mac/VoxNubis/Views/ForwardSheet.swift:77
-#: mac/VoxNubis/Views/MainWindow.swift:520
+#: mac/VoxNubis/Views/MainWindow.swift:524
 #: mac/VoxNubis/Views/NewConversation.swift:98
 #: mac/VoxNubis/Views/NewConversation.swift:481
 #: mac/VoxNubis/Views/PollSheets.swift:76
@@ -713,7 +713,7 @@ msgstr "Renomear"
 #. Open Conversations: the button that joins an open conversation.
 #: linux/vox-nubis/src/breakout_rooms.rs:643
 #: linux/vox-nubis/src/new_conversation.rs:435
-#: linux/vox-nubis/src/window.rs:4345
+#: linux/vox-nubis/src/window.rs:4355
 #: shared/vox-core/src/call_basics.rs:70
 #: shared/vox-core/src/calls.rs:533
 #: shared/vox-core/src/calls.rs:661
@@ -721,7 +721,7 @@ msgstr "Renomear"
 #: mac/VoxNubis/Views/BreakoutRooms.swift:148
 #: mac/VoxNubis/Views/BreakoutRooms.swift:152
 #: mac/VoxNubis/Views/CallBar.swift:36
-#: mac/VoxNubis/Views/CallWindow.swift:1082
+#: mac/VoxNubis/Views/CallWindow.swift:1099
 #: mac/VoxNubis/Views/NewConversation.swift:458
 #: mac/VoxNubis/Views/NewConversation.swift:462
 msgid "Join"
@@ -762,10 +762,12 @@ msgstr ""
 
 #. in the menu beside Join on the bar of a call one is not in.
 #. the buttons of a call that started in a group: Dismiss stops the ringing without joining.
+#. a row of Go To below "Join Call in {name}": joins the same call with the camera on.
 #. The call bar's menu item: join the call with the camera on.
 #: linux/vox-nubis/src/call_bar.rs:62
 #: shared/vox-core/src/calls.rs:533
-#: shared/vox-core/src/palette/commands.rs:226
+#: shared/vox-core/src/palette/calls.rs:42
+#: shared/vox-core/src/palette/commands.rs:240
 #: mac/VoxNubis/Views/CallBar.swift:41
 #: mac/VoxNubis/Views/CallBar.swift:50
 msgid "Join with Video"
@@ -787,14 +789,14 @@ msgstr ""
 #. the tooltip of the pin on a tile one pinned to the stage of a call, for oneself alone.
 #. The tooltip of the pin on a tile one pinned to the stage of a call, for oneself alone.
 #: linux/vox-nubis/src/call_window.rs:365
-#: mac/VoxNubis/Views/CallWindow.swift:914
+#: mac/VoxNubis/Views/CallWindow.swift:931
 msgid "Pinned for you"
 msgstr ""
 
 #. the button that opens the menu of a participant's tile in a call.
 #. The tooltip of the button that opens the menu of a participant's tile in a call.
 #: linux/vox-nubis/src/call_window.rs:378
-#: mac/VoxNubis/Views/CallWindow.swift:843
+#: mac/VoxNubis/Views/CallWindow.swift:860
 msgid "Tile Menu"
 msgstr ""
 
@@ -847,28 +849,28 @@ msgstr ""
 #. the buttons that move between pages of tiles in a call, with their keys.
 #. The buttons that move between pages of tiles in a call, with their keys. VoiceOver says the words before the parenthesis.
 #: linux/vox-nubis/src/call_window.rs:538
-#: mac/VoxNubis/Views/CallWindow.swift:632
+#: mac/VoxNubis/Views/CallWindow.swift:649
 msgid "Previous Page (Page Up)"
 msgstr ""
 
 #. The buttons that move between pages of tiles in a call, with their keys. VoiceOver says the words before the parenthesis.
 #: linux/vox-nubis/src/call_window.rs:539
-#: mac/VoxNubis/Views/CallWindow.swift:637
+#: mac/VoxNubis/Views/CallWindow.swift:654
 msgid "Next Page (Page Down)"
 msgstr ""
 
 #. the subtitle of a call's window while it joins. With more than one account, whose call it is, after its name.
 #. The green toolbar button while joining a call.
 #: linux/vox-nubis/src/call_window.rs:571
-#: mac/VoxNubis/App/CallModel.swift:517
+#: mac/VoxNubis/App/CallModel.swift:664
 #: mac/VoxNubis/Views/CallBar.swift:126
-#: mac/VoxNubis/Views/CallWindow.swift:244
+#: mac/VoxNubis/Views/CallWindow.swift:261
 msgid "Joining"
 msgstr ""
 
 #. the tooltips of a call's buttons, each with its key.
 #: linux/vox-nubis/src/call_window.rs:575
-#: linux/vox-nubis/src/call_window.rs:974
+#: linux/vox-nubis/src/call_window.rs:979
 msgid "Mute (M)"
 msgstr ""
 
@@ -886,7 +888,7 @@ msgstr ""
 #. a call's button that shows the server's live captions of what is said.
 #. A call's switch that shows the server's live captions of what is said, and its tooltip.
 #: linux/vox-nubis/src/call_window.rs:596
-#: mac/VoxNubis/Views/CallWindow.swift:377
+#: mac/VoxNubis/Views/CallWindow.swift:394
 msgid "Live Transcription"
 msgstr ""
 
@@ -897,7 +899,7 @@ msgstr ""
 #: linux/vox-nubis/src/call_window.rs:611
 #: linux/vox-nubis/src/compact.rs:97
 #: linux/vox-nubis/src/preferences.rs:936
-#: mac/VoxNubis/Views/MiniWindow.swift:463
+#: mac/VoxNubis/Views/MiniWindow.swift:464
 #: mac/VoxNubis/Views/SettingsWindow.swift:231
 #: mac/VoxNubis/Views/SettingsWindow.swift:232
 msgid "Stop"
@@ -908,8 +910,8 @@ msgstr ""
 #. A Call menu item while one's screen is shared.
 #: linux/vox-nubis/src/call_window.rs:611
 #: linux/vox-nubis/src/compact.rs:97
-#: mac/VoxNubis/App/Commands.swift:548
-#: mac/VoxNubis/Views/MiniWindow.swift:467
+#: mac/VoxNubis/App/Commands.swift:558
+#: mac/VoxNubis/Views/MiniWindow.swift:468
 msgid "Stop Sharing"
 msgstr ""
 
@@ -925,13 +927,13 @@ msgstr ""
 
 #. The call window's subtitle before one has joined the call.
 #: linux/vox-nubis/src/call_window.rs:676
-#: mac/VoxNubis/App/CallModel.swift:516
+#: mac/VoxNubis/App/CallModel.swift:663
 msgid "Not Joined Yet"
 msgstr ""
 
 #. The call window's subtitle when the call could not be joined.
 #: linux/vox-nubis/src/call_window.rs:807
-#: mac/VoxNubis/App/CallModel.swift:518
+#: mac/VoxNubis/App/CallModel.swift:665
 msgid "Could not join"
 msgstr ""
 
@@ -940,30 +942,30 @@ msgstr ""
 msgid "The High Performance Backend (calls)"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:974
+#: linux/vox-nubis/src/call_window.rs:979
 msgid "Unmute (M)"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:988
-#: linux/vox-nubis/src/call_window.rs:995
+#: linux/vox-nubis/src/call_window.rs:993
+#: linux/vox-nubis/src/call_window.rs:1000
 msgid "Turn Camera Off (V)"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:988
-#: linux/vox-nubis/src/call_window.rs:995
+#: linux/vox-nubis/src/call_window.rs:993
+#: linux/vox-nubis/src/call_window.rs:1000
 msgid "Turn Camera On (V)"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:1009
 #: linux/vox-nubis/src/call_window.rs:1014
+#: linux/vox-nubis/src/call_window.rs:1019
 msgid "Raise Hand (R)"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:1014
+#: linux/vox-nubis/src/call_window.rs:1019
 msgid "Lower Hand (R)"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:1023
+#: linux/vox-nubis/src/call_window.rs:1028
 msgid "Share Screen"
 msgstr ""
 
@@ -974,66 +976,66 @@ msgstr ""
 #. Oneself, beside an emoji one sent as a reaction in a call.
 #. One's own tile's name in a call.
 #. One's own message's author, in a thread.
-#: linux/vox-nubis/src/call_window.rs:1054
+#: linux/vox-nubis/src/call_window.rs:1059
 #: linux/vox-nubis/src/message.rs:1154
 #: shared/vox-core/src/call_basics.rs:352
 #: shared/vox-core/src/labels.rs:63
 #: shared/vox-core/src/reactions.rs:59
-#: mac/VoxNubis/App/CallModel.swift:659
-#: mac/VoxNubis/App/CallModel.swift:857
-#: mac/VoxNubis/Views/CallWindow.swift:982
-#: mac/VoxNubis/Views/CallWindow.swift:986
+#: mac/VoxNubis/App/CallModel.swift:806
+#: mac/VoxNubis/App/CallModel.swift:1004
+#: mac/VoxNubis/Views/CallWindow.swift:999
+#: mac/VoxNubis/Views/CallWindow.swift:1003
 #: mac/VoxNubis/Views/ThreadPane.swift:482
 msgid "You"
 msgstr ""
 
 #. the button that sends an emoji as a reaction in a call.
 #. The button that sends an emoji as a reaction in a call.
-#: linux/vox-nubis/src/call_window.rs:1061
-#: mac/VoxNubis/Views/CallWindow.swift:664
+#: linux/vox-nubis/src/call_window.rs:1066
+#: mac/VoxNubis/Views/CallWindow.swift:681
 msgid "React"
 msgstr ""
 
 #. the tooltip of the button beside Mute that chooses the microphone and the speakers.
 #. The tooltip of the call window's menu of microphones and speakers.
-#: linux/vox-nubis/src/call_window.rs:1098
-#: mac/VoxNubis/Views/CallWindow.swift:772
-#: mac/VoxNubis/Views/CallWindow.swift:774
+#: linux/vox-nubis/src/call_window.rs:1103
+#: mac/VoxNubis/Views/CallWindow.swift:789
+#: mac/VoxNubis/Views/CallWindow.swift:791
 msgid "Microphone and Speakers"
 msgstr ""
 
 #. in the menu beside Leave Call, for moderators.
 #. The menu beside a call's red button: ends the call for every participant, after asking.
-#: linux/vox-nubis/src/call_window.rs:1104
-#: shared/vox-core/src/palette/commands.rs:242
-#: mac/VoxNubis/Views/CallWindow.swift:417
+#: linux/vox-nubis/src/call_window.rs:1109
+#: shared/vox-core/src/palette/commands.rs:256
+#: mac/VoxNubis/Views/CallWindow.swift:434
 msgid "End Call for Everyone…"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:1105
+#: linux/vox-nubis/src/call_window.rs:1110
 msgid "More Ways to Leave"
 msgstr ""
 
 #. A call's stage when everyone is hidden: one's own video and those without video.
-#: linux/vox-nubis/src/call_window.rs:1148
-#: mac/VoxNubis/Views/CallWindow.swift:256
+#: linux/vox-nubis/src/call_window.rs:1153
+#: mac/VoxNubis/Views/CallWindow.swift:273
 msgid "Nobody Shown"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:1148
+#: linux/vox-nubis/src/call_window.rs:1153
 msgid "Participants without video are hidden"
 msgstr ""
 
 #. The call window's stage while nobody else is in the call.
-#: linux/vox-nubis/src/call_window.rs:1153
-#: mac/VoxNubis/Views/CallWindow.swift:244
+#: linux/vox-nubis/src/call_window.rs:1158
+#: mac/VoxNubis/Views/CallWindow.swift:261
 msgid "Waiting for others to join"
 msgstr ""
 
 #. where the row of participants' tiles goes while a shared screen fills the call.
 #. how participants are put in breakout rooms, with a line under each: at random, by the moderator, or each picks one.
 #. Settings, Audio and Video: where the call's people strip goes beside a shared screen; the window's shape decides.
-#: linux/vox-nubis/src/call_window.rs:1206
+#: linux/vox-nubis/src/call_window.rs:1211
 #: linux/vox-nubis/src/preferences.rs:1110
 #: shared/vox-core/src/breakout.rs:38
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:88
@@ -1042,7 +1044,7 @@ msgstr ""
 
 #. where the row of participants' tiles goes while a shared screen fills the call.
 #. Settings, Audio and Video: the call's people strip beside a shared screen.
-#: linux/vox-nubis/src/call_window.rs:1206
+#: linux/vox-nubis/src/call_window.rs:1211
 #: linux/vox-nubis/src/preferences.rs:1110
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:89
 msgid "At the Side"
@@ -1050,168 +1052,168 @@ msgstr ""
 
 #. where the row of participants' tiles goes while a shared screen fills the call.
 #. Settings, Audio and Video: the call's people strip under a shared screen.
-#: linux/vox-nubis/src/call_window.rs:1206
+#: linux/vox-nubis/src/call_window.rs:1211
 #: linux/vox-nubis/src/preferences.rs:1110
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:90
 msgid "Below"
 msgstr ""
 
 #. a choice in Preferences: where the row of participants' tiles goes while a shared screen fills the call.
-#: linux/vox-nubis/src/call_window.rs:1209
+#: linux/vox-nubis/src/call_window.rs:1214
 #: shared/vox-core/src/settings_rows.rs:612
 msgid "People Strip"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:1211
+#: linux/vox-nubis/src/call_window.rs:1216
 msgid "Hide Participants Without Video"
 msgstr ""
 
 #. The call window's More menu: one's own tile is not shown, to oneself.
-#: linux/vox-nubis/src/call_window.rs:1212
+#: linux/vox-nubis/src/call_window.rs:1217
 #: shared/vox-core/src/call_layout.rs:553
-#: mac/VoxNubis/Views/CallWindow.swift:391
+#: mac/VoxNubis/Views/CallWindow.swift:408
 msgid "Hide My Video"
 msgstr ""
 
 #. a call's two layouts: every tile in a grid, or the one who speaks large; L switches.
-#: linux/vox-nubis/src/call_window.rs:1225
+#: linux/vox-nubis/src/call_window.rs:1230
 msgid "Grid (L)"
 msgstr ""
 
 #. a call's two layouts: every tile in a grid, or the one who speaks large; L switches.
-#: linux/vox-nubis/src/call_window.rs:1225
+#: linux/vox-nubis/src/call_window.rs:1230
 msgid "Speaker View (L)"
 msgstr ""
 
 #. the first choice of a microphone, speakers or camera: whichever the system uses.
 #. Settings, Audio and Video: a device choice that follows the system's.
-#: linux/vox-nubis/src/call_window.rs:1642
+#: linux/vox-nubis/src/call_window.rs:1647
 #: linux/vox-nubis/src/preferences.rs:1076
 #: linux/vox-nubis/src/prejoin.rs:251
-#: mac/VoxNubis/Views/CallWindow.swift:755
-#: mac/VoxNubis/Views/CallWindow.swift:761
-#: mac/VoxNubis/Views/CallWindow.swift:791
-#: mac/VoxNubis/Views/CallWindow.swift:1047
-#: mac/VoxNubis/Views/CallWindow.swift:1052
-#: mac/VoxNubis/Views/CallWindow.swift:1068
+#: mac/VoxNubis/Views/CallWindow.swift:772
+#: mac/VoxNubis/Views/CallWindow.swift:778
+#: mac/VoxNubis/Views/CallWindow.swift:808
+#: mac/VoxNubis/Views/CallWindow.swift:1064
+#: mac/VoxNubis/Views/CallWindow.swift:1069
+#: mac/VoxNubis/Views/CallWindow.swift:1085
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:114
 msgid "System Default"
 msgstr ""
 
 #. The heading over the microphones, in a call's menus and the join sheet.
-#: linux/vox-nubis/src/call_window.rs:1651
+#: linux/vox-nubis/src/call_window.rs:1656
 #: linux/vox-nubis/src/prejoin.rs:133
 #: shared/vox-core/src/settings_rows.rs:546
-#: mac/VoxNubis/Views/CallWindow.swift:754
-#: mac/VoxNubis/Views/CallWindow.swift:1051
+#: mac/VoxNubis/Views/CallWindow.swift:771
+#: mac/VoxNubis/Views/CallWindow.swift:1068
 msgid "Microphone"
 msgstr ""
 
 #. The heading over the speakers, in a call's menus and the join sheet.
-#: linux/vox-nubis/src/call_window.rs:1652
+#: linux/vox-nubis/src/call_window.rs:1657
 #: linux/vox-nubis/src/prejoin.rs:134
 #: shared/vox-core/src/settings_rows.rs:558
-#: mac/VoxNubis/Views/CallWindow.swift:760
-#: mac/VoxNubis/Views/CallWindow.swift:1067
+#: mac/VoxNubis/Views/CallWindow.swift:777
+#: mac/VoxNubis/Views/CallWindow.swift:1084
 msgid "Speakers"
 msgstr ""
 
 #. asked before ending a call for everyone, which may be asked from Go To. {name} is the conversation's.
-#: linux/vox-nubis/src/call_window.rs:1664
+#: linux/vox-nubis/src/call_window.rs:1669
 msgid "End the Call in “{name}” for Everyone?"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:1665
+#: linux/vox-nubis/src/call_window.rs:1670
 msgid "Everyone is disconnected and the call ends."
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:1666
+#: linux/vox-nubis/src/call_window.rs:1671
 msgid "End Call"
 msgstr ""
 
 #. in a call's window when the microphone or the speakers could not start.
 #. why a voice message could not be recorded.
-#: linux/vox-nubis/src/call_window.rs:1721
+#: linux/vox-nubis/src/call_window.rs:1726
 #: shared/vox-core/src/voice_recording.rs:90
 msgid "The microphone could not be opened."
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:1729
+#: linux/vox-nubis/src/call_window.rs:1734
 msgid "The speakers could not be opened."
 msgstr ""
 
 #. in a call's window when sharing the screen failed (or the person cancelled it).
-#: linux/vox-nubis/src/call_window.rs:1957
-#: linux/vox-nubis/src/call_window.rs:1967
+#: linux/vox-nubis/src/call_window.rs:1962
+#: linux/vox-nubis/src/call_window.rs:1972
 msgid "Screen sharing did not start."
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:2265
+#: linux/vox-nubis/src/call_window.rs:2270
 msgid "To keep it in view, open the window menu (Alt+Space) and choose Always on Top."
 msgstr ""
 
 #. the call window's button that shows or hides the side panel with the call's conversation; F9 is its key.
-#: linux/vox-nubis/src/call_window.rs:2454
+#: linux/vox-nubis/src/call_window.rs:2459
 msgid "Hide Chat (F9)"
 msgstr ""
 
 #. the call window's button that shows or hides the side panel with the call's conversation; F9 is its key.
-#: linux/vox-nubis/src/call_window.rs:2454
+#: linux/vox-nubis/src/call_window.rs:2459
 msgid "Show Chat (F9)"
 msgstr ""
 
 #. what the system's keyboard shortcut dialog says the app's global key does.
-#: linux/vox-nubis/src/call_window.rs:2481
+#: linux/vox-nubis/src/call_window.rs:2486
 msgid "Mute or unmute the call"
 msgstr ""
 
 #. a toast in a call when one speaks while muted.
 #. The notice in the call window when one speaks while muted.
-#: linux/vox-nubis/src/call_window.rs:2518
-#: mac/VoxNubis/App/CallModel.swift:462
-#: mac/VoxNubis/Views/CallWindow.swift:487
+#: linux/vox-nubis/src/call_window.rs:2523
+#: mac/VoxNubis/App/CallModel.swift:602
+#: mac/VoxNubis/Views/CallWindow.swift:504
 msgid "You are muted"
 msgstr ""
 
 #. the small call window's line while the connection to the call is taken up again.
-#: linux/vox-nubis/src/call_window.rs:2690
+#: linux/vox-nubis/src/call_window.rs:2695
 #: shared/vox-core/src/mini_call.rs:301
 #: shared/vox-core/src/mini_call.rs:382
 msgid "Reconnecting…"
 msgstr ""
 
 #. The call window's subtitle while the call connects again.
-#: linux/vox-nubis/src/call_window.rs:2691
-#: mac/VoxNubis/App/CallModel.swift:521
+#: linux/vox-nubis/src/call_window.rs:2696
+#: mac/VoxNubis/App/CallModel.swift:668
 msgid "Reconnecting"
 msgstr ""
 
 #. a participant whose name is not known yet, in a call.
 #. someone whose name is not known, in the line under the messages (Someone is typing…).
-#: linux/vox-nubis/src/call_window.rs:2758
-#: shared/vox-bridge/src/calls.rs:812
+#: linux/vox-nubis/src/call_window.rs:2763
+#: shared/vox-bridge/src/calls.rs:843
 #: shared/vox-core/src/typing.rs:109
 msgid "Someone"
 msgstr ""
 
-#: linux/vox-nubis/src/call_window.rs:2762
+#: linux/vox-nubis/src/call_window.rs:2767
 msgid "A moderator muted you"
 msgstr ""
 
 #. the subtitle of a call's window after the call ended.
 #. The call window's subtitle once the call ended.
-#: linux/vox-nubis/src/call_window.rs:2822
-#: mac/VoxNubis/App/CallModel.swift:519
+#: linux/vox-nubis/src/call_window.rs:2827
+#: mac/VoxNubis/App/CallModel.swift:666
 msgid "Ended"
 msgstr ""
 
 #. the picture viewer's subtitle: which picture of how many (3 of 12).
 #. The pager under a call's grid of tiles: which page shows, of how many.
 #. The find bar in a conversation: which match shows, of how many. {count} may end in + when there are more.
-#: linux/vox-nubis/src/call_window.rs:2993
+#: linux/vox-nubis/src/call_window.rs:2998
 #: linux/vox-nubis/src/conversation.rs:3736
 #: linux/vox-nubis/src/viewer.rs:247
-#: mac/VoxNubis/App/CallModel.swift:717
+#: mac/VoxNubis/App/CallModel.swift:864
 #: mac/VoxNubis/App/Find.swift:51
 msgid "{position} of {count}"
 msgstr ""
@@ -1220,9 +1222,9 @@ msgstr ""
 #. what a screen reader says for a reply: {name} wrote the message it answers.
 #. a guest's name where a guest left none.
 #. the name of a guest who gave none.
-#: linux/vox-nubis/src/call_window.rs:3381
+#: linux/vox-nubis/src/call_window.rs:3386
 #: linux/vox-nubis/src/conversation.rs:3495
-#: shared/vox-bridge/src/calls.rs:566
+#: shared/vox-bridge/src/calls.rs:595
 #: shared/vox-core/src/details.rs:183
 #: shared/vox-core/src/forward.rs:91
 #: shared/vox-core/src/labels.rs:75
@@ -1232,16 +1234,16 @@ msgid "Guest"
 msgstr ""
 
 #. The call window's subtitle while nobody else is in the call.
-#: linux/vox-nubis/src/call_window.rs:3501
-#: mac/VoxNubis/App/CallModel.swift:522
+#: linux/vox-nubis/src/call_window.rs:3506
+#: mac/VoxNubis/App/CallModel.swift:669
 msgid "Waiting for Others"
 msgstr ""
 
 #. while the window connects to the server as it starts.
 #. The call window's subtitle while the call connects.
-#: linux/vox-nubis/src/call_window.rs:3501
+#: linux/vox-nubis/src/call_window.rs:3506
 #: linux/vox-nubis/src/window.rs:676
-#: mac/VoxNubis/App/CallModel.swift:523
+#: mac/VoxNubis/App/CallModel.swift:670
 msgid "Connecting"
 msgstr ""
 
@@ -1390,7 +1392,7 @@ msgstr ""
 
 #. a toast after one did not trust a server's certificate. {host} is the server's name.
 #: linux/vox-nubis/src/certificates.rs:147
-#: linux/vox-nubis/src/window.rs:2537
+#: linux/vox-nubis/src/window.rs:2547
 msgid "Not connected: the certificate of {host} is not trusted"
 msgstr ""
 
@@ -1436,7 +1438,7 @@ msgstr ""
 #: linux/vox-nubis/src/conversation.rs:3033
 #: linux/vox-nubis/src/conversation.rs:3142
 #: linux/vox-nubis/src/person_composer.rs:34
-#: linux/vox-nubis/src/shortcuts.rs:77
+#: linux/vox-nubis/src/shortcuts.rs:76
 #: linux/vox-nubis/src/threads_panel.rs:542
 #: shared/vox-core/src/mcp/act.rs:331
 #: shared/vox-core/src/notifications.rs:244
@@ -1461,7 +1463,7 @@ msgstr ""
 #. The conversation's toolbar button that starts a call without the camera.
 #: linux/vox-nubis/src/conversation.rs:428
 #: linux/vox-nubis/src/conversation.rs:3575
-#: mac/VoxNubis/Views/MainWindow.swift:309
+#: mac/VoxNubis/Views/MainWindow.swift:313
 msgid "Start Audio Call"
 msgstr ""
 
@@ -1470,8 +1472,8 @@ msgstr ""
 #: linux/vox-nubis/src/conversation.rs:3470
 #: linux/vox-nubis/src/conversation.rs:3472
 #: linux/vox-nubis/src/conversation.rs:3576
-#: shared/vox-core/src/palette/commands.rs:225
-#: mac/VoxNubis/Views/MainWindow.swift:313
+#: shared/vox-core/src/palette/commands.rs:239
+#: mac/VoxNubis/Views/MainWindow.swift:317
 msgid "Start Video Call"
 msgstr ""
 
@@ -1496,10 +1498,10 @@ msgstr ""
 #. Settings, General: the heading over the settings of messages.
 #: linux/vox-nubis/src/conversation.rs:1020
 #: linux/vox-nubis/src/details.rs:523
-#: linux/vox-nubis/src/palette.rs:604
+#: linux/vox-nubis/src/palette.rs:621
 #: linux/vox-nubis/src/preferences.rs:681
 #: mac/VoxNubis/Views/DetailsInspector.swift:212
-#: mac/VoxNubis/Views/GoToCard.swift:63
+#: mac/VoxNubis/Views/GoToCard.swift:64
 #: mac/VoxNubis/Views/SettingsWindow.swift:126
 msgid "Messages"
 msgstr ""
@@ -1512,7 +1514,7 @@ msgid "Cancel (Escape)"
 msgstr ""
 
 #: linux/vox-nubis/src/conversation.rs:1137
-#: linux/vox-nubis/src/shortcuts.rs:80
+#: linux/vox-nubis/src/shortcuts.rs:79
 msgid "Cancel Reply or Edit"
 msgstr ""
 
@@ -1548,7 +1550,7 @@ msgid "Schedule Message…"
 msgstr ""
 
 #: linux/vox-nubis/src/conversation.rs:1216
-#: linux/vox-nubis/src/shortcuts.rs:82
+#: linux/vox-nubis/src/shortcuts.rs:81
 msgid "Insert Emoji"
 msgstr ""
 
@@ -1557,13 +1559,13 @@ msgstr ""
 #: linux/vox-nubis/src/conversation.rs:1468
 #: linux/vox-nubis/src/conversation.rs:1491
 #: linux/vox-nubis/src/details.rs:619
-#: shared/vox-core/src/palette/commands.rs:200
+#: shared/vox-core/src/palette/commands.rs:214
 msgid "Conversation Details"
 msgstr ""
 
 #. The find bar's field, empty, and its name for VoiceOver.
 #: linux/vox-nubis/src/conversation.rs:1492
-#: shared/vox-core/src/palette/commands.rs:198
+#: shared/vox-core/src/palette/commands.rs:212
 #: mac/VoxNubis/App/Find.swift:228
 #: mac/VoxNubis/App/Find.swift:229
 msgid "Find in Conversation"
@@ -1576,9 +1578,9 @@ msgstr ""
 #: linux/vox-nubis/src/conversation.rs:1496
 #: linux/vox-nubis/src/details.rs:474
 #: linux/vox-nubis/src/threads_panel.rs:70
-#: shared/vox-core/src/palette/commands.rs:201
-#: mac/VoxNubis/Views/MainWindow.swift:261
-#: mac/VoxNubis/Views/MainWindow.swift:276
+#: shared/vox-core/src/palette/commands.rs:215
+#: mac/VoxNubis/Views/MainWindow.swift:265
+#: mac/VoxNubis/Views/MainWindow.swift:280
 #: mac/VoxNubis/Views/ThreadPane.swift:32
 msgid "Threads"
 msgstr ""
@@ -1588,7 +1590,7 @@ msgstr ""
 #: linux/vox-nubis/src/conversation.rs:1498
 #: linux/vox-nubis/src/scheduled_dialog.rs:26
 #: linux/vox-nubis/src/scheduled_dialog.rs:32
-#: shared/vox-core/src/palette/commands.rs:202
+#: shared/vox-core/src/palette/commands.rs:216
 #: mac/VoxNubis/Views/ScheduledMessages.swift:64
 msgid "Scheduled Messages"
 msgstr ""
@@ -1596,8 +1598,8 @@ msgstr ""
 #. the menu of a conversation in the list.
 #. A conversation's menu item.
 #: linux/vox-nubis/src/conversation.rs:1507
-#: linux/vox-nubis/src/window.rs:3452
-#: shared/vox-core/src/palette/commands.rs:207
+#: linux/vox-nubis/src/window.rs:3462
+#: shared/vox-core/src/palette/commands.rs:221
 #: mac/VoxNubis/Views/Sidebar.swift:601
 msgid "Mark as Unread"
 msgstr ""
@@ -1605,8 +1607,8 @@ msgstr ""
 #. a check in a conversation's menu: the conversation is a favourite, at the top of the list.
 #. A conversation's menu item, ticked while it is a favourite.
 #: linux/vox-nubis/src/conversation.rs:1508
-#: linux/vox-nubis/src/window.rs:3464
-#: linux/vox-nubis/src/window.rs:4454
+#: linux/vox-nubis/src/window.rs:3474
+#: linux/vox-nubis/src/window.rs:4464
 #: mac/VoxNubis/Views/Sidebar.swift:602
 msgid "Favorite"
 msgstr "Favoritar"
@@ -1614,8 +1616,8 @@ msgstr "Favoritar"
 #. the action that archives a conversation, or brings it back.
 #. A conversation's action: moves it out of the list, into Archived.
 #: linux/vox-nubis/src/conversation.rs:1512
-#: linux/vox-nubis/src/window.rs:3500
-#: shared/vox-core/src/palette/commands.rs:213
+#: linux/vox-nubis/src/window.rs:3510
+#: shared/vox-core/src/palette/commands.rs:227
 #: mac/VoxNubis/App/ConversationList.swift:506
 #: mac/VoxNubis/Views/Sidebar.swift:217
 #: mac/VoxNubis/Views/Sidebar.swift:613
@@ -1626,8 +1628,8 @@ msgstr "Arquivar"
 #. the action that archives a conversation, or brings it back.
 #. An archived conversation's action: brings it back to the list.
 #: linux/vox-nubis/src/conversation.rs:1512
-#: linux/vox-nubis/src/window.rs:3500
-#: shared/vox-core/src/palette/commands.rs:214
+#: linux/vox-nubis/src/window.rs:3510
+#: shared/vox-core/src/palette/commands.rs:228
 #: mac/VoxNubis/Views/CallBar.swift:151
 #: mac/VoxNubis/Views/Sidebar.swift:217
 #: mac/VoxNubis/Views/Sidebar.swift:613
@@ -1637,7 +1639,7 @@ msgstr "Desarquivar"
 #. the heading of the conversation menu's choice of account, where two of one's accounts take part in the conversation: the one chosen shows it and sends as itself.
 #. A Conversation menu submenu where two of one's accounts take part in the conversation: the account chosen shows it and sends as itself.
 #: linux/vox-nubis/src/conversation.rs:1530
-#: mac/VoxNubis/App/Commands.swift:327
+#: mac/VoxNubis/App/Commands.swift:337
 msgid "Read and Write As"
 msgstr ""
 
@@ -1759,7 +1761,7 @@ msgstr ""
 #: linux/vox-nubis/src/conversation.rs:3582
 #: linux/vox-nubis/src/prejoin.rs:59
 #: linux/vox-nubis/src/prejoin.rs:153
-#: shared/vox-core/src/palette/commands.rs:224
+#: shared/vox-core/src/palette/commands.rs:238
 msgid "Join Call"
 msgstr ""
 
@@ -1787,7 +1789,7 @@ msgstr ""
 #. a toast after choosing a message found that the window cannot load; Talk's web app opens on it.
 #: linux/vox-nubis/src/conversation.rs:3738
 #: linux/vox-nubis/src/conversation.rs:3799
-#: linux/vox-nubis/src/palette.rs:2130
+#: linux/vox-nubis/src/palette.rs:2067
 msgid "That message is older than those loaded: it opens in the browser"
 msgstr ""
 
@@ -1932,9 +1934,9 @@ msgstr ""
 #. A Conversation menu submenu: which of the conversation's messages notify (All Messages, Mentions Only, Off).
 #. The details inspector: the heading over the conversation's notifications.
 #: linux/vox-nubis/src/details.rs:520
-#: linux/vox-nubis/src/window.rs:3495
+#: linux/vox-nubis/src/window.rs:3505
 #: shared/vox-core/src/settings_rows.rs:61
-#: mac/VoxNubis/App/Commands.swift:312
+#: mac/VoxNubis/App/Commands.swift:322
 #: mac/VoxNubis/Views/DetailsInspector.swift:210
 #: mac/VoxNubis/Views/Sidebar.swift:603
 msgid "Notifications"
@@ -2025,7 +2027,7 @@ msgstr ""
 #. The details inspector, Guests: changes the password.
 #. The note about Unarchive on New Messages in the sidebar: opens Settings where the setting is.
 #: linux/vox-nubis/src/details.rs:713
-#: linux/vox-nubis/src/window.rs:1950
+#: linux/vox-nubis/src/window.rs:1960
 #: mac/VoxNubis/Views/DetailsInspector.swift:382
 #: mac/VoxNubis/Views/Sidebar.swift:460
 msgid "Change…"
@@ -2145,7 +2147,7 @@ msgstr ""
 #. New Group: the name of the field for the group's name.
 #: linux/vox-nubis/src/details.rs:1070
 #: linux/vox-nubis/src/new_conversation.rs:247
-#: linux/vox-nubis/src/window.rs:2164
+#: linux/vox-nubis/src/window.rs:2174
 #: mac/VoxNubis/App/ConversationList.swift:873
 #: mac/VoxNubis/Views/BreakoutRooms.swift:53
 #: mac/VoxNubis/Views/DetailsSheets.swift:201
@@ -2282,7 +2284,7 @@ msgstr ""
 #. The question before a participant is removed. {name} is the person's name.
 #. The question before removing one of several accounts. {name} is its label or name.
 #: linux/vox-nubis/src/details.rs:1385
-#: linux/vox-nubis/src/window.rs:4048
+#: linux/vox-nubis/src/window.rs:4058
 #: mac/VoxNubis/Views/DetailsSheets.swift:70
 #: mac/VoxNubis/Views/SettingsAccounts.swift:106
 msgid "Remove {name}?"
@@ -2423,7 +2425,7 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:1698
 #: linux/vox-nubis/src/message.rs:2055
 #: linux/vox-nubis/src/viewer.rs:88
-#: shared/vox-core/src/palette/commands.rs:216
+#: shared/vox-core/src/palette/commands.rs:230
 #: mac/VoxNubis/Views/DetailsInspector.swift:765
 #: mac/VoxNubis/Views/DetailsInspector.swift:780
 #: mac/VoxNubis/Views/Sidebar.swift:610
@@ -2435,10 +2437,10 @@ msgstr ""
 #. The title of a conversation's own window, before its conversation's name shows.
 #. A conversation without a name, in the question before leaving it.
 #: linux/vox-nubis/src/details.rs:1747
-#: linux/vox-nubis/src/palette.rs:2154
-#: shared/vox-bridge/src/palette.rs:396
+#: linux/vox-nubis/src/palette.rs:2092
+#: shared/vox-bridge/src/palette.rs:358
 #: mac/VoxNubis/App/VoxNubisApp.swift:41
-#: mac/VoxNubis/Views/MainWindow.swift:513
+#: mac/VoxNubis/Views/MainWindow.swift:517
 msgid "Conversation"
 msgstr ""
 
@@ -2619,8 +2621,8 @@ msgstr ""
 #. The details inspector, Guests: copies the conversation's link.
 #. A conversation's menu item: copies its link.
 #: linux/vox-nubis/src/details.rs:2032
-#: linux/vox-nubis/src/window.rs:3716
-#: shared/vox-core/src/palette/commands.rs:215
+#: linux/vox-nubis/src/window.rs:3726
+#: shared/vox-core/src/palette/commands.rs:229
 #: mac/VoxNubis/Views/DetailsInspector.swift:392
 #: mac/VoxNubis/Views/Sidebar.swift:609
 msgid "Copy Link"
@@ -2628,8 +2630,8 @@ msgstr "Copiar Link"
 
 #. shown when Go To's Copy Link has put the conversation's link on the clipboard.
 #: linux/vox-nubis/src/details.rs:2039
-#: linux/vox-nubis/src/palette.rs:2329
-#: linux/vox-nubis/src/window.rs:3890
+#: linux/vox-nubis/src/palette.rs:2270
+#: linux/vox-nubis/src/window.rs:3900
 msgid "Link copied"
 msgstr ""
 
@@ -2713,7 +2715,7 @@ msgstr ""
 #. The sidebar's search: the heading over the conversations found.
 #: linux/vox-nubis/src/forward_dialog.rs:39
 #: linux/vox-nubis/src/preferences.rs:1143
-#: linux/vox-nubis/src/shortcuts.rs:61
+#: linux/vox-nubis/src/shortcuts.rs:60
 #: linux/vox-nubis/src/window.rs:284
 #: linux/vox-nubis/src/window.rs:623
 #: mac/Share/ShareSheet.swift:55
@@ -2725,7 +2727,7 @@ msgstr ""
 #. Go To's list, over "Search messages for", when nothing matches what is typed.
 #. Forward sheet, when no conversation matches the search.
 #: linux/vox-nubis/src/forward_dialog.rs:40
-#: linux/vox-nubis/src/palette.rs:2089
+#: linux/vox-nubis/src/palette.rs:2026
 #: mac/Share/ShareSheet.swift:58
 #: mac/VoxNubis/Views/ForwardSheet.swift:66
 #: mac/VoxNubis/Views/SendToCard.swift:31
@@ -2749,7 +2751,7 @@ msgstr[1] ""
 #. the title of the dialog that rings for a call.
 #. The title of the panel that rings for a call.
 #: linux/vox-nubis/src/incoming_call.rs:58
-#: mac/VoxNubis/Views/IncomingCallPanel.swift:73
+#: mac/VoxNubis/Views/IncomingCallPanel.swift:87
 msgid "Incoming Call"
 msgstr ""
 
@@ -2833,7 +2835,7 @@ msgstr ""
 #: linux/vox-nubis/src/message.rs:2371
 #: shared/vox-core/src/notifications.rs:243
 #: shared/vox-core/src/notifications.rs:246
-#: mac/VoxNubis/App/Commands.swift:423
+#: mac/VoxNubis/App/Commands.swift:433
 #: mac/VoxNubis/Views/TimelineRows.swift:1022
 #: mac/VoxNubis/Views/TimelineRows.swift:1081
 #: mac/VoxNubis/Views/TimelineTable.swift:857
@@ -2845,7 +2847,7 @@ msgstr ""
 #. The small toolbar beside a message under the pointer, and the message menu's item.
 #: linux/vox-nubis/src/message.rs:430
 #: linux/vox-nubis/src/message.rs:2008
-#: mac/VoxNubis/App/Commands.swift:430
+#: mac/VoxNubis/App/Commands.swift:440
 #: mac/VoxNubis/Views/ThreadPane.swift:290
 #: mac/VoxNubis/Views/ThreadPane.swift:290
 #: mac/VoxNubis/Views/TimelineRows.swift:1028
@@ -2956,10 +2958,7 @@ msgid "Go to the Quoted Message"
 msgstr ""
 
 #. the tooltip of a file in the timeline, which a click opens in the computer's app for its type.
-#. actions on a row of Go To (→ or Tab): open the conversation.
 #: linux/vox-nubis/src/message.rs:1394
-#: linux/vox-nubis/src/palette.rs:1995
-#: shared/vox-bridge/src/palette.rs:413
 msgid "Open"
 msgstr ""
 
@@ -3010,8 +3009,8 @@ msgstr ""
 #: linux/vox-nubis/src/message.rs:1767
 #: linux/vox-nubis/src/message.rs:1832
 #: linux/vox-nubis/src/window.rs:280
-#: linux/vox-nubis/src/window.rs:3626
-#: mac/VoxNubis/App/Commands.swift:514
+#: linux/vox-nubis/src/window.rs:3636
+#: mac/VoxNubis/App/Commands.swift:524
 #: mac/VoxNubis/Views/TimelineRows.swift:788
 #: mac/VoxNubis/Views/TimelineRows.swift:800
 #: mac/VoxNubis/Views/TimelineTable.swift:820
@@ -3023,7 +3022,7 @@ msgstr ""
 #: linux/vox-nubis/src/message.rs:1768
 #: linux/vox-nubis/src/message.rs:1790
 #: linux/vox-nubis/src/message.rs:1855
-#: mac/VoxNubis/App/Commands.swift:516
+#: mac/VoxNubis/App/Commands.swift:526
 #: mac/VoxNubis/Views/TimelineRows.swift:790
 #: mac/VoxNubis/Views/TimelineRows.swift:801
 #: mac/VoxNubis/Views/TimelineTable.swift:826
@@ -3034,7 +3033,7 @@ msgstr ""
 #. A message's menu item: change the text of one's message.
 #: linux/vox-nubis/src/message.rs:1836
 #: linux/vox-nubis/src/message.rs:2094
-#: mac/VoxNubis/App/Commands.swift:443
+#: mac/VoxNubis/App/Commands.swift:453
 #: mac/VoxNubis/Views/ScheduledMessages.swift:80
 #: mac/VoxNubis/Views/TimelineRows.swift:1100
 #: mac/VoxNubis/Views/TimelineTable.swift:821
@@ -3060,9 +3059,7 @@ msgstr ""
 #. a message's menu, and Go To's actions on a message found: answer it in the one-to-one with its author rather than in the group.
 #. A Message menu item: answer the message's author in a conversation of your own.
 #: linux/vox-nubis/src/message.rs:2020
-#: linux/vox-nubis/src/palette.rs:2014
-#: shared/vox-bridge/src/palette.rs:709
-#: mac/VoxNubis/App/Commands.swift:427
+#: mac/VoxNubis/App/Commands.swift:437
 #: mac/VoxNubis/Views/TimelineRows.swift:1084
 #: mac/VoxNubis/Views/TimelineTable.swift:860
 msgid "Reply Privately"
@@ -3070,7 +3067,7 @@ msgstr ""
 
 #. A Message menu item: send the message on to another conversation.
 #: linux/vox-nubis/src/message.rs:2031
-#: mac/VoxNubis/App/Commands.swift:433
+#: mac/VoxNubis/App/Commands.swift:443
 #: mac/VoxNubis/Views/TimelineTable.swift:866
 msgid "Forward…"
 msgstr ""
@@ -3099,7 +3096,7 @@ msgstr ""
 #. A Message menu item: the message no longer kept at the top of the conversation.
 #: linux/vox-nubis/src/message.rs:2106
 #: shared/vox-core/src/call_layout.rs:557
-#: mac/VoxNubis/App/Commands.swift:445
+#: mac/VoxNubis/App/Commands.swift:455
 #: mac/VoxNubis/Views/TimelineTable.swift:905
 msgid "Unpin"
 msgstr ""
@@ -3112,7 +3109,7 @@ msgstr ""
 
 #. A Message menu item: this message and those after it count as unread again.
 #: linux/vox-nubis/src/message.rs:2121
-#: mac/VoxNubis/App/Commands.swift:450
+#: mac/VoxNubis/App/Commands.swift:460
 #: mac/VoxNubis/Views/TimelineTable.swift:908
 msgid "Mark Unread from Here"
 msgstr ""
@@ -3121,7 +3118,7 @@ msgstr ""
 #. An item of Send Later: the message is sent an hour from now.
 #. An item of Remind Me and Send Later: an hour from now.
 #: linux/vox-nubis/src/message.rs:2133
-#: mac/VoxNubis/App/Commands.swift:503
+#: mac/VoxNubis/App/Commands.swift:513
 #: mac/VoxNubis/App/ComposerText.swift:122
 #: mac/VoxNubis/Views/Composer.swift:91
 msgid "In an Hour"
@@ -3139,7 +3136,7 @@ msgstr ""
 
 #. A Message menu submenu: when a notification brings the message back.
 #: linux/vox-nubis/src/message.rs:2138
-#: mac/VoxNubis/App/Commands.swift:453
+#: mac/VoxNubis/App/Commands.swift:463
 #: mac/VoxNubis/Views/TimelineTable.swift:911
 msgid "Remind Me"
 msgstr ""
@@ -3150,7 +3147,7 @@ msgstr ""
 
 #. A Message menu item: deletes the message, after asking.
 #: linux/vox-nubis/src/message.rs:2165
-#: mac/VoxNubis/App/Commands.swift:473
+#: mac/VoxNubis/App/Commands.swift:483
 #: mac/VoxNubis/Views/TimelineRows.swift:1103
 #: mac/VoxNubis/Views/TimelineTable.swift:921
 msgid "Delete…"
@@ -3186,7 +3183,7 @@ msgstr ""
 #. The tooltip of the call window's menu button.
 #. The small toolbar beside a message under the pointer; More opens the message's menu.
 #: linux/vox-nubis/src/message.rs:2372
-#: mac/VoxNubis/Views/CallWindow.swift:405
+#: mac/VoxNubis/Views/CallWindow.swift:422
 #: mac/VoxNubis/Views/TimelineRows.swift:1030
 msgid "More"
 msgstr ""
@@ -3196,7 +3193,7 @@ msgstr ""
 #: linux/vox-nubis/src/new_conversation.rs:75
 #: linux/vox-nubis/src/new_conversation.rs:197
 #: linux/vox-nubis/src/window.rs:474
-#: linux/vox-nubis/src/window.rs:4296
+#: linux/vox-nubis/src/window.rs:4306
 #: mac/VoxNubis/Views/MainWindow.swift:61
 #: mac/VoxNubis/Views/NewConversation.swift:76
 msgid "New Conversation"
@@ -3299,60 +3296,48 @@ msgstr ""
 
 #. the chip before Go To's field when its message search is narrowed to one conversation.
 #. A search token in the sidebar's search field: messages in one conversation. {name} is the conversation's name.
-#: linux/vox-nubis/src/palette.rs:471
-#: shared/vox-bridge/src/palette.rs:377
+#: linux/vox-nubis/src/palette.rs:482
+#: shared/vox-bridge/src/palette.rs:339
 #: mac/VoxNubis/App/ConversationList.swift:800
 msgid "In: {name}"
 msgstr ""
 
 #. the chip before Go To's field when its message search is narrowed to one person's messages.
 #. A search token in the sidebar's search field: messages from one person. {name} is the person's name.
-#: linux/vox-nubis/src/palette.rs:473
-#: shared/vox-bridge/src/palette.rs:379
+#: linux/vox-nubis/src/palette.rs:484
+#: shared/vox-bridge/src/palette.rs:341
 #: mac/VoxNubis/App/ConversationList.swift:799
 msgid "From: {name}"
 msgstr ""
 
 #. the title of Go To, the window that finds conversations, people and commands (Ctrl+K).
+#. what a screen reader hears when Escape goes back from Go To's message search to its main list.
 #. the tooltip of the sidebar's search button, which opens Go To (Ctrl+K).
+#. What VoiceOver hears when Escape goes back from Go To's message search to its main list.
 #. What VoiceOver calls Go To's card, the search for conversations, people and commands.
-#: linux/vox-nubis/src/palette.rs:598
+#: linux/vox-nubis/src/palette.rs:615
+#: linux/vox-nubis/src/palette.rs:856
 #: linux/vox-nubis/src/shortcuts.rs:35
 #: linux/vox-nubis/src/window.rs:477
-#: mac/VoxNubis/Views/GoToCard.swift:46
+#: mac/VoxNubis/App/GoTo.swift:606
+#: mac/VoxNubis/Views/GoToCard.swift:47
 msgid "Go To"
 msgstr ""
 
 #. the placeholder of Go To's search field; ">" shows the commands alone.
-#: linux/vox-nubis/src/palette.rs:600
-#: linux/vox-nubis/src/palette.rs:1370
-#: shared/vox-bridge/src/palette.rs:367
+#: linux/vox-nubis/src/palette.rs:617
+#: linux/vox-nubis/src/palette.rs:1383
+#: shared/vox-bridge/src/palette.rs:329
 msgid "Go to a conversation, person, command or setting"
 msgstr ""
 
 #. what a screen reader says for Go To's list of results.
-#: linux/vox-nubis/src/palette.rs:616
+#: linux/vox-nubis/src/palette.rs:633
 msgid "Results"
 msgstr ""
 
-#. said in Go To after Ctrl+Delete took a row out of the list shown before typing.
-#: linux/vox-nubis/src/palette.rs:845
-msgid "“{name}” removed from the list"
-msgstr ""
-
-#. what a screen reader hears when Go To shows a row's actions (→ or Tab). {name} is the row's.
-#. what a screen reader hears when a row's actions show in Go To. {name} is the row's.
-#: linux/vox-nubis/src/palette.rs:879
-#: linux/vox-nubis/src/palette.rs:901
-#: shared/vox-bridge/src/palette.rs:698
-#: shared/vox-bridge/src/palette.rs:1227
-msgid "Actions for {name}, {count} action"
-msgid_plural "Actions for {name}, {count} actions"
-msgstr[0] ""
-msgstr[1] ""
-
 #. what a screen reader hears when Go To lists the conversations with someone.
-#: linux/vox-nubis/src/palette.rs:971
+#: linux/vox-nubis/src/palette.rs:939
 msgid "{count} conversation"
 msgid_plural "{count} conversations"
 msgstr[0] ""
@@ -3360,44 +3345,44 @@ msgstr[1] ""
 
 #. what a screen reader hears when people found on the server are added to Go To's list.
 #. what a screen reader hears when messages found on the server are added to the list of Go To's message mode.
-#: linux/vox-nubis/src/palette.rs:1047
-#: linux/vox-nubis/src/palette.rs:1273
-#: linux/vox-nubis/src/palette.rs:1590
-#: shared/vox-bridge/src/palette.rs:387
+#: linux/vox-nubis/src/palette.rs:1052
+#: linux/vox-nubis/src/palette.rs:1286
+#: linux/vox-nubis/src/palette.rs:1610
+#: shared/vox-bridge/src/palette.rs:349
 msgid "{count} more result"
 msgid_plural "{count} more results"
 msgstr[0] ""
 msgstr[1] ""
 
 #. the placeholder of Go To's search field in message mode (Ctrl+Shift+K).
-#: linux/vox-nubis/src/palette.rs:1372
-#: linux/vox-nubis/src/palette.rs:1383
-#: linux/vox-nubis/src/palette.rs:1384
-#: shared/vox-bridge/src/palette.rs:364
+#: linux/vox-nubis/src/palette.rs:1385
+#: linux/vox-nubis/src/palette.rs:1403
+#: linux/vox-nubis/src/palette.rs:1404
+#: shared/vox-bridge/src/palette.rs:326
 msgid "Search messages"
 msgstr ""
 
 #. Go To's message mode before two letters are typed.
-#: linux/vox-nubis/src/palette.rs:1447
-#: shared/vox-bridge/src/palette.rs:1082
+#: linux/vox-nubis/src/palette.rs:1467
+#: shared/vox-bridge/src/palette.rs:995
 msgid "Type two letters to search"
 msgstr ""
 
 #. Go To's message mode while the server cannot be reached: the messages the app has loaded are searched, the server's are not.
-#: linux/vox-nubis/src/palette.rs:1451
-#: shared/vox-bridge/src/palette.rs:1086
+#: linux/vox-nubis/src/palette.rs:1471
+#: shared/vox-bridge/src/palette.rs:999
 msgid "Not connected: only messages already loaded are searched"
 msgstr ""
 
 #. Go To's message mode when the server did not answer the search.
-#: linux/vox-nubis/src/palette.rs:1582
-#: shared/vox-bridge/src/palette.rs:1186
+#: linux/vox-nubis/src/palette.rs:1602
+#: shared/vox-bridge/src/palette.rs:1096
 msgid "The server could not search messages"
 msgstr ""
 
 #. Go To's message mode when neither the loaded messages nor the server's hold the words typed.
-#: linux/vox-nubis/src/palette.rs:1595
-#: shared/vox-bridge/src/palette.rs:1189
+#: linux/vox-nubis/src/palette.rs:1615
+#: shared/vox-bridge/src/palette.rs:1099
 msgid "No messages found"
 msgstr ""
 
@@ -3406,110 +3391,67 @@ msgstr ""
 #. the open conversation's subtitle while it is archived (out of the conversation list).
 #. What VoiceOver says at the end of an archived conversation's row.
 #. The tooltip of the box on an archived conversation's row in Go To.
-#: linux/vox-nubis/src/palette.rs:1834
-#: linux/vox-nubis/src/window.rs:2095
-#: linux/vox-nubis/src/window.rs:4455
-#: shared/vox-bridge/src/palette.rs:644
+#: linux/vox-nubis/src/palette.rs:1847
+#: linux/vox-nubis/src/window.rs:2105
+#: linux/vox-nubis/src/window.rs:4465
+#: shared/vox-bridge/src/palette.rs:596
 #: shared/vox-core/src/conversations.rs:174
 #: mac/VoxNubis/Views/ConversationRowView.swift:81
-#: mac/VoxNubis/Views/GoToCard.swift:315
+#: mac/VoxNubis/Views/GoToCard.swift:279
 #: mac/VoxNubis/Views/SendToCard.swift:116
 msgid "Archived"
 msgstr ""
 
 #. Go To's Conversations with Anna when none is found among the conversations whose members the app has seen or asked for. {name} is the person's.
-#: linux/vox-nubis/src/palette.rs:1988
+#: linux/vox-nubis/src/palette.rs:1963
 msgid "No conversations with {name} seen yet"
 msgstr ""
 
-#. actions on a person's row of Go To: write to them.
-#: linux/vox-nubis/src/palette.rs:1997
-#: shared/vox-bridge/src/palette.rs:415
-msgid "Chat"
-msgstr ""
-
-#: linux/vox-nubis/src/palette.rs:1998
-#: shared/vox-bridge/src/palette.rs:416
-msgid "Call"
-msgstr ""
-
-#: linux/vox-nubis/src/palette.rs:1999
-#: shared/vox-bridge/src/palette.rs:417
-msgid "Video Call"
-msgstr ""
-
-#. What VoiceOver calls the details inspector's tabs.
-#. What VoiceOver calls the details inspector.
-#. The conversation's toolbar button that shows or hides its details.
-#: linux/vox-nubis/src/palette.rs:2000
-#: shared/vox-bridge/src/palette.rs:418
-#: mac/VoxNubis/Views/DetailsInspector.swift:27
-#: mac/VoxNubis/Views/DetailsInspector.swift:55
-#: mac/VoxNubis/Views/MainWindow.swift:294
-msgid "Details"
-msgstr ""
-
-#. actions on a conversation's row of Go To: search its messages.
-#: linux/vox-nubis/src/palette.rs:2002
-#: shared/vox-bridge/src/palette.rs:420
-msgid "Search Messages Here"
-msgstr ""
-
-#. actions on a person's row of Go To: search the messages they wrote. {name} is theirs.
-#: linux/vox-nubis/src/palette.rs:2005
-#: shared/vox-bridge/src/palette.rs:424
-msgid "Messages from {name}"
-msgstr ""
-
-#. Go To's actions on a message found (→ or Tab): open its conversation at it.
-#: linux/vox-nubis/src/palette.rs:2013
-#: shared/vox-bridge/src/palette.rs:708
-msgid "Show in Conversation"
-msgstr ""
-
-#. actions on a person's row of Go To: the conversations both are in. {name} is theirs.
-#: linux/vox-nubis/src/palette.rs:2025
-#: shared/vox-bridge/src/palette.rs:422
+#. the heading of Go To's list of the conversations both are in. {name} is the other person's.
+#. a Go To command on an open one-to-one: the conversations both are in. {name} is the other person's.
+#: linux/vox-nubis/src/palette.rs:1973
+#: shared/vox-bridge/src/palette.rs:1151
+#: shared/vox-core/src/palette/commands.rs:207
 msgid "Conversations with {name}"
 msgstr ""
 
 #. a row at the end of Go To's list while the server is asked for people.
-#: linux/vox-nubis/src/palette.rs:2083
-#: shared/vox-bridge/src/palette.rs:356
+#: linux/vox-nubis/src/palette.rs:2020
+#: shared/vox-bridge/src/palette.rs:318
 msgid "Searching the server…"
 msgstr ""
 
 #. Go To's last row, which searches the messages for what was typed. {term} is the text typed.
-#: linux/vox-nubis/src/palette.rs:2094
-#: shared/vox-bridge/src/palette.rs:407
+#: linux/vox-nubis/src/palette.rs:2031
+#: shared/vox-bridge/src/palette.rs:369
 msgid "Search messages for “{term}”"
 msgstr ""
 
 #. on a message found by Go To's message mode, after its author and time: it is a thread's.
 #. above a message that is a reply in a thread without a title.
-#: linux/vox-nubis/src/palette.rs:2102
-#: shared/vox-bridge/src/palette.rs:731
+#: linux/vox-nubis/src/palette.rs:2039
+#: shared/vox-bridge/src/palette.rs:645
 #: shared/vox-core/src/threads.rs:197
 msgid "In a thread"
 msgstr ""
 
 #. the kind of a row in Go To, shown beside it: someone to write to.
-#: linux/vox-nubis/src/palette.rs:2152
-#: shared/vox-bridge/src/palette.rs:394
+#: linux/vox-nubis/src/palette.rs:2089
+#: shared/vox-bridge/src/palette.rs:356
 msgid "Person"
 msgstr ""
 
 #. the kind of a row in Go To, shown beside it.
 #. a modifier key's name, as a screen reader says a shortcut on the Mac (Command-K).
-#: linux/vox-nubis/src/palette.rs:2156
-#: shared/vox-bridge/src/palette.rs:339
-#: shared/vox-bridge/src/palette.rs:398
+#: linux/vox-nubis/src/palette.rs:2094
+#: shared/vox-bridge/src/palette.rs:301
+#: shared/vox-bridge/src/palette.rs:360
 msgid "Command"
 msgstr ""
 
 #. the kind of a row in Go To, shown beside it: a row in Preferences.
-#: linux/vox-nubis/src/palette.rs:2158
-#: shared/vox-bridge/src/palette.rs:400
+#: linux/vox-nubis/src/palette.rs:2096
+#: shared/vox-bridge/src/palette.rs:362
 msgid "Setting"
 msgstr ""
 
@@ -3626,7 +3568,7 @@ msgstr ""
 #. the player's button that leaves full screen.
 #: linux/vox-nubis/src/player.rs:108
 #: linux/vox-nubis/src/player.rs:234
-#: linux/vox-nubis/src/shortcuts.rs:98
+#: linux/vox-nubis/src/shortcuts.rs:97
 msgid "Full Screen"
 msgstr ""
 
@@ -3786,13 +3728,13 @@ msgstr ""
 
 #: linux/vox-nubis/src/preferences.rs:135
 #: linux/vox-nubis/src/preferences.rs:144
-#: linux/vox-nubis/src/window.rs:1840
-#: shared/vox-core/src/palette/commands.rs:250
+#: linux/vox-nubis/src/window.rs:1850
+#: shared/vox-core/src/palette/commands.rs:264
 msgid "Preferences"
 msgstr "Preferências"
 
 #: linux/vox-nubis/src/preferences.rs:398
-#: linux/vox-nubis/src/window.rs:4138
+#: linux/vox-nubis/src/window.rs:4148
 #: shared/vox-core/src/settings_rows.rs:290
 msgid "Sign Out…"
 msgstr "Finalizar Sessão…"
@@ -3806,7 +3748,7 @@ msgstr ""
 #. the row in Preferences that signs in to one more account beside those signed in.
 #. the item that signs in to one more account beside those signed in.
 #: linux/vox-nubis/src/preferences.rs:428
-#: linux/vox-nubis/src/window.rs:4135
+#: linux/vox-nubis/src/window.rs:4145
 msgid "Add Account…"
 msgstr ""
 
@@ -3816,8 +3758,8 @@ msgstr ""
 #: linux/vox-nubis/src/preferences.rs:434
 #: linux/vox-nubis/src/preferences.rs:555
 #: linux/vox-nubis/src/preferences.rs:561
-#: linux/vox-nubis/src/window.rs:1836
-#: shared/vox-core/src/palette/commands.rs:187
+#: linux/vox-nubis/src/window.rs:1846
+#: shared/vox-core/src/palette/commands.rs:192
 #: mac/VoxNubis/App/Commands.swift:30
 #: mac/VoxNubis/App/Commands.swift:31
 #: mac/VoxNubis/Views/AccountFoot.swift:83
@@ -3908,7 +3850,7 @@ msgstr ""
 #. Settings, Audio and Video, Noise Suppression: none.
 #. A conversation's notifications: for every message, only when one is mentioned, or none.
 #: linux/vox-nubis/src/preferences.rs:794
-#: linux/vox-nubis/src/window.rs:3442
+#: linux/vox-nubis/src/window.rs:3452
 #: shared/vox-core/src/details.rs:25
 #: shared/vox-core/src/details.rs:29
 #: shared/vox-core/src/threads.rs:110
@@ -3925,7 +3867,7 @@ msgstr ""
 #. a conversation's notifications: which messages notify.
 #. A conversation's notifications: for every message, only when one is mentioned, or none.
 #: linux/vox-nubis/src/preferences.rs:795
-#: linux/vox-nubis/src/window.rs:3442
+#: linux/vox-nubis/src/window.rs:3452
 #: shared/vox-core/src/details.rs:29
 #: shared/vox-core/src/threads.rs:109
 #: shared/vox-core/src/unified.rs:130
@@ -3940,8 +3882,8 @@ msgstr ""
 #. A conversation's notifications: for every message, only when one is mentioned, or none.
 #. The note about Unarchive on New Messages in the sidebar: sets it to All Messages.
 #: linux/vox-nubis/src/preferences.rs:796
-#: linux/vox-nubis/src/window.rs:1977
-#: linux/vox-nubis/src/window.rs:3442
+#: linux/vox-nubis/src/window.rs:1987
+#: linux/vox-nubis/src/window.rs:3452
 #: shared/vox-core/src/details.rs:29
 #: shared/vox-core/src/threads.rs:108
 #: shared/vox-core/src/unified.rs:131
@@ -4057,7 +3999,7 @@ msgstr ""
 #. a group in Preferences, Calls: how a call's tiles are laid out.
 #. The call window's choice between Grid and Speaker View.
 #: linux/vox-nubis/src/preferences.rs:1105
-#: mac/VoxNubis/Views/CallWindow.swift:193
+#: mac/VoxNubis/Views/CallWindow.swift:210
 msgid "Layout"
 msgstr ""
 
@@ -4183,19 +4125,19 @@ msgstr ""
 
 #. The conversation's toolbar button during a call.
 #: linux/vox-nubis/src/prejoin.rs:221
-#: shared/vox-core/src/palette/commands.rs:230
+#: shared/vox-core/src/palette/commands.rs:244
 #: mac/VoxNubis/Views/CallBar.swift:93
-#: mac/VoxNubis/Views/CallWindow.swift:360
-#: mac/VoxNubis/Views/MiniWindow.swift:454
+#: mac/VoxNubis/Views/CallWindow.swift:377
+#: mac/VoxNubis/Views/MiniWindow.swift:455
 msgid "Turn Camera Off"
 msgstr ""
 
 #. The conversation's toolbar button during a call.
 #: linux/vox-nubis/src/prejoin.rs:221
-#: shared/vox-core/src/palette/commands.rs:229
+#: shared/vox-core/src/palette/commands.rs:243
 #: mac/VoxNubis/Views/CallBar.swift:93
-#: mac/VoxNubis/Views/CallWindow.swift:360
-#: mac/VoxNubis/Views/MiniWindow.swift:454
+#: mac/VoxNubis/Views/CallWindow.swift:377
+#: mac/VoxNubis/Views/MiniWindow.swift:455
 msgid "Turn Camera On"
 msgstr ""
 
@@ -4269,7 +4211,7 @@ msgstr ""
 #. the dialog that schedules the typed message for a day and a time chosen in it.
 #. A Message menu submenu: the composer's message sent at a later time.
 #: linux/vox-nubis/src/send_later_dialog.rs:19
-#: mac/VoxNubis/App/Commands.swift:502
+#: mac/VoxNubis/App/Commands.swift:512
 #: mac/VoxNubis/Views/Composer.swift:90
 #: mac/VoxNubis/Views/Composer.swift:109
 #: mac/VoxNubis/Views/Composer.swift:110
@@ -4315,8 +4257,8 @@ msgstr ""
 
 #. The button that quits the app, in the question asked during a call.
 #: linux/vox-nubis/src/shortcuts.rs:48
-#: linux/vox-nubis/src/window.rs:1788
-#: linux/vox-nubis/src/window.rs:4141
+#: linux/vox-nubis/src/window.rs:1798
+#: linux/vox-nubis/src/window.rs:4151
 #: mac/VoxNubis/App/VoxNubisApp.swift:174
 msgid "Quit"
 msgstr ""
@@ -4326,144 +4268,140 @@ msgid "In Go To"
 msgstr ""
 
 #: linux/vox-nubis/src/shortcuts.rs:54
-msgid "Actions on the Selected Row"
+msgid "Do What the Selected Row Says"
 msgstr ""
 
 #: linux/vox-nubis/src/shortcuts.rs:55
-msgid "Back to the Results"
+msgid "Back a Level, or Close"
 msgstr ""
 
 #: linux/vox-nubis/src/shortcuts.rs:56
-msgid "Forget a Row Shown Before Typing"
-msgstr ""
-
-#: linux/vox-nubis/src/shortcuts.rs:57
 msgid "From Messages Back to Go To"
 msgstr ""
 
 #. A Conversation menu item: the previous conversation in the sidebar.
-#: linux/vox-nubis/src/shortcuts.rs:64
+#: linux/vox-nubis/src/shortcuts.rs:63
 #: mac/VoxNubis/App/Commands.swift:250
 msgid "Previous Conversation"
 msgstr ""
 
 #. A Conversation menu item: the next conversation in the sidebar.
-#: linux/vox-nubis/src/shortcuts.rs:65
+#: linux/vox-nubis/src/shortcuts.rs:64
 #: mac/VoxNubis/App/Commands.swift:247
 msgid "Next Conversation"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:66
+#: linux/vox-nubis/src/shortcuts.rs:65
 msgid "Previous Unread Conversation"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:67
+#: linux/vox-nubis/src/shortcuts.rs:66
 msgid "Next Unread Conversation"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:71
+#: linux/vox-nubis/src/shortcuts.rs:70
 msgid "In a Conversation"
 msgstr ""
 
 #. A hidden button for Command-L, which goes to the message field.
-#: linux/vox-nubis/src/shortcuts.rs:75
-#: shared/vox-core/src/palette/commands.rs:256
-#: mac/VoxNubis/Views/MainWindow.swift:195
+#: linux/vox-nubis/src/shortcuts.rs:74
+#: shared/vox-core/src/palette/commands.rs:270
+#: mac/VoxNubis/Views/MainWindow.swift:199
 msgid "Go to Message Field"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:76
+#: linux/vox-nubis/src/shortcuts.rs:75
 msgid "From the Messages to the Message Field"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:78
+#: linux/vox-nubis/src/shortcuts.rs:77
 msgid "New Line"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:79
+#: linux/vox-nubis/src/shortcuts.rs:78
 msgid "Edit Your Last Message"
 msgstr ""
 
 #. keys in the message field that mark the selected text bold, italic or struck through.
 #. A Format menu item: the selected text in bold.
-#: linux/vox-nubis/src/shortcuts.rs:84
-#: mac/VoxNubis/App/Commands.swift:390
+#: linux/vox-nubis/src/shortcuts.rs:83
+#: mac/VoxNubis/App/Commands.swift:400
 msgid "Bold"
 msgstr ""
 
 #. A Format menu item: the selected text in italics.
-#: linux/vox-nubis/src/shortcuts.rs:85
-#: mac/VoxNubis/App/Commands.swift:391
+#: linux/vox-nubis/src/shortcuts.rs:84
+#: mac/VoxNubis/App/Commands.swift:401
 msgid "Italic"
 msgstr ""
 
 #. A Format menu item: the selected text struck through.
-#: linux/vox-nubis/src/shortcuts.rs:86
-#: mac/VoxNubis/App/Commands.swift:392
+#: linux/vox-nubis/src/shortcuts.rs:85
+#: mac/VoxNubis/App/Commands.swift:402
 msgid "Strikethrough"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:90
+#: linux/vox-nubis/src/shortcuts.rs:89
 msgid "In a Call"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:92
+#: linux/vox-nubis/src/shortcuts.rs:91
 msgid "Join (Before Joining)"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:93
+#: linux/vox-nubis/src/shortcuts.rs:92
 msgid "Mute or Unmute"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:94
+#: linux/vox-nubis/src/shortcuts.rs:93
 msgid "Push to Talk (Hold)"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:95
+#: linux/vox-nubis/src/shortcuts.rs:94
 msgid "Camera On or Off"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:96
+#: linux/vox-nubis/src/shortcuts.rs:95
 msgid "Raise or Lower Hand"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:97
+#: linux/vox-nubis/src/shortcuts.rs:96
 msgid "Show or Hide the Chat"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:102
+#: linux/vox-nubis/src/shortcuts.rs:101
 msgid "Call Layout"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:104
+#: linux/vox-nubis/src/shortcuts.rs:103
 msgid "Grid or Speaker View"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:105
+#: linux/vox-nubis/src/shortcuts.rs:104
 msgid "Pin or Unpin Who Speaks"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:106
+#: linux/vox-nubis/src/shortcuts.rs:105
 msgid "Next Shared Screen"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:107
+#: linux/vox-nubis/src/shortcuts.rs:106
 msgid "Back to the Layout"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:108
+#: linux/vox-nubis/src/shortcuts.rs:107
 msgid "Previous Page"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:109
+#: linux/vox-nubis/src/shortcuts.rs:108
 msgid "Next Page"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:110
+#: linux/vox-nubis/src/shortcuts.rs:109
 msgid "Zoom a Shared Screen In or Out"
 msgstr ""
 
-#: linux/vox-nubis/src/shortcuts.rs:111
+#: linux/vox-nubis/src/shortcuts.rs:110
 msgid "Fit a Shared Screen"
 msgstr ""
 
@@ -4510,7 +4448,7 @@ msgstr ""
 #. the button in the Threads page's header, and the menus' item, that starts a thread.
 #. The composer's + menu: starts a thread.
 #: linux/vox-nubis/src/threads_panel.rs:115
-#: shared/vox-core/src/palette/commands.rs:220
+#: shared/vox-core/src/palette/commands.rs:234
 #: mac/VoxNubis/Views/Composer.swift:87
 #: mac/VoxNubis/Views/ThreadPane.swift:103
 msgid "New Thread…"
@@ -4766,13 +4704,13 @@ msgstr ""
 #. A Conversation menu submenu: the favourite conversations, Command-1 to Command-9.
 #: linux/vox-nubis/src/window.rs:256
 #: linux/vox-nubis/src/window.rs:283
-#: mac/VoxNubis/App/Commands.swift:289
+#: mac/VoxNubis/App/Commands.swift:299
 msgid "Favorites"
 msgstr ""
 
 #: linux/vox-nubis/src/window.rs:859
-#: linux/vox-nubis/src/window.rs:1394
-#: shared/vox-bridge/src/calls.rs:471
+#: linux/vox-nubis/src/window.rs:1399
+#: shared/vox-bridge/src/calls.rs:500
 msgid "The call has ended"
 msgstr ""
 
@@ -4785,46 +4723,46 @@ msgstr ""
 msgid "Join or hang up the current call first"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:1254
-#: shared/vox-bridge/src/calls.rs:1608
+#: linux/vox-nubis/src/window.rs:1259
+#: shared/vox-bridge/src/calls.rs:1729
 msgid "The call could not be ended for everyone. You left it; it goes on for the others."
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:1687
+#: linux/vox-nubis/src/window.rs:1697
 msgid "The server no longer accepts this sign-in: sign in again"
 msgstr ""
 
 #. what GNOME's quick settings say under the app while it runs with no window (in a Flatpak).
-#: linux/vox-nubis/src/window.rs:1765
+#: linux/vox-nubis/src/window.rs:1775
 msgid "Waiting for messages and calls"
 msgstr ""
 
 #. the notification the first time the window closes and the app goes on in the background. {app} is Vox Nubis.
-#: linux/vox-nubis/src/window.rs:1776
+#: linux/vox-nubis/src/window.rs:1786
 msgid "{app} is still running"
 msgstr ""
 
 #. the body of the notification after the window closed: where to quit (KDE Plasma's system tray icon, GNOME's top bar icon, or the account menu at the foot of the conversation list).
-#: linux/vox-nubis/src/window.rs:1780
+#: linux/vox-nubis/src/window.rs:1790
 msgid "Messages and calls still reach you. Quit from its system tray icon or with Ctrl+Q."
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:1782
+#: linux/vox-nubis/src/window.rs:1792
 msgid "Messages and calls still reach you. Quit from its top bar icon or with Ctrl+Q."
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:1784
+#: linux/vox-nubis/src/window.rs:1794
 msgid "Messages and calls still reach you. Quit from the account menu or with Ctrl+Q."
 msgstr ""
 
 #. a toast when the system did not let the app run with its window closed.
-#: linux/vox-nubis/src/window.rs:1814
+#: linux/vox-nubis/src/window.rs:1824
 msgid "Closing the window quits Vox Nubis: the system does not let it run in the background."
 msgstr ""
 
 #. the account menu at the foot of the conversation list.
-#: linux/vox-nubis/src/window.rs:1835
-#: shared/vox-core/src/palette/commands.rs:248
+#: linux/vox-nubis/src/window.rs:1845
+#: shared/vox-core/src/palette/commands.rs:262
 msgid "Set Status Message…"
 msgstr ""
 
@@ -4833,8 +4771,8 @@ msgstr ""
 #. the Mac's Settings tabs named otherwise than Linux's pages: its list of accounts, and its microphone, speakers and camera.
 #. The Focus filter's one choice in System Settings, Focus: the accounts Vox Nubis shows during the Focus.
 #. The sidebar filter's section over which account's conversations show, with more than one account.
-#: linux/vox-nubis/src/window.rs:1838
-#: linux/vox-nubis/src/window.rs:2179
+#: linux/vox-nubis/src/window.rs:1848
+#: linux/vox-nubis/src/window.rs:2189
 #: shared/vox-core/src/settings_rows.rs:76
 #: mac/VoxNubis/App/FocusFilter.swift:56
 #: mac/VoxNubis/Views/Sidebar.swift:517
@@ -4843,15 +4781,15 @@ msgid "Accounts"
 msgstr ""
 
 #. A Help menu item and the window it opens, which lists the menus' keys.
-#: linux/vox-nubis/src/window.rs:1841
-#: shared/vox-core/src/palette/commands.rs:251
-#: mac/VoxNubis/App/Commands.swift:601
+#: linux/vox-nubis/src/window.rs:1851
+#: shared/vox-core/src/palette/commands.rs:265
+#: mac/VoxNubis/App/Commands.swift:611
 #: mac/VoxNubis/App/VoxNubisApp.swift:61
 msgid "Keyboard Shortcuts"
 msgstr "Atalhos de Teclado"
 
 #. {app} is Vox Nubis.
-#: linux/vox-nubis/src/window.rs:1843
+#: linux/vox-nubis/src/window.rs:1853
 #: mac/VoxNubis/App/Updates.swift:240
 msgid "About {app}"
 msgstr ""
@@ -4859,7 +4797,7 @@ msgstr ""
 #. the pages of Preferences, in its sidebar.
 #. A Focus filter's choice in System Settings, Focus: one of the accounts signed in to Vox Nubis.
 #. The tooltip of one's name and status at the sidebar's foot, a menu.
-#: linux/vox-nubis/src/window.rs:1858
+#: linux/vox-nubis/src/window.rs:1868
 #: shared/vox-core/src/settings_rows.rs:59
 #: mac/VoxNubis/App/FocusFilter.swift:15
 #: mac/VoxNubis/Views/AccountFoot.swift:44
@@ -4868,107 +4806,107 @@ msgid "Account"
 msgstr "Conta"
 
 #. a toast when the system did not let the app start at login.
-#: linux/vox-nubis/src/window.rs:1932
+#: linux/vox-nubis/src/window.rs:1942
 msgid "Cannot start at login: the system did not allow it."
 msgstr ""
 
 #. a toast once, after signing in, when Vox Nubis turned on the Talk setting that brings an archived conversation back with each new message. "Unarchive on New Messages" and "All Messages" are the setting's name and choice in Preferences.
 #. A note in the sidebar once, after signing in, when Vox Nubis turned on the Talk setting that brings an archived conversation back with each new message. The setting's name and choice as Settings, General shows them.
-#: linux/vox-nubis/src/window.rs:1950
+#: linux/vox-nubis/src/window.rs:1960
 #: mac/VoxNubis/Views/Sidebar.swift:447
 msgid "Unarchive on New Messages is set to All Messages"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:1970
+#: linux/vox-nubis/src/window.rs:1980
 msgid "Bring Back Archived Conversations on New Messages?"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:1971
+#: linux/vox-nubis/src/window.rs:1981
 msgid "Unarchive on New Messages is Off for this account. All Messages brings an archived conversation back to the list when someone writes in it. You can change it later in Preferences."
 msgstr ""
 
 #. the answers to the question about Unarchive on New Messages: keep the setting at Off, or set it to All Messages.
 #. The note about Unarchive on New Messages in the sidebar: leaves it off.
-#: linux/vox-nubis/src/window.rs:1977
+#: linux/vox-nubis/src/window.rs:1987
 #: mac/VoxNubis/Views/Sidebar.swift:458
 msgid "Keep Off"
 msgstr ""
 
 #. the button of the notice that an added account took the other accounts' settings: it gives the account its own settings back.
 #. The note after an account was added in the sidebar: gives it its own settings in Talk back.
-#: linux/vox-nubis/src/window.rs:2014
-#: linux/vox-nubis/src/window.rs:3996
+#: linux/vox-nubis/src/window.rs:2024
+#: linux/vox-nubis/src/window.rs:4006
 #: mac/VoxNubis/Views/Sidebar.swift:485
 msgid "Undo"
 msgstr ""
 
 #. a toast after a conversation was unarchived: it is back in the list.
-#: linux/vox-nubis/src/window.rs:2091
+#: linux/vox-nubis/src/window.rs:2101
 msgid "Moved to Conversations"
 msgstr ""
 
 #. the dialog before leaving a conversation.
 #. Below the question before leaving a conversation.
-#: linux/vox-nubis/src/window.rs:2106
-#: mac/VoxNubis/Views/MainWindow.swift:523
+#: linux/vox-nubis/src/window.rs:2116
+#: mac/VoxNubis/Views/MainWindow.swift:527
 msgid "You can only come back if someone adds you, or it is open to join. Archived instead, it stays yours, out of the list."
 msgstr ""
 
 #. Below the question before leaving a conversation.
-#: linux/vox-nubis/src/window.rs:2108
-#: mac/VoxNubis/Views/MainWindow.swift:524
+#: linux/vox-nubis/src/window.rs:2118
+#: mac/VoxNubis/Views/MainWindow.swift:528
 msgid "You can only come back if someone adds you, or it is open to join."
 msgstr ""
 
 #. the dialog before leaving a conversation, which may be asked far from it (Go To). {name} is the conversation's.
-#: linux/vox-nubis/src/window.rs:2112
+#: linux/vox-nubis/src/window.rs:2122
 msgid "Leave “{name}”?"
 msgstr ""
 
 #. The button in the question before leaving that archives the conversation instead.
-#: linux/vox-nubis/src/window.rs:2116
-#: mac/VoxNubis/Views/MainWindow.swift:517
+#: linux/vox-nubis/src/window.rs:2126
+#: mac/VoxNubis/Views/MainWindow.swift:521
 msgid "Archive Instead"
 msgstr ""
 
 #. What VoiceOver calls a call's red button that leaves the call.
 #. The button that leaves the conversation, in its question.
-#: linux/vox-nubis/src/window.rs:2118
-#: mac/VoxNubis/Views/CallWindow.swift:414
-#: mac/VoxNubis/Views/MainWindow.swift:515
-#: mac/VoxNubis/Views/MiniWindow.swift:482
+#: linux/vox-nubis/src/window.rs:2128
+#: mac/VoxNubis/Views/CallWindow.swift:431
+#: mac/VoxNubis/Views/MainWindow.swift:519
+#: mac/VoxNubis/Views/MiniWindow.swift:483
 msgid "Leave"
 msgstr ""
 
 #. the orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
 #. The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
-#: linux/vox-nubis/src/window.rs:2164
+#: linux/vox-nubis/src/window.rs:2174
 #: mac/VoxNubis/App/ConversationList.swift:871
 msgid "Latest Activity"
 msgstr ""
 
 #. the orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
 #. The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
-#: linux/vox-nubis/src/window.rs:2164
+#: linux/vox-nubis/src/window.rs:2174
 #: mac/VoxNubis/App/ConversationList.swift:872
 msgid "Oldest Activity"
 msgstr ""
 
 #. the orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
 #. The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
-#: linux/vox-nubis/src/window.rs:2164
+#: linux/vox-nubis/src/window.rs:2174
 #: mac/VoxNubis/App/ConversationList.swift:874
 msgid "Unread First"
 msgstr ""
 
 #. the orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
-#: linux/vox-nubis/src/window.rs:2164
+#: linux/vox-nubis/src/window.rs:2174
 msgid "Manual (Drag to Order)"
 msgstr ""
 
 #. the headings of the conversation list's filter menu: what the list shows, and its order.
 #. The View menu section and the sidebar filter's section over what the sidebar lists (All Conversations, Unread, Mentions, Favorites, Archived).
-#: linux/vox-nubis/src/window.rs:2169
+#: linux/vox-nubis/src/window.rs:2179
 #: mac/VoxNubis/App/Commands.swift:178
 #: mac/VoxNubis/App/Commands.swift:181
 #: mac/VoxNubis/Views/Sidebar.swift:504
@@ -4978,13 +4916,13 @@ msgstr ""
 
 #. the filter menu's choice of every account's conversations.
 #. The filter menu's choice of every account's conversations.
-#: linux/vox-nubis/src/window.rs:2174
+#: linux/vox-nubis/src/window.rs:2184
 #: mac/VoxNubis/Views/Sidebar.swift:519
 msgid "All Accounts"
 msgstr ""
 
 #. The sidebar filter's section over the orders of the conversations.
-#: linux/vox-nubis/src/window.rs:2181
+#: linux/vox-nubis/src/window.rs:2191
 #: mac/VoxNubis/Views/Sidebar.swift:528
 #: mac/VoxNubis/Views/Sidebar.swift:529
 msgid "Sort By"
@@ -4992,20 +4930,20 @@ msgstr ""
 
 #. the tooltip of the conversation list's filter button, and its name for a screen reader.
 #. The sidebar's filter button: what the list shows; its tooltip and name for VoiceOver.
-#: linux/vox-nubis/src/window.rs:2226
+#: linux/vox-nubis/src/window.rs:2236
 #: mac/VoxNubis/Views/Sidebar.swift:538
 #: mac/VoxNubis/Views/Sidebar.swift:549
 #: mac/VoxNubis/Views/Sidebar.swift:558
 msgid "Filter"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:2236
+#: linux/vox-nubis/src/window.rs:2246
 msgid "Filter: {filter}"
 msgstr ""
 
 #. what a screen reader says for the conversation list's filter button with the Archived badge on it: how many archived conversations have unread messages, or need one (a mention, a direct message, a call).
 #. What VoiceOver calls the sidebar's filter with unread archived conversations.
-#: linux/vox-nubis/src/window.rs:2251
+#: linux/vox-nubis/src/window.rs:2261
 #: mac/VoxNubis/Views/Sidebar.swift:564
 msgid "Filter, Archived: {count} unread"
 msgid_plural "Filter, Archived: {count} unread"
@@ -5013,7 +4951,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. What VoiceOver calls the sidebar's filter when archived conversations mention one or ring.
-#: linux/vox-nubis/src/window.rs:2252
+#: linux/vox-nubis/src/window.rs:2262
 #: mac/VoxNubis/Views/Sidebar.swift:563
 msgid "Filter, Archived: {count} needs attention"
 msgid_plural "Filter, Archived: {count} need attention"
@@ -5021,43 +4959,43 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. a toast when the sign-in could not be stored in the keyring.
-#: linux/vox-nubis/src/window.rs:2515
+#: linux/vox-nubis/src/window.rs:2525
 msgid "The sign-in could not be kept in the keyring. You are asked again at the next start."
 msgstr ""
 
 #. what a server is used for, in the dialog about its untrusted certificate: Nextcloud's Client Push, by its name.
 #. The certificate sheet's Used For row, for the Client Push server.
-#: linux/vox-nubis/src/window.rs:2546
+#: linux/vox-nubis/src/window.rs:2556
 #: mac/VoxNubis/Views/CertificateSheet.swift:35
 msgid "Client Push (updates as they happen)"
 msgstr ""
 
 #. a toast when an account added beside the first needs signing in again. {label} is the account's label ("Work").
-#: linux/vox-nubis/src/window.rs:2597
+#: linux/vox-nubis/src/window.rs:2607
 #: mac/VoxNubis/Views/SettingsAccounts.swift:164
 msgid "Sign in to {label} again"
 msgstr ""
 
 #. Settings, Accounts: the tooltip of the + button while signed out.
-#: linux/vox-nubis/src/window.rs:2599
-#: linux/vox-nubis/src/window.rs:3708
+#: linux/vox-nubis/src/window.rs:2609
+#: linux/vox-nubis/src/window.rs:3718
 #: mac/VoxNubis/Views/SettingsAccounts.swift:62
 msgid "Sign In"
 msgstr "Iniciar Sessão"
 
 #. the menu of a conversation in the list.
 #. A conversation's menu item.
-#: linux/vox-nubis/src/window.rs:2813
-#: linux/vox-nubis/src/window.rs:3452
+#: linux/vox-nubis/src/window.rs:2823
+#: linux/vox-nubis/src/window.rs:3462
 #: shared/vox-core/src/notifications.rs:247
-#: shared/vox-core/src/palette/commands.rs:206
+#: shared/vox-core/src/palette/commands.rs:220
 #: mac/VoxNubis/Views/Sidebar.swift:601
 msgid "Mark as Read"
 msgstr ""
 
 #. A conversation's menu item: leaves it, after asking.
-#: linux/vox-nubis/src/window.rs:3513
-#: shared/vox-core/src/palette/commands.rs:221
+#: linux/vox-nubis/src/window.rs:3523
+#: shared/vox-core/src/palette/commands.rs:235
 #: mac/VoxNubis/Views/DetailsInspector.swift:202
 #: mac/VoxNubis/Views/Sidebar.swift:617
 msgid "Leave Conversation…"
@@ -5065,148 +5003,148 @@ msgstr ""
 
 #. the sign-in page: the Nextcloud server's address, typed before signing in through the browser.
 #. Add Account: the field for the server's address.
-#: linux/vox-nubis/src/window.rs:3700
+#: linux/vox-nubis/src/window.rs:3710
 #: mac/VoxNubis/Views/SettingsAccounts.swift:328
 msgid "Server address"
 msgstr ""
 
 #. Add Account, while waiting for the browser.
 #. The sign-in page, while the server's page is open in the browser.
-#: linux/vox-nubis/src/window.rs:3711
+#: linux/vox-nubis/src/window.rs:3721
 #: mac/VoxNubis/Views/SettingsAccounts.swift:336
 #: mac/VoxNubis/Views/SignInView.swift:126
 msgid "Finish signing in in your browser."
 msgstr ""
 
 #. under the spinner while signing in: what to do when no browser showed the sign-in page.
-#: linux/vox-nubis/src/window.rs:3713
+#: linux/vox-nubis/src/window.rs:3723
 msgid "If no browser opened, open the page again or copy its link into one."
 msgstr ""
 
 #. buttons under the spinner while signing in in the browser.
-#: linux/vox-nubis/src/window.rs:3715
+#: linux/vox-nubis/src/window.rs:3725
 msgid "Open Again"
 msgstr ""
 
 #. the sign-in page's heading. {app} is Vox Nubis.
 #. The sign-in page's heading. {app} is Vox Nubis.
-#: linux/vox-nubis/src/window.rs:3742
-#: linux/vox-nubis/src/window.rs:3946
+#: linux/vox-nubis/src/window.rs:3752
+#: linux/vox-nubis/src/window.rs:3956
 #: mac/VoxNubis/Views/SignInView.swift:20
 msgid "Welcome to {app}"
 msgstr ""
 
 #. Under the sign-in page's heading.
-#: linux/vox-nubis/src/window.rs:3743
-#: linux/vox-nubis/src/window.rs:3947
+#: linux/vox-nubis/src/window.rs:3753
+#: linux/vox-nubis/src/window.rs:3957
 #: mac/VoxNubis/Views/SignInView.swift:22
 msgid "Sign in to your Nextcloud to talk."
 msgstr ""
 
 #. a second line under the sign-in page's field when an address typed without http:// or https:// could not be signed in to. {app} is Vox Nubis.
-#: linux/vox-nubis/src/window.rs:3862
+#: linux/vox-nubis/src/window.rs:3872
 msgid "{app} tried https://. For a server without a certificate, type http:// before the address."
 msgstr ""
 
 #. the sign-in page's heading while one more account is added beside those signed in.
-#: linux/vox-nubis/src/window.rs:3942
+#: linux/vox-nubis/src/window.rs:3952
 #: mac/VoxNubis/Views/SettingsAccounts.swift:325
 msgid "Add an Account"
 msgstr ""
 
 #. under the heading of the sign-in page while one more account is added.
-#: linux/vox-nubis/src/window.rs:3944
+#: linux/vox-nubis/src/window.rs:3954
 #: mac/VoxNubis/Views/SettingsAccounts.swift:326
 msgid "Sign in to one more Nextcloud account, on another server or the same one."
 msgstr ""
 
 #. the dialog before removing one of several accounts. An app password is the password Nextcloud made for this app alone.
-#: linux/vox-nubis/src/window.rs:4051
+#: linux/vox-nubis/src/window.rs:4061
 #: mac/VoxNubis/Views/SettingsAccounts.swift:119
 msgid "Its app password is revoked on the server, and its messages, drafts and unsent messages kept on this computer are removed. The other accounts stay. You can add it again at any time."
 msgstr ""
 
 #. a toast after one of several accounts was removed. {name} is its label or name.
-#: linux/vox-nubis/src/window.rs:4104
+#: linux/vox-nubis/src/window.rs:4114
 msgid "Removed {name}"
 msgstr ""
 
 #. an account in the account menu: {name} is the person's name on it, {server} the server's address, {label} the account's label.
-#: linux/vox-nubis/src/window.rs:4130
+#: linux/vox-nubis/src/window.rs:4140
 msgid "{name} on {server}"
 msgstr ""
 
 #. an account in the account menu: {name} is the person's name on it, {server} the server's address, {label} the account's label.
-#: linux/vox-nubis/src/window.rs:4130
+#: linux/vox-nubis/src/window.rs:4140
 msgid "{label}: {name} on {server}"
 msgstr ""
 
 #. The question before signing out, in Settings, Accounts.
-#: linux/vox-nubis/src/window.rs:4175
+#: linux/vox-nubis/src/window.rs:4185
 #: mac/VoxNubis/Views/SettingsAccounts.swift:106
 msgid "Sign Out?"
 msgstr ""
 
 #. the dialog before signing out. An app password is the password Nextcloud made for this app alone.
-#: linux/vox-nubis/src/window.rs:4178
+#: linux/vox-nubis/src/window.rs:4188
 msgid "The app password Vox Nubis signed in with is revoked on the server, and the messages, drafts and unsent messages kept on this computer are removed. You can sign in again at any time."
 msgstr ""
 
 #. The button that signs out, in Settings, Accounts and its question.
-#: linux/vox-nubis/src/window.rs:4180
+#: linux/vox-nubis/src/window.rs:4190
 #: mac/VoxNubis/Views/SettingsAccounts.swift:115
 msgid "Sign Out"
 msgstr "Finalizar Sessão"
 
 #. The main window's right side while no conversation is chosen.
-#: linux/vox-nubis/src/window.rs:4299
-#: mac/VoxNubis/Views/MainWindow.swift:224
+#: linux/vox-nubis/src/window.rs:4309
+#: mac/VoxNubis/Views/MainWindow.swift:228
 msgid "No Conversation Open"
 msgstr ""
 
-#: linux/vox-nubis/src/window.rs:4300
+#: linux/vox-nubis/src/window.rs:4310
 msgid "Choose one from the list, or start a new one."
 msgstr ""
 
 #. tooltips of the marks on a conversation's row: a call, a favourite, archived.
 #. what a screen reader says at the end of a conversation's row while it has a call.
 #. Under the conversation's name in its toolbar, while its call runs.
-#: linux/vox-nubis/src/window.rs:4453
-#: linux/vox-nubis/src/window.rs:4626
+#: linux/vox-nubis/src/window.rs:4463
+#: linux/vox-nubis/src/window.rs:4636
 #: shared/vox-core/src/conversations.rs:285
-#: mac/VoxNubis/Views/MainWindow.swift:348
+#: mac/VoxNubis/Views/MainWindow.swift:352
 msgid "A call is on"
 msgstr ""
 
 #. the mark before a conversation's typed and unsent message, in the list.
 #. The mark before a conversation's typed and unsent message, in the list.
-#: linux/vox-nubis/src/window.rs:4472
+#: linux/vox-nubis/src/window.rs:4482
 #: mac/VoxNubis/Views/ConversationRowView.swift:90
 msgid "Draft:"
 msgstr ""
 
 #. what a screen reader says at the end of an archived conversation's row.
-#: linux/vox-nubis/src/window.rs:4576
+#: linux/vox-nubis/src/window.rs:4586
 msgid "archived"
 msgstr ""
 
 #. a modifier key's name, as a screen reader says a shortcut on the Mac (Control-K).
-#: shared/vox-bridge/src/palette.rs:333
+#: shared/vox-bridge/src/palette.rs:295
 msgid "Control"
 msgstr ""
 
 #. a modifier key's name, as a screen reader says a shortcut on the Mac (Option-Command-F).
-#: shared/vox-bridge/src/palette.rs:335
+#: shared/vox-bridge/src/palette.rs:297
 msgid "Option"
 msgstr ""
 
 #. a modifier key's name, as a screen reader says a shortcut on the Mac (Shift-Command-K).
-#: shared/vox-bridge/src/palette.rs:337
+#: shared/vox-bridge/src/palette.rs:299
 msgid "Shift"
 msgstr ""
 
 #. a key's name, as a screen reader says a shortcut on the Mac (Command-Comma).
-#: shared/vox-bridge/src/palette.rs:345
+#: shared/vox-bridge/src/palette.rs:307
 msgid "Comma"
 msgstr ""
 
@@ -5530,7 +5468,7 @@ msgstr ""
 
 #. A conversation's menu item and VoiceOver action: the conversation in a window of its own.
 #: shared/vox-core/src/call_layout.rs:554
-#: shared/vox-core/src/palette/commands.rs:217
+#: shared/vox-core/src/palette/commands.rs:231
 #: mac/VoxNubis/Views/Sidebar.swift:225
 #: mac/VoxNubis/Views/Sidebar.swift:400
 #: mac/VoxNubis/Views/Sidebar.swift:599
@@ -5581,7 +5519,7 @@ msgstr ""
 #. the buttons of an incoming call from one person, as a phone call is answered.
 #. An incoming call's button, in its notification.
 #: shared/vox-core/src/calls.rs:531
-#: mac/VoxNubis/App/NotificationContent.swift:51
+#: mac/VoxNubis/App/NotificationContent.swift:56
 #: mac/VoxNubis/App/Notifier.swift:38
 msgid "Answer"
 msgstr ""
@@ -5589,7 +5527,7 @@ msgstr ""
 #. the buttons of an incoming call from one person, as a phone call is answered.
 #. An incoming call's button, in its notification.
 #: shared/vox-core/src/calls.rs:531
-#: mac/VoxNubis/App/NotificationContent.swift:51
+#: mac/VoxNubis/App/NotificationContent.swift:56
 #: mac/VoxNubis/App/Notifier.swift:39
 msgid "Answer with Video"
 msgstr ""
@@ -6635,7 +6573,7 @@ msgstr ""
 #. the conversation list filtered to its favourites, while there are none; the line under it.
 #. The dimmed item of the Favorites submenu while no conversation is a favourite.
 #: shared/vox-core/src/list_filter.rs:129
-#: mac/VoxNubis/App/Commands.swift:295
+#: mac/VoxNubis/App/Commands.swift:305
 msgid "No Favorites"
 msgstr ""
 
@@ -6824,269 +6762,305 @@ msgstr ""
 msgid "It waits in the conversation, and goes by itself once the server answers."
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:193
+#. a row of Go To below the conversation or person found: calls them. {name} is theirs.
+#: shared/vox-core/src/palette/calls.rs:35
+msgid "Call {name}"
+msgstr ""
+
+#. a row of Go To below the conversation or person found: calls them with video. {name} is theirs.
+#: shared/vox-core/src/palette/calls.rs:37
+msgid "Video Call {name}"
+msgstr ""
+
+#. a row of Go To below a conversation found while a call is on there: joins it. {name} is the conversation's.
+#: shared/vox-core/src/palette/calls.rs:40
+msgid "Join Call in {name}"
+msgstr ""
+
+#: shared/vox-core/src/palette/commands.rs:198
 msgctxt "keywords"
 msgid "chat, message, group"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:193
+#: shared/vox-core/src/palette/commands.rs:198
 msgid "New Conversation…"
 msgstr ""
 
 #. New Conversation, before anything is typed: the way to start a group.
-#: shared/vox-core/src/palette/commands.rs:194
+#: shared/vox-core/src/palette/commands.rs:199
 #: mac/VoxNubis/Views/NewConversation.swift:129
 msgid "New Group…"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:195
+#: shared/vox-core/src/palette/commands.rs:200
 msgid "Join Open Conversation…"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:196
+#: shared/vox-core/src/palette/commands.rs:201
 msgid "Search Messages"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:198
+#. a Go To command: searches the messages of the conversation open.
+#: shared/vox-core/src/palette/commands.rs:205
+msgid "Search Messages Here"
+msgstr ""
+
+#. a Go To command on an open one-to-one: searches the messages they wrote. {name} is the other person's.
+#: shared/vox-core/src/palette/commands.rs:210
+msgid "Messages from {name}"
+msgstr ""
+
+#: shared/vox-core/src/palette/commands.rs:212
 msgid "Find in Conversation…"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:200
+#: shared/vox-core/src/palette/commands.rs:214
 msgid "Show Details"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:200
+#: shared/vox-core/src/palette/commands.rs:214
 msgctxt "keywords"
 msgid "info"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:203
+#: shared/vox-core/src/palette/commands.rs:217
 msgid "Breakout Rooms…"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:204
+#: shared/vox-core/src/palette/commands.rs:218
 msgctxt "keywords"
 msgid "invite"
 msgstr ""
 
 #. The details inspector, People: adds people to the conversation.
-#: shared/vox-core/src/palette/commands.rs:204
+#: shared/vox-core/src/palette/commands.rs:218
 #: mac/VoxNubis/Views/DetailsInspector.swift:433
 #: mac/VoxNubis/Views/DetailsInspector.swift:435
 msgid "Add People…"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:205
+#: shared/vox-core/src/palette/commands.rs:219
 msgid "Rename Conversation…"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:208
+#: shared/vox-core/src/palette/commands.rs:222
 msgctxt "keywords"
 msgid "pin, star"
 msgstr ""
 
 #. A VoiceOver action on a conversation: makes it a favourite.
-#: shared/vox-core/src/palette/commands.rs:208
+#: shared/vox-core/src/palette/commands.rs:222
 #: mac/VoxNubis/Views/Sidebar.swift:224
 msgid "Add to Favorites"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:209
+#: shared/vox-core/src/palette/commands.rs:223
 msgctxt "keywords"
 msgid "unpin, unstar"
 msgstr ""
 
 #. A VoiceOver action on a favourite conversation.
-#: shared/vox-core/src/palette/commands.rs:209
+#: shared/vox-core/src/palette/commands.rs:223
 #: mac/VoxNubis/Views/Sidebar.swift:224
 #: mac/VoxNubis/Views/Sidebar.swift:399
 msgid "Remove from Favorites"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:210
+#: shared/vox-core/src/palette/commands.rs:224
 msgctxt "keywords"
 msgid "unmute conversation"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:210
+#: shared/vox-core/src/palette/commands.rs:224
 msgid "Notifications: All Messages"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:211
+#: shared/vox-core/src/palette/commands.rs:225
 msgid "Notifications: Mentions Only"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:212
+#: shared/vox-core/src/palette/commands.rs:226
 msgctxt "keywords"
 msgid "mute conversation, silence"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:212
+#: shared/vox-core/src/palette/commands.rs:226
 msgid "Notifications: Off"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:218
+#: shared/vox-core/src/palette/commands.rs:232
 msgid "Attach Files…"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:218
+#: shared/vox-core/src/palette/commands.rs:232
 msgid "Attach File…"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:219
+#: shared/vox-core/src/palette/commands.rs:233
 msgid "New Poll…"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:222
+#: shared/vox-core/src/palette/commands.rs:236
 msgctxt "keywords"
 msgid "trash, remove"
 msgstr ""
 
 #. The details inspector: deletes the conversation for everyone, after asking.
-#: shared/vox-core/src/palette/commands.rs:222
+#: shared/vox-core/src/palette/commands.rs:236
 #: mac/VoxNubis/Views/DetailsInspector.swift:259
 msgid "Delete Conversation…"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:223
-#: shared/vox-core/src/palette/commands.rs:224
+#: shared/vox-core/src/palette/commands.rs:237
+#: shared/vox-core/src/palette/commands.rs:238
 msgctxt "keywords"
 msgid "phone, dial"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:223
+#: shared/vox-core/src/palette/commands.rs:237
 msgid "Start Call"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:231
+#: shared/vox-core/src/palette/commands.rs:245
 msgid "Share Screen…"
 msgstr ""
 
 #. A call's button: ask to speak.
-#: shared/vox-core/src/palette/commands.rs:232
-#: mac/VoxNubis/Views/MiniWindow.swift:458
+#: shared/vox-core/src/palette/commands.rs:246
+#: mac/VoxNubis/Views/MiniWindow.swift:459
 msgid "Raise Hand"
 msgstr ""
 
 #. A call's button: put one's raised hand down.
-#: shared/vox-core/src/palette/commands.rs:233
-#: mac/VoxNubis/Views/MiniWindow.swift:458
+#: shared/vox-core/src/palette/commands.rs:247
+#: mac/VoxNubis/Views/MiniWindow.swift:459
 msgid "Lower Hand"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:234
+#: shared/vox-core/src/palette/commands.rs:248
 msgid "Grid View"
 msgstr ""
 
 #. A call's layout: the one who speaks, large.
-#: shared/vox-core/src/palette/commands.rs:235
-#: mac/VoxNubis/Views/CallWindow.swift:195
+#: shared/vox-core/src/palette/commands.rs:249
+#: mac/VoxNubis/Views/CallWindow.swift:212
 msgid "Speaker View"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:239
+#: shared/vox-core/src/palette/commands.rs:253
 msgid "Show Chat"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:240
+#: shared/vox-core/src/palette/commands.rs:254
 msgid "Hide Chat"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:241
+#: shared/vox-core/src/palette/commands.rs:255
 msgctxt "keywords"
 msgid "hang up"
 msgstr ""
 
 #. the statuses one may set, in the account menu and the top bar icon's menu. Invisible: others see one as offline.
-#: shared/vox-core/src/palette/commands.rs:243
+#: shared/vox-core/src/palette/commands.rs:257
 #: shared/vox-core/src/statuses.rs:29
 msgid "Online"
 msgstr ""
 
 #. the statuses one may set, in the account menu and the top bar icon's menu. Invisible: others see one as offline.
-#: shared/vox-core/src/palette/commands.rs:244
+#: shared/vox-core/src/palette/commands.rs:258
 #: shared/vox-core/src/statuses.rs:29
 msgid "Away"
 msgstr ""
 
 #. the statuses one may set, in the account menu and the top bar icon's menu. Invisible: others see one as offline.
-#: shared/vox-core/src/palette/commands.rs:245
+#: shared/vox-core/src/palette/commands.rs:259
 #: shared/vox-core/src/statuses.rs:29
 msgid "Busy"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:246
+#: shared/vox-core/src/palette/commands.rs:260
 msgctxt "keywords"
 msgid "dnd"
 msgstr ""
 
 #. the statuses one may set, in the account menu and the top bar icon's menu. Invisible: others see one as offline.
-#: shared/vox-core/src/palette/commands.rs:246
+#: shared/vox-core/src/palette/commands.rs:260
 #: shared/vox-core/src/statuses.rs:29
 msgid "Do Not Disturb"
 msgstr ""
 
 #. the statuses one may set, in the account menu and the top bar icon's menu. Invisible: others see one as offline.
-#: shared/vox-core/src/palette/commands.rs:247
+#: shared/vox-core/src/palette/commands.rs:261
 #: shared/vox-core/src/statuses.rs:29
 msgid "Invisible"
 msgstr ""
 
 #. The account menu's item that opens Settings, as the app menu names it.
-#: shared/vox-core/src/palette/commands.rs:250
+#: shared/vox-core/src/palette/commands.rs:264
 #: mac/VoxNubis/Views/AccountFoot.swift:21
 msgid "Settings…"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:250
+#: shared/vox-core/src/palette/commands.rs:264
 msgctxt "keywords"
 msgid "settings, options"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:250
+#: shared/vox-core/src/palette/commands.rs:264
 msgctxt "keywords"
 msgid "preferences, options"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:254
+#: shared/vox-core/src/palette/commands.rs:268
 msgctxt "keywords"
 msgid "list"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:254
+#: shared/vox-core/src/palette/commands.rs:268
 msgid "Go to Sidebar"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:255
+#: shared/vox-core/src/palette/commands.rs:269
 msgctxt "keywords"
 msgid "timeline"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:255
+#: shared/vox-core/src/palette/commands.rs:269
 msgid "Go to Messages"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:256
+#: shared/vox-core/src/palette/commands.rs:270
 msgctxt "keywords"
 msgid "composer, write"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:257
+#: shared/vox-core/src/palette/commands.rs:271
 msgctxt "keywords"
 msgid "pane"
 msgstr ""
 
-#: shared/vox-core/src/palette/commands.rs:257
+#: shared/vox-core/src/palette/commands.rs:271
 msgid "Go to Details"
 msgstr ""
 
+#. what a screen reader hears at the end of a row of Go To that opens another list in its place, shown with "›" at the row's end.
+#: shared/vox-core/src/palette/mod.rs:33
+msgid "opens a list"
+msgstr ""
+
+#. the kind of a row in Go To, shown beside it: a row that starts or joins a call.
+#: shared/vox-core/src/palette/mod.rs:39
+msgctxt "kind"
+msgid "Call"
+msgstr ""
+
 #. the second line of a conversation found in Go To by a member's name. {name} is the member.
-#: shared/vox-core/src/palette/sources.rs:277
+#: shared/vox-core/src/palette/sources.rs:238
 msgid "{name} is in it"
 msgstr ""
 
 #. the second line of a conversation found in Go To by two members' names.
-#: shared/vox-core/src/palette/sources.rs:279
+#: shared/vox-core/src/palette/sources.rs:240
 msgid "{name} and {other} are in it"
 msgstr ""
 
@@ -7610,8 +7584,8 @@ msgstr ""
 #. a button in the Mac's Settings, Audio and Video: opens the system's menu of the camera's effects (Portrait, Studio Light, Reactions).
 #. The call window's menu item that opens macOS's Video Effects, as macOS names them.
 #: shared/vox-core/src/settings_rows.rs:584
-#: mac/VoxNubis/Views/CallWindow.swift:389
-#: mac/VoxNubis/Views/CallWindow.swift:797
+#: mac/VoxNubis/Views/CallWindow.swift:406
+#: mac/VoxNubis/Views/CallWindow.swift:814
 msgid "Video Effects…"
 msgstr ""
 
@@ -8135,31 +8109,31 @@ msgid "Time of Day"
 msgstr ""
 
 #. What VoiceOver says when one's own microphone is turned on in a call.
-#: mac/VoxNubis/App/CallModel.swift:343
+#: mac/VoxNubis/App/CallModel.swift:475
 msgid "Unmuted"
 msgstr ""
 
 #. The call window's subtitle: how long the call has run (12:34) and how many are in it, oneself included.
-#: mac/VoxNubis/App/CallModel.swift:528
+#: mac/VoxNubis/App/CallModel.swift:675
 msgid "{length} · {count} person"
 msgid_plural "{length} · {count} people"
 msgstr[0] ""
 msgstr[1] ""
 
 #. In the call window, when the camera is not allowed: where macOS allows it, as its System Settings names the places.
-#: mac/VoxNubis/App/CallModel.swift:547
+#: mac/VoxNubis/App/CallModel.swift:694
 msgid "The camera is not allowed: System Settings, Privacy & Security, Camera"
 msgstr ""
 
 #. In the call window, when the camera was asked for and the Mac has none.
 #. Settings, Audio and Video, where the camera's preview would be.
-#: mac/VoxNubis/App/CallModel.swift:574
+#: mac/VoxNubis/App/CallModel.swift:721
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:66
 msgid "No camera connected"
 msgstr ""
 
 #. In the call window, when the camera stopped by itself.
-#: mac/VoxNubis/App/CallModel.swift:575
+#: mac/VoxNubis/App/CallModel.swift:722
 msgid "The camera stopped: it may have been unplugged or taken by another app"
 msgstr ""
 
@@ -8283,61 +8257,61 @@ msgid "Go To…"
 msgstr ""
 
 #. A Format menu item: the selected text as inline code.
-#: mac/VoxNubis/App/Commands.swift:393
+#: mac/VoxNubis/App/Commands.swift:403
 msgid "Code"
 msgstr ""
 
 #. A Format menu item: the selected lines as a block of code.
-#: mac/VoxNubis/App/Commands.swift:395
+#: mac/VoxNubis/App/Commands.swift:405
 msgid "Code Block"
 msgstr ""
 
 #. A Format menu item: the selected lines as a quote.
-#: mac/VoxNubis/App/Commands.swift:396
+#: mac/VoxNubis/App/Commands.swift:406
 msgid "Quote"
 msgstr ""
 
 #. A Format menu item: the selected lines as a bulleted list.
-#: mac/VoxNubis/App/Commands.swift:397
+#: mac/VoxNubis/App/Commands.swift:407
 msgid "Bulleted List"
 msgstr ""
 
 #. A Format menu item: the selected lines as a numbered list.
-#: mac/VoxNubis/App/Commands.swift:398
+#: mac/VoxNubis/App/Commands.swift:408
 msgid "Numbered List"
 msgstr ""
 
 #. A Format menu item: makes the selected text a link.
-#: mac/VoxNubis/App/Commands.swift:401
+#: mac/VoxNubis/App/Commands.swift:411
 msgid "Link…"
 msgstr ""
 
 #. The menu bar's Message menu: what acts on the focused message.
-#: mac/VoxNubis/App/Commands.swift:417
+#: mac/VoxNubis/App/Commands.swift:427
 msgctxt "menu"
 msgid "Message"
 msgstr ""
 
 #. A Message menu item: give the message an emoji.
-#: mac/VoxNubis/App/Commands.swift:436
+#: mac/VoxNubis/App/Commands.swift:446
 #: mac/VoxNubis/Views/TimelineTable.swift:873
 msgid "Add Reaction…"
 msgstr ""
 
 #. A message's menu item, as macOS names it: the system's translation of the message's text.
-#: mac/VoxNubis/App/Commands.swift:440
+#: mac/VoxNubis/App/Commands.swift:450
 #: mac/VoxNubis/Views/TimelineTable.swift:894
 msgid "Translate"
 msgstr ""
 
 #. A Message menu item: keep the message at the top of the conversation for every participant.
-#: mac/VoxNubis/App/Commands.swift:445
+#: mac/VoxNubis/App/Commands.swift:455
 #: mac/VoxNubis/Views/TimelineTable.swift:905
 msgid "Pin for Everyone"
 msgstr ""
 
 #. A Message menu item, as Finder names it: a preview of the message's file.
-#: mac/VoxNubis/App/Commands.swift:482
+#: mac/VoxNubis/App/Commands.swift:492
 #: mac/VoxNubis/Views/DetailsInspector.swift:729
 #: mac/VoxNubis/Views/DetailsInspector.swift:754
 #: mac/VoxNubis/Views/DetailsInspector.swift:758
@@ -8347,7 +8321,7 @@ msgstr ""
 
 #. A Message menu submenu, as Finder names it: the apps that open the message's file.
 #. The player's toolbar menu, as Finder names it: the apps that open the file.
-#: mac/VoxNubis/App/Commands.swift:485
+#: mac/VoxNubis/App/Commands.swift:495
 #: mac/VoxNubis/Views/PlayerWindow.swift:246
 #: mac/VoxNubis/Views/PlayerWindow.swift:247
 #: mac/VoxNubis/Views/PlayerWindow.swift:248
@@ -8357,46 +8331,46 @@ msgid "Open With"
 msgstr ""
 
 #. The dimmed item of Open With while the message has no file.
-#: mac/VoxNubis/App/Commands.swift:491
+#: mac/VoxNubis/App/Commands.swift:501
 msgid "No File"
 msgstr ""
 
 #. A Message menu item, as macOS names it: shares the message's text or files with another app.
-#: mac/VoxNubis/App/Commands.swift:494
+#: mac/VoxNubis/App/Commands.swift:504
 #: mac/VoxNubis/Views/TimelineTable.swift:972
 msgid "Share…"
 msgstr ""
 
 #. An item of Send Later: choose the date and time.
-#: mac/VoxNubis/App/Commands.swift:506
+#: mac/VoxNubis/App/Commands.swift:516
 #: mac/VoxNubis/Views/Composer.swift:94
 msgid "Custom…"
 msgstr ""
 
 #. The menu bar's Call menu.
-#: mac/VoxNubis/App/Commands.swift:530
+#: mac/VoxNubis/App/Commands.swift:540
 msgctxt "menu"
 msgid "Call"
 msgstr ""
 
 #. The Call menu's submenu of the emoji one may send as a reaction in the call.
-#: mac/VoxNubis/App/Commands.swift:556
+#: mac/VoxNubis/App/Commands.swift:566
 msgctxt "call"
 msgid "Reactions"
 msgstr ""
 
 #. A Help menu item: opens the project's issues page.
-#: mac/VoxNubis/App/Commands.swift:603
+#: mac/VoxNubis/App/Commands.swift:613
 msgid "Report an Issue…"
 msgstr ""
 
 #. A Help menu item: opens Talk's web app on one's server.
-#: mac/VoxNubis/App/Commands.swift:606
+#: mac/VoxNubis/App/Commands.swift:616
 msgid "Open Talk in Browser"
 msgstr ""
 
 #. A Help menu item: copies the app's and macOS's versions, for a report.
-#: mac/VoxNubis/App/Commands.swift:612
+#: mac/VoxNubis/App/Commands.swift:622
 msgid "Copy Troubleshooting Information"
 msgstr ""
 
@@ -8568,7 +8542,7 @@ msgstr ""
 #: mac/VoxNubis/Views/CallWindow.swift:114
 #: mac/VoxNubis/Views/MiniWindow.swift:86
 #: mac/VoxNubis/Views/MiniWindow.swift:89
-#: mac/VoxNubis/Views/MiniWindow.swift:363
+#: mac/VoxNubis/Views/MiniWindow.swift:364
 msgctxt "window"
 msgid "Call"
 msgstr ""
@@ -8640,13 +8614,13 @@ msgstr ""
 
 #. The tooltip of the toolbar's camera button during a call, with its key.
 #: mac/VoxNubis/Views/CallBar.swift:96
-#: mac/VoxNubis/Views/CallWindow.swift:359
+#: mac/VoxNubis/Views/CallWindow.swift:376
 msgid "Turn Camera Off (⇧⌘O)"
 msgstr ""
 
 #. The tooltip of the toolbar's camera button during a call, with its key.
 #: mac/VoxNubis/Views/CallBar.swift:96
-#: mac/VoxNubis/Views/CallWindow.swift:359
+#: mac/VoxNubis/Views/CallWindow.swift:376
 msgid "Turn Camera On (⇧⌘O)"
 msgstr ""
 
@@ -8682,8 +8656,8 @@ msgstr ""
 
 #. A moderator's way to end a call, for every participant.
 #: mac/VoxNubis/Views/CallWindow.swift:85
-#: mac/VoxNubis/Views/CallWindow.swift:424
-#: mac/VoxNubis/Views/CallWindow.swift:425
+#: mac/VoxNubis/Views/CallWindow.swift:441
+#: mac/VoxNubis/Views/CallWindow.swift:442
 msgid "End Call for Everyone"
 msgstr ""
 
@@ -8693,150 +8667,150 @@ msgid "Everyone in “{name}” leaves the call."
 msgstr ""
 
 #. A call's layout: everyone in tiles of one size.
-#: mac/VoxNubis/Views/CallWindow.swift:194
+#: mac/VoxNubis/Views/CallWindow.swift:211
 msgid "Grid"
 msgstr ""
 
 #. The tooltip of the call window's layout choice, with its keys.
-#: mac/VoxNubis/Views/CallWindow.swift:200
+#: mac/VoxNubis/Views/CallWindow.swift:217
 msgid "Grid (⌥⌘1) or Speaker View (⌥⌘2)"
 msgstr ""
 
 #. The call window once the call ended.
-#: mac/VoxNubis/Views/CallWindow.swift:209
+#: mac/VoxNubis/Views/CallWindow.swift:226
 msgid "The Call Ended"
 msgstr ""
 
 #. The call window when the call could not be joined.
-#: mac/VoxNubis/Views/CallWindow.swift:209
+#: mac/VoxNubis/Views/CallWindow.swift:226
 msgid "Could Not Join"
 msgstr ""
 
 #. The call window's title bar button that shows or hides the call's conversation beside the call.
-#: mac/VoxNubis/Views/CallWindow.swift:313
+#: mac/VoxNubis/Views/CallWindow.swift:330
 msgctxt "call"
 msgid "Chat"
 msgstr ""
 
 #. The tooltip of the call window's Chat button while the chat shows beside the call, with its key.
-#: mac/VoxNubis/Views/CallWindow.swift:330
+#: mac/VoxNubis/Views/CallWindow.swift:347
 msgid "Hide Chat (⇧⌘C)"
 msgstr ""
 
 #. The tooltip of the call window's Chat button while the chat is hidden, with its key.
-#: mac/VoxNubis/Views/CallWindow.swift:331
+#: mac/VoxNubis/Views/CallWindow.swift:348
 msgid "Show Chat (⇧⌘C)"
 msgstr ""
 
 #. The tooltip of the call window's microphone button, with its key.
-#: mac/VoxNubis/Views/CallWindow.swift:346
+#: mac/VoxNubis/Views/CallWindow.swift:363
 msgid "Unmute (⇧⌘M)"
 msgstr ""
 
 #. The tooltip of the call window's microphone button, with its key.
-#: mac/VoxNubis/Views/CallWindow.swift:346
+#: mac/VoxNubis/Views/CallWindow.swift:363
 msgid "Mute (⇧⌘M)"
 msgstr ""
 
 #. The tooltip of the call window's screen button, with its key. VoiceOver says the words before the parenthesis.
-#: mac/VoxNubis/Views/CallWindow.swift:365
+#: mac/VoxNubis/Views/CallWindow.swift:382
 msgid "Share Screen (⇧⌘E)"
 msgstr ""
 
 #. The tooltip of the call window's screen button, with its key. VoiceOver says the words before the parenthesis.
-#: mac/VoxNubis/Views/CallWindow.swift:365
+#: mac/VoxNubis/Views/CallWindow.swift:382
 msgid "Stop Sharing (⇧⌘E)"
 msgstr ""
 
 #. The tooltip of the call window's hand button, with its key. VoiceOver says the words before the parenthesis.
-#: mac/VoxNubis/Views/CallWindow.swift:370
+#: mac/VoxNubis/Views/CallWindow.swift:387
 msgid "Lower Hand (⇧⌘Y)"
 msgstr ""
 
 #. The tooltip of the call window's hand button, with its key. VoiceOver says the words before the parenthesis.
-#: mac/VoxNubis/Views/CallWindow.swift:370
+#: mac/VoxNubis/Views/CallWindow.swift:387
 msgid "Raise Hand (⇧⌘Y)"
 msgstr ""
 
 #. The call window's More menu: participants whose camera is off are not shown.
-#: mac/VoxNubis/Views/CallWindow.swift:393
+#: mac/VoxNubis/Views/CallWindow.swift:410
 msgid "Hide People Without Video"
 msgstr ""
 
 #. The call window's menu item that shows the small call window.
-#: mac/VoxNubis/Views/CallWindow.swift:396
+#: mac/VoxNubis/Views/CallWindow.swift:413
 msgid "Show Mini Window"
 msgstr ""
 
 #. The tooltip of a call's red button that leaves the call, with its key.
-#: mac/VoxNubis/Views/CallWindow.swift:413
-#: mac/VoxNubis/Views/MiniWindow.swift:481
+#: mac/VoxNubis/Views/CallWindow.swift:430
+#: mac/VoxNubis/Views/MiniWindow.swift:482
 msgid "Leave (⇧⌘H)"
 msgstr ""
 
 #. The tooltip of the call window's menu of cameras.
-#: mac/VoxNubis/Views/CallWindow.swift:804
-#: mac/VoxNubis/Views/CallWindow.swift:806
+#: mac/VoxNubis/Views/CallWindow.swift:821
+#: mac/VoxNubis/Views/CallWindow.swift:823
 msgid "Cameras and Video Effects"
 msgstr ""
 
 #. What VoiceOver adds after a call tile's name while one pinned it for oneself.
-#: mac/VoxNubis/Views/CallWindow.swift:967
+#: mac/VoxNubis/Views/CallWindow.swift:984
 msgid "pinned"
 msgstr ""
 
 #. What VoiceOver adds after a call tile's name while that person's microphone is off.
-#: mac/VoxNubis/Views/CallWindow.swift:968
+#: mac/VoxNubis/Views/CallWindow.swift:985
 msgid "muted"
 msgstr ""
 
 #. What VoiceOver adds after a call tile's name while that person speaks.
-#: mac/VoxNubis/Views/CallWindow.swift:969
+#: mac/VoxNubis/Views/CallWindow.swift:986
 msgid "speaking"
 msgstr ""
 
 #. What VoiceOver adds after a call tile's name while that person's camera is on.
-#: mac/VoxNubis/Views/CallWindow.swift:970
+#: mac/VoxNubis/Views/CallWindow.swift:987
 msgid "camera on"
 msgstr ""
 
 #. The title of the sheet before joining a call, with the camera and microphone.
-#: mac/VoxNubis/Views/CallWindow.swift:1027
+#: mac/VoxNubis/Views/CallWindow.swift:1044
 msgid "Join the Call"
 msgstr ""
 
 #. The join sheet's preview while the camera is off.
-#: mac/VoxNubis/Views/CallWindow.swift:1037
+#: mac/VoxNubis/Views/CallWindow.swift:1054
 msgid "Camera Off"
 msgstr ""
 
 #. What VoiceOver calls the camera's picture in Settings, Audio and Video.
-#: mac/VoxNubis/Views/CallWindow.swift:1043
+#: mac/VoxNubis/Views/CallWindow.swift:1060
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:70
 msgid "Camera Preview"
 msgstr ""
 
 #. The join sheet's choice of camera.
-#: mac/VoxNubis/Views/CallWindow.swift:1046
+#: mac/VoxNubis/Views/CallWindow.swift:1063
 msgid "Camera Device"
 msgstr ""
 
 #. Settings, Audio and Video: the microphone's level meter, and its name for VoiceOver.
-#: mac/VoxNubis/Views/CallWindow.swift:1056
-#: mac/VoxNubis/Views/CallWindow.swift:1064
+#: mac/VoxNubis/Views/CallWindow.swift:1073
+#: mac/VoxNubis/Views/CallWindow.swift:1081
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:25
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:31
 msgid "Input Level"
 msgstr ""
 
 #. Settings, Audio and Video, when the microphone is not allowed: where macOS allows it, as its System Settings names the places.
-#: mac/VoxNubis/Views/CallWindow.swift:1058
+#: mac/VoxNubis/Views/CallWindow.swift:1075
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:130
 msgid "Not allowed: System Settings, Privacy & Security, Microphone"
 msgstr ""
 
 #. The join sheet's switch: join the call with the microphone off.
-#: mac/VoxNubis/Views/CallWindow.swift:1072
+#: mac/VoxNubis/Views/CallWindow.swift:1089
 msgid "Join Muted"
 msgstr ""
 
@@ -9015,6 +8989,15 @@ msgstr ""
 msgid "Drop to send to {name}"
 msgstr ""
 
+#. What VoiceOver calls the details inspector's tabs.
+#. What VoiceOver calls the details inspector.
+#. The conversation's toolbar button that shows or hides its details.
+#: mac/VoxNubis/Views/DetailsInspector.swift:27
+#: mac/VoxNubis/Views/DetailsInspector.swift:55
+#: mac/VoxNubis/Views/MainWindow.swift:298
+msgid "Details"
+msgstr ""
+
 #. The details inspector's tab: the conversation's description and settings.
 #: mac/VoxNubis/Views/DetailsInspector.swift:28
 msgid "Info"
@@ -9120,13 +9103,8 @@ msgstr ""
 msgid "Add a note (optional)"
 msgstr ""
 
-#. Go To, a VoiceOver action on a conversation or person: show what can be done with it.
-#: mac/VoxNubis/Views/GoToCard.swift:151
-msgid "Show Actions"
-msgstr ""
-
 #. The small line in the panel that rings for a call, as a notification names its app.
-#: mac/VoxNubis/Views/IncomingCallPanel.swift:100
+#: mac/VoxNubis/Views/IncomingCallPanel.swift:114
 msgid "Vox Nubis · Call"
 msgstr ""
 
@@ -9146,37 +9124,37 @@ msgid "New Conversation (⌘N)"
 msgstr ""
 
 #. Under No Conversation Open.
-#: mac/VoxNubis/Views/MainWindow.swift:225
+#: mac/VoxNubis/Views/MainWindow.swift:229
 msgid "Choose one from the list, or press ⌘K to go to one."
 msgstr ""
 
 #. The tooltip of the details button, with its key.
-#: mac/VoxNubis/Views/MainWindow.swift:296
+#: mac/VoxNubis/Views/MainWindow.swift:300
 msgid "Hide Details (⌥⌘I)"
 msgstr ""
 
 #. The tooltip of the details button, with its key.
-#: mac/VoxNubis/Views/MainWindow.swift:296
+#: mac/VoxNubis/Views/MainWindow.swift:300
 msgid "Show Details (⌥⌘I)"
 msgstr ""
 
 #. The tooltip of the conversation's name in the toolbar, which shows the details, with its key.
-#: mac/VoxNubis/Views/MainWindow.swift:369
+#: mac/VoxNubis/Views/MainWindow.swift:373
 msgid "Details (⌥⌘I)"
 msgstr ""
 
 #. What VoiceOver says of the conversation's name in the toolbar.
-#: mac/VoxNubis/Views/MainWindow.swift:372
+#: mac/VoxNubis/Views/MainWindow.swift:376
 msgid "Shows or hides the details"
 msgstr ""
 
 #. The question before leaving a conversation. {name} is its name.
-#: mac/VoxNubis/Views/MainWindow.swift:513
+#: mac/VoxNubis/Views/MainWindow.swift:517
 msgid "Leave {name}?"
 msgstr ""
 
 #. The small call window's button that opens the call window again.
-#: mac/VoxNubis/Views/MiniWindow.swift:469
+#: mac/VoxNubis/Views/MiniWindow.swift:470
 msgid "Back to Call"
 msgstr ""
 

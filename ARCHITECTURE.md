@@ -159,14 +159,22 @@ of its own, so Verso can take it up unchanged; the app translates its titles bef
   found", not connected) cannot be selected; with nothing to select the selection is empty and the words are
   announced. The window's shortcuts do not reach the dialog's entry, so its key handler reads Ctrl+K's and
   Ctrl+Shift+K's accelerators from the application and acts on them itself. The old dialog (`search.rs`) is gone.
-- **Actions on a row** (`sources::row_actions`, `RowAction`): the core says which apply (a conversation's, or a
-  person's for a one-to-one and someone without one; calls only where `ConversationContext::can_call`). The dialog
-  swaps its model for a heading and the actions, keeping the results' objects and selection (`Aside`) to put back
-  on ←, Shift+Tab or Escape. Conversations with Anna (`sources::conversations_with`, `members_unseen`) shows what the
-  members seen give at once, then asks for the participants of up to 30 groups not seen, each its own `tasks::run`,
-  remembers each answer for Go To's two-name matching too, and appends each conversation holding her as its answer
-  comes: appended, not sorted in, so no row shown moves under the selection or the pointer (the groups are asked most
-  recently active first, so the answers come mostly in that order).
+- **Enter is the only key on a row** (docs/palette.md, rule 1; the maintainer's decisions 10 and 11). A row's
+  other acts are rows or commands, decided in the core for both apps: the best match's calls
+  (`palette::calls::with_call_rows`, over the ranked hits, the store's learned pick for the text and whether the
+  account is in a call; ids `call:` and `video:` with the account and token, so Sign Out drops them with the
+  account's places), and the open conversation's Search Messages Here, Conversations with and Messages from, table
+  commands whose `opens_list` marks them "›" and keeps Go To open (`stays_in_go_to`); their `{name}` is the open
+  conversation's, filled in by `commands::offered`. The call rows are put in as the text is ranked, so
+  `Results::append` adds the server's people below them. Conversations with Anna swaps the dialog's model for a
+  heading and her conversations, keeping the results' objects, selection and text (`Aside`) to put back on Escape or
+  Backspace in the empty field; typing narrows the conversations found so far (`With`), matched as names are. It
+  shows what the members seen give at once (`sources::conversations_with`, `members_unseen`), then asks for the
+  participants of up to 30 groups not seen, each its own `tasks::run`, remembers each answer for Go To's two-name
+  matching too, and appends each conversation holding her as its answer comes: appended, not sorted in, so no row
+  shown moves under the selection or the pointer (the groups are asked most recently active first, so the answers
+  come mostly in that order). Message mode opened from the main list keeps its text (`from_main`), so Escape goes
+  back to it. A message found has no actions of its own in Go To: Enter opens it, and its menu there has the rest.
 - **Rows changed in place:** a row is changed by putting a new item in its place and selecting it again quietly (the
   list view keeps a row's widget as bound while its item is the same). The server's people tell a same-named row
   apart this way (`sources::told_apart`, over `Places::owners`), and the list's changes while Go To shows give the
@@ -175,8 +183,8 @@ of its own, so Verso can take it up unchanged; the app translates its titles bef
   own announcement.
   Message mode's filters (`Filter`) narrow both the local match (one conversation's messages, or one author's) and
   `MessageSearch`'s `conversation` and `person`.
-- **Forgetting:** Ctrl+Delete calls `Store::forget` for the row; Preferences' Forget (`settings_rows`'
-  `ForgetGoTo`, so Go To finds it too) calls `Store::forget_all` and writes at once.
+- **Forgetting:** Preferences' Forget (`settings_rows`' `ForgetGoTo`, so Go To finds it too) calls
+  `Store::forget_all` and writes at once. No key forgets one row: it would be a key not on the screen (rule 1).
 
 ### Signing in
 
@@ -3008,8 +3016,14 @@ sidebar's field.
   `WindowCommands.run` (`GoTo.swift`) does each, so a menu item and Go To's row do the same. `check.py`'s `palette`
   check holds `Commands.swift` and `GoTo.swift` to the table.
 - **The card** (`GoToModel`, `Views/GoToCard.swift`) is an overlay in the window, not a sheet: the field keeps the
-  focus while the arrows, Page Up and Down, Tab, → and ← move and choose (`onKeyPress`), and the selected row and
-  added rows are announced to VoiceOver. A conversation window's choices open in the main window.
+  focus while the arrows, Page Up and Down move (`onKeyPress`, Tab held in the field) and Return chooses, the only
+  key that acts on a row; Escape goes back a level (`GoToModel.escape`), and Delete in the empty field too, watched
+  for in the app's events as the field's editor takes it first. The selected row and added rows are announced to
+  VoiceOver. A conversation window's choices open in the main window. The call rows come in `query`'s rows
+  (`PaletteRowKind::Call`, `VideoCall`, with the conversation's `ConversationRow`), and the commands that open a
+  list (`PaletteRow.opens_list`) change the card in place (`GoToModel.inPlace`, over `Palette::open_row`, the open
+  conversation as a row with its other person); their menu items open the card on them (`WindowCommands.goToList`).
+  Conversations with Anna is narrowed by the core as one types (`Palette::narrow`), as nothing is matched in Swift.
 - **The sidebar's field** (`ConversationList.found`) ranks the field's text with its own `Palette` on each change
   and when the list is read again, keeps the server's people for the same text, and the sidebar shows the rows in
   its sections; its Messages section keeps the bridge's `search_messages`, which takes the In: and From: tokens

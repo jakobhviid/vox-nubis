@@ -392,24 +392,33 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
     around the words, which are bold. Enter goes to the message ("Going to a message") and the composer has the
     focus. Before two letters: "Type two letters to search"; none: "No messages found"; not connected: "Not
     connected: only messages already loaded are searched", and the server is not asked. Backspace in the empty field
-    goes back to the main list; Ctrl+K goes back to it with the text; Ctrl+Shift+K again closes.
+    goes back to the main list; Escape goes back to it with the text it had, where message mode was opened from it
+    (its last row, a command), and closes Go To where it was opened straight away (Ctrl+Shift+K); Ctrl+K goes back
+    to it with the text; Ctrl+Shift+K again closes.
   - Enter or a click: a conversation opens (its use counted, the text learned); a person opens a composer of their
     own, and the first message sent creates the one-to-one, opens it and is sent there (a failure says so); a
     command runs as its menu item or key does, and counts as used; a setting opens Preferences at its row, scrolled to
     it, focused and lit. Leave, Delete and End Call for Everyone ask first, over the window, naming the
     conversation ("Leave “Design review”?"), Cancel the default.
-  - Tab, or → with the caret at the end and nothing selected: the selected row's actions in the same window, its name
-    over them ("Actions for Anna Berg, 5 actions"). A conversation: Open, Call, Video Call, Details, Search Messages
-    Here. A person (a one-to-one's row too): Chat, Call, Video Call (where there is a one-to-one), Conversations with
-    Anna, Messages from Anna. ←, Shift+Tab or Escape go back to the results, the same row selected; typing goes back
-    to results for the new text. Search Messages Here and Messages from Anna open message mode narrowed, the filter
-    a chip ("In: Design review", "From: Anna Berg") after "Messages", removed with Backspace at the field's start.
-    Conversations with Anna lists her one-to-one and the groups whose members the app has seen holding her, at once,
-    by frecency; then the 30 most recently active groups whose members it has not seen are asked for them, and each
-    one holding her is added below as its answer comes, never above a row shown; "Searching the server…" stays until
-    the last answer, and how many were added is said then.
-  - Ctrl+Delete on a row of the list shown before typing takes it out, and forgets what was learned about it (it may
-    come back by its activity, as on a first run). A plain Backspace never forgets.
+  - Enter is the only key that acts on a row (docs/palette.md, rule 1): Tab stays in the field, Escape goes back a
+    level and at the top closes.
+  - **The best match's calls:** the first conversation or person in the list, where it matches by its whole name, the
+    start of its name or its initials, or was learned for the text, has two rows right below it: "Call Anna Berg"
+    and "Video Call Anna Berg", or, while a call is on there, "Join Call in Design review" and "Join with Video" (the
+    conversation's name as its line). Only where its call can be started or joined at the moment, and while not in a
+    call already, so never for someone with no one-to-one. Enter opens the conversation and starts or joins its call, with
+    the camera on for the second. They are learned as any row is: one picked twice for a text goes first for it, above
+    its conversation. They are placed as the text is ranked, so nothing arriving later moves them.
+  - **The open conversation's own commands,** each ending in "›" (a screen reader hears "opens a list") as they
+    open a list in Go To's place: Search Messages Here, and on a one-to-one Conversations with Anna and Messages from
+    Anna; Search Messages and "Search messages for" carry it too. Search Messages Here and Messages from Anna open
+    message mode narrowed, the filter a chip ("In: Design review", "From: Anna Berg") after "Messages", removed with
+    Backspace at the field's start. Conversations with Anna lists her one-to-one and the groups whose members the app
+    has seen holding her, at once, by frecency, the field emptied, typing narrowing them; then the 30 most recently
+    active groups whose members it has not seen are asked for them, and each one holding her is added below as its
+    answer comes, never above a row shown; "Searching the server…" stays until the last answer, and how many were
+    added is said then. Escape, or Backspace in the empty field, goes back to the results and the text they were
+    for. Conversation Details (F9) shows the details beside it.
   - Call commands (Mute, Camera On, Raise Hand, Share Screen, the layouts, Leave Call) are offered only while in a
     call, and act on it.
   - What it learns is kept on this computer (`quickpick.json` in the app's data folder, 0600), written 3 seconds
@@ -884,7 +893,7 @@ there is), and starts a reply there, its bar saying "Replying privately to Ben: 
 message in the one-to-one as the reply's parent, so both people see the quote, named "Ben in Budget team". A refusal
 (the author gone from the group, say) is said in words. A draft and a pending message taken back keep the reply
 private. Send Later schedules the text without the quote, as a scheduled message cannot carry one from another
-conversation. Go To offers it too, on a message found (→ or Tab).
+conversation.
 
 ### Polls
 

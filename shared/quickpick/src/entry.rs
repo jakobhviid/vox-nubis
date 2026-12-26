@@ -38,6 +38,9 @@ pub struct Entry {
     pub shortcut: Option<String>,
     /// Asks before it acts: never in what shows before anything is typed.
     pub destructive: bool,
+    /// Enter opens a list in the same place (docs/palette.md, rule 2): the row ends in "›", and a screen reader hears
+    /// it too. A row that opens a window that asks for more says so with "…" in its title instead.
+    pub opens_list: bool,
     /// How many coarse tiers lower it ranks than its match (an archived conversation: 1).
     pub rank_offset: u8,
 }
@@ -55,6 +58,7 @@ impl Entry {
             detail: None,
             shortcut: None,
             destructive: false,
+            opens_list: false,
             rank_offset: 0,
         }
     }
@@ -93,6 +97,11 @@ impl Entry {
 
     pub fn destructive(mut self, destructive: bool) -> Self {
         self.destructive = destructive;
+        self
+    }
+
+    pub fn opens_list(mut self, opens_list: bool) -> Self {
+        self.opens_list = opens_list;
         self
     }
 

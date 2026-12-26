@@ -314,12 +314,19 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   window) brings the main window forward with it. The core gathers, matches and ranks
   (`vox_core::palette` through the bridge's `Palette`): places, people, commands from the core's table, the unread and
   recent first with nothing typed, `>` for the commands alone, "Search messages for" last. Return opens or runs the
-  chosen row, ⌘Return opens a conversation in a window of its own, → (at the end of the text) or Tab shows a row's
-  actions, ⌘⌫ forgets what was learned about a row of the empty list, Escape closes. A person with no one-to-one
+  chosen row and is the only key that acts on one (docs/palette.md, rule 1): no ⌘Return, no → or Tab for actions, no
+  ⌘⌫ to forget a row (Settings, Privacy, forgets all). Escape goes back a level (Conversations with Anna to the
+  results, message mode to the main list it came from) and at the top closes; Delete in the empty field goes back a
+  level too. The best match (the first conversation or person, matching by its whole name, its start or its
+  initials) has its calls as two rows right below it, "Call Anna Berg" and "Video Call Anna Berg" (or "Join Call in
+  …" and "Join with Video"), where a call can start. Rows that open a list in the card's place end in "›" (VoiceOver
+  hears "opens a list"): Search Messages, Search Messages Here, and on a one-to-one Conversations with Anna and
+  Messages from Anna, also in the Conversation menu under Search Messages; Open in New Window stays a command and a
+  menu item. A person with no one-to-one
   opens an empty composer for them in the main window ("Your first message starts a conversation with …"); the
   conversation is made with the first message, as on Linux. **⇧⌘K** opens it in message mode (the timeline's selected
   text as the term): the messages the app holds first, then the server's, a page at a time as the selection nears the
-  end, with an "In:" or "From:" chip from a row's actions. Not the sidebar's field: the sidebar is hidden in a
+  end, with an "In:" or "From:" chip from Search Messages Here or Messages from Anna. Not the sidebar's field: the sidebar is hidden in a
   conversation window, in full screen and in a narrow window, where a quick switch is wanted most, and typing into
   its field would refilter the list being read.
 - **The window's areas:** ⌃1 the sidebar, ⌃2 the messages, ⌃3 the message field (⌘L too, as Linux's Ctrl+L), from
@@ -646,9 +653,8 @@ show for most right clicks on a bubble.
   in the main window or in its own window where it has one, with "Replying privately to Ben: ..." above the field
   (`Conversation.startPrivateReply`). The message sent carries the group's message, and its quote names the group
   ("Ben in Budget team"); a click on that quote opens the group at the message (`Conversation.quotedPlace`), where a
-  quote of the same conversation goes to its message. Not on the hover bar, which keeps the common acts. Go To offers
-  it among a message found's actions (→ or Tab, after Show in Conversation; the bridge's `Palette.actions` and
-  `Palette.privateReply`). A private reply still waiting to send, taken back to change, comes back as a private
+  quote of the same conversation goes to its message. Not on the hover bar, which keeps the common acts, nor in Go
+  To: a message found there opens, and its menu has Reply Privately. A private reply still waiting to send, taken back to change, comes back as a private
   reply, its bar "Replying privately to a message".
 - **Icons only where the system draws them;** our own items are words. macOS 26 put an icon beside most items; in
   macOS 27 AppKit decides and usually hides them (`NSMenuItem.h`, `preferredImageVisibility`), and on the VM only the

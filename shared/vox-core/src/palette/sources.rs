@@ -6,7 +6,8 @@
 //! 2. **One person, one row:** a person and their one-to-one are one row, the one-to-one's; someone the app knows (a
 //!    member of a conversation it has seen) without a one-to-one is a row of their own ([`person_id`]), whose Enter
 //!    opens an empty composer for them.
-//! 3. **No flood:** a person's row does not bring their groups; a single name never matches by members.
+//! 3. **No flood:** a person's row does not bring their groups; a single name never matches by members. The
+//!    conversations both are in are a command on their open one-to-one, Conversations with Anna ([`conversations_with`]).
 //! 4. **Two names find both:** a group's members it has seen ([`Members`]) are matched for two words or more.
 //! 5. **Same names told apart:** rows with the same name show the user id on their second line.
 //! 6. **Archived lower and marked:** an archived conversation ranks a tier lower.
@@ -171,46 +172,6 @@ pub fn told_apart(shown: &[&Entry], late: &[Entry], owners: &HashMap<String, Str
         .collect()
 }
 
-/// What → or Tab offers on a row (docs/palette.md, "Actions on a picked row"), five at most, Enter's first.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RowAction {
-    /// A conversation: Open.
-    Open,
-    /// A person: Chat, their one-to-one, or an empty composer where there is none.
-    Chat,
-    Call,
-    VideoCall,
-    Details,
-    /// Message mode narrowed to the conversation.
-    SearchHere,
-    /// The conversations both are in, in the same window.
-    ConversationsWith,
-    /// Message mode narrowed to the person's messages.
-    MessagesFrom,
-}
-
-/// A row's actions: a conversation's, or a person's for a one-to-one (the person's row, point 2) and for someone
-/// without one. Calls only where one can be started or joined now (`allowed::call`: not in a read-only conversation
-/// or the lobby), so a person without a one-to-one has none: the conversation is made with the first message, never
-/// from the list. Commands and settings have none.
-pub fn row_actions(conversation: Option<&Conversation>, person: bool) -> Vec<RowAction> {
-    let calls = |conversation: &Conversation| {
-        if crate::allowed::call(conversation).usable() {
-            vec![RowAction::Call, RowAction::VideoCall]
-        } else {
-            Vec::new()
-        }
-    };
-    match conversation {
-        Some(conversation) if conversation.kind == ConversationType::OneToOne => {
-            [vec![RowAction::Chat], calls(conversation), vec![RowAction::ConversationsWith, RowAction::MessagesFrom]].concat()
-        }
-        Some(conversation) => [vec![RowAction::Open], calls(conversation), vec![RowAction::Details, RowAction::SearchHere]].concat(),
-        None if person => vec![RowAction::Chat, RowAction::ConversationsWith, RowAction::MessagesFrom],
-        None => Vec::new(),
-    }
-}
-
 /// The conversations `user` is in with `account`, as far as the app knows: their one-to-one, and each listed
 /// conversation whose members it has seen this session holding them. In the list's order.
 pub fn conversations_with<'a>(account: &str, user: &str, conversations: impl IntoIterator<Item = &'a Conversation>, members: &Members) -> Vec<&'a Conversation> {
@@ -323,30 +284,6 @@ mod tests {
         let candidates: Vec<Candidate> = places.entries.iter().cloned().map(Candidate::new).collect();
         let store = Store::new();
         Ranker::new(&store, std::time::SystemTime::UNIX_EPOCH).rank(&Query::parse(text), &candidates).iter().map(|hit| (hit.entry.title.clone(), why_line(hit))).collect()
-    }
-
-    #[test]
-    fn rows_offer_their_actions() {
-        let mut group = conversation("plan", 2, "", "Planning", false);
-        let mut one_to_one = conversation("anna", 1, "anna", "Anna Berg", false);
-        group.can_start_call = true;
-        one_to_one.can_start_call = true;
-        let note = conversation("note", 6, "", "Note to self", false);
-        use RowAction::*;
-        assert_eq!(row_actions(Some(&group), false), [Open, Call, VideoCall, Details, SearchHere]);
-        assert_eq!(row_actions(Some(&one_to_one), false), [Chat, Call, VideoCall, ConversationsWith, MessagesFrom]);
-        // Where no call can be started (Note to self), no calls.
-        assert_eq!(row_actions(Some(&note), false), [Open, Details, SearchHere]);
-        // Where the call cannot be joined now or ever: a read-only conversation, the lobby.
-        let mut read_only = group.clone();
-        read_only.read_only = 1;
-        assert_eq!(row_actions(Some(&read_only), false), [Open, Details, SearchHere]);
-        let mut lobby = group.clone();
-        lobby.lobby_state = 1;
-        assert_eq!(row_actions(Some(&lobby), false), [Open, Details, SearchHere]);
-        // Someone without a one-to-one: no calls, as nothing is made from the list.
-        assert_eq!(row_actions(None, true), [Chat, ConversationsWith, MessagesFrom]);
-        assert!(row_actions(None, false).is_empty());
     }
 
     #[test]

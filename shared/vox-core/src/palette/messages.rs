@@ -6,11 +6,9 @@
 //! - **The server's:** Talk's unified search (`Client::search_messages`), which matches anywhere in a word; its
 //!   excerpt is marked the same way, the words found anywhere. A message already shown locally is left out.
 //!
-//! A message found has actions (→ or Tab, [`actions`]): Show in Conversation, and Reply Privately where the message
-//! menu offers it (`allowed::Here::reply_privately_to`).
+//! Enter on a message found opens its conversation at it, its one act (docs/palette.md, rule 3); what else can be done
+//! with it (Reply Privately, Forward…) is in its menu there.
 
-use crate::allowed::Here;
-use crate::private_reply::PrivateReply;
 use crate::talk_api::chat::{ActorType, Message};
 use crate::talk_api::rich;
 use crate::talk_api::search::SearchHit;
@@ -54,36 +52,6 @@ impl Found {
     pub fn key(&self) -> (String, i64) {
         (self.token.clone(), self.message_id)
     }
-
-    /// Reply Privately on it: the one-to-one with its author, the excerpt naming it in the reply bar.
-    pub fn private_reply(&self) -> Option<PrivateReply> {
-        Some(PrivateReply {
-            author: self.author_id.clone()?,
-            message_id: self.message_id,
-            from: self.token.clone(),
-            label: crate::drafts::reply_label(&self.author, &self.excerpt),
-        })
-    }
-}
-
-/// What → or Tab offers on a message found.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FoundAction {
-    /// Its conversation, opened at it (what Enter does).
-    Show,
-    /// Reply Privately ([`Found::private_reply`]).
-    ReplyPrivately,
-}
-
-/// A message found's actions: Show in Conversation, then Reply Privately where `here` (its conversation's, when the
-/// app has it) offers it on another user's message.
-pub fn actions(found: &Found, here: Option<&Here>, own_user: &str) -> Vec<FoundAction> {
-    let mut actions = vec![FoundAction::Show];
-    let own = found.author_id.as_deref() == Some(own_user);
-    if here.is_some_and(|here| here.reply_privately_to(found.author_id.is_some(), own)) {
-        actions.push(FoundAction::ReplyPrivately);
-    }
-    actions
 }
 
 /// Whether the text typed is enough to search: two letters or digits at least.
@@ -267,31 +235,9 @@ mod tests {
     }
 
     #[test]
-    fn a_message_found_offers_reply_privately_where_the_menu_does() {
+    fn a_message_found_knows_its_author() {
         let found = local("lunch", "t1", [message(5, "Ben", "Lunch at noon?")].iter(), None).remove(0);
-        assert_eq!(found.author_id.as_deref(), Some("ben"));
-        let talk = crate::talk_api::capabilities::TalkCapabilities {
-            version: "25.0.10".into(),
-            features: ["private-reply".to_string()].into_iter().collect(),
-            chat: crate::talk_api::capabilities::ChatConfig { max_length: 32000, read_privacy_private: false, typing_privacy_private: false },
-            attachments: crate::talk_api::capabilities::AttachmentsConfig { allowed: true, folder: "/Talk".into(), conversation_subfolders: false },
-            config: serde_json::Value::Null,
-        };
-        let here = |kind: u8| {
-            let conversation = serde_json::from_value(serde_json::json!({ "id": 1, "token": "t1", "type": kind, "displayName": "Plans",
-                "participantType": 3, "permissions": 502, "lastActivity": 1 }))
-            .unwrap();
-            Here::of(&conversation, &crate::allowed::ConversationCapabilities::of(&talk, &conversation))
-        };
-        assert_eq!(actions(&found, Some(&here(2)), "ann"), vec![FoundAction::Show, FoundAction::ReplyPrivately]);
-        assert_eq!(actions(&found, Some(&here(2)), "ben"), vec![FoundAction::Show], "one's own message");
-        assert_eq!(actions(&found, Some(&here(1)), "ann"), vec![FoundAction::Show], "a one-to-one");
-        assert_eq!(actions(&found, None, "ann"), vec![FoundAction::Show], "a conversation the app does not have");
-        let reply = found.private_reply().unwrap();
-        assert_eq!((reply.author.as_str(), reply.message_id, reply.from.as_str(), reply.label.as_str()), ("ben", 5, "t1", "Ben: Lunch at noon?"));
-        let by_guest = Found { author_id: None, ..found };
-        assert!(by_guest.private_reply().is_none());
-        assert_eq!(actions(&by_guest, Some(&here(2)), "ann"), vec![FoundAction::Show], "a guest's message");
+        assert_eq!((found.author_id.as_deref(), found.author.as_str()), (Some("ben"), "Ben"));
     }
 
     #[test]

@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 283 | 298 |
-| Partly | 1 | 7 |
+| Built | 284 | 300 |
+| Partly | 1 | 6 |
 | Not built | 12 | 11 |
 | N/A | 38 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 5 | 13 |
 
-Of the 334 rows, 196 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-16 are **not yet** (a step brings it), 119 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
+Of the 335 rows, 198 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+15 are **not yet** (a step brings it), 119 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 2 gap rows make the 2 items below.
 
 ### The gaps, with a recommendation
@@ -424,22 +424,22 @@ The rows behind each are marked **gap** in the tables below.
 | Sidebar search | Built (opens Go To) | Built (in place) [1] | on purpose |
 | Message mode (Ctrl+Shift+K, ⇧⌘K) | Built | Built | |
 | In: and From: filters | Built | Built [2] | |
-| A row's actions (→, Tab) | Built | Partly [3] | not yet (steps 8, 12) |
+| The best match's calls as rows below it | Built | Built | |
+| The open conversation's lists (Search Messages Here, Conversations with, Messages from) [3] | Built | Built | |
+| "›" on the rows that open a list in place | Built | Built | |
 | Commands | Built | Built [4] | |
 | Settings found by name | Built | Not built [5] | not yet (M3, "Parity follow-ups on the Mac") |
-| Forget a row (Ctrl+Delete, ⌘⌫) | Built | Built | |
 | Forget What Go To Has Learned | Built | Built [5] | |
 | Learned order kept on the device | Built | Built | |
 | Messages found without the server, from the cache [7] | Built | Built | |
-| Open in a new window (⌘Return) | N/A | Built | on purpose |
+| Open in New Window, a command (no ⌘Return) | N/A | Built | on purpose |
 
 1. The maintainer's decision 7 (`docs/palette.md`): on Linux the search button and typing in the list open Go To; on
    the Mac the sidebar's field shows the same engine's rows in place, and ⌘K opens the card. ⌥⌘F focuses the field,
    or message mode where the field does not show.
 2. The Mac's sidebar takes Mail's tokens, both at once; message mode takes the first.
-3. The Mac lacks a row's Details (step 8, docs/palette.md); it opens the conversation
-   meanwhile. A message found has Show in Conversation and Reply Privately on both (the core's
-   `palette::messages::actions`, through the bridge's `Palette.actions` on the Mac).
+3. Go To's commands on both (`palette::commands`), opening their list in place; on the Mac also items of the
+   Conversation menu, under Search Messages. Enter is the only key on a row on both (docs/palette.md, rule 1).
 4. On the Mac `MenuCommand.notBuilt` would name a missing command's step; it is empty, the call's commands run from Go
    To with the call's state (the bridge's `PaletteContext.call`).
 5. In Settings, Privacy on the Mac, as Forget… with a question first; not in Go To, which neither lists the Mac's

@@ -693,7 +693,15 @@ suggestions show before something is typed, and Escape goes back to Participants
   - **A row:** the avatar or a symbolic icon (a one-to-one's and a person's with their presence dot, a person's as
     last told by their conversations' participants or the server's search), the title, a dim line (why it matched,
     or the user id where two people share a name, or a setting's page), the unread capsule and the archive folder as
-    the list has them, the kind (Conversation, Person, Command, Setting) and the key dimly at the end.
+    the list has them, the kind (Conversation, Person, Command, Setting, Call) and the key dimly at the end, and "›"
+    last where Enter opens a list in Go To's place (Search Messages, Search Messages Here, Conversations with Anna,
+    Messages from Anna, "Search messages for"), which a screen reader hears as "opens a list"; a title ending in "…"
+    opens a window that asks for more (docs/palette.md, rule 2). A command's icon is `system-run-symbolic`, not an
+    arrow, so the only arrow on a row is that mark.
+  - **The best match's calls:** right below the first conversation or person, where it matches by its whole name,
+    the start of its name or its initials, "Call Anna Berg" and "Video Call Anna Berg" (the call and camera icons,
+    the kind "Call"), or "Join Call in Design review" and "Join with Video" while a call is on there; none where no
+    call can start, nor for someone with no one-to-one.
   - **The server's people** are asked once typing rests 250 ms, from two letters; "Searching the server…" shows
     meanwhile, and they are added below the local rows, so nothing above moves. The last row is always "Search
     messages for “budget”" (Ctrl+Shift+K), which goes to message mode with the text.
@@ -705,10 +713,11 @@ suggestions show before something is typed, and Escape goes back to Participants
     dim line says what to do instead of results: "Type two letters to search", "No messages found", or "Not
     connected: only messages already loaded are searched". Backspace in the empty field goes back to the main list.
   - **Keys:** the focus stays in the field; Up and Down, Page Up and Page Down move the selection, Enter does the
-    row's one thing, Home and End stay the field's own. Tab, or → at the field's end, shows the row's actions in the
-    same window under its name in bold with its picture; ←, Shift+Tab or Escape go back. Ctrl+Delete takes a row out
-    of the list shown before typing. Orca hears the selected row as one line (title, kind, why,
-    unread count, key), as the field's active descendant.
+    row's one thing and is the only key that acts on a row, Home and End stay the field's own, Tab stays in the field.
+    Escape goes back a level (Conversations with Anna to the results; message mode to the main list it came from) and
+    at the top closes; Backspace in the empty field goes back a level too. Conversations with Anna shows in the same
+    window under her name in bold with her picture, the field emptied, typing narrowing it. Orca hears the selected
+    row as one line (title, kind, why, unread count, key, "opens a list"), as the field's active descendant.
   - **Doing:** a conversation opens; a person with no one-to-one opens an empty composer, and the conversation is
     created with the first message; a command runs as its menu item does, a destructive one asking first; a setting
     opens Preferences at its row, lit.
@@ -758,8 +767,8 @@ What a drag carries:
 GNOME's conventions where there are some, Talk's own keys in a call, and what chat apps share for moving between
 conversations; all listed in libadwaita's shortcuts dialog (Ctrl+?, or Keyboard Shortcuts in the account's menu,
 `shortcuts.rs`). Go To's commands take their names and keys there from its table (`vox_core::palette::commands`). General: Ctrl+N New Conversation, Ctrl+, Preferences, Ctrl+? the list, Ctrl+W close the window,
-Ctrl+Q quit, Ctrl+K Go To. In Go To: Tab or → a row's actions, Shift+Tab or ← back, Ctrl+Delete forgets a row
-shown before typing, Backspace in message mode's empty field back to Go To. Conversations: Ctrl+Shift+K searches all messages in Go To's message mode (Ctrl+Shift+F too, unlisted), Alt+Up and Alt+Down the previous
+Ctrl+Q quit, Ctrl+K Go To. In Go To: Enter does what the selected row says, Escape goes back a level or closes,
+Backspace in message mode's empty field back to Go To. Conversations: Ctrl+Shift+K searches all messages in Go To's message mode (Ctrl+Shift+F too, unlisted), Alt+Up and Alt+Down the previous
 and next conversation in the list as shown, with Shift only those unread. In a conversation: Ctrl+F find, Enter
 sends, Shift+Enter a new line, Up in an empty composer edits one's last message, Escape cancels pasted files, a reply or an edit,
 Ctrl+O attaches a file, Ctrl+. inserts an emoji (GTK's own), Ctrl+B, Ctrl+I and Ctrl+Shift+X mark the selection

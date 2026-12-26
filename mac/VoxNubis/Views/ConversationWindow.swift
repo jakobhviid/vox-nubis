@@ -77,6 +77,10 @@ struct ConversationWindow: View {
                 goTo.commands = commands(row)
                 if mode == .main { goTo.toggle() } else { goTo.openMessages(term: GoToModel.selectedText()) }
             },
+            goToList: { name in
+                goTo.commands = commands(row)
+                goTo.openList(name)
+            },
             // No sidebar here: ⌥⌘F opens message mode (the maintainer's decision 6).
             search: {
                 goTo.commands = commands(row)

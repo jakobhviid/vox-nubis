@@ -11,7 +11,11 @@
 //!   rows, above "Search messages for", so nothing above them moves; an answer to an older text is dropped.
 //! - **Message mode** (Ctrl+Shift+K, or the list's last row, "Search messages for") is the same window with a
 //!   "Messages" chip before the entry: the messages the open timeline holds at once, then the server's below once
-//!   typing rests, a page at a time as the selection nears the end. Backspace in the empty entry goes back.
+//!   typing rests, a page at a time as the selection nears the end. Backspace in the empty entry goes back, and so
+//!   does Escape where it came from the main list.
+//! - **Enter is the only key that acts on a row** (docs/palette.md, rule 1): the best match's calls are rows of their
+//!   own below it (`vox_core::palette::calls`), and the open conversation's other ways (Search Messages Here,
+//!   Conversations with Anna, Messages from Anna) are commands, which open their list in place and end in "›".
 //! - **Orca** hears the selected row as one line (its title, kind, why, unread count and key) while the focus stays in
 //!   the entry: the row is the entry's active descendant, and is announced.
 //!
@@ -31,10 +35,10 @@ use std::time::{Duration, SystemTime};
 use vox_core::conversations::ConversationList;
 use vox_core::i18n::{fill, tr, tr_n};
 use vox_core::palette::commands::{self, Context, ConversationContext, Platform};
-use vox_core::palette::messages::{self, Found, FoundAction};
+use vox_core::palette::messages::{self, Found};
 use vox_core::palette::quickpick::{byte_ranges, Candidate, FileStore, Hit, Kind, Query, Ranker, Results, Store};
-use vox_core::palette::sources::{self, Members, RowAction};
-use vox_core::palette::{conversation_id, Target};
+use vox_core::palette::sources::{self, Members};
+use vox_core::palette::{calls, conversation_id, Target};
 use vox_core::settings_rows::{self, SettingId};
 use vox_core::store::{AccountKey, ConversationKey};
 use vox_core::talk_api::conversations::{Conversation, ConversationType};
@@ -117,11 +121,6 @@ impl Palette {
     /// (`crate::search_provider`).
     pub fn learn(self: &Rc<Self>, id: &str, key: &str) {
         self.change(|store| store.learn(id, key, SystemTime::now()));
-    }
-
-    /// Ctrl+Delete on a row of the empty list: what was learned about it goes.
-    fn forget(self: &Rc<Self>, id: &str) {
-        self.change(|store| store.forget(id));
     }
 
     /// Forget in Preferences, Privacy: everything learned goes, written at once.
@@ -231,6 +230,9 @@ impl Palette {
         ui.last_text.borrow_mut().take();
         ui.loaded.borrow_mut().take();
         ui.aside.borrow_mut().take();
+        ui.with.borrow_mut().take();
+        ui.aside_for.borrow_mut().take();
+        ui.from_main.borrow_mut().take();
         *ui.filter.borrow_mut() = Filter::None;
         ui.set_mode(mode);
         // The first row is said once Orca has followed the focus into the entry: said at once, the focus change
@@ -290,7 +292,7 @@ impl Palette {
             }
         }
         let open = window.open_id();
-        Opened { account, places, users, owners, commands, held, settings, conversations, unread, open, now: SystemTime::now() }
+        Opened { account, places, users, owners, commands, held, settings, conversations, unread, open, in_call: context.call.is_some(), now: SystemTime::now() }
     }
 }
 
@@ -375,6 +377,8 @@ struct Opened {
     unread: HashMap<String, vox_core::sidebar::RowUnread>,
     /// The open conversation's id, left out of what shows before anything is typed.
     open: Option<String>,
+    /// The account is in a call: no call rows (`calls::with_call_rows`).
+    in_call: bool,
     now: SystemTime,
 }
 
@@ -429,15 +433,12 @@ enum Row {
     Message(Found),
     /// What message mode says instead of results: type more, none found, not connected.
     Note(String),
-    /// The name over a row's actions, or over the conversations with someone, with its picture.
+    /// The name over the conversations with someone, with their picture.
     Heading(String, Subject),
-    /// One of a row's actions (→ or Tab).
-    Action(RowAction, Subject),
-    /// One of a message found's actions (→ or Tab).
-    MessageAction(FoundAction, Found),
 }
 
-/// What a row's actions act on: the row's id and title, its conversation, and its person.
+/// Whom Conversations with, Search Messages Here and Messages from are for: the open conversation's id and name, its
+/// token, and a one-to-one's other person.
 #[derive(Clone, Debug)]
 struct Subject {
     id: String,
@@ -446,11 +447,21 @@ struct Subject {
     user: Option<String>,
 }
 
-/// A list shown in place of the results (a row's actions, the conversations with someone): ←, Shift+Tab or Escape go
-/// back to the results as they were, the same row selected.
+/// A list shown in place of the results (the conversations with someone): Escape, or Backspace in the empty entry,
+/// goes back to the results as they were, the same row selected and the text typed.
 struct Aside {
     rows: Vec<glib::BoxedAnyObject>,
     selected: u32,
+    text: String,
+}
+
+/// The conversations with someone (Conversations with Anna): their heading, the person's name, the conversations
+/// found so far in the order found, and whether groups are still being asked for their members.
+struct With {
+    heading: Row,
+    name: String,
+    hits: Vec<Hit>,
+    waiting: bool,
 }
 
 /// Message mode narrowed to one conversation or one author (Search Messages Here, Messages from Anna), shown as a
@@ -559,12 +570,16 @@ struct Ui {
     /// The messages the open timeline held when message mode began.
     loaded: RefCell<Option<Loaded>>,
     paging: RefCell<Paging>,
-    /// The results to go back to, while a row's actions show.
+    /// The results to go back to, while the conversations with someone show.
     aside: RefCell<Option<Aside>>,
+    /// The conversations with someone, as found so far, while they show: typing narrows them.
+    with: RefCell<Option<With>>,
+    /// Message mode came from the main list, whose text this was: Escape goes back to it.
+    from_main: RefCell<Option<String>>,
     filter: RefCell<Filter>,
     /// The filter's chip, after "Messages".
     filter_chip: gtk::Label,
-    /// The selected row is not said (the actions are said with their heading).
+    /// The selected row is not said (a list in place is said with its heading).
     quiet: Cell<bool>,
     /// The person whose conversations show, while their groups' members are asked for.
     aside_for: RefCell<Option<String>>,
@@ -590,6 +605,8 @@ struct RowParts {
     shortcut: gtk::Label,
     /// A message's excerpt, its words in bold, two lines at most.
     excerpt: gtk::Label,
+    /// "›" at the row's end: Enter opens a list in its place (docs/palette.md, rule 2).
+    opens: gtk::Label,
 }
 
 impl Ui {
@@ -639,6 +656,8 @@ impl Ui {
             loaded: RefCell::new(None),
             paging: RefCell::new(Paging::default()),
             aside: RefCell::new(None),
+            with: RefCell::new(None),
+            from_main: RefCell::new(None),
             filter: RefCell::new(Filter::None),
             filter_chip,
             quiet: Cell::new(false),
@@ -701,9 +720,7 @@ impl Ui {
         self.entry.connect_stop_search(glib::clone!(
             #[weak(rename_to = this)]
             self,
-            move |_| {
-                this.close();
-            }
+            move |_| this.back_or_close()
         ));
         self.list.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -771,34 +788,24 @@ impl Ui {
         self.dialog.force_close();
     }
 
+    /// The entry's keys (docs/palette.md, rule 1): the arrows, Page Up and Page Down move the selection; Escape goes
+    /// back a level and at the top closes; Backspace in the empty entry goes back a level too. Tab stays in the
+    /// entry, which has nowhere else to send the focus, and no key but Enter acts on a row.
     fn key(self: &Rc<Self>, key: gdk::Key, modifiers: gdk::ModifierType) -> glib::Propagation {
-        let control = modifiers.contains(gdk::ModifierType::CONTROL_MASK);
-        if control && matches!(key, gdk::Key::Delete | gdk::Key::KP_Delete) {
-            return self.forget_selected();
-        }
         if modifiers.intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK) {
             return self.own_key(key, modifiers);
         }
-        let shift = modifiers.contains(gdk::ModifierType::SHIFT_MASK);
         let aside = self.aside.borrow().is_some();
+        let empty = self.entry.text().is_empty();
         match key {
-            // Back from a row's actions, the results as they were.
-            gdk::Key::Escape | gdk::Key::Left | gdk::Key::KP_Left | gdk::Key::ISO_Left_Tab if aside => {
+            gdk::Key::Escape => {
+                self.back_or_close();
+                return glib::Propagation::Stop;
+            }
+            gdk::Key::Tab | gdk::Key::KP_Tab | gdk::Key::ISO_Left_Tab => return glib::Propagation::Stop,
+            gdk::Key::BackSpace if aside && empty => {
                 self.leave_aside();
                 return glib::Propagation::Stop;
-            }
-            gdk::Key::Tab | gdk::Key::ISO_Left_Tab if shift => return glib::Propagation::Stop,
-            // Tab, or → with the caret at the end and nothing selected: the selected row's actions.
-            gdk::Key::Tab | gdk::Key::KP_Tab => {
-                if !aside {
-                    self.show_actions();
-                }
-                return glib::Propagation::Stop;
-            }
-            gdk::Key::Right | gdk::Key::KP_Right if !aside && self.caret_at_end() => {
-                if self.show_actions() {
-                    return glib::Propagation::Stop;
-                }
             }
             // Backspace at the field's start takes the filter's chip away.
             gdk::Key::BackSpace if self.mode.get() == Mode::Messages && !matches!(*self.filter.borrow(), Filter::None) && self.entry.position() == 0 && self.entry.selection_bounds().is_none() => {
@@ -810,7 +817,8 @@ impl Ui {
             _ => {}
         }
         // Backspace in the empty entry leaves message mode for the main list.
-        if key == gdk::Key::BackSpace && self.mode.get() == Mode::Messages && self.entry.text().is_empty() {
+        if key == gdk::Key::BackSpace && self.mode.get() == Mode::Messages && empty {
+            self.from_main.borrow_mut().take();
             self.set_mode(Mode::Main);
             self.refresh();
             return glib::Propagation::Stop;
@@ -826,92 +834,42 @@ impl Ui {
         glib::Propagation::Stop
     }
 
-    fn caret_at_end(&self) -> bool {
-        self.entry.selection_bounds().is_none() && self.entry.position() == self.entry.text().chars().count() as i32
+    /// Escape: from the conversations with someone back to the results, from message mode back to the main list it
+    /// came from, with the text it had; at the top, Go To closes.
+    fn back_or_close(self: &Rc<Self>) {
+        if self.aside.borrow().is_some() {
+            self.leave_aside();
+            return;
+        }
+        if self.mode.get() == Mode::Messages {
+            let came_from = self.from_main.borrow_mut().take();
+            if let Some(text) = came_from {
+                self.set_mode(Mode::Main);
+                if self.entry.text() == text {
+                    self.refresh();
+                } else {
+                    self.entry.set_text(&text);
+                }
+                self.entry.set_position(-1);
+                // Translators: what a screen reader hears when Escape goes back from Go To's message search to its
+                // main list.
+                self.entry.announce(tr("Go To"), gtk::AccessibleAnnouncementPriority::Medium);
+                return;
+            }
+        }
+        self.close();
     }
 
-    /// Ctrl+Delete on a row of the empty list: it goes from there, and what was learned about it goes too. A plain
-    /// Backspace never forgets.
-    fn forget_selected(self: &Rc<Self>) -> glib::Propagation {
-        if self.mode.get() != Mode::Main || !self.entry.text().is_empty() || self.aside.borrow().is_some() {
-            return glib::Propagation::Proceed;
-        }
-        let position = self.selection.selected();
-        let Some(Row::Hit { hit, .. }) = self.row(position) else { return glib::Propagation::Proceed };
-        let Some(palette) = self.palette.upgrade() else { return glib::Propagation::Stop };
-        palette.forget(&hit.entry.id);
-        self.model.remove(position);
-        // Translators: said in Go To after Ctrl+Delete took a row out of the list shown before typing.
-        let said = fill(tr("“{name}” removed from the list"), &[("name", &hit.entry.title)]);
-        self.entry.announce(&said, gtk::AccessibleAnnouncementPriority::Medium);
-        let count = self.model.n_items();
-        if count > 0 {
-            self.quiet.set(true);
-            self.select(position.min(count - 1));
-            self.quiet.set(false);
-        }
-        glib::Propagation::Stop
-    }
-
-    /// The selected row's actions in place of the results, its name over them; `false` where it has none.
-    fn show_actions(self: &Rc<Self>) -> bool {
-        let selected = self.selection.selected();
-        if let Some(Row::Message(found)) = self.row(selected) {
-            return self.show_message_actions(found);
-        }
-        let Some(Row::Hit { hit, .. }) = self.row(selected) else { return false };
-        let (subject, actions) = {
-            let opened = self.opened.borrow();
-            let Some(opened) = opened.as_ref() else { return false };
-            let conversation = opened.conversation(&hit.entry.id);
-            let person = match Target::parse(&hit.entry.id) {
-                Some(Target::Person { user, .. }) => Some(user),
-                _ => conversation.filter(|conversation| conversation.kind == ConversationType::OneToOne).map(|conversation| conversation.name.clone()),
-            };
-            let subject = Subject { id: hit.entry.id.clone(), title: hit.entry.title.clone(), token: conversation.map(|conversation| conversation.token.clone()), user: person.clone() };
-            (subject, sources::row_actions(conversation, person.is_some()))
-        };
-        if actions.is_empty() {
-            return false;
-        }
-        let count = actions.len();
-        // Translators: what a screen reader hears when Go To shows a row's actions (→ or Tab). {name} is the row's.
-        let said = fill(tr_n("Actions for {name}, {count} action", "Actions for {name}, {count} actions", count as u64), &[("name", &subject.title), ("count", &count)]);
-        let mut rows = vec![Row::Heading(subject.title.clone(), subject.clone())];
-        rows.extend(actions.into_iter().map(|action| Row::Action(action, subject.clone())));
-        self.show_aside(rows, &said);
-        true
-    }
-
-    /// A message found's actions in place of the results (`messages::actions`): Show in Conversation, and Reply
-    /// Privately where the message menu offers it. Its author and excerpt over them.
-    fn show_message_actions(self: &Rc<Self>, found: Found) -> bool {
-        let Some(window) = self.window.upgrade() else { return false };
-        // Its own account's: the token names it (`ConversationKey::id` for another account's).
-        let Some(driver) = window.key_of(&found.token).and_then(|key| window.entry(&key.account)).map(|entry| entry.driver) else { return false };
-        let Some(session) = driver.session() else { return false };
-        let actions = {
-            let here = driver.conversation(ConversationKey::token_of(&found.token)).map(|conversation| vox_core::allowed::Here::of(&conversation, &session.capabilities(&conversation)));
-            messages::actions(&found, here.as_ref(), &session.account.user_id)
-        };
-        let title = vox_core::drafts::reply_label(&found.author, &found.excerpt);
-        // The heading's avatar is the author's, by their name, not the conversation's.
-        let subject = Subject { id: String::new(), title: found.author.clone(), token: None, user: None };
-        let count = actions.len();
-        let said = fill(tr_n("Actions for {name}, {count} action", "Actions for {name}, {count} actions", count as u64), &[("name", &title), ("count", &count)]);
-        let mut rows = vec![Row::Heading(title, subject)];
-        rows.extend(actions.into_iter().map(|action| Row::MessageAction(action, found.clone())));
-        self.show_aside(rows, &said);
-        true
-    }
-
-    /// Shows `rows` in place of the results (kept to go back to), the first that can be chosen selected, and says
-    /// `said` with it.
+    /// Shows `rows` in place of the results (kept to go back to, with the text typed), the field emptied for typing
+    /// to narrow them, the first that can be chosen selected, and says `said` with it.
     fn show_aside(&self, rows: Vec<Row>, said: &str) {
         if self.aside.borrow().is_none() {
             let kept: Vec<glib::BoxedAnyObject> = (0..self.model.n_items()).filter_map(|position| self.model.item(position).and_downcast::<glib::BoxedAnyObject>()).collect();
-            *self.aside.borrow_mut() = Some(Aside { rows: kept, selected: self.selection.selected() });
+            *self.aside.borrow_mut() = Some(Aside { rows: kept, selected: self.selection.selected(), text: self.entry.text().to_string() });
         }
+        // The text that found the command is not what narrows the list: emptied without ranking again.
+        *self.last_text.borrow_mut() = Some(String::new());
+        self.entry.set_text("");
         let objects: Vec<glib::BoxedAnyObject> = rows.into_iter().map(object).collect();
         self.quiet.set(true);
         self.set_rows(&objects);
@@ -922,10 +880,15 @@ impl Ui {
         self.entry.announce(&said, gtk::AccessibleAnnouncementPriority::Medium);
     }
 
-    /// Back from a row's actions to the results, the same row selected.
+    /// Back from the conversations with someone to the results, the same row selected and the text it had.
     fn leave_aside(&self) {
         self.aside_for.borrow_mut().take();
+        self.with.borrow_mut().take();
         let Some(aside) = self.aside.borrow_mut().take() else { return };
+        // The rows kept are this text's: not ranked again.
+        *self.last_text.borrow_mut() = Some(aside.text.clone());
+        self.entry.set_text(&aside.text);
+        self.entry.set_position(-1);
         self.set_rows(&aside.rows);
         if aside.selected != gtk::INVALID_LIST_POSITION && aside.selected < self.model.n_items() {
             self.select(aside.selected);
@@ -934,14 +897,25 @@ impl Ui {
         }
     }
 
+    /// Whom the open conversation's commands are for (Search Messages Here, Conversations with, Messages from): its
+    /// id, name and token, and a one-to-one's other person.
+    fn open_subject(&self) -> Option<Subject> {
+        let opened = self.opened.borrow();
+        let opened = opened.as_ref()?;
+        let key = ConversationKey::from_id(opened.open.as_ref()?)?;
+        let conversation = opened.of(key.account.as_str(), &key.token)?;
+        let user = (conversation.kind == ConversationType::OneToOne).then(|| conversation.name.clone());
+        Some(Subject { id: conversation_id(key.account.as_str(), &key.token), title: conversation.display_name.clone(), token: Some(conversation.token.clone()), user })
+    }
+
     /// The conversations someone is in with the account they were found on (the row's), by frecency, in place of the
     /// results (Conversations with Anna): those whose members the app has seen at once, then the most recently active
     /// groups it has not seen are asked for their members (`MEMBERS_ASKED`), and those holding the person are added
-    /// below.
+    /// below. Typing narrows them.
     fn show_conversations_with(self: &Rc<Self>, subject: &Subject) {
         let Some(user) = subject.user.clone() else { return };
         let Some(palette) = self.palette.upgrade() else { return };
-        let (rows, unseen, account) = {
+        let (hits, unseen, account) = {
             let opened = self.opened.borrow();
             let Some(opened) = opened.as_ref() else { return };
             let account = match Target::parse(&subject.id) {
@@ -956,26 +930,41 @@ impl Ui {
                 .collect();
             found.sort_by(|left, right| right.0.total_cmp(&left.0).then(right.1.cmp(&left.1)));
             let unseen: Vec<String> = sources::members_unseen(&account, opened.all_of(&account), &members, MEMBERS_ASKED).into_iter().map(|conversation| conversation.token.clone()).collect();
-            let mut rows = vec![Row::Heading(conversations_with_title(&subject.title), subject.clone())];
-            rows.extend(found.into_iter().map(|(_, _, hit)| Row::Hit { hit, why: None }));
-            if unseen.is_empty() && rows.len() == 1 {
-                rows.push(Row::Note(none_with(&subject.title)));
-            }
-            if !unseen.is_empty() {
-                rows.push(Row::Searching);
-            }
-            (rows, unseen, account)
+            (found.into_iter().map(|(_, _, hit)| hit).collect::<Vec<_>>(), unseen, account)
         };
+        *self.with.borrow_mut() = Some(With { heading: Row::Heading(conversations_with_title(&subject.title), subject.clone()), name: subject.title.clone(), hits, waiting: !unseen.is_empty() });
+        let rows = self.with_rows("");
         let count = rows.iter().filter(|row| row.selectable()).count();
         // Translators: what a screen reader hears when Go To lists the conversations with someone.
         let said = fill(tr_n("{count} conversation", "{count} conversations", count as u64), &[("count", &count)]);
         self.show_aside(rows, &format!("{}, {said}", conversations_with_title(&subject.title)));
         if !unseen.is_empty() {
             *self.aside_for.borrow_mut() = Some(user.clone());
-            self.ask_members(&account, user, subject.title.clone(), unseen);
+            self.ask_members(&account, user, unseen);
         }
     }
 
+    /// The conversations with someone that match `text` (all of them for none), under their heading, with
+    /// "Searching the server…" while groups are asked for their members, or that none was found.
+    fn with_rows(&self, text: &str) -> Vec<Row> {
+        let with = self.with.borrow();
+        let Some(with) = with.as_ref() else { return Vec::new() };
+        let pattern = Query::parse(text).pattern;
+        let mut rows = vec![with.heading.clone()];
+        for hit in &with.hits {
+            if pattern.is_empty() {
+                rows.push(Row::Hit { hit: hit.clone(), why: None });
+            } else if let Some(matched) = pattern.matches(&Candidate::new(hit.entry.as_ref().clone())) {
+                rows.push(Row::Hit { hit: Hit { matched: Some(matched), ..hit.clone() }, why: None });
+            }
+        }
+        if with.waiting {
+            rows.push(Row::Searching);
+        } else if rows.len() == 1 {
+            rows.push(Row::Note(if pattern.is_empty() { none_with(&with.name) } else { no_match().to_string() }));
+        }
+        rows
+    }
 
     /// Asks for the members of the groups not seen yet, each group on its own; each answer holding `user` is added as
     /// it comes, below the rows already there, while the list of the conversations with them shows.
@@ -984,18 +973,18 @@ impl Ui {
     /// an order that is the answers'. The groups are asked most recently active first, so the answers come mostly in
     /// that order. "Searching the server…" stays until the last answer, and how many were added is said once then,
     /// not at each answer.
-    fn ask_members(self: &Rc<Self>, account: &str, user: String, name: String, tokens: Vec<String>) {
+    fn ask_members(self: &Rc<Self>, account: &str, user: String, tokens: Vec<String>) {
         let Some(window) = self.window.upgrade() else { return };
         let Some(session) = window.entry(&AccountKey::from_kept(account)).and_then(|entry| entry.driver.session()) else { return };
         let own = Rc::new(session.account.user_id.clone());
         let account = Rc::new(session.account.key());
         let waiting = Rc::new(Cell::new(tokens.len()));
         let added = Rc::new(Cell::new(0usize));
-        let (user, name) = (Rc::new(user), Rc::new(name));
+        let user = Rc::new(user);
         for token in tokens {
             let client = session.client.clone();
             let asked = token.clone();
-            let (own, account, waiting, added, user, name) = (own.clone(), account.clone(), waiting.clone(), added.clone(), user.clone(), name.clone());
+            let (own, account, waiting, added, user) = (own.clone(), account.clone(), waiting.clone(), added.clone(), user.clone());
             tasks::run(
                 async move { client.participants(&asked, false).await },
                 glib::clone!(
@@ -1005,7 +994,7 @@ impl Ui {
                         waiting.set(waiting.get() - 1);
                         let Some(palette) = this.palette.upgrade() else { return };
                         let Ok(participants) = answer else {
-                            this.members_answered(&user, &name, waiting.get(), added.get());
+                            this.members_answered(&user, waiting.get(), added.get());
                             return;
                         };
                         palette.remember_members(&account, &token, &participants, &own);
@@ -1016,13 +1005,21 @@ impl Ui {
                             opened.as_ref().and_then(|opened| opened.of(&account, &token)).map(|conversation| conversation_hit(&account, conversation))
                         };
                         if let (true, true, Some(hit)) = (showing, holds, hit) {
-                            this.insert_before_tail(vec![Row::Hit { hit, why: None }]);
-                            added.set(added.get() + 1);
-                            if this.selection.selected() == gtk::INVALID_LIST_POSITION {
-                                this.select_first();
+                            if let Some(with) = this.with.borrow_mut().as_mut() {
+                                with.hits.push(hit.clone());
+                            }
+                            // Shown where it matches what is typed.
+                            let pattern = Query::parse(&this.entry.text()).pattern;
+                            let matched = if pattern.is_empty() { Some(None) } else { pattern.matches(&Candidate::new(hit.entry.as_ref().clone())).map(Some) };
+                            if let Some(matched) = matched {
+                                this.insert_before_tail(vec![Row::Hit { hit: Hit { matched, ..hit }, why: None }]);
+                                added.set(added.get() + 1);
+                                if this.selection.selected() == gtk::INVALID_LIST_POSITION {
+                                    this.select_first();
+                                }
                             }
                         }
-                        this.members_answered(&user, &name, waiting.get(), added.get());
+                        this.members_answered(&user, waiting.get(), added.get());
                     }
                 ),
             );
@@ -1031,14 +1028,22 @@ impl Ui {
 
     /// One group's members came (or did not): once the last has, "Searching the server…" goes and what was added is
     /// said, or that none was found, while the list of the conversations with `user` still shows.
-    fn members_answered(&self, user: &str, name: &str, waiting: usize, added: usize) {
+    fn members_answered(&self, user: &str, waiting: usize, added: usize) {
         if waiting > 0 || self.aside.borrow().is_none() || self.aside_for.borrow().as_deref() != Some(user) {
             return;
         }
+        let name = match self.with.borrow_mut().as_mut() {
+            Some(with) => {
+                with.waiting = false;
+                with.name.clone()
+            }
+            None => return,
+        };
         self.remove_searching();
         if added == 0 {
             if !self.has_results() {
-                self.model.append(&object(Row::Note(none_with(name))));
+                let typed = !self.entry.text().trim().is_empty();
+                self.model.append(&object(Row::Note(if typed { no_match().to_string() } else { none_with(&name) })));
                 self.select_first();
             }
             return;
@@ -1067,6 +1072,7 @@ impl Ui {
                 self.close();
             }
             Mode::Messages if is("app.go-to") => {
+                self.from_main.borrow_mut().take();
                 self.set_mode(Mode::Main);
                 self.refresh();
             }
@@ -1134,7 +1140,13 @@ impl Ui {
             return;
         }
         *self.last_text.borrow_mut() = Some(text.clone());
-        // Typing goes back from a row's actions to the results for the new text.
+        // Typing narrows the conversations with someone, while they show.
+        if self.aside.borrow().is_some() && self.with.borrow().is_some() {
+            let rows: Vec<glib::BoxedAnyObject> = self.with_rows(&text).into_iter().map(object).collect();
+            self.set_rows(&rows);
+            self.select_first();
+            return;
+        }
         self.aside.borrow_mut().take();
         self.generation.set(self.generation.get() + 1);
         if let Some(wait) = self.server_wait.borrow_mut().take() {
@@ -1160,7 +1172,8 @@ impl Ui {
                 candidates.extend(opened.places.iter().cloned());
                 candidates.extend(opened.commands.iter().cloned());
                 candidates.extend(opened.settings.iter().cloned());
-                ranker.rank(&query, &candidates)
+                // The best match's calls below it (docs/palette.md, decision 10).
+                calls::with_call_rows(ranker.rank(&query, &candidates), learned.learned(&query.key()), |id| opened.conversation(id), opened.in_call)
             };
             let mut rows: Vec<Row> = hits.iter().map(|hit| Row::Hit { why: sources::why_line(hit), hit: hit.clone() }).collect();
             *self.results.borrow_mut() = Results::new(hits, self.generation.get());
@@ -1377,7 +1390,14 @@ impl Ui {
 
     /// From the main list to message mode, with `term` typed ("Search messages for", Ctrl+Shift+K).
     fn to_messages(self: &Rc<Self>, term: String) {
+        // From the main list (or a list in place over it): Escape goes back to it, with the text it had.
+        if self.mode.get() == Mode::Main {
+            let text = self.aside.borrow().as_ref().map_or_else(|| self.entry.text().to_string(), |aside| aside.text.clone());
+            *self.from_main.borrow_mut() = Some(text);
+        }
         self.aside.borrow_mut().take();
+        self.with.borrow_mut().take();
+        self.aside_for.borrow_mut().take();
         self.set_mode(Mode::Messages);
         let said = match self.filter.borrow().chip() {
             Some(chip) => format!("{}, {chip}", tr("Search messages")),
@@ -1700,6 +1720,7 @@ impl Ui {
         parts.excerpt.set_visible(false);
         parts.title.remove_css_class("dim-label");
         parts.kind.set_label("");
+        parts.opens.set_visible(false);
         match &item.row {
             Row::Hit { hit, why } => {
                 parts.title.set_markup(&marked(&hit.entry.title, hit.highlights()));
@@ -1712,7 +1733,9 @@ impl Ui {
                     parts.shortcut.set_label(&key);
                     parts.shortcut.set_visible(true);
                 }
+                parts.opens.set_visible(hit.entry.opens_list);
                 match Target::parse(&hit.entry.id) {
+                    Some(Target::Call { video, .. }) => parts.icon.set_icon_name(Some(if video { "camera-video-symbolic" } else { "call-start-symbolic" })),
                     Some(Target::Conversation { .. } | Target::Person { .. }) => {
                         parts.icon.set_visible(false);
                         parts.avatar.set_visible(true);
@@ -1730,7 +1753,7 @@ impl Ui {
                     }
                     Some(Target::Setting(_)) => parts.icon.set_icon_name(Some("emblem-system-symbolic")),
                     _ => {
-                        parts.icon.set_icon_name(Some(if hit.entry.destructive { "dialog-warning-symbolic" } else { "go-next-symbolic" }));
+                        parts.icon.set_icon_name(Some(if hit.entry.destructive { "dialog-warning-symbolic" } else { "system-run-symbolic" }));
                         if self.opened.borrow().as_ref().is_some_and(|opened| opened.held.contains(&hit.entry.id)) {
                             parts.title.add_css_class("dim-label");
                         }
@@ -1745,6 +1768,7 @@ impl Ui {
             Row::SearchMessages(term) => {
                 parts.title.set_markup(&glib::markup_escape_text(&search_messages_title(term)));
                 parts.icon.set_icon_name(Some("system-search-symbolic"));
+                parts.opens.set_visible(true);
                 if let Some(key) = commands::definition("search-messages").and_then(|definition| definition.linux).and_then(key_in_words) {
                     parts.shortcut.set_label(&key);
                     parts.shortcut.set_visible(true);
@@ -1784,17 +1808,6 @@ impl Ui {
                 if let (Some(conversation), Some(window)) = (conversation, self.window.upgrade()) {
                     window.load_conversation_avatar(conversation, &parts.avatar);
                 }
-            }
-            Row::Action(action, subject) => {
-                parts.title.set_markup(&glib::markup_escape_text(&action_title(*action, &subject.title)));
-                parts.icon.set_icon_name(Some(action_icon(*action)));
-            }
-            Row::MessageAction(action, _) => {
-                parts.title.set_markup(&glib::markup_escape_text(&found_action_title(*action)));
-                parts.icon.set_icon_name(Some(match action {
-                    FoundAction::Show => "go-next-symbolic",
-                    FoundAction::ReplyPrivately => "avatar-default-symbolic",
-                }));
             }
         }
     }
@@ -1837,18 +1850,19 @@ impl Ui {
                 if let Some(key) = hit.entry.shortcut.as_deref().and_then(key_in_words) {
                     parts.push(key);
                 }
+                if hit.entry.opens_list {
+                    parts.push(vox_core::palette::opens_a_list().to_string());
+                }
                 parts.join(", ")
             }
             Row::Searching => searching(),
-            Row::SearchMessages(term) => search_messages_title(term),
+            Row::SearchMessages(term) => format!("{}, {}", search_messages_title(term), vox_core::palette::opens_a_list()),
             Row::Message(found) => {
                 let (conversation, label) = self.found_conversation(&found.token);
                 let name = conversation.map(|conversation| conversation.display_name.clone()).unwrap_or_default();
                 [name, label, message_line(found), found.excerpt.clone()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(", ")
             }
             Row::Note(note) | Row::Heading(note, _) => note.clone(),
-            Row::Action(action, subject) => action_title(*action, &subject.title),
-            Row::MessageAction(action, _) => found_action_title(*action),
         }
     }
 
@@ -1869,17 +1883,6 @@ impl Ui {
         let key = Query::parse(&self.entry.text()).key();
         match row {
             Row::Searching | Row::Note(_) | Row::Heading(..) => {}
-            Row::Action(action, subject) => self.act(action, subject, &key),
-            Row::MessageAction(action, found) => {
-                self.close();
-                self.to_main(&window);
-                let session = window.key_of(&found.token).and_then(|key| window.entry(&key.account)).and_then(|entry| entry.driver.session());
-                let reply = found.private_reply().map(|reply| vox_core::private_reply::PrivateReply { from: ConversationKey::token_of(&reply.from).to_owned(), ..reply });
-                match (action, reply, session) {
-                    (FoundAction::ReplyPrivately, Some(reply), Some(session)) => crate::conversation::reply_privately(&window, &session, reply),
-                    _ => open_at(&window, &found),
-                }
-            }
             // Message mode in the same window, the text carried over.
             Row::SearchMessages(term) => self.to_messages(term),
             Row::Message(found) => {
@@ -1894,7 +1897,7 @@ impl Ui {
                 if let Some(Target::Command(name)) = Target::parse(&id) {
                     if stays_in_go_to(&name) {
                         palette.picked(&id, &key);
-                        self.to_messages(String::new());
+                        self.in_place(&name);
                         return;
                     }
                 }
@@ -1912,6 +1915,13 @@ impl Ui {
                         palette.picked(&id, &key);
                         crate::person_composer::show(&window, &account, &user, &hit.entry.title);
                     }
+                    // A call row: the conversation opens and its call starts, or is joined, as its call button does.
+                    Some(Target::Call { account, token, video }) => {
+                        palette.learn(&id, &key);
+                        let opened = opened_as(&conversation_id(&account, &token), &token);
+                        window.open_conversation(&opened);
+                        when_open(&window, &opened, move |view| view.start_call(video));
+                    }
                     Some(Target::Command(name)) => {
                         palette.picked(&id, &key);
                         run(&window, &name);
@@ -1926,57 +1936,22 @@ impl Ui {
             }
         }
     }
-}
 
-impl Ui {
-    /// Does one of a row's actions: Go To closes first, except where the action shows another list in it.
-    fn act(self: &Rc<Self>, action: RowAction, subject: Subject, key: &str) {
-        let (Some(palette), Some(window)) = (self.palette.upgrade(), self.window.upgrade()) else { return };
-        match action {
-            RowAction::SearchHere | RowAction::MessagesFrom => {
-                *self.filter.borrow_mut() = match (action, &subject.token, &subject.user) {
-                    (RowAction::SearchHere, Some(token), _) => Filter::In { token: token.clone(), name: subject.title.clone() },
-                    (RowAction::MessagesFrom, _, Some(user)) => Filter::From { user: user.clone(), name: subject.title.clone() },
-                    _ => return,
-                };
+    /// A command that opens its list in Go To, in place (`stays_in_go_to`): message mode, narrowed to the open
+    /// conversation or its other person for Search Messages Here and Messages from, or the conversations with them.
+    fn in_place(self: &Rc<Self>, name: &str) {
+        let subject = self.open_subject();
+        match (name, subject) {
+            ("search-here", Some(Subject { token: Some(token), title, .. })) => {
+                *self.filter.borrow_mut() = Filter::In { token, name: title };
                 self.to_messages(String::new());
             }
-            RowAction::ConversationsWith => self.show_conversations_with(&subject),
-            RowAction::Open | RowAction::Chat => {
-                self.close();
-                self.to_main(&window);
-                match &subject.token {
-                    Some(token) => {
-                        palette.learn(&subject.id, key);
-                        window.open_conversation(&opened_as(&subject.id, token));
-                    }
-                    None => {
-                        let Some(user) = &subject.user else { return };
-                        palette.picked(&subject.id, key);
-                        let account = match Target::parse(&subject.id) {
-                            Some(Target::Person { account, .. }) => account,
-                            _ => String::new(),
-                        };
-                        crate::person_composer::show(&window, &account, user, &subject.title);
-                    }
-                }
+            ("messages-from", Some(Subject { user: Some(user), title, .. })) => {
+                *self.filter.borrow_mut() = Filter::From { user, name: title };
+                self.to_messages(String::new());
             }
-            RowAction::Call | RowAction::VideoCall | RowAction::Details => {
-                let Some(token) = subject.token.clone() else { return };
-                self.close();
-                self.to_main(&window);
-                palette.learn(&subject.id, key);
-                let token = opened_as(&subject.id, &token);
-                window.open_conversation(&token);
-                when_open(&window, &token, move |view| match action {
-                    RowAction::Details => {
-                        if let Some(details) = view.details() {
-                            details.show();
-                        }
-                    }
-                    _ => view.start_call(action == RowAction::VideoCall),
-                });
-            }
+            ("conversations-with", Some(subject)) => self.show_conversations_with(&subject),
+            _ => self.to_messages(String::new()),
         }
     }
 }
@@ -1988,52 +1963,14 @@ fn none_with(name: &str) -> String {
     fill(tr("No conversations with {name} seen yet"), &[("name", &name)])
 }
 
-/// An action's title on its row, the person's name in it where it has one.
-fn action_title(action: RowAction, name: &str) -> String {
-    match action {
-        // Translators: actions on a row of Go To (→ or Tab): open the conversation.
-        RowAction::Open => tr("Open").to_string(),
-        // Translators: actions on a person's row of Go To: write to them.
-        RowAction::Chat => tr("Chat").to_string(),
-        RowAction::Call => tr("Call").to_string(),
-        RowAction::VideoCall => tr("Video Call").to_string(),
-        RowAction::Details => tr("Details").to_string(),
-        // Translators: actions on a conversation's row of Go To: search its messages.
-        RowAction::SearchHere => tr("Search Messages Here").to_string(),
-        RowAction::ConversationsWith => conversations_with_title(name),
-        // Translators: actions on a person's row of Go To: search the messages they wrote. {name} is theirs.
-        RowAction::MessagesFrom => fill(tr("Messages from {name}"), &[("name", &name)]),
-    }
-}
-
-/// A message found's action on its row.
-fn found_action_title(action: FoundAction) -> String {
-    match action {
-        // Translators: Go To's actions on a message found (→ or Tab): open its conversation at it.
-        FoundAction::Show => tr("Show in Conversation").to_string(),
-        FoundAction::ReplyPrivately => tr("Reply Privately").to_string(),
-    }
-}
-
 /// A conversation of account `account` as a row of Go To.
 fn conversation_hit(account: &str, conversation: &Conversation) -> Hit {
     Hit { entry: Arc::new(sources::conversation_entry(account, conversation, &[])), matched: None, learned: false }
 }
 
 fn conversations_with_title(name: &str) -> String {
-    // Translators: actions on a person's row of Go To: the conversations both are in. {name} is theirs.
+    // Translators: the heading of Go To's list of the conversations both are in. {name} is the other person's.
     fill(tr("Conversations with {name}"), &[("name", &name)])
-}
-
-fn action_icon(action: RowAction) -> &'static str {
-    match action {
-        RowAction::Open | RowAction::Chat => "chat-message-new-symbolic",
-        RowAction::Call => "call-start-symbolic",
-        RowAction::VideoCall => "camera-video-symbolic",
-        RowAction::Details => "info-outline-symbolic",
-        RowAction::SearchHere | RowAction::MessagesFrom => "system-search-symbolic",
-        RowAction::ConversationsWith => "system-users-symbolic",
-    }
 }
 
 /// Runs `then` on the conversation's view once it is open (it opens a moment after `Window::open_conversation`).
@@ -2150,6 +2087,7 @@ fn kind_label(id: &str, kind: Kind) -> &'static str {
     match (Target::parse(id), kind) {
         // Translators: the kind of a row in Go To, shown beside it: someone to write to.
         (Some(Target::Person { .. }), _) => tr("Person"),
+        (Some(Target::Call { .. }), _) => vox_core::palette::call_kind(),
         // Translators: the kind of a row in Go To, shown beside it.
         (_, Kind::Place) => tr("Conversation"),
         // Translators: the kind of a row in Go To, shown beside it.
@@ -2203,13 +2141,15 @@ fn row_widget() -> gtk::Widget {
     let archived = gtk::Image::builder().icon_name("folder-symbolic").pixel_size(12).css_classes(["dim-label"]).build();
     let kind = gtk::Label::builder().css_classes(["caption", "dim-label"]).valign(gtk::Align::Center).build();
     let shortcut = gtk::Label::builder().css_classes(["caption", "dim-label", "numeric"]).valign(gtk::Align::Center).build();
+    // The screen reader hears "opens a list" in the row's name instead.
+    let opens = gtk::Label::builder().label("›").css_classes(["dim-label", "title-3"]).valign(gtk::Align::Center).accessible_role(gtk::AccessibleRole::Presentation).build();
     let row = gtk::Box::builder().spacing(10).margin_top(4).margin_bottom(4).margin_start(4).margin_end(4).build();
-    for child in [avatar_overlay.upcast_ref::<gtk::Widget>(), icon.upcast_ref(), text.upcast_ref(), badge.upcast_ref(), archived.upcast_ref(), kind.upcast_ref(), shortcut.upcast_ref()] {
+    for child in [avatar_overlay.upcast_ref::<gtk::Widget>(), icon.upcast_ref(), text.upcast_ref(), badge.upcast_ref(), archived.upcast_ref(), kind.upcast_ref(), shortcut.upcast_ref(), opens.upcast_ref()] {
         row.append(child);
     }
     // SAFETY: "parts" is only ever set here, to a `RowParts`, and read back as one by `parts`.
     unsafe {
-        row.set_data("parts", RowParts { avatar, dot, icon, title, detail, badge, archived, kind, shortcut, excerpt });
+        row.set_data("parts", RowParts { avatar, dot, icon, title, detail, badge, archived, kind, shortcut, excerpt, opens });
     }
     row.upcast()
 }
@@ -2244,10 +2184,10 @@ fn context(window: &Rc<Window>) -> Context {
     Context { signed_in: session.is_some(), open_conversations_listed: has("listable-rooms"), conversation, call, status }
 }
 
-/// Whether a command, chosen in Go To, shows another list in it rather than closing it: Search Messages, its
-/// message mode.
+/// Whether a command, chosen in Go To, shows another list in it rather than closing it: those that end in "›"
+/// (`Definition::opens_list`), message mode and the conversations with someone.
 fn stays_in_go_to(name: &str) -> bool {
-    name == "search-messages"
+    commands::definition(name).is_some_and(|definition| definition.opens_list)
 }
 
 /// Runs a command picked in Go To, as its menu item or key does; one that waits (the lobby) says why instead.
@@ -2277,7 +2217,8 @@ fn run(window: &Rc<Window>, name: &str) {
     match name {
         "new-conversation" => app_action("new-conversation", None),
         "join-open-conversation" => crate::new_conversation::show_open(window),
-        "search-messages" => app_action("search-messages", None),
+        // Go To's own lists, picked in it, change it in place (`Ui::in_place`); from elsewhere, message mode opens.
+        "search-messages" | "search-here" | "messages-from" | "conversations-with" => app_action("search-messages", None),
         "find-in-conversation" => app_action("find", None),
         "conversation-details" => {
             if let Some(details) = details() {
@@ -2413,11 +2354,11 @@ mod tests {
     }
 
     #[test]
-    fn only_search_messages_stays_in_go_to_and_nothing_closes_it_but_close() {
+    fn the_lists_in_go_to_stay_in_it_and_nothing_closes_it_but_close() {
         // A command that runs after Go To closed and then shows Go To again would find it still closing, and be lost
         // with it: the one that shows a list in Go To changes it in place.
         let staying: Vec<String> = commands::registry(Platform::Linux).all().map(|command| command.entry.id.trim_start_matches("cmd:").to_string()).filter(|name| stays_in_go_to(name)).collect();
-        assert_eq!(staying, ["search-messages"]);
+        assert_eq!(staying, ["search-messages", "search-here", "conversations-with", "messages-from"]);
         // Every way of closing goes through `Ui::close`, which marks Go To closing, so nothing asked for while it
         // closes is lost (`Palette::show` shows it again once it has closed).
         let source = include_str!("palette.rs");

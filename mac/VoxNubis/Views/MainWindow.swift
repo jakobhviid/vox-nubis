@@ -158,6 +158,10 @@ struct MainWindow: View {
                 goTo.commands = self.commands
                 if mode == .main { goTo.toggle() } else { goTo.openMessages(term: GoToModel.selectedText()) }
             },
+            goToList: { name in
+                goTo.commands = self.commands
+                goTo.openList(name)
+            },
             search: {
                 if sidebarShows {
                     goTo.close()

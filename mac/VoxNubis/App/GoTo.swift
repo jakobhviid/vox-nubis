@@ -29,6 +29,9 @@ struct WindowCommands {
     let focus: (WindowArea) -> Void
     /// Opens Go To in the window: the main list, or message mode.
     let goTo: (GoToModel.Mode) -> Void
+    /// Opens Go To on one of its own lists (`GoToModel.inPlace`): Search Messages Here, Conversations with and Messages
+    /// from the open conversation, from their menu items.
+    let goToList: (String) -> Void
     /// ⌥⌘F: the sidebar's field where it shows, message mode where it does not.
     let search: () -> Void
 
@@ -77,6 +80,7 @@ struct WindowCommands {
     func run(_ name: String) {
         switch name {
         case "search-messages": goTo(.messages)
+        case "search-here", "conversations-with", "messages-from": goToList(name)
         case "mark-read", "mark-unread": if let row { list.toggleRead(row) }
         case "add-favorite": if let row { list.setFavorite(row.token, true) }
         case "remove-favorite": if let row { list.setFavorite(row.token, false) }
@@ -163,7 +167,8 @@ final class GoToRequest {
 
 /// Go To (docs/palette.md): one presentation of the core's palette, a window's glass card. The core gathers, matches
 /// and ranks (`Palette`); this keeps what the card shows: the text, the rows, the selection, the mode and its filter,
-/// a row's actions shown in place, and the server's late rows put above the list's tail.
+/// the conversations with someone shown in place, and the server's late rows put above the list's tail. Return is
+/// the only key that acts on a row (docs/palette.md, rule 1).
 @MainActor
 @Observable
 final class GoToModel {
@@ -173,14 +178,21 @@ final class GoToModel {
     private(set) var mode = Mode.main
     /// The field's text; each change ranks again (or searches messages).
     var text = "" {
-        didSet { if text != oldValue { refresh() } }
+        didSet { if text != oldValue && !settingText { refresh() } }
     }
+    /// The text is being set without ranking again (a list in place, and back from it).
+    @ObservationIgnored private var settingText = false
     private(set) var rows: [PaletteRow] = []
     /// The selected row's index, a selectable row's.
     var selected: Int?
     private(set) var filter = MessageFilter.everywhere
-    /// A row's actions, or the conversations with someone, show in place of the results; ← goes back.
-    private(set) var aside: (rows: [PaletteRow], selected: Int?)?
+    /// The conversations with someone show in place of the results; Escape, or Delete in the empty field, goes back
+    /// to them as they were, with the text typed.
+    private(set) var aside: (rows: [PaletteRow], selected: Int?, text: String)?
+    /// The conversations with someone, as found so far, under their heading: typing narrows them.
+    @ObservationIgnored private var with: (heading: PaletteRow, rows: [PaletteRow], waiting: Bool)?
+    /// Message mode came from the main list, whose text this was: Escape goes back to it.
+    @ObservationIgnored private var fromMain: String?
     /// Said to VoiceOver now and then (results added, a mode changing); the card announces it.
     private(set) var announcement: (text: String, serial: Int) = ("", 0)
     /// Asks the field to take the focus.
@@ -233,6 +245,8 @@ final class GoToModel {
         palette.open(context: PaletteContext(open: commands?.row?.token, window: commands?.ownToken == nil ? .main : .conversation,
                                              commands: MenuCommand.runs, call: CallModel.shared.paletteCall))
         aside = nil
+        with = nil
+        fromMain = nil
         self.filter = filter
         self.mode = mode
         if !showing { focusBefore = NSApp.keyWindow?.firstResponder }
@@ -272,7 +286,14 @@ final class GoToModel {
     /// Ranks again for the field's text: the main list, or message mode's.
     func refresh() {
         guard showing else { return }
+        // Typing narrows the conversations with someone, while they show.
+        if aside != nil, with != nil {
+            rows = withRows()
+            selectFirst()
+            return
+        }
         aside = nil
+        with = nil
         stopAsking()
         if mode == .messages {
             refreshMessages()
@@ -392,17 +413,15 @@ final class GoToModel {
 
     // MARK: Doing
 
-    /// Return on a row: its one thing. A place opens, a command runs, "Search messages for" goes to message mode.
-    /// ⌘Return opens a conversation in a window of its own.
-    func activate(inNewWindow: Bool = false) {
+    /// Return on a row: its one thing. A place opens, a command runs, a call row starts or joins its conversation's
+    /// call, "Search messages for" goes to message mode, and a command that opens a list opens it in place.
+    func activate() {
         guard let row = selectedRow, let commands else { return }
         switch row.kind {
         case .searching, .note, .heading:
             return
         case .searchMessages:
             toMessages(text.trimmingCharacters(in: .whitespaces))
-        case .action:
-            if let action = row.action { act(action, on: row) }
         case .message:
             close()
             if let token = row.conversation?.token ?? row.id.split(separator: ":").dropFirst().first.map(String.init), let id = row.messageId {
@@ -411,21 +430,26 @@ final class GoToModel {
         case .conversation:
             palette.picked(id: row.id, text: text)
             close()
-            if let token = row.conversation?.token {
-                if inNewWindow { commands.openWindow(token) } else { openConversation(token, typing: true) }
-            }
+            if let token = row.conversation?.token { openConversation(token, typing: true) }
         case .person:
             palette.picked(id: row.id, text: text)
             close()
             if let user = row.user { openPerson(user, name: row.title, account: row.account) }
+        case .call, .videoCall:
+            // The conversation opens and its call begins, or is joined, as its toolbar's call button does.
+            palette.picked(id: row.id, text: text)
+            close()
+            if let token = row.conversation?.token {
+                openConversation(token)
+                CallModel.shared.begin(token, entry: .start, video: row.kind == .videoCall)
+            }
         case .command:
             palette.picked(id: row.id, text: text)
             let name = String(row.id.dropFirst("cmd:".count))
-            // Search Messages is Go To's own: the card goes to message mode in place, its field empty for typing.
-            // Closed first and shown again by the command, the card would go as it came back (Linux's bug).
-            if name == Self.searchMessages {
-                toMessages("")
-                focusSerial += 1
+            // Go To's own lists change the card in place, its field empty for typing. Closed first and shown again by
+            // the command, the card would go as it came back (Linux's bug).
+            if row.opensList {
+                inPlace(name)
                 return
             }
             close()
@@ -436,6 +460,35 @@ final class GoToModel {
             close()
             commands.openSettings()
         }
+    }
+
+    /// A command that opens one of Go To's lists in place: message mode, narrowed to the open conversation or its
+    /// other person for Search Messages Here and Messages from, or the conversations with them.
+    func inPlace(_ name: String) {
+        let open = palette.openRow()
+        switch name {
+        case "search-here":
+            guard let conversation = open?.conversation else { return }
+            filter = .in(token: conversation.token, name: conversation.name)
+            toMessages("")
+        case "messages-from":
+            guard let open, let user = open.user else { return }
+            filter = .from(user: user, name: open.title)
+            toMessages("")
+        case "conversations-with":
+            guard let open, let user = open.user else { return }
+            showConversationsWith(user: user, name: open.title, account: open.account)
+        default:
+            toMessages("")
+        }
+        focusSerial += 1
+    }
+
+    /// A menu item of one of Go To's lists (Search Messages Here, Conversations with, Messages from): the card opens on
+    /// it.
+    func openList(_ name: String) {
+        open(mode: .main, text: "")
+        inPlace(name)
     }
 
     /// One of Go To's rows chosen in the sidebar's field (a person, a command, "Search messages for"): what the card
@@ -453,6 +506,10 @@ final class GoToModel {
             // as ⇧⌘K does.
             if name == Self.searchMessages {
                 open(mode: .messages, text: "")
+                return
+            }
+            if row.opensList {
+                openList(name)
                 return
             }
             DispatchQueue.main.async { commands.run(name) }
@@ -518,7 +575,10 @@ final class GoToModel {
 
     /// From the main list to message mode, with `term` typed.
     func toMessages(_ term: String) {
+        // From the main list (or a list in place over it): Escape goes back to it, with the text it had.
+        if mode == .main { fromMain = aside?.text ?? text }
         aside = nil
+        with = nil
         mode = .messages
         announce(palettePlaceholder(messages: true) + (paletteFilterChip(filter: filter).map { ", " + $0 } ?? ""))
         if text == term { refresh() } else { text = term }
@@ -527,13 +587,32 @@ final class GoToModel {
     /// ⌘K in message mode: back to the main list with the text.
     func toMain() {
         aside = nil
+        with = nil
+        fromMain = nil
         filter = .everywhere
         mode = .main
         refresh()
     }
 
-    /// Backspace in an empty field: the filter goes first, then message mode.
+    /// Escape: from the conversations with someone back to the results, from message mode back to the main list it
+    /// came from, with the text it had; at the top, the card closes.
+    func escape() {
+        if leaveAside() { return }
+        if mode == .messages, let back = fromMain {
+            fromMain = nil
+            filter = .everywhere
+            mode = .main
+            if text == back { refresh() } else { text = back }
+            announce(tr("Go To", comment: "What VoiceOver hears when Escape goes back from Go To's message search to its main list."))
+            return
+        }
+        close(givingFocusBack: true)
+    }
+
+    /// Backspace in an empty field: back from the conversations with someone; in message mode the filter goes first,
+    /// then message mode.
     func backspaceAtStart() -> Bool {
+        if aside != nil, text.isEmpty { return leaveAside() }
         guard mode == .messages else { return false }
         if filter != .everywhere {
             filter = .everywhere
@@ -546,109 +625,62 @@ final class GoToModel {
         return true
     }
 
-    /// → or Tab: the selected row's actions, under its name; a message found's (Show in Conversation, Reply
-    /// Privately) under the reply bar's line for it. False where it has none.
-    func showActions() -> Bool {
-        guard aside == nil, let row = selectedRow, [.conversation, .person, .message].contains(row.kind) else { return false }
-        let actions = palette.actions(row: row)
-        guard !actions.isEmpty else { return false }
-        showAside(actions)
-        if let heading = actions.first { announce(heading.spoken) }
-        return true
-    }
-
     private func showAside(_ shown: [PaletteRow]) {
-        if aside == nil { aside = (rows, selected) }
+        if aside == nil { aside = (rows, selected, text) }
         stopAsking()
         rows = shown
+        // The text that found the command is not what narrows the list: emptied without ranking again.
+        settingText = true
+        text = ""
+        settingText = false
         selectFirst()
     }
 
-    /// ←, Shift-Tab or Escape over the actions: back to the results as they were.
-    func leaveAside() -> Bool {
+    /// Escape or Delete in the empty field over the conversations with someone: back to the results as they were.
+    @discardableResult func leaveAside() -> Bool {
         guard let aside else { return false }
+        with = nil
+        self.aside = nil
+        stopAsking()
+        // The rows kept are this text's: not ranked again.
+        settingText = true
+        text = aside.text
+        settingText = false
         rows = aside.rows
         selected = aside.selected
-        self.aside = nil
         return true
     }
 
-    private func act(_ action: PaletteAction, on row: PaletteRow) {
-        guard let commands else { return }
-        let token = row.conversation?.token
-        // An action row's title is the action's ("Chat"): whom it is for is its heading's.
-        let subject = rows.first { $0.kind == .heading && $0.id == row.id }?.title ?? row.title
-        switch action {
-        case .open, .chat:
-            palette.picked(id: row.id, text: text)
-            close()
-            if let token { openConversation(token) } else if let user = row.user { openPerson(user, name: subject, account: row.account) }
-        case .call, .videoCall:
-            // The conversation opens and its call begins, as its toolbar's call button does.
-            palette.picked(id: row.id, text: text)
-            close()
-            if let token {
-                openConversation(token)
-                CallModel.shared.begin(token, entry: .start, video: action == .videoCall)
-            }
-        case .details:
-            // Not on the Mac yet (step 8): the conversation opens.
-            palette.picked(id: row.id, text: text)
-            close()
-            if let token { openConversation(token) }
-        case .searchHere:
-            guard let token, let name = row.conversation?.name else { return }
-            filter = .in(token: token, name: name)
-            toMessages("")
-        case .messagesFrom:
-            guard let user = row.user else { return }
-            filter = .from(user: user, name: row.conversation?.name ?? subject)
-            toMessages("")
-        case .conversationsWith:
-            guard let user = row.user else { return }
-            let name = row.conversation?.name ?? subject
-            showAside(palette.conversationsWith(user: user, name: name, account: row.account))
-            let cancel = Cancel()
-            self.cancel = cancel
-            insertBeforeTail([paletteSearchingRow()])
-            waiting = Task { [weak self, palette] in
-                let more = (try? await palette.moreConversationsWith(user: user, account: row.account, cancel: cancel)) ?? []
-                guard !Task.isCancelled, let self, self.aside != nil else { return }
-                self.removeSearching()
-                let shown = Set(self.rows.map(\.id))
-                let added = more.filter { !shown.contains($0.id) }
-                if !added.isEmpty {
-                    self.rows.append(contentsOf: added)
-                    self.announce(paletteMoreResults(count: UInt32(added.count)))
-                }
-                if self.selected == nil { self.selectFirst() }
-            }
-            _ = commands
-        case .showInConversation:
-            close()
-            if let token = row.conversation?.token ?? row.id.split(separator: ":").dropFirst().first.map(String.init), let id = row.messageId {
-                openMessage(token: token, id: id)
-            }
-        case .replyPrivately:
-            guard let start = palette.privateReply(id: row.id) else { return }
-            close()
-            // The reply goes from the message's account (SPEC.md, "More than one account").
-            let account = AppModel.shared.model(forKey: row.account)?.account ?? self.account.account
-            Task {
-                do {
-                    try await Opening.replyPrivately(start, account: account)
-                } catch {
-                    commands.list.failure = error.saying(.startConversation)
-                }
-            }
+    /// The conversations with someone (Conversations with Anna), in place of the results: those the app has seen at
+    /// once, then the groups not seen yet are asked for their members, and those holding them added below. Typing
+    /// narrows them.
+    private func showConversationsWith(user: String, name: String, account: String?) {
+        let found = palette.conversationsWith(user: user, name: name, account: account)
+        guard let heading = found.first else { return }
+        with = (heading, Array(found.dropFirst()), true)
+        showAside(withRows())
+        announce(heading.title)
+        let cancel = Cancel()
+        self.cancel = cancel
+        waiting = Task { [weak self, palette] in
+            let more = (try? await palette.moreConversationsWith(user: user, account: account, cancel: cancel)) ?? []
+            guard !Task.isCancelled, let self, self.aside != nil, var with = self.with else { return }
+            let shown = Set(with.rows.map(\.id))
+            let added = more.filter { !shown.contains($0.id) }
+            with.rows += added
+            with.waiting = false
+            self.with = with
+            self.rows = self.withRows()
+            if !added.isEmpty { self.announce(paletteMoreResults(count: UInt32(added.count))) }
+            if self.selected == nil { self.selectFirst() }
         }
     }
 
-    /// ⌘⌫ on a row of the empty list: what was learned about it goes, and the list is ranked again.
-    func forgetSelected() {
-        guard text.isEmpty, mode == .main, aside == nil, let row = selectedRow, !row.id.isEmpty else { return }
-        palette.forget(id: row.id)
-        refresh()
+    /// The conversations with someone that match the text (all of them for none), under their heading, with
+    /// "Searching the server…" while groups are asked for their members.
+    private func withRows() -> [PaletteRow] {
+        guard let with else { return [] }
+        return [with.heading] + palette.narrow(rows: with.rows, text: text) + (with.waiting ? [paletteSearchingRow()] : [])
     }
 
     /// The text selected in the key window's message (a read-only text view), for ⇧⌘K to search for.

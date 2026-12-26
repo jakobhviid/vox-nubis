@@ -440,13 +440,6 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 - (both) **Go To against its rules** (docs/palette.md, "The rules every list on the engine follows"). Found in the
   docs and the code, not yet seen on screen:
-  - *⌘⌫ / Ctrl+Delete forgets a row* (rule 1): it goes, Forget in Privacy staying (Linux's
-    `Palette::forget_selected`, the Mac's Go To).
-  - *→ and Tab open a row's actions, and ⌘ + Return opens a conversation in a new window on the Mac* (rule 1): they
-    go, for call rows below the best match and commands on the open conversation (docs/palette.md, the
-    maintainer's decisions 10 and 11).
-  - *Rows that open a list in place carry no "›"* (rule 2): Conversations with, Messages from, Search Messages Here
-    and the Search Messages command; a screen reader hears "opens a list" too.
   - *Forward picks with checkboxes* (rule 6): Linux's `forward_dialog.rs` (a check per conversation) and the Mac's
     `ForwardSheet.swift` (a checkbox per row, Return checking the first) become a token field of conversations
     completed by the engine, as the people picker is.
@@ -466,8 +459,7 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 - (Mac) **Go To's settings rows:** the Mac's Settings rows (the core's `settings_rows`) and Privacy's Forget What Go
   To Has Learned as Go To's rows, a row opening Settings at its tab with the row in focus (whether SwiftUI's `Form`
   can scroll to and light a row is the open part). `docs/parity.md`, "Settings found by name".
-- (Mac) **A row's Details action in Go To;** it opens the conversation meanwhile. The members of every group are not
-  gathered when Go To opens (only by Conversations with).
+- (Mac) **The members of every group are not gathered when Go To opens** (only by Conversations with).
 - (Mac) **The sidebar's Messages section** takes both of Mail's tokens; message mode takes one filter, so "Search
   messages for" with both narrows by the conversation only.
 - (Mac) **Participants** asks for the people when its tab shows, so a status that changes while it shows is seen only
@@ -764,8 +756,8 @@ Built, not yet seen where it matters.
   on screen.
 - Go To: ⇧⌘Y against the Stickies service's; the card over the pin bar's and the jump button's glass; the sidebar
   field's People and Commands rows with the keyboard alone; Full Keyboard Access's Tab between the focus sections;
-  In: and From: from a row's actions against the server's filter; Increase Contrast and Reduce Transparency over the
-  card; message hits paged by keyboard; Reply Privately from Go To on one's own message.
+  In: and From: from Search Messages Here and Messages from against the server's filter; Increase Contrast and Reduce Transparency over the
+  card; message hits paged by keyboard.
 - The composer and menus: the upload's progress bar, the Format menu's other marks, Option-Return, tokens copied out and
   back in; ⇧⌘J in a long conversation, Remind Me reaching the server (also Next Monday), Pin for Everyone as a
   moderator, Retry and Discard on a failed send, Use Selection for Find, Report an Issue… and Open Talk in Browser, a
@@ -1087,8 +1079,8 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
     alternatives share aliases; the shortcuts dialog drops a title's "…"; every place opened counts as use; the
     matching details (`docs/palette.md`, "Ranking"); Home and End stay the field's; 8 rows before typing and 10 users
     asked; Add People… opens the participants page; the window built once; message mode searches the open
-    conversation's loaded messages only; a one-to-one's row offers the person's actions; Conversations with asks up to
-    30 groups for their members; Ctrl+Delete forgets a row; Privacy always shows; message mode's keys.
+    conversation's loaded messages only; Conversations with asks up to 30 groups for their members;
+    Privacy always shows; message mode's keys.
 
 ## Parked on purpose
 

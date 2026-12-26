@@ -27,9 +27,9 @@ use talk_api::search::MessageSearch;
 use talk_api::user_status::StatusType;
 use vox_core::i18n::{fill, tr, tr_n};
 use vox_core::palette::commands::{self, Context, ConversationContext, Platform};
-use vox_core::palette::messages::{self, Found, FoundAction};
+use vox_core::palette::messages::{self, Found};
 use vox_core::palette::quickpick::{utf16_ranges, Candidate, FileStore, Hit, Kind, Query, Ranker, Results, Store};
-use vox_core::palette::sources::{self, Members, RowAction};
+use vox_core::palette::sources::{self, Members};
 use vox_core::palette::{conversation_id, Target};
 
 use crate::account::Account;
@@ -93,51 +93,13 @@ pub enum PaletteRowKind {
     Message,
     /// What message mode says instead of results; never selected.
     Note,
-    /// The name over a row's actions; never selected.
+    /// The name over the conversations with someone; never selected.
     Heading,
-    /// One of a row's actions (→ or Tab).
-    Action,
-}
-
-/// What → or Tab offers on a row (`vox_core::palette::sources::RowAction`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum PaletteAction {
-    Open,
-    Chat,
+    /// A call row below the best match ("Call Anna Berg", "Join Call in Design review"): its conversation's call,
+    /// started or joined (`vox_core::palette::calls`).
     Call,
+    /// The same with the camera on ("Video Call Anna Berg", "Join with Video").
     VideoCall,
-    Details,
-    SearchHere,
-    ConversationsWith,
-    MessagesFrom,
-    /// A message found's: its conversation, opened at it (what Return does on it).
-    ShowInConversation,
-    /// A message found's: Reply Privately ([`Palette::private_reply`]).
-    ReplyPrivately,
-}
-
-impl From<FoundAction> for PaletteAction {
-    fn from(action: FoundAction) -> Self {
-        match action {
-            FoundAction::Show => PaletteAction::ShowInConversation,
-            FoundAction::ReplyPrivately => PaletteAction::ReplyPrivately,
-        }
-    }
-}
-
-impl From<RowAction> for PaletteAction {
-    fn from(action: RowAction) -> Self {
-        match action {
-            RowAction::Open => PaletteAction::Open,
-            RowAction::Chat => PaletteAction::Chat,
-            RowAction::Call => PaletteAction::Call,
-            RowAction::VideoCall => PaletteAction::VideoCall,
-            RowAction::Details => PaletteAction::Details,
-            RowAction::SearchHere => PaletteAction::SearchHere,
-            RowAction::ConversationsWith => PaletteAction::ConversationsWith,
-            RowAction::MessagesFrom => PaletteAction::MessagesFrom,
-        }
-    }
 }
 
 /// A row of Go To, as Swift draws it.
@@ -177,8 +139,8 @@ pub struct PaletteRow {
     pub timestamp: i64,
     /// "In a thread", for a thread's message.
     pub thread: Option<String>,
-    /// An action row's action.
-    pub action: Option<PaletteAction>,
+    /// Enter opens a list in Go To, in place: "›" at the row's end, and "opens a list" in what VoiceOver hears.
+    pub opens_list: bool,
     /// A message's link in Talk's web app, where the server gave one.
     pub link: Option<String>,
     /// The key of the account a conversation, a person or a message found is of (SPEC.md, "More than one
@@ -207,7 +169,7 @@ impl PaletteRow {
             excerpt_marks: Vec::new(),
             timestamp: 0,
             thread: None,
-            action: None,
+            opens_list: false,
             link: None,
             account: None,
         }
@@ -407,24 +369,6 @@ fn search_messages_title(term: &str) -> String {
     fill(tr("Search messages for “{term}”"), &[("term", &term)])
 }
 
-fn action_title(action: RowAction, name: &str) -> String {
-    match action {
-        // Translators: actions on a row of Go To (→ or Tab): open the conversation.
-        RowAction::Open => tr("Open").to_string(),
-        // Translators: actions on a person's row of Go To: write to them.
-        RowAction::Chat => tr("Chat").to_string(),
-        RowAction::Call => tr("Call").to_string(),
-        RowAction::VideoCall => tr("Video Call").to_string(),
-        RowAction::Details => tr("Details").to_string(),
-        // Translators: actions on a conversation's row of Go To: search its messages.
-        RowAction::SearchHere => tr("Search Messages Here").to_string(),
-        // Translators: actions on a person's row of Go To: the conversations both are in. {name} is theirs.
-        RowAction::ConversationsWith => fill(tr("Conversations with {name}"), &[("name", &name)]),
-        // Translators: actions on a person's row of Go To: search the messages they wrote. {name} is theirs.
-        RowAction::MessagesFrom => fill(tr("Messages from {name}"), &[("name", &name)]),
-    }
-}
-
 /// The store of what Go To learned, and the members seen, for the whole app: every window's palette and the
 /// sidebar's search share them. Kept on the [`Account`] object.
 pub(crate) struct PaletteShared {
@@ -537,6 +481,8 @@ struct Opened {
     rows: HashMap<String, ConversationRow>,
     /// The open conversation, left out of what shows before anything is typed.
     open: Option<String>,
+    /// The account is in a call: no call rows (`calls::with_call_rows`).
+    in_call: bool,
     now: SystemTime,
 }
 
@@ -591,8 +537,6 @@ struct Paging {
     pages: Vec<(String, Option<String>, bool)>,
     /// The messages shown, local and the server's: each once.
     shown: HashSet<(String, i64)>,
-    /// The messages shown, by their rows' ids, for their actions.
-    found: HashMap<String, Found>,
 }
 
 #[derive(Default)]
@@ -616,18 +560,26 @@ impl Palette {
         let entry = &hit.entry;
         let why = sources::why_line(hit);
         let target = Target::parse(&entry.id);
-        let conversation = opened.conversation(&entry.id);
+        // A call row's conversation is the one it calls.
+        let place = match &target {
+            Some(Target::Call { account, token, .. }) => conversation_id(account, token),
+            _ => entry.id.clone(),
+        };
+        let conversation = opened.conversation(&place);
         let kind = match (&target, entry.kind) {
             (Some(Target::Person { .. }), _) => PaletteRowKind::Person,
+            (Some(Target::Call { video: false, .. }), _) => PaletteRowKind::Call,
+            (Some(Target::Call { video: true, .. }), _) => PaletteRowKind::VideoCall,
             (_, Kind::Place) => PaletteRowKind::Conversation,
             (_, Kind::Command) => PaletteRowKind::Command,
             (_, Kind::Setting) => PaletteRowKind::Setting,
         };
         let detail = why.or_else(|| entry.detail.clone());
         let label = kind_label(&entry.id, entry.kind);
-        let row = conversation.and(opened.named(&entry.id)).and_then(|named| opened.rows.get(&named).cloned());
+        let row = conversation.and(opened.named(&place)).and_then(|named| opened.rows.get(&named).cloned());
         let presence = match (&target, &row) {
             (Some(Target::Person { account, user }), _) => vox_core::statuses::dot(locked(&self.account.palette.members).status_of(account, user)).map(Into::into),
+            (Some(Target::Call { .. }), _) => None,
             (_, Some(row)) => row.presence,
             _ => None,
         };
@@ -635,7 +587,7 @@ impl Palette {
         spoken.extend(presence.map(|presence| vox_core::statuses::Colour::from(presence).words().to_string()));
         spoken.push(label.clone());
         spoken.extend(detail.clone());
-        if let Some(conversation) = conversation {
+        if let Some(conversation) = conversation.filter(|_| !matches!(target, Some(Target::Call { .. }))) {
             if conversation.unread_messages > 0 {
                 spoken.push(vox_core::conversations::unread_words(conversation.unread_messages, conversation.unread_mention));
             }
@@ -646,6 +598,9 @@ impl Palette {
         }
         if let Some(key) = &entry.shortcut {
             spoken.push(key_in_words(key.clone()));
+        }
+        if entry.opens_list {
+            spoken.push(vox_core::palette::opens_a_list().to_string());
         }
         let user = match (&target, conversation) {
             (Some(Target::Person { user, .. }), _) => Some(user.clone()),
@@ -671,54 +626,13 @@ impl Palette {
             excerpt_marks: Vec::new(),
             timestamp: 0,
             thread: None,
-            action: None,
+            opens_list: entry.opens_list,
             link: None,
             account: match target {
-                Some(Target::Person { account, .. } | Target::Conversation { account, .. }) => Some(account),
+                Some(Target::Person { account, .. } | Target::Conversation { account, .. } | Target::Call { account, .. }) => Some(account),
                 _ => None,
             },
         }
-    }
-
-    /// A message found's actions (`messages::actions`): Show in Conversation, and Reply Privately where its
-    /// conversation's message menu offers it, under a heading with the reply bar's line for it ("Ben: Lunch?"),
-    /// whose picture is its author's (`detail`). A message of another account's conversation is weighed with that
-    /// account's session.
-    fn message_actions(&self, opened: Option<&Opened>, row: &PaletteRow, found: &Found) -> Vec<PaletteRow> {
-        let (account, _) = self.owner(&found.token);
-        let session = self.account_of(&account).and_then(|account| account.driver.session());
-        let here = opened
-            .and_then(|opened| opened.conversation_named(&found.token))
-            .zip(session.as_ref())
-            .map(|(conversation, session)| vox_core::allowed::Here::of(conversation, &session.capabilities(conversation)));
-        let own_user = session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default();
-        let actions = messages::actions(found, here.as_ref(), &own_user);
-        let title = vox_core::drafts::reply_label(&found.author, &found.excerpt);
-        let mut heading = PaletteRow::words(PaletteRowKind::Heading, title.clone(), false);
-        heading.spoken = fill(tr_n("Actions for {name}, {count} action", "Actions for {name}, {count} actions", actions.len() as u64), &[("name", &title), ("count", &actions.len())]);
-        heading.id = row.id.clone();
-        heading.detail = Some(found.author.clone());
-        heading.message_id = Some(found.message_id);
-        heading.user = found.author_id.clone();
-        heading.account = row.account.clone();
-        let mut rows = vec![heading];
-        for action in actions {
-            let title = match action {
-                // Translators: Go To's actions on a message found (→ or Tab): open its conversation at it.
-                FoundAction::Show => tr("Show in Conversation").to_string(),
-                FoundAction::ReplyPrivately => tr("Reply Privately").to_string(),
-            };
-            rows.push(PaletteRow {
-                id: row.id.clone(),
-                conversation: row.conversation.clone(),
-                message_id: Some(found.message_id),
-                link: found.link.clone(),
-                action: Some(action.into()),
-                account: row.account.clone(),
-                ..PaletteRow::words(PaletteRowKind::Action, title, true)
-            });
-        }
-        rows
     }
 
     /// A message found as a row; its token is the name Swift knows its conversation by (`crate::app`).
@@ -915,7 +829,8 @@ impl Palette {
             // Each account names its rows as Swift knows them (`Account::named`).
             rows.extend(other.rows(other_list.all()).into_iter().map(|row| (row.token.clone(), row)));
         }
-        state.opened = Some(Opened { account, places, users, commands, held, conversations, others, rows, open: context.open, now: SystemTime::now() });
+        let in_call = core_context.call.is_some();
+        state.opened = Some(Opened { account, places, users, commands, held, conversations, others, rows, open: context.open, in_call, now: SystemTime::now() });
         state.results = Results::default();
         state.paging = Paging::default();
     }
@@ -941,7 +856,8 @@ impl Palette {
                 let mut candidates: Vec<Candidate> = Vec::with_capacity(opened.places.len() + opened.commands.len());
                 candidates.extend(opened.places.iter().cloned());
                 candidates.extend(opened.commands.iter().cloned());
-                ranker.rank(&query, &candidates)
+                // The best match's calls below it (docs/palette.md, decision 10).
+                vox_core::palette::calls::with_call_rows(ranker.rank(&query, &candidates), store.store().learned(&query.key()), |id| opened.conversation(id), opened.in_call)
             }
         };
         let mut rows: Vec<PaletteRow> = hits.iter().map(|hit| self.row_for(opened, hit)).collect();
@@ -949,9 +865,8 @@ impl Palette {
             let term = text.trim().to_string();
             let mut row = PaletteRow::words(PaletteRowKind::SearchMessages, search_messages_title(&term), true);
             row.shortcut = commands::definition("search-messages").and_then(|definition| definition.mac).map(str::to_string);
-            if let Some(key) = &row.shortcut {
-                row.spoken = format!("{}, {}", row.title, key_in_words(key.clone()));
-            }
+            row.opens_list = true;
+            row.spoken = [Some(row.title.clone()), row.shortcut.clone().map(key_in_words), Some(vox_core::palette::opens_a_list().to_string())].into_iter().flatten().collect::<Vec<_>>().join(", ");
             rows.push(row);
         }
         let ask_server = !query.commands_only && query.pattern.key().chars().filter(|character| !character.is_whitespace()).count() >= 2;
@@ -1072,9 +987,7 @@ impl Palette {
                 if !state.paging.shown.insert(found.key()) {
                     continue;
                 }
-                let row = self.message_row(state.opened.as_ref(), &found);
-                state.paging.found.insert(row.id.clone(), found);
-                rows.push(row);
+                rows.push(self.message_row(state.opened.as_ref(), &found));
             }
         }
         let note = if !enough {
@@ -1178,9 +1091,6 @@ impl Palette {
         let has_more = state.paging.pages.iter().any(|(_, _, has_more)| *has_more);
         let added = messages::new_ones(found, &mut state.paging.shown);
         let rows: Vec<PaletteRow> = added.iter().map(|found| self.message_row(state.opened.as_ref(), found)).collect();
-        for (row, found) in rows.iter().zip(added) {
-            state.paging.found.insert(row.id.clone(), found);
-        }
         let note = if failed == asked_count && nothing_yet {
             // Translators: Go To's message mode when the server did not answer the search.
             Some(PaletteRow::words(PaletteRowKind::Note, tr("The server could not search messages").to_string(), false))
@@ -1203,55 +1113,31 @@ impl Palette {
         }
     }
 
-    /// ⌘⌫ on a row of the empty list: what was learned about it goes.
-    pub fn forget(&self, id: String) {
-        self.account.palette.change(|store| store.forget(&id));
+    /// The rows of a list shown in place (the conversations with someone) that match `text`, matched as Go To matches
+    /// names, their letters marked; all of them for no text.
+    pub fn narrow(&self, rows: Vec<PaletteRow>, text: String) -> Vec<PaletteRow> {
+        let pattern = Query::parse(&text).pattern;
+        if pattern.is_empty() {
+            return rows;
+        }
+        rows.into_iter()
+            .filter_map(|mut row| {
+                let matched = pattern.matches(&Candidate::new(vox_core::palette::quickpick::Entry::new(row.id.clone(), Kind::Place, row.title.clone())))?;
+                row.marks = marks(&row.title, &matched.highlights);
+                Some(row)
+            })
+            .collect()
     }
 
-    /// A row's actions (→ or Tab), under a heading with its name: a conversation's, or a person's for a one-to-one
-    /// and someone without one; none for commands.
-    pub fn actions(&self, row: PaletteRow) -> Vec<PaletteRow> {
+    /// The open conversation as a row (its name, its conversation's row and, on a one-to-one, the other person): whom
+    /// Search Messages Here, Conversations with and Messages from are for. None with none open.
+    pub fn open_row(&self) -> Option<PaletteRow> {
         let state = locked(&self.state);
-        if row.kind == PaletteRowKind::Message {
-            return state.paging.found.get(&row.id).map(|found| self.message_actions(state.opened.as_ref(), &row, found)).unwrap_or_default();
-        }
-        let Some(opened) = state.opened.as_ref() else { return Vec::new() };
-        let conversation = opened.conversation(&row.id);
-        let person = row.kind == PaletteRowKind::Person;
-        let actions = sources::row_actions(conversation, person);
-        if actions.is_empty() {
-            return Vec::new();
-        }
-        let mut heading = PaletteRow::words(PaletteRowKind::Heading, row.title.clone(), false);
-        // Translators: what a screen reader hears when a row's actions show in Go To. {name} is the row's.
-        heading.spoken = fill(tr_n("Actions for {name}, {count} action", "Actions for {name}, {count} actions", actions.len() as u64), &[("name", &row.title), ("count", &actions.len())]);
-        heading.id = row.id.clone();
-        heading.conversation = row.conversation.clone();
-        heading.user = row.user.clone();
-        heading.account = row.account.clone();
-        let mut rows = vec![heading];
-        for action in actions {
-            let title = action_title(action, &row.title);
-            rows.push(PaletteRow {
-                id: row.id.clone(),
-                conversation: row.conversation.clone(),
-                user: row.user.clone(),
-                action: Some(action.into()),
-                account: row.account.clone(),
-                ..PaletteRow::words(PaletteRowKind::Action, title, true)
-            });
-        }
-        rows
-    }
-
-    /// Reply Privately's start on a message found (`PaletteAction::ReplyPrivately` on its row's id): the author's
-    /// one-to-one is opened or made, and the reply started there, as the message menu's does. None where it is not
-    /// a message shown, or its author is not a user.
-    pub fn private_reply(&self, id: String) -> Option<crate::timeline::PrivateReplyStart> {
-        let reply = locked(&self.state).paging.found.get(&id)?.private_reply()?;
-        // The quote names the conversation on its own server: its token, without the account Swift's name adds.
-        let from = self.owner(&reply.from).1;
-        Some(crate::timeline::PrivateReplyStart { author: reply.author, message_id: reply.message_id, from, label: reply.label })
+        let opened = state.opened.as_ref()?;
+        let (account, token) = self.owner(opened.open.as_ref()?);
+        let id = conversation_id(&account, &token);
+        let entry = sources::conversation_entry(&account, opened.conversation(&id)?, &[]);
+        Some(self.row_for(opened, &Hit { entry: Arc::new(entry), matched: None, learned: false }))
     }
 
     /// Conversations with someone of account `account` (the primary where none is given), at once: their one-to-one
@@ -1261,7 +1147,8 @@ impl Palette {
         let state = locked(&self.state);
         let Some(opened) = state.opened.as_ref() else { return Vec::new() };
         let account = account.unwrap_or_else(|| opened.account.clone());
-        let mut heading = PaletteRow::words(PaletteRowKind::Heading, action_title(RowAction::ConversationsWith, &name), false);
+        // Translators: the heading of Go To's list of the conversations both are in. {name} is the other person's.
+        let mut heading = PaletteRow::words(PaletteRowKind::Heading, fill(tr("Conversations with {name}"), &[("name", &name)]), false);
         heading.user = Some(user.clone());
         heading.account = Some(account.clone());
         let members = locked(&self.account.palette.members);

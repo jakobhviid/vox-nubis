@@ -52,7 +52,7 @@ The palette is called **Go To** (Go To… in menus) where a person sees it, the 
 8. The name is "Go To".
 9. Raise Hand on the Mac: ⇧⌘Y.
 
-**Decided by the maintainer** on Go To against its rules (2026-12-27), for section 4, "Actions on a picked row":
+**Decided by the maintainer** on Go To against its rules (2026-12-27), for section 4, "Enter on a row":
 
 10. **A person's and a conversation's rows keep Enter opening the conversation** (a person's one-to-one, or the
     empty composer): in a chat app that is the act people want most (rule 3). Their other actions leave → and Tab:
@@ -286,7 +286,7 @@ only" or "Linux only" where the other app has no such entry. Names follow each p
 | Archive, Unarchive | in | none / ⌃⌘A | a conversation is open and may be archived | Common |
 | Copy Link | in | none / none | a conversation is open | Common, two clicks otherwise |
 | Open in Browser | in | none / none | a conversation is open | Two clicks otherwise |
-| Open in New Window | in, Mac only | ⌘ + Return on the row too | a conversation is open | Mac's conversation windows |
+| Open in New Window | in, Mac only | none | a conversation is open | Mac's conversation windows |
 | Attach File… | in | Ctrl+O / ⇧⌘A | the composer can send files | Common verb, button hidden from keyboard users |
 | New Poll… | in | none / none | a group where polls are allowed | Two clicks |
 | New Thread… | in | none / none | the server has threads and the person may write | Two clicks; dim with the lobby's words in the lobby |
@@ -400,41 +400,34 @@ reordering conversations) or a count changing do not move rows while it is open;
 **The last row** of the main list, whenever text is typed, is "Search messages for "budget"". It is last on purpose,
 even after server people, so its place is learned.
 
-### Actions on a picked row
+### Enter on a row
 
 - **Enter** does the row's one thing, always the same kind of thing: a place opens, a command runs, a setting's page
-  opens. On a person, Enter opens the one-to-one, or, where there is none, an empty composer for them (the row says
-  "New Conversation"): the conversation is made with the first message sent, never from the list.
-- **→** (only with the caret at the end of the text and nothing selected) or **Tab** (caught on the entry, as the
-  mention popover does) shows the row's actions in the same window, the row's name at the top. ← or Shift+Tab, or
-  Escape, goes back to the list with the text and selection kept. Screen readers hear "Actions for Anna Berg, 5
-  actions".
-- **⌘ + Return** on the Mac opens a conversation in a new window; Linux has no such key.
-- The palette closes after Enter, except where the action opens another list in it (Conversations with Anna, message
-  mode).
-
-| Row | Actions, about five at most |
-|---|---|
-| Conversation | Open, Call, Video Call, Details, Search Messages Here, and on the Mac Open in New Window |
-| Person | Chat, Call, Video Call, Conversations with Anna, Messages from Anna |
-| Message found (message mode) | Show in Conversation (what Enter does), and Reply Privately where the message menu offers it |
-| Command, setting | None; Enter only |
-
-A one-to-one's row is the person's, so it offers the person's actions (Chat opening the one-to-one); Call and Video
-Call show only where a call can start, so someone without a one-to-one has neither.
+  opens, a message found opens in its conversation. On a person, Enter opens the one-to-one, or, where there is none,
+  an empty composer for them (the row says "New Conversation"): the conversation is made with the first message sent,
+  never from the list. No other key acts on a row (rule 1).
+- **The best match's calls** (decision 10): below the first person or conversation, when it matches well (the whole
+  name, the start of the name, the initials, or a pick learned for the text), two rows: "Call Anna Berg" and "Video
+  Call Anna Berg", or "Join Call in Design review" and "Join with Video" (the conversation's name as its second line)
+  while a call is on. Only where a call can start (`allowed::call`), so none for a person found on the server with no
+  one-to-one, a read-only conversation, one behind its lobby or a note to self; none while the account is in a call,
+  as Start Call is not offered. They learn as any row does: a call row learned for the text goes first, its partner
+  staying below the conversation. Rows that come late (people from the server) go below them, never between
+  (`palette::calls`).
+- **The open conversation's commands:** Conversation Details, Search Messages Here ›, Open in New Window (the Mac),
+  and on a one-to-one Conversations with Anna › and Messages from Anna ›. On the Mac they are also items of the
+  Conversation menu, under Search Messages.
+- The palette closes after Enter, except on a row marked "›", which opens its list in the same place (Conversations
+  with Anna, Search Messages Here, Messages from Anna, Search Messages): Escape, or Backspace in the empty field, goes
+  back to the list it came from, with its text and highlight.
 
 "Search Messages Here" and "Messages from Anna" open message mode narrowed to the conversation or the author, the
 filter shown as a chip in the entry (the Mac sidebar's In: and From: tokens), removed with Backspace at the start. A
-filter is never typed as a prefix.
+filter is never typed as a prefix. "Conversations with Anna" empties the field and lists the conversations Anna is in
+(the server's answer coming in below the ones known), and typing narrows that list.
 
-**Forgetting one row:** ⌘⌫ / Ctrl+Delete on a row in the empty list (what shows before typing) removes it from there
-and from what was learned about it, as VS Code's "Remove from Recently Used" does. A plain Backspace never forgets.
-
-**Against the rules** (section 2): → and Tab, ⌘ + Return and ⌘⌫ / Ctrl+Delete are keys not on the screen (rule 1),
-and the rows that open a list in place (Conversations with Anna, Search Messages Here) carry no "›" (rule 2).
-They go as decided (decisions 10 and 11, at the top): forgetting one row goes, Forget in Privacy staying; → and Tab
-give way to call rows below the best match and commands on the open conversation; ⌘ + Return goes (ROADMAP.md, "Go
-To against its rules").
+A message found opens on Enter; its menu in the conversation has Reply Privately and the rest. Forgetting is the Forget
+button in Privacy (below); no key forgets one row.
 
 ### Message mode
 
@@ -719,8 +712,8 @@ in particular):
   `searchable`.
 - **VoiceOver:** the card is modal for VoiceOver (`.accessibilityAddTraits(.isModal)`) while it shows. Each row is one
   element ("Design review, conversation, 3 unread, Command K" for a command's key in words), the selected row has the
-  selected trait, and changes are told with `AccessibilityNotification.Announcement` at low priority. Actions on a row
-  are also its VoiceOver custom actions. The HIG's VoiceOver page asks for grouping rows into one item and announcing
+  selected trait, and changes are told with `AccessibilityNotification.Announcement` at low priority. A row marked "›"
+  is heard with "opens a list". The HIG's VoiceOver page asks for grouping rows into one item and announcing
   changes, and says nothing about focus. Heard on the test VM (VoiceOver's caption panel): the field by its name as
   the card opens, the selected row as the arrows move it ("Search messages for "des", Shift Command K"), and the list
   with nothing matched.
@@ -730,8 +723,7 @@ the bridge's `Palette`, the card in each window (⌘K, ⇧⌘K, ⌥⌘F where no
 with `check.py` holding the menus to it, the sidebar's field on the engine, writing to someone with no one-to-one,
 ⌃1 to ⌃3 and ⌘L, typing in the timeline going to the composer and Escape back to it. The card is 600 points at its
 widest, over the timeline's bubbles in both appearances on macOS 27; over the pin bar and the jump button's glass not
-looked at yet. Settings rows wait for the Mac's Settings (M3, step 9), Go to Details (⌃4) for the details (step 8);
-the call's commands and a row's Call, Video Call and Details for their steps (they open the conversation meanwhile).
+looked at yet. Settings rows wait for the Mac's Settings (M3, step 9), Go to Details (⌃4) for the details (step 8).
 
 ### Both
 
@@ -781,12 +773,10 @@ the call's commands and a row's Call, Video Call and Details for their steps (th
 - Screen readers: VoiceOver's and Orca's own single-key navigation take keys before the app does, so they are not
   affected.
 
-### → and Tab in the palette's entry
+### Tab in the palette's entry
 
-- **→** moves the caret while there is text after it, and opens the selected row's actions only with the caret at the
-  end and nothing selected, so editing is never interrupted.
-- **Tab** is caught on the entry and opens the actions; it does not move the focus out of the palette, which has
-  nowhere else to go. Shift+Tab or ← goes back. With no row selected, Tab does nothing.
+**Tab** is caught on the entry and does nothing: the palette has nowhere else for the focus to go, and no key but
+Enter acts on a row (rule 1).
 
 ### Raise Hand's new key on the Mac
 
@@ -857,8 +847,9 @@ Each step is testable on its own and leaves both apps working.
 7. **Settings rows on Linux:** the settings source, opening the page with the row highlighted.
 8. **Message mode on Linux:** Ctrl+Shift+K and the last row, local then the server, Ctrl+Shift+F quietly; `search.rs`'s
    dialog replaced. Against the lab's Nextcloud.
-9. **Actions, confirmation and Forget on Linux:** → and Tab, the action lists, Conversations with Anna, the filters in
-   message mode, destructive commands through their dialogs, the Forget button in Privacy.
+9. **Lists in place, confirmation and Forget on Linux:** the best match's calls, the open conversation's commands with
+   "›", Conversations with Anna, the filters in message mode, destructive commands through their dialogs, the Forget
+   button in Privacy.
 10. **The bridge:** `Palette` in `vox-bridge`, its records and cancellable calls, tested on Linux with the rest of the
     workspace.
 11. **The palette on the Mac:** ⌘K replaces Go to Conversation's sheet with the glass card; commands from the table

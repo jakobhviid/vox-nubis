@@ -1,4 +1,4 @@
-//! Writing to someone without a one-to-one, from Go To (docs/palette.md, "Actions on a picked row"; the maintainer's
+//! Writing to someone without a one-to-one, from Go To (docs/palette.md, "Enter on a row"; the maintainer's
 //! decision): an empty composer for them where a conversation would be. Nothing is made on the server until the first
 //! message is sent: then the one-to-one is made (or found, as Talk answers the one there is), opened, and the message
 //! sent in it.

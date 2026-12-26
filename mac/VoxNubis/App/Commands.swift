@@ -277,6 +277,16 @@ struct ListCommands: Commands {
             }
             .menuKey("search-messages")
             .disabled(!signedIn)
+            // The open conversation's: its messages, and on a one-to-one the other person's conversations and
+            // messages, each opening Go To on that list (docs/palette.md, decision 10).
+            Button(MenuCommand.title("search-here")) { commands?.run("search-here") }
+                .disabled(!signedIn || commands?.row == nil)
+            if let row = commands?.row, row.kind == .oneToOne {
+                Button(MenuCommand.title("conversations-with").replacingOccurrences(of: "{name}", with: row.name)) { commands?.run("conversations-with") }
+                    .disabled(!signedIn)
+                Button(MenuCommand.title("messages-from").replacingOccurrences(of: "{name}", with: row.name)) { commands?.run("messages-from") }
+                    .disabled(!signedIn)
+            }
             favoritesMenu
             Divider()
             conversationItems
