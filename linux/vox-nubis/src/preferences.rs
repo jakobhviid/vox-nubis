@@ -10,7 +10,6 @@
 //! cannot drift apart (`every_row_is_in_the_catalog_and_back`). `show_row` opens the window at one: its page, scrolled
 //! to it, focused and lit for two seconds.
 
-use vox_core::talk_api::IntentTicket;
 use crate::window::Window;
 use adw::prelude::*;
 use gtk::glib;
@@ -499,9 +498,9 @@ fn archived_group(window: &Rc<Window>) -> adw::PreferencesGroup {
                     settings.unarchive_chosen.push(account);
                     let _ = window.store.save_settings(&settings);
                 }
-                let client = session.client.clone();
+                let app = window.driver.app();
                 let shown = shown.clone();
-                crate::tasks::run(async move { client.set_talk_setting(&IntentTicket::person(), TalkSetting::Unarchive(choice)).await }, glib::clone!(
+                crate::tasks::run(async move { app.set_talk_setting(person(), TalkSetting::Unarchive(choice), None).await.result() }, glib::clone!(
                     #[weak]
                     window,
                     #[weak]
@@ -1073,9 +1072,11 @@ fn talk_privacy(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
             #[weak]
             window,
             move |row| {
-                let Some(session) = window.session() else { return };
-                let (client, shared) = (session.client.clone(), row.is_active());
-                crate::tasks::run(async move { client.set_talk_setting(&IntentTicket::person(), setting(!shared)).await }, glib::clone!(
+                if window.session().is_none() {
+                    return;
+                }
+                let (app, shared) = (window.driver.app(), row.is_active());
+                crate::tasks::run(async move { app.set_talk_setting(person(), setting(!shared), None).await.result() }, glib::clone!(
                     #[weak]
                     window,
                     #[weak]
@@ -1094,6 +1095,11 @@ fn talk_privacy(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
         group.add(&row);
     }
     any.then_some(group)
+}
+
+/// A setting the person changed here, as the store's intents say who asked.
+fn person() -> vox_core::store::Origin {
+    vox_core::store::Origin::Person(vox_core::store::Gesture::Menu)
 }
 
 #[cfg(test)]

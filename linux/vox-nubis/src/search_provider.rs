@@ -288,7 +288,7 @@ fn krunner_match(window: &Rc<Window>, hit: &Hit, position: usize) -> Option<(Str
     let properties = glib::VariantDict::new(None);
     let session = window.session()?;
     if let Some(Target::Conversation { token, .. }) = system::target(hit.id(), &session.account.key()) {
-        if let Some(description) = window.driver.conversation(&token).and_then(|conversation| system::description(&conversation, &session.account.user_id)) {
+        if let Some(description) = window.driver.conversation(&token).and_then(|conversation| system::description(&conversation, &window.driver.own())) {
             properties.insert("subtext", description.as_str());
         }
     }
@@ -314,7 +314,7 @@ fn meta(window: &Rc<Window>, id: &str) -> Option<glib::VariantDict> {
         Target::Conversation { token, .. } => {
             let conversation = window.driver.conversation(&token)?;
             dict.insert("name", conversation.display_name.as_str());
-            if let Some(description) = system::description(&conversation, &session.account.user_id) {
+            if let Some(description) = system::description(&conversation, &window.driver.own()) {
                 dict.insert("description", description.as_str());
             }
             match window.loaded_avatar(&conversation).and_then(|texture| gio::BytesIcon::new(&texture.save_to_png_bytes()).serialize()) {

@@ -53,10 +53,10 @@ struct HeldThread {
 }
 
 impl Held {
-    /// From a snapshot's items, for the account `own_user`; `newest`, the timeline's newest message as the server gave
+    /// From a snapshot's items, for the account whose messages `own` names; `newest`, the timeline's newest message as the server gave
     /// it (`Timeline::read_marker`), none before the server gave anything (a cached view).
-    pub fn of(items: &[Item], own_user: &str, newest: Option<i64>) -> Self {
-        let counts = |message: &talk_api::chat::Message| message.actor_id != own_user && !message.is_system();
+    pub fn of(items: &[Item], own: &crate::store::identities::Own, newest: Option<i64>) -> Self {
+        let counts = |message: &talk_api::chat::Message| !own.is_mine(message) && !message.is_system();
         let mut held = Held { newest, ..Held::default() };
         for item in items {
             match item {
@@ -527,7 +527,7 @@ mod tests {
     fn opened(items: &[Item]) -> Reads {
         let mut reads = Reads::default();
         assert!(reads.open("t", 12));
-        reads.held("t", Held::of(items, "bob", Some(15)));
+        reads.held("t", Held::of(items, &crate::store::identities::Own::user("bob"), Some(15)));
         reads
     }
 
@@ -607,7 +607,7 @@ mod tests {
         assert!(!reads.rose("t", marker));
         assert_eq!(reads.replies("t"), 1, "closed, still new");
         assert!(reads.open("t", marker));
-        reads.held("t", Held::of(&items, "bob", Some(15)));
+        reads.held("t", Held::of(&items, &crate::store::identities::Own::user("bob"), Some(15)));
         assert_eq!(reads.reading("t").threads.len(), 1, "reopened, still new");
     }
 
@@ -630,7 +630,7 @@ mod tests {
         assert!(!restarted.rose("t", 14), "its own marker, kept");
         // Seen at last: nothing is kept any more.
         assert!(restarted.open("t", 14));
-        restarted.held("t", Held::of(&items, "bob", Some(15)));
+        restarted.held("t", Held::of(&items, &crate::store::identities::Own::user("bob"), Some(15)));
         assert!(restarted.saw("t", 10, &["t10"], false));
         assert!(restarted.kept().is_empty());
     }
@@ -711,7 +711,7 @@ mod tests {
         let items = timeline_with_a_thread(false);
         let mut reads = Reads::default();
         reads.open("t", 12);
-        reads.held("t", Held::of(&items, "bob", None));
+        reads.held("t", Held::of(&items, &crate::store::identities::Own::user("bob"), None));
         reads.saw("t", 14, &["m14"], true);
         assert_eq!(reads.to_send("t"), None, "a cached view");
         assert!(!reads.saw("u", 1, &[], true), "not open");

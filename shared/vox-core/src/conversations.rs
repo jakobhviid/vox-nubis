@@ -62,7 +62,7 @@ impl SortOrder {
 /// ([`last_message_is_call`]), as an emoji is drawn only where the system has an emoji font. A sensitive conversation
 /// shows none: Talk leaves its last message out of the list, and the open one's row, which follows its timeline
 /// ([`follow_timeline`]), must not put it back.
-pub fn last_message_preview(conversation: &Conversation, own_user: &str) -> String {
+pub fn last_message_preview(conversation: &Conversation, own: &crate::store::identities::Own) -> String {
     use talk_api::conversations::ConversationType;
     if conversation.is_sensitive {
         return String::new();
@@ -75,7 +75,7 @@ pub fn last_message_preview(conversation: &Conversation, own_user: &str) -> Stri
     let text = talk_api::rich::plain_text(&message.message, &message.message_parameters);
     // A Markdown message without its marks: "## Settings" is "Settings", as a reply's quote shows it.
     let text = one_line(if message.markdown { crate::text::markdown_plain(&text) } else { text });
-    if message.actor_id == own_user && message.actor_type == talk_api::chat::ActorType::Users {
+    if own.is_mine(message) {
         // Translators: the conversation list's preview of one's own last message. {text} is the message.
         fill(tr("You: {text}"), &[("text", &text)])
     } else if conversation.kind == ConversationType::OneToOne || message.actor_display_name.is_empty() {
@@ -96,14 +96,14 @@ pub struct RowPreview {
 }
 
 impl RowPreview {
-    pub fn new(conversation: &Conversation, own_user: &str, draft: Option<&crate::drafts::Draft>) -> Self {
+    pub fn new(conversation: &Conversation, own: &crate::store::identities::Own, draft: Option<&crate::drafts::Draft>) -> Self {
         match draft.filter(|draft| !draft.text.trim().is_empty()) {
             // Mentions by name, as the timeline shows them, where the draft kept their names.
             Some(draft) => {
                 let text = crate::composer::readable_text(&crate::composer::parts_of(&draft.text, &draft.mentions));
                 Self { draft: true, text: text.split_whitespace().collect::<Vec<_>>().join(" ") }
             }
-            None => Self { draft: false, text: last_message_preview(conversation, own_user) },
+            None => Self { draft: false, text: last_message_preview(conversation, own) },
         }
     }
 
@@ -478,16 +478,8 @@ impl ConversationList {
     fn sorted_by(&self, archived: bool, order: SortOrder, manual: &[String]) -> Vec<&Conversation> {
         let mut list: Vec<&Conversation> = self.by_token.values().filter(|conversation| conversation.is_archived == archived).collect();
         let place = |conversation: &Conversation| manual.iter().position(|token| *token == conversation.token);
-        let by_name = |left: &&Conversation, right: &&Conversation| left.display_name.to_lowercase().cmp(&right.display_name.to_lowercase());
         list.sort_by(|left, right| {
             let then = match order {
-                SortOrder::LatestActivity => right.last_activity.cmp(&left.last_activity),
-                SortOrder::OldestActivity => left.last_activity.cmp(&right.last_activity),
-                SortOrder::Name => by_name(left, right),
-                SortOrder::UnreadFirst => (right.unread_messages > 0)
-                    .cmp(&(left.unread_messages > 0))
-                    .then(right.unread_mention.cmp(&left.unread_mention))
-                    .then(right.last_activity.cmp(&left.last_activity)),
                 // Those not placed yet (new ones) first, newest first, so a new conversation is not buried.
                 SortOrder::Manual => match (place(left), place(right)) {
                     (Some(left), Some(right)) => left.cmp(&right),
@@ -495,6 +487,7 @@ impl ConversationList {
                     (Some(_), None) => std::cmp::Ordering::Greater,
                     (None, None) => right.last_activity.cmp(&left.last_activity),
                 },
+                order => compare(order, left, right),
             };
             right.is_favorite.cmp(&left.is_favorite).then(then).then_with(|| by_name(left, right))
         });
@@ -505,6 +498,25 @@ impl ConversationList {
     pub fn unread_total(&self) -> u32 {
         self.by_token.values().filter(|conversation| !conversation.is_archived).map(|conversation| conversation.unread_messages).sum()
     }
+}
+
+/// Two conversations in `order` (any but [`SortOrder::Manual`], which is each account's own), favourites first, then
+/// by name: how the list orders them, and how the merged list of several accounts interleaves theirs
+/// (`store::views::rows`).
+pub fn compare(order: SortOrder, left: &Conversation, right: &Conversation) -> std::cmp::Ordering {
+    let then = match order {
+        SortOrder::LatestActivity | SortOrder::Manual => right.last_activity.cmp(&left.last_activity),
+        SortOrder::OldestActivity => left.last_activity.cmp(&right.last_activity),
+        SortOrder::Name => by_name(left, right),
+        SortOrder::UnreadFirst => {
+            (right.unread_messages > 0).cmp(&(left.unread_messages > 0)).then(right.unread_mention.cmp(&left.unread_mention)).then(right.last_activity.cmp(&left.last_activity))
+        }
+    };
+    right.is_favorite.cmp(&left.is_favorite).then(then).then_with(|| by_name(left, right))
+}
+
+fn by_name(left: &Conversation, right: &Conversation) -> std::cmp::Ordering {
+    left.display_name.to_lowercase().cmp(&right.display_name.to_lowercase())
 }
 
 #[cfg(test)]
@@ -604,14 +616,14 @@ mod tests {
             "timestamp": 10, "message": "the notes", "messageType": "comment", "systemMessage": ""
         })).unwrap());
         let draft = crate::drafts::Draft { text: "can you\n check".into(), ..Default::default() };
-        let shown = RowPreview::new(&conversation, "alice", Some(&draft));
+        let shown = RowPreview::new(&conversation, &crate::store::identities::Own::user("alice"), Some(&draft));
         assert_eq!(shown, RowPreview { draft: true, text: "can you check".into() });
         assert_eq!(shown.spoken(), "Draft: can you check");
         let mentioning = crate::drafts::Draft { text: "Hi @alice".into(), mentions: vec![crate::drafts::DraftMention { text: "@alice".into(), name: "Alice".into() }], ..Default::default() };
-        assert_eq!(RowPreview::new(&conversation, "alice", Some(&mentioning)).spoken(), "Draft: Hi @Alice", "a mention by name");
+        assert_eq!(RowPreview::new(&conversation, &crate::store::identities::Own::user("alice"), Some(&mentioning)).spoken(), "Draft: Hi @Alice", "a mention by name");
         let replying = crate::drafts::Draft { text: " ".into(), reply_to: Some(5), reply_label: None, reply_from: None, mentions: Vec::new() };
-        assert_eq!(RowPreview::new(&conversation, "alice", Some(&replying)), RowPreview { draft: false, text: "Bob: the notes".into() });
-        assert_eq!(RowPreview::new(&conversation, "alice", None).spoken(), "Bob: the notes");
+        assert_eq!(RowPreview::new(&conversation, &crate::store::identities::Own::user("alice"), Some(&replying)), RowPreview { draft: false, text: "Bob: the notes".into() });
+        assert_eq!(RowPreview::new(&conversation, &crate::store::identities::Own::user("alice"), None).spoken(), "Bob: the notes");
     }
 
     #[test]
@@ -668,11 +680,11 @@ mod tests {
             "message": text, "messageParameters": {"user1": {"type": "user", "id": "alice", "name": "Alice"}},
             "systemMessage": system, "messageType": if system.is_empty() { "comment" } else { "system" }
         });
-        assert_eq!(last_message_preview(&with(message("bob", "Bob", "Hello\nthere", ""), 2), "alice"), "Bob: Hello there");
-        assert_eq!(last_message_preview(&with(message("alice", "Alice", "Mine", ""), 2), "alice"), "You: Mine");
-        assert_eq!(last_message_preview(&with(message("bob", "Bob", "Hi", ""), 1), "alice"), "Hi");
+        assert_eq!(last_message_preview(&with(message("bob", "Bob", "Hello\nthere", ""), 2), &crate::store::identities::Own::user("alice")), "Bob: Hello there");
+        assert_eq!(last_message_preview(&with(message("alice", "Alice", "Mine", ""), 2), &crate::store::identities::Own::user("alice")), "You: Mine");
+        assert_eq!(last_message_preview(&with(message("bob", "Bob", "Hi", ""), 1), &crate::store::identities::Own::user("alice")), "Hi");
         let call = with(message("bob", "Bob", "Call with {user1} ended", "call_ended"), 2);
-        assert_eq!(last_message_preview(&call, "alice"), "Call with Alice ended");
+        assert_eq!(last_message_preview(&call, &crate::store::identities::Own::user("alice")), "Call with Alice ended");
         assert!(last_message_is_call(&call));
         assert_eq!(header_subtitle(false, false, true, "Away"), "Away");
         assert_eq!(header_subtitle(true, false, true, "Away"), "In a call");
@@ -682,13 +694,13 @@ mod tests {
         assert_eq!(header_subtitle(true, true, false, "4 people"), "Archived · In a call · 4 people");
         assert_eq!(header_subtitle(false, true, false, ""), "Archived");
         assert!(!last_message_is_call(&with(message("bob", "Bob", "Hi", ""), 2)));
-        assert_eq!(last_message_preview(&with(message("bob", "Bob", "{user1} joined", "user_added"), 2), "alice"), "Alice joined");
+        assert_eq!(last_message_preview(&with(message("bob", "Bob", "{user1} joined", "user_added"), 2), &crate::store::identities::Own::user("alice")), "Alice joined");
         let mut markdown = message("bob", "Bob", "## ⚙️ Manage settings\n\n* **Edit** the [info](https://x.example)", "");
         markdown["markdown"] = serde_json::json!(true);
-        assert_eq!(last_message_preview(&with(markdown, 2), "alice"), "Bob: ⚙️ Manage settings Edit the info");
+        assert_eq!(last_message_preview(&with(markdown, 2), &crate::store::identities::Own::user("alice")), "Bob: ⚙️ Manage settings Edit the info");
         let mut sensitive = with(message("bob", "Bob", "Secret", ""), 2);
         sensitive.is_sensitive = true;
-        assert_eq!(last_message_preview(&sensitive, "alice"), "");
+        assert_eq!(last_message_preview(&sensitive, &crate::store::identities::Own::user("alice")), "");
     }
 
     #[test]

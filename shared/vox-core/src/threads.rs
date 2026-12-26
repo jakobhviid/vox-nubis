@@ -77,8 +77,8 @@ pub fn new_title(title: &str, current: &str) -> Option<String> {
 
 /// Whether the account wrote the thread's first message, as the server gave it: false where that message is gone,
 /// and only owners and moderators may rename the thread.
-pub fn own_first(info: &ThreadInfo, own_user: &str) -> bool {
-    info.first.as_ref().is_some_and(|first| first.actor_type == talk_api::chat::ActorType::Users && first.actor_id == own_user && !first.is_deleted())
+pub fn own_first(info: &ThreadInfo, own: &crate::store::identities::Own) -> bool {
+    info.first.as_ref().is_some_and(|first| own.is_account(first) && !first.is_deleted())
 }
 
 /// The first message of a new thread, where it may be started ([`start_refusal`]).
@@ -159,8 +159,8 @@ impl Seen {
     }
 
     /// The thread's replies held that are new: after what was seen of it, from someone else.
-    pub fn unread<'a>(&self, root: i64, replies: impl IntoIterator<Item = &'a Message>, own_user: &str) -> u32 {
-        crate::timeline::count_unread(replies, self.seen(root), own_user) as u32
+    pub fn unread<'a>(&self, root: i64, replies: impl IntoIterator<Item = &'a Message>, own: &crate::store::identities::Own) -> u32 {
+        crate::timeline::count_unread(replies, self.seen(root), own) as u32
     }
 }
 
@@ -356,9 +356,9 @@ mod tests {
         assert_eq!(new_title(" Budget ", "Budget"), None, "the same title");
         assert_eq!(new_title(" ", "Budget"), None);
         let mut first = info(10, "Budget", 50);
-        assert!(!own_first(&first, "alice"), "the first message is gone");
+        assert!(!own_first(&first, &crate::store::identities::Own::user("alice")), "the first message is gone");
         first.first = Some(message(10, 10, 0, "", None));
-        assert!(own_first(&first, "bob") && !own_first(&first, "alice"));
+        assert!(own_first(&first, &crate::store::identities::Own::user("bob")) && !own_first(&first, &crate::store::identities::Own::user("alice")));
     }
 
     #[test]

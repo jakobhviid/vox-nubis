@@ -363,8 +363,8 @@ pub struct QuotedPlace {
 }
 
 /// Reply Privately's start on `message`, where `here` offers it.
-fn private_reply_start(here: &vox_core::allowed::Here, message: &talk_api::chat::Message, own_user: &str, now: i64) -> Option<PrivateReplyStart> {
-    let own = message.actor_type == talk_api::chat::ActorType::Users && message.actor_id == own_user;
+fn private_reply_start(here: &vox_core::allowed::Here, message: &talk_api::chat::Message, own: &vox_core::store::identities::Own, now: i64) -> Option<PrivateReplyStart> {
+    let own = own.is_account(message);
     if !here.message(message, own, now).reply_privately {
         return None;
     }
@@ -527,7 +527,8 @@ pub(crate) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub(crate) struct Inner {
     listener: Arc<dyn TimelineListener>,
     pub(crate) shown: Mutex<Shown>,
-    pub(crate) own_user: String,
+    /// Whose messages are one's own (`vox_core::store::identities`), as the conversation opened.
+    pub(crate) own: vox_core::store::identities::Own,
     pub(crate) token: String,
     pub(crate) account: AccountDriver,
     pub(crate) session: Session,
@@ -553,6 +554,11 @@ pub(crate) struct Inner {
 }
 
 impl Inner {
+    /// What the person may do in the conversation now, asked of the store by its key (`AccountDriver::here`).
+    pub(crate) fn here(&self) -> Option<vox_core::allowed::Here> {
+        self.account.key(&self.token).and_then(|key| self.account.here(&key))
+    }
+
     pub(crate) fn tell(&self, event: TimelineEvent) {
         self.listener.event(event);
     }
@@ -588,7 +594,7 @@ impl Inner {
         // The read state is the store's, one for every view of the conversation (`vox_core::store::read`): what was
         // seen of the threads, the jump button's count, the threads with new replies.
         let reading = self.account.reading(&self.token);
-        let context = rows::Layout { own_user: &self.own_user, unread_from: shown.unread_from, day: &day, lone_picture: &lone_picture, seen_threads: &reading.seen };
+        let context = rows::Layout { own: &self.own, unread_from: shown.unread_from, day: &day, lone_picture: &lone_picture, seen_threads: &reading.seen };
         let laid = rows::layout(&shown.items, &context);
         let old: Vec<(String, u64)> = shown.rows.iter().map(|(_, key, fingerprint)| (key.clone(), *fingerprint)).collect();
         let new: Vec<(String, u64)> = laid.iter().map(|row| (row.key.clone(), row.fingerprint)).collect();
@@ -675,7 +681,7 @@ impl Inner {
                     last_time: thread.last.as_ref().map(|(_, time)| *time),
                     open: thread.open,
                     not_shown: thread.not_shown,
-                    own: thread.root_actor == self.own_user,
+                    own: self.own.is_user(&thread.root_actor),
                     unread: thread.unread,
                     unread_line,
                     label,
@@ -695,7 +701,7 @@ impl Inner {
             .filter_map(|segment| match segment {
                 Segment::Text(text) => Some(TextPart::Text { text }),
                 Segment::Mention(mention) => {
-                    let me = mention.kind == MentionKind::Everyone || (mention.kind == MentionKind::User && mention.id == self.own_user);
+                    let me = mention.kind == MentionKind::Everyone || (mention.kind == MentionKind::User && self.own.is_user(&mention.id));
                     Some(TextPart::Mention { name: mention.name, me })
                 }
                 // Files show as cards and pictures below the text; a poll as its card.
@@ -772,7 +778,7 @@ impl Inner {
     /// New messages from others, said once a burst has gathered (`vox_core::arrivals::GATHER`), as Linux's view does.
     fn hold_arrivals(self: &Arc<Self>, shown: &Shown, cached: bool) {
         let saying = self.saying.load(Ordering::Relaxed);
-        let first = locked(&self.arrivals).hold(held_messages(&shown.items), &self.own_user, cached, saying, shows_as_picture);
+        let first = locked(&self.arrivals).hold(held_messages(&shown.items), &self.own, cached, saying, shows_as_picture);
         if first {
             let inner = Arc::clone(self);
             runtime().spawn(async move {
@@ -1110,7 +1116,7 @@ impl Account {
         let inner = Arc::new(Inner {
             listener,
             shown: Mutex::new(shown_rows),
-            own_user: session.account.user_id.clone(),
+            own: self.driver.own(),
             token: token.clone(),
             account: self.driver.clone(),
             session: session.clone(),
@@ -1221,11 +1227,10 @@ impl Conversation {
     /// [`Conversation::start_private_reply`] there. None where it is not offered (`MessageActions`' rule) or the message
     /// is not held.
     pub fn private_reply(&self, id: i64) -> Option<PrivateReplyStart> {
-        let conversation = self.inner.account.conversation(&self.inner.token)?;
-        let here = vox_core::allowed::Here::of(&conversation, &self.inner.session.capabilities(&conversation));
+        let here = self.inner.here()?;
         let shown = locked(&self.inner.shown);
         let message = held_messages(&shown.items).find(|message| message.id == id)?;
-        private_reply_start(&here, message, &self.inner.own_user, vox_core::now_seconds())
+        private_reply_start(&here, message, &self.inner.own, vox_core::now_seconds())
     }
 
     /// Where choosing the quote on message `id` goes when it is in another conversation: a private reply's quote opens
@@ -1400,14 +1405,13 @@ impl Conversation {
     /// What the person may do to a message now (`vox_core::allowed`), for its menu: asked as the menu opens, so it
     /// follows the conversation's permissions as they change. Nothing for a message not held.
     pub fn actions(&self, id: i64) -> MessageActions {
-        let Some(conversation) = self.inner.account.conversation(&self.inner.token) else { return MessageActions::default() };
-        let here = vox_core::allowed::Here::of(&conversation, &self.inner.session.capabilities(&conversation));
+        let Some(here) = self.inner.here() else { return MessageActions::default() };
         let shown = locked(&self.inner.shown);
         let Some(message) = held_messages(&shown.items).find(|message| message.id == id) else { return MessageActions::default() };
-        let own = message.actor_type == talk_api::chat::ActorType::Users && message.actor_id == self.inner.own_user;
+        let own = self.inner.own.is_account(message);
         let mut actions = MessageActions::from(here.message(message, own, vox_core::now_seconds()));
         // As Linux's menu: on others' messages, where the server keeps a read marker.
-        actions.mark_unread = vox_core::timeline::offers_unread_from_here(message, &self.inner.own_user) && self.inner.session.talk().has("chat-read-marker");
+        actions.mark_unread = vox_core::timeline::offers_unread_from_here(message, &self.inner.own) && self.inner.session.talk().has("chat-read-marker");
         actions
     }
 
@@ -1433,7 +1437,7 @@ impl Conversation {
                 }
             };
             let reactors = reactions.0.get(&emoji).cloned().unwrap_or_default();
-            Ok(vox_core::reactions::names(&reactors, &inner.own_user))
+            Ok(vox_core::reactions::names(&reactors, &inner.own))
         })
         .await
     }
@@ -1514,6 +1518,7 @@ pub(crate) fn sanitized(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vox_core::store::identities::Own;
 
     /// Swift is woken once for the changes before its take, which lays them out as one diff: the newest snapshot's
     /// cache mark, a gap filled by any; the next change wakes it again.
@@ -1593,10 +1598,10 @@ mod tests {
 
     #[test]
     fn reply_privately_starts_on_another_users_group_message() {
-        let start = private_reply_start(&here(2), &message("ben"), "ann", 2).unwrap();
+        let start = private_reply_start(&here(2), &message("ben"), &Own::user("ann"), 2).unwrap();
         assert_eq!(start, PrivateReplyStart { author: "ben".into(), message_id: 7143, from: "group".into(), label: "Ben: Lunch?".into() });
-        assert!(private_reply_start(&here(2), &message("ann"), "ann", 2).is_none(), "not on one's own message");
-        assert!(private_reply_start(&here(1), &message("ben"), "ann", 2).is_none(), "not in a one-to-one");
+        assert!(private_reply_start(&here(2), &message("ann"), &Own::user("ann"), 2).is_none(), "not on one's own message");
+        assert!(private_reply_start(&here(1), &message("ben"), &Own::user("ann"), 2).is_none(), "not in a one-to-one");
     }
 
     #[test]

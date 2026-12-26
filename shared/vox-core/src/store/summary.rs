@@ -10,6 +10,7 @@
 //! The Archived filter's badge is not here: it follows a list view's filter and Count Every Unread
 //! ([`crate::store::views::rows`]), and two views may differ.
 
+use super::keys::{AccountKey, ConversationKey};
 use crate::conversations::{alerts, ConversationList};
 use crate::sidebar::row_token;
 
@@ -64,6 +65,42 @@ pub fn badge(ringing: bool, in_call: bool, unread: bool) -> Badge {
     } else {
         Badge::None
     }
+}
+
+/// The summary over the accounts the list's filter keeps (`list_filter::Accounts`, docs/store.md 9): what the Dock's
+/// and the top bar's count and the menus show with more than one account. One account's is its own summary.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppSummary {
+    /// The accounts' counts added: their conversations are their own.
+    pub unread_conversations: usize,
+    /// The newest conversation counted, on whichever account.
+    pub first_unread: Option<ConversationKey>,
+    pub badge: Badge,
+}
+
+/// One account's part of the [`AppSummary`]: its summary, and when its newest counted conversation was last active.
+#[derive(Clone, Debug)]
+pub struct Part {
+    pub account: AccountKey,
+    pub summary: AccountSummary,
+    pub newest: Option<i64>,
+    pub ringing: bool,
+}
+
+/// The accounts' summaries merged, in the order they signed in (the first wins a tie for the newest). `in_call`:
+/// this client is in a call, on any account.
+pub fn merged(parts: &[Part], in_call: bool) -> AppSummary {
+    let unread_conversations = parts.iter().map(|part| part.summary.unread_conversations).sum();
+    let mut first: Option<(&Part, i64)> = None;
+    for part in parts.iter().filter(|part| part.summary.first_unread.is_some()) {
+        let newest = part.newest.unwrap_or(i64::MIN);
+        if first.is_none_or(|(_, best)| newest > best) {
+            first = Some((part, newest));
+        }
+    }
+    let first_unread = first.and_then(|(part, _)| part.summary.first_unread.as_ref().map(|token| part.account.conversation(token.as_str())));
+    let ringing = parts.iter().any(|part| part.ringing);
+    AppSummary { unread_conversations, first_unread, badge: badge(ringing, in_call, unread_conversations > 0) }
 }
 
 #[cfg(test)]
@@ -154,7 +191,7 @@ mod tests {
             assert_eq!(summary(&shown, false, false).unread_conversations, 2, "{show:?}: Bob and the archived one-to-one, whatever shows");
         }
         let badge = |list: &ConversationList, show: Show, count_all: bool| {
-            let rows = rows(list, &ListView { show, count_all, ..ListView::default() }, &[]);
+            let rows = rows(&[(AccountKey::from_kept("ann@cloud.example.com"), list)], &ListView { show, count_all, ..ListView::default() }, &[]);
             (rows.archived_badge, rows.archived_attention)
         };
         assert_eq!(badge(&shown, Show::All, false), (1, true), "what needs the person");
@@ -169,5 +206,26 @@ mod tests {
         let shown = list(changed);
         let summary = summary(&shown, false, false);
         assert_eq!((summary.unread_conversations, summary.first_unread.as_deref()), (2, Some("old-bob")), "the group and the archived one-to-one");
+    }
+
+    #[test]
+    fn the_summary_of_two_accounts_adds_their_counts_and_follows_the_filter() {
+        let work = AccountKey::from_kept("ann@work.example.com");
+        let home = AccountKey::from_kept("ann@home.example.org");
+        let at_work = list(vec![conversation("bob", 1, 10, 3, false, 0), conversation("design", 2, 40, 1, true, 0)]);
+        let at_home = list(vec![conversation("mum", 1, 30, 1, false, 0)]);
+        let part = |account: &AccountKey, list: &ConversationList, ringing: bool| {
+            let summary = summary(list, ringing, false);
+            let newest = summary.first_unread.as_deref().and_then(|token| list.get(token)).map(|conversation| conversation.last_activity);
+            Part { account: account.clone(), summary, newest, ringing }
+        };
+        let both = merged(&[part(&work, &at_work, false), part(&home, &at_home, false)], false);
+        assert_eq!(both.unread_conversations, 3);
+        assert_eq!(both.first_unread, Some(work.conversation("design")), "the newest of either");
+        assert_eq!(both.badge, Badge::Unread);
+        let home_alone = merged(&[part(&home, &at_home, false)], false);
+        assert_eq!((home_alone.unread_conversations, home_alone.first_unread), (1, Some(home.conversation("mum"))), "the filter on home alone");
+        assert_eq!(merged(&[part(&work, &at_work, false), part(&home, &at_home, true)], false).badge, Badge::Ringing, "a ring on either");
+        assert_eq!(merged(&[], true), AppSummary { unread_conversations: 0, first_unread: None, badge: Badge::InCall });
     }
 }

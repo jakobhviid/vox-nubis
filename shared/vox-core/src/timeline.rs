@@ -543,8 +543,8 @@ impl Timeline {
 
     /// How many messages after `after` someone else wrote: what the person has not seen yet. One's own messages and
     /// system messages do not count.
-    pub fn unread_after(&self, after: i64, own_user: &str) -> usize {
-        count_unread(self.messages.values(), after, own_user)
+    pub fn unread_after(&self, after: i64, own: &crate::store::identities::Own) -> usize {
+        count_unread(self.messages.values(), after, own)
     }
 
     /// An older page (newest first), above the oldest run; the newest messages when the timeline holds none. `limit`
@@ -819,15 +819,15 @@ impl Timeline {
 }
 
 /// [`Timeline::unread_after`] over messages as an app holds them.
-pub fn count_unread<'a>(messages: impl IntoIterator<Item = &'a Message>, after: i64, own_user: &str) -> usize {
-    messages.into_iter().filter(|message| message.id > after && message.actor_id != own_user && !message.is_system()).count()
+pub fn count_unread<'a>(messages: impl IntoIterator<Item = &'a Message>, after: i64, own: &crate::store::identities::Own) -> usize {
+    messages.into_iter().filter(|message| message.id > after && !own.is_mine(message) && !message.is_system()).count()
 }
 
 /// Whether Mark Unread from Here is offered on a message: one someone else wrote, not deleted. One's own messages
 /// never count as unread in the app, so the "New Messages" line, which goes before the first message from someone
 /// else, could not stand on one; a system message or a deleted one is not counted by Talk either.
-pub fn offers_unread_from_here(message: &Message, own_user: &str) -> bool {
-    message.actor_id != own_user && !message.is_system() && !message.is_deleted()
+pub fn offers_unread_from_here(message: &Message, own: &crate::store::identities::Own) -> bool {
+    !own.is_mine(message) && !message.is_system() && !message.is_deleted()
 }
 
 /// What the person has seen of a conversation, and what the server was told (PRINCIPLES.md, 2): the marker moves
@@ -1099,26 +1099,26 @@ pub(crate) mod tests {
         let mut theirs = message(30, "c");
         theirs.actor_id = "bob".into();
         timeline.apply_new(page(vec![message(10, "a"), message(20, "b"), theirs.clone()], None));
-        let held = crate::store::read::Held::of(&crate::rows::items_of(&timeline), "alice", timeline.read_to());
+        let held = crate::store::read::Held::of(&crate::rows::items_of(&timeline), &crate::store::identities::Own::user("alice"), timeline.read_to());
         assert_eq!(held.marker_before(30), Some(20));
         // The oldest loaded: the id below it, as Talk counts by id.
         assert_eq!(held.marker_before(10), Some(9));
         assert_eq!(held.marker_before(25), None);
         // Offered on others' messages only, not deleted ones or system messages.
-        assert!(offers_unread_from_here(&theirs, "alice"));
-        assert!(!offers_unread_from_here(&message(20, "b"), "alice"));
+        assert!(offers_unread_from_here(&theirs, &crate::store::identities::Own::user("alice")));
+        assert!(!offers_unread_from_here(&message(20, "b"), &crate::store::identities::Own::user("alice")));
         let mut deleted = theirs.clone();
         deleted.message_type = talk_api::chat::MessageType::CommentDeleted;
-        assert!(!offers_unread_from_here(&deleted, "alice"));
+        assert!(!offers_unread_from_here(&deleted, &crate::store::identities::Own::user("alice")));
         let mut joined = system(40, "user_added", None);
         joined.actor_id = "bob".into();
-        assert!(!offers_unread_from_here(&joined, "alice"));
+        assert!(!offers_unread_from_here(&joined, &crate::store::identities::Own::user("alice")));
     }
 
     #[test]
     fn the_marker_sent_is_what_was_seen() {
         let mut timeline = Timeline::new();
-        let held = |timeline: &Timeline| crate::store::read::Held::of(&crate::rows::items_of(timeline), "alice", timeline.read_to());
+        let held = |timeline: &Timeline| crate::store::read::Held::of(&crate::rows::items_of(timeline), &crate::store::identities::Own::user("alice"), timeline.read_to());
         assert_eq!(held(&timeline).marker_for(5), None);
         let mut others = message(30, "c");
         others.actor_id = "bob".into();
@@ -1128,8 +1128,8 @@ pub(crate) mod tests {
         assert_eq!(held(&timeline).marker_for(20), Some(20));
         assert_eq!(held(&timeline).marker_for(30), Some(40));
         // Only others' messages count as unread.
-        assert_eq!(timeline.unread_after(10, "alice"), 1);
-        assert_eq!(timeline.unread_after(30, "alice"), 0);
+        assert_eq!(timeline.unread_after(10, &crate::store::identities::Own::user("alice")), 1);
+        assert_eq!(timeline.unread_after(30, &crate::store::identities::Own::user("alice")), 0);
     }
 
     pub(crate) fn message(id: i64, text: &str) -> Message {
@@ -1521,7 +1521,7 @@ pub(crate) mod tests {
         timeline.apply_message(message(61, "mine"));
         assert_eq!(timeline.newest_seen(), Some(60));
         assert_eq!(timeline.read_marker(), Some(61));
-        assert_eq!(crate::store::read::Held::of(&crate::rows::items_of(&timeline), "alice", timeline.read_to()).marker_for(61), Some(61));
+        assert_eq!(crate::store::read::Held::of(&crate::rows::items_of(&timeline), &crate::store::identities::Own::user("alice"), timeline.read_to()).marker_for(61), Some(61));
         // Hidden messages seen while waiting (a reaction) move it on too.
         timeline.apply_new(page(vec![], Some(63)));
         assert_eq!(timeline.read_marker(), Some(63));

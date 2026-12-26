@@ -23,7 +23,7 @@
 //!   message in the chat ([`call_start`]), a few seconds at most, so a ring names the caller however the list came;
 //!   not found, the ring is told without a name.
 
-use talk_api::chat::{ActorType, Message};
+use talk_api::chat::Message;
 use talk_api::conversations::Conversation;
 use talk_api::ringing::Ringing;
 
@@ -50,7 +50,7 @@ pub enum Quiet {
 /// found ([`call_start`]); `state`, the server's answer where asked (`notification-state`); and `account_acted`,
 /// whether the chat shows the account started, joined or left this call ([`stopped_by_the_account`]), which a stop
 /// needs before it counts as "in it elsewhere". Unknown is no reason to hold a call back.
-pub fn ring_decision(conversation: &Conversation, own_user: &str, start: Option<&Message>, state: Option<Ringing>, account_acted: bool) -> Result<(), Quiet> {
+pub fn ring_decision(conversation: &Conversation, own: &crate::store::identities::Own, start: Option<&Message>, state: Option<Ringing>, account_acted: bool) -> Result<(), Quiet> {
     if conversation.notification_calls == 0 {
         return Err(Quiet::CallsOff);
     }
@@ -61,7 +61,7 @@ pub fn ring_decision(conversation: &Conversation, own_user: &str, start: Option<
         return Err(Quiet::InCallHere);
     }
     if let Some(start) = start {
-        if start.actor_type == ActorType::Users && start.actor_id == own_user {
+        if own.is_account(start) {
             return Err(Quiet::StartedByAccount);
         }
         if start.silent {
@@ -101,12 +101,11 @@ pub fn call_start(messages: &[Message], call_start_time: i64) -> Option<&Message
 /// a session the account left behind in an earlier call (the app killed in it) still counts as in a call, until Talk
 /// drops it, minutes on; that session wrote nothing in this call, so the ring goes on ([module docs](self)). Where
 /// the newest messages do not reach back to the call's start, it cannot be told, and the stop is believed.
-pub fn stopped_by_the_account(messages: &[Message], user_id: &str, call_start_time: i64) -> bool {
+pub fn stopped_by_the_account(messages: &[Message], own: &crate::store::identities::Own, call_start_time: i64) -> bool {
     let reaches_the_start = messages.iter().any(|message| message.timestamp <= call_start_time);
     !reaches_the_start
         || messages.iter().any(|message| {
-            message.actor_type == ActorType::Users
-                && message.actor_id == user_id
+            own.is_account(message)
                 && matches!(message.system_message.as_str(), "call_started" | "call_joined" | "call_left")
                 && message.timestamp + 1 >= call_start_time
         })
@@ -137,16 +136,16 @@ mod tests {
         let earlier = [message(9, "call_ended", "Ben", 60), message(8, "call_joined", "Ann", 41), message(7, "call_started", "Ben", 40)];
         let mut chat = vec![message(11, "call_started", "Ben", 100), message(10, "", "Ben", 70)];
         chat.extend(earlier.iter().cloned());
-        assert!(!stopped_by_the_account(&chat, "ann", 100), "a session left behind in the earlier call");
+        assert!(!stopped_by_the_account(&chat, &crate::store::identities::Own::user("ann"), 100), "a session left behind in the earlier call");
         let mut joined = vec![message(12, "call_joined", "Ann", 104)];
         joined.extend(chat.iter().cloned());
-        assert!(stopped_by_the_account(&joined, "ann", 100), "answered on another device");
+        assert!(stopped_by_the_account(&joined, &crate::store::identities::Own::user("ann"), 100), "answered on another device");
         let mut left = vec![message(13, "call_left", "Ann", 110)];
         left.extend(joined[1..].iter().cloned());
-        assert!(stopped_by_the_account(&left, "ann", 100), "answered there and left again");
+        assert!(stopped_by_the_account(&left, &crate::store::identities::Own::user("ann"), 100), "answered there and left again");
         let busy = [message(30, "", "Ben", 120), message(29, "", "Cy", 119)];
-        assert!(stopped_by_the_account(&busy, "ann", 100), "the newest messages do not reach the call's start");
-        assert!(!stopped_by_the_account(&chat[..1], "ann", 100), "the call's start alone reaches it");
+        assert!(stopped_by_the_account(&busy, &crate::store::identities::Own::user("ann"), 100), "the newest messages do not reach the call's start");
+        assert!(!stopped_by_the_account(&chat[..1], &crate::store::identities::Own::user("ann"), 100), "the call's start alone reaches it");
     }
 
     #[test]

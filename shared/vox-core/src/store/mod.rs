@@ -21,7 +21,9 @@
 //! - [`notifications`]: the account's notifications, which alert, which are withdrawn and which a read settles.
 //! - [`calls`]: each conversation's ring for its current call, from noticed to over, the missed calls, and the call
 //!   manager: this client's call and its leaves, call waiting and Hold.
-//! - [`app`]: the app's store above the accounts, which holds the call manager.
+//! - [`app`]: the app's store above the accounts: every account's driver by its key, the call manager, whose messages
+//!   are one's own, the merged list and summary, and the intents for all accounts.
+//! - [`identities`]: whose message is one's own, from one's actors on every account signed in.
 //! - [`summary`]: the account's summary (stage 4a): the Dock's and the top bar's count, the menu bar item's badge.
 //! - [`views`]: the list's view (the filter, the order, the search, the selected row), its rows and their diffs.
 //! - [`feed`]: a view delivered as a wake, then a take of what changed.
@@ -36,6 +38,7 @@ pub mod calls;
 pub mod clock;
 pub mod disk;
 pub mod feed;
+pub mod identities;
 pub mod intents;
 pub mod keys;
 pub mod notifications;

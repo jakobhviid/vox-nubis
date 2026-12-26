@@ -26,6 +26,7 @@
 //! ([`can_end_for_everyone`]) and a missed call's words ([`Announcement::missed_title`]). How the call window lays
 //! out its tiles is [`crate::call_layout`]'s.
 
+use crate::store::{AccountKey, ConversationKey};
 use talk_api::chat::ActorType;
 use talk_api::conversations::{Conversation, ConversationType};
 use crate::i18n::{fill, tr, tr_n};
@@ -68,7 +69,7 @@ pub enum Start {
     Present(Generation),
     /// A new call, with its generation. `replaces` is the call this client had (in this conversation or another)
     /// with the phase it was in: hung up, and its window closed.
-    Begin { generation: Generation, replaces: Option<(String, Generation, Phase)> },
+    Begin { generation: Generation, replaces: Option<(ConversationKey, Generation, Phase)> },
 }
 
 /// What a conversation's call buttons show.
@@ -95,7 +96,7 @@ pub struct Reconcile {
 
 #[derive(Clone, Debug)]
 struct Own {
-    token: String,
+    key: ConversationKey,
     generation: Generation,
     phase: Phase,
     /// The account's request clock when the call came up: lists that left later know of it.
@@ -104,7 +105,7 @@ struct Own {
 
 #[derive(Clone, Debug)]
 struct Leave {
-    token: String,
+    key: ConversationKey,
     generation: Generation,
     /// Unconfirmed: failed or missed its deadline, and not being tried now.
     unconfirmed: bool,
@@ -165,8 +166,8 @@ pub struct CallControls {
 pub struct Held(Own);
 
 impl Held {
-    pub fn token(&self) -> &str {
-        &self.0.token
+    pub fn key(&self) -> &ConversationKey {
+        &self.0.key
     }
 
     pub fn generation(&self) -> Generation {
@@ -175,18 +176,19 @@ impl Held {
 }
 
 impl CallControls {
-    /// Starting a call in `token` (the header's buttons, an incoming call's Join, a breakout room's move).
-    /// `before_joining`: the person chooses how to join first ([`crate::call_basics::shows_sheet`]).
-    pub fn start(&mut self, token: &str, before_joining: bool) -> Start {
+    /// Starting a call in conversation `key` (the header's buttons, an incoming call's Join, a breakout room's move),
+    /// whichever account it is on. `before_joining`: the person chooses how to join first
+    /// ([`crate::call_basics::shows_sheet`]).
+    pub fn start(&mut self, key: &ConversationKey, before_joining: bool) -> Start {
         if let Some(own) = &self.own {
-            if own.token == token && own.phase.is_active() {
+            if own.key == *key && own.phase.is_active() {
                 return Start::Present(own.generation);
             }
         }
-        let replaces = self.own.take().map(|own| (own.token, own.generation, own.phase));
+        let replaces = self.own.take().map(|own| (own.key, own.generation, own.phase));
         self.last_generation += 1;
         let generation = self.last_generation;
-        self.own = Some(Own { token: token.to_string(), generation, phase: if before_joining { Phase::BeforeJoining } else { Phase::Joining }, joined_at: None });
+        self.own = Some(Own { key: key.clone(), generation, phase: if before_joining { Phase::BeforeJoining } else { Phase::Joining }, joined_at: None });
         Start::Begin { generation, replaces }
     }
 
@@ -219,12 +221,13 @@ impl CallControls {
         }
     }
 
-    /// A list that left at `sent` came, saying whether a conversation has a call (`None`: not in it). When it left
-    /// after this client's call came up and says that conversation has no call, the call is over here: its
-    /// generation is returned, and the controls go back as [`CallControls::ended`] does.
-    pub fn list_answered(&mut self, sent: Clock, has_call: impl Fn(&str) -> Option<bool>) -> Option<Generation> {
-        let own = self.own.as_ref().filter(|own| own.phase == Phase::InCall)?;
-        if sent <= own.joined_at? || has_call(&own.token) != Some(false) {
+    /// A list of `account`'s that left at `sent` (on that account's clock) came, saying whether a conversation has a
+    /// call (`None`: not in it). When the call is on that account, the list left after this client's call came up
+    /// and says that conversation has no call, the call is over here: its generation is returned, and the controls go
+    /// back as [`CallControls::ended`] does. Another account's list says nothing of it: its clock is not this call's.
+    pub fn list_answered(&mut self, account: &AccountKey, sent: Clock, has_call: impl Fn(&str) -> Option<bool>) -> Option<Generation> {
+        let own = self.own.as_ref().filter(|own| own.phase == Phase::InCall && own.key.account == *account)?;
+        if sent <= own.joined_at? || has_call(&own.key.token) != Some(false) {
             return None;
         }
         let generation = own.generation;
@@ -262,22 +265,22 @@ impl CallControls {
         self.own.take().map(|own| own.phase)
     }
 
-    /// The person hung up the call in `token` (the header's Leave, Quit): as [`CallControls::hang_up`], for
+    /// The person hung up the call in `key` (the header's Leave, Quit): as [`CallControls::hang_up`], for
     /// whichever generation is current there.
-    pub fn hang_up_in(&mut self, token: &str) -> Option<(Generation, Phase)> {
-        let generation = self.own.as_ref().filter(|own| own.token == token)?.generation;
+    pub fn hang_up_in(&mut self, key: &ConversationKey) -> Option<(Generation, Phase)> {
+        let generation = self.own.as_ref().filter(|own| own.key == *key)?.generation;
         self.hang_up(generation).map(|phase| (generation, phase))
     }
 
-    /// A leave of the call of `generation` in `token` went to the server; `over_hpb`: the call's signaling was the
+    /// A leave of the call of `generation` in `key` went to the server; `over_hpb`: the call's signaling was the
     /// HPB.
-    pub fn leaving(&mut self, generation: Generation, token: &str, over_hpb: bool) {
+    pub fn leaving(&mut self, generation: Generation, key: &ConversationKey, over_hpb: bool) {
         match self.leaves.iter_mut().find(|leave| leave.generation == generation) {
             Some(leave) => {
                 leave.unconfirmed = false;
                 leave.attempts += 1;
             }
-            None => self.leaves.push(Leave { token: token.to_string(), generation, unconfirmed: false, attempts: 1, over_hpb, told: false, session: None }),
+            None => self.leaves.push(Leave { key: key.clone(), generation, unconfirmed: false, attempts: 1, over_hpb, told: false, session: None }),
         }
     }
 
@@ -289,10 +292,10 @@ impl CallControls {
         }
     }
 
-    /// The sessions this client left in `token`'s call whose leave the server has not confirmed: Talk still counts
+    /// The sessions this client left in `key`'s call whose leave the server has not confirmed: Talk still counts
     /// them among the call's participants, so the call bar leaves them out ([`call_count`]).
-    pub fn sessions_left_behind(&self, token: &str) -> Vec<String> {
-        self.leaves.iter().filter(|leave| leave.token == token).filter_map(|leave| leave.session.clone()).collect()
+    pub fn sessions_left_behind(&self, key: &ConversationKey) -> Vec<String> {
+        self.leaves.iter().filter(|leave| leave.key == *key).filter_map(|leave| leave.session.clone()).collect()
     }
 
     /// The server confirmed the leave (or no longer knows the session, which is as good).
@@ -315,20 +318,21 @@ impl CallControls {
     }
 
     /// The leaves not yet confirmed (in flight or unconfirmed), by generation and conversation.
-    pub fn pending_leaves(&self) -> Vec<(Generation, &str)> {
-        self.leaves.iter().map(|leave| (leave.generation, leave.token.as_str())).collect()
+    pub fn pending_leaves(&self) -> Vec<(Generation, &ConversationKey)> {
+        self.leaves.iter().map(|leave| (leave.generation, &leave.key)).collect()
     }
 
-    /// At a refresh of the conversation list: `has_call` says whether a conversation has a call (`None`: not in
-    /// the list). An unconfirmed leave where a call is still on is tried again (in flight once more); where there
-    /// is none, or no conversation, there is nothing left to leave.
-    pub fn reconcile(&mut self, has_call: impl Fn(&str) -> Option<bool>) -> Reconcile {
+    /// At a refresh of `account`'s conversation list: `has_call` says whether a conversation has a call (`None`:
+    /// not in the list). An unconfirmed leave of that account's where a call is still on is tried again (in flight
+    /// once more); where there is none, or no conversation, there is nothing left to leave. Other accounts' leaves
+    /// wait for their own lists.
+    pub fn reconcile(&mut self, account: &AccountKey, has_call: impl Fn(&str) -> Option<bool>) -> Reconcile {
         let mut outcome = Reconcile::default();
         self.leaves.retain_mut(|leave| {
-            if !leave.unconfirmed {
+            if !leave.unconfirmed || leave.key.account != *account {
                 return true;
             }
-            if has_call(&leave.token) == Some(true) {
+            if has_call(&leave.key.token) == Some(true) {
                 leave.unconfirmed = false;
                 leave.attempts += 1;
                 outcome.retry.push(leave.generation);
@@ -356,25 +360,114 @@ impl CallControls {
         Ok(self.own.replace(held.0).map(Held))
     }
 
-    /// This client's call: its conversation, generation and phase.
-    pub fn current(&self) -> Option<(&str, Generation, Phase)> {
-        self.own.as_ref().map(|own| (own.token.as_str(), own.generation, own.phase))
+    /// This client's call, whichever account it is on: its conversation, generation and phase.
+    pub fn current(&self) -> Option<(&ConversationKey, Generation, Phase)> {
+        self.own.as_ref().map(|own| (&own.key, own.generation, own.phase))
     }
 
-    /// Whether this client is in `token`'s call or on the way in.
-    pub fn in_call(&self, token: &str) -> bool {
-        self.own.as_ref().is_some_and(|own| own.token == token && own.phase.is_active())
+    /// Whether this client is in `key`'s call or on the way in.
+    pub fn in_call(&self, key: &ConversationKey) -> bool {
+        self.own.as_ref().is_some_and(|own| own.key == *key && own.phase.is_active())
     }
 
-    /// What `token`'s call buttons show: this client's own call first, then what the conversation list says
+    /// What `key`'s call buttons show: this client's own call first, then what the conversation list says
     /// (`has_call`, `can_start`).
-    pub fn buttons(&self, token: &str, has_call: bool, can_start: bool) -> Buttons {
-        match self.own.as_ref().filter(|own| own.token == token).map(|own| own.phase) {
+    pub fn buttons(&self, key: &ConversationKey, has_call: bool, can_start: bool) -> Buttons {
+        match self.own.as_ref().filter(|own| own.key == *key).map(|own| own.phase) {
             Some(Phase::BeforeJoining | Phase::Joining) => Buttons::Joining,
             Some(Phase::InCall) => Buttons::InCall,
             Some(Phase::Failed) | None if has_call => Buttons::Join,
             Some(Phase::Failed) | None => Buttons::Start { enabled: can_start },
         }
+    }
+}
+
+/// This client's calls as one account's views ask them, by that account's tokens: the app's controls
+/// ([`CallControls`], keyed by [`ConversationKey`] across accounts) seen from one account
+/// (`AccountDriver::calls`). One call at a time still holds across accounts: starting a call here hangs up one on
+/// another account ([`Start::Begin`]'s `replaces`), and [`AccountCalls::busy`] says a call is on anywhere.
+pub struct AccountCalls<'a> {
+    controls: &'a mut CallControls,
+    account: AccountKey,
+}
+
+impl<'a> AccountCalls<'a> {
+    pub fn new(controls: &'a mut CallControls, account: AccountKey) -> Self {
+        Self { controls, account }
+    }
+
+    fn key(&self, token: &str) -> ConversationKey {
+        self.account.conversation(token)
+    }
+
+    /// [`CallControls::start`] in this account's conversation `token`.
+    pub fn start(&mut self, token: &str, before_joining: bool) -> Start {
+        let key = self.key(token);
+        self.controls.start(&key, before_joining)
+    }
+
+    pub fn ready(&mut self, generation: Generation) -> bool {
+        self.controls.ready(generation)
+    }
+
+    pub fn joined(&mut self, generation: Generation, now: Clock) -> bool {
+        self.controls.joined(generation, now)
+    }
+
+    pub fn failed(&mut self, generation: Generation) -> bool {
+        self.controls.failed(generation)
+    }
+
+    pub fn ended(&mut self, generation: Generation) -> bool {
+        self.controls.ended(generation)
+    }
+
+    pub fn hang_up(&mut self, generation: Generation) -> Option<Phase> {
+        self.controls.hang_up(generation)
+    }
+
+    pub fn hang_up_in(&mut self, token: &str) -> Option<(Generation, Phase)> {
+        let key = self.key(token);
+        self.controls.hang_up_in(&key)
+    }
+
+    pub fn leaving(&mut self, generation: Generation, token: &str, over_hpb: bool) {
+        let key = self.key(token);
+        self.controls.leaving(generation, &key, over_hpb);
+    }
+
+    pub fn left_behind(&mut self, generation: Generation, session: String) {
+        self.controls.left_behind(generation, session);
+    }
+
+    pub fn sessions_left_behind(&self, token: &str) -> Vec<String> {
+        self.controls.sessions_left_behind(&self.key(token))
+    }
+
+    pub fn left(&mut self, generation: Generation) {
+        self.controls.left(generation);
+    }
+
+    pub fn leave_failed(&mut self, generation: Generation, failure: LeaveFailure) -> Option<&'static str> {
+        self.controls.leave_failed(generation, failure)
+    }
+
+    /// This client's call where it is on this account: its token, generation and phase.
+    pub fn current(&self) -> Option<(&str, Generation, Phase)> {
+        self.controls.current().filter(|(key, _, _)| key.account == self.account).map(|(key, generation, phase)| (key.token.as_str(), generation, phase))
+    }
+
+    /// Whether this client has a call, on any account (one call at a time across accounts).
+    pub fn busy(&self) -> bool {
+        self.controls.current().is_some()
+    }
+
+    pub fn in_call(&self, token: &str) -> bool {
+        self.controls.in_call(&self.key(token))
+    }
+
+    pub fn buttons(&self, token: &str, has_call: bool, can_start: bool) -> Buttons {
+        self.controls.buttons(&self.key(token), has_call, can_start)
     }
 }
 
@@ -485,9 +578,9 @@ pub struct CallCount {
 /// ([`CallControls::sessions_left_behind`]) are. A leave the server did not confirm (offline, a server error) leaves
 /// this client's session in Talk's list until it times out or a later leave goes through; it is neither counted nor
 /// "another device".
-pub fn call_count(peers: &[talk_api::signaling::CallPeer], left_behind: &[String], own_user: &str) -> CallCount {
+pub fn call_count(peers: &[talk_api::signaling::CallPeer], left_behind: &[String], own: &crate::store::identities::Own) -> CallCount {
     let (left, others): (Vec<_>, Vec<_>) = peers.iter().partition(|peer| left_behind.contains(&peer.session_id));
-    let is_account = |peer: &&talk_api::signaling::CallPeer| peer.actor_type == "users" && peer.actor_id == own_user;
+    let is_account = |peer: &&talk_api::signaling::CallPeer| own.is_account_actor(&peer.actor_type, &peer.actor_id);
     let elsewhere = others.iter().any(is_account);
     let people = people_in_call(others.iter().filter(|peer| !is_account(peer)).map(|peer| (peer.actor_type.as_str(), peer.actor_id.as_str())));
     CallCount { people, elsewhere, only_left_behind: !left.is_empty() && others.is_empty() }
@@ -562,6 +655,14 @@ mod tests {
 
     use super::*;
 
+    fn account() -> AccountKey {
+        AccountKey::from_kept("ann@cloud.example.com")
+    }
+
+    fn key(token: &str) -> ConversationKey {
+        account().conversation(token)
+    }
+
     fn conversation(kind: u8, participant_type: u8, last_message: serde_json::Value) -> Conversation {
         serde_json::from_value(serde_json::json!({
             "id": 1, "token": "t", "type": kind, "displayName": "Design review", "participantType": participant_type,
@@ -617,7 +718,7 @@ mod tests {
     }
 
     fn begin(controls: &mut CallControls, token: &str) -> Generation {
-        match controls.start(token, false) {
+        match controls.start(&key(token), false) {
             Start::Begin { generation, .. } => generation,
             other => panic!("expected a new call, got {other:?}"),
         }
@@ -626,18 +727,18 @@ mod tests {
     #[test]
     fn a_call_starts_joins_and_is_hung_up() {
         let mut controls = CallControls::default();
-        assert_eq!(controls.buttons("a", false, true), Buttons::Start { enabled: true });
+        assert_eq!(controls.buttons(&key("a"), false, true), Buttons::Start { enabled: true });
         let generation = begin(&mut controls, "a");
-        assert_eq!(controls.buttons("a", false, true), Buttons::Joining);
-        assert!(controls.in_call("a"));
+        assert_eq!(controls.buttons(&key("a"), false, true), Buttons::Joining);
+        assert!(controls.in_call(&key("a")));
         assert!(controls.joined(generation, Clock::START));
         // The list says there is a call now (this client's): still in it, not Join.
-        assert_eq!(controls.buttons("a", true, true), Buttons::InCall);
+        assert_eq!(controls.buttons(&key("a"), true, true), Buttons::InCall);
         assert_eq!(controls.hang_up(generation), Some(Phase::InCall));
-        assert!(!controls.in_call("a"));
+        assert!(!controls.in_call(&key("a")));
         // Others are still in it: Join, at once, before the server confirms the leave.
-        assert_eq!(controls.buttons("a", true, true), Buttons::Join);
-        assert_eq!(controls.buttons("a", false, true), Buttons::Start { enabled: true });
+        assert_eq!(controls.buttons(&key("a"), true, true), Buttons::Join);
+        assert_eq!(controls.buttons(&key("a"), false, true), Buttons::Start { enabled: true });
     }
 
     #[test]
@@ -645,9 +746,9 @@ mod tests {
         let mut controls = CallControls::default();
         let generation = begin(&mut controls, "a");
         // Pressed twice quickly, or Join on the notification while joining from the header.
-        assert_eq!(controls.start("a", false), Start::Present(generation));
+        assert_eq!(controls.start(&key("a"), false), Start::Present(generation));
         assert!(controls.joined(generation, Clock::START));
-        assert_eq!(controls.start("a", false), Start::Present(generation));
+        assert_eq!(controls.start(&key("a"), false), Start::Present(generation));
     }
 
     #[test]
@@ -655,19 +756,19 @@ mod tests {
         let mut controls = CallControls::default();
         let first = begin(&mut controls, "a");
         assert!(controls.joined(first, Clock::START));
-        match controls.start("b", false) {
+        match controls.start(&key("b"), false) {
             Start::Begin { generation, replaces } => {
                 assert_ne!(generation, first);
-                assert_eq!(replaces, Some(("a".to_string(), first, Phase::InCall)));
+                assert_eq!(replaces, Some((key("a"), first, Phase::InCall)));
             }
             other => panic!("expected a new call, got {other:?}"),
         }
-        assert!(!controls.in_call("a"));
-        assert!(controls.in_call("b"));
-        assert_eq!(controls.buttons("a", true, true), Buttons::Join);
+        assert!(!controls.in_call(&key("a")));
+        assert!(controls.in_call(&key("b")));
+        assert_eq!(controls.buttons(&key("a"), true, true), Buttons::Join);
         // The first call's window closing afterwards changes nothing.
         assert_eq!(controls.hang_up(first), None);
-        assert!(controls.in_call("b"));
+        assert!(controls.in_call(&key("b")));
     }
 
     #[test]
@@ -679,7 +780,7 @@ mod tests {
         assert!(Phase::Joining.tells_server());
         assert!(!controls.joined(generation, Clock::START));
         assert!(!controls.failed(generation));
-        assert_eq!(controls.buttons("a", false, true), Buttons::Start { enabled: true });
+        assert_eq!(controls.buttons(&key("a"), false, true), Buttons::Start { enabled: true });
     }
 
     #[test]
@@ -690,9 +791,9 @@ mod tests {
         let new = begin(&mut controls, "a");
         // The first join's answer comes last: it does not make the new one in the call.
         assert!(!controls.joined(old, Clock::START));
-        assert_eq!(controls.buttons("a", true, true), Buttons::Joining);
+        assert_eq!(controls.buttons(&key("a"), true, true), Buttons::Joining);
         assert!(controls.joined(new, Clock::START));
-        assert_eq!(controls.buttons("a", true, true), Buttons::InCall);
+        assert_eq!(controls.buttons(&key("a"), true, true), Buttons::InCall);
     }
 
     #[test]
@@ -700,10 +801,10 @@ mod tests {
         let mut controls = CallControls::default();
         let generation = begin(&mut controls, "a");
         assert!(controls.failed(generation));
-        assert!(!controls.in_call("a"));
-        assert_eq!(controls.buttons("a", true, true), Buttons::Join);
+        assert!(!controls.in_call(&key("a")));
+        assert_eq!(controls.buttons(&key("a"), true, true), Buttons::Join);
         // Starting again replaces the failed one, whose window closes; nothing to tell the server.
-        match controls.start("a", false) {
+        match controls.start(&key("a"), false) {
             Start::Begin { replaces: Some((_, replaced, Phase::Failed)), .. } => assert_eq!(replaced, generation),
             other => panic!("expected the failed call replaced, got {other:?}"),
         }
@@ -713,19 +814,19 @@ mod tests {
     #[test]
     fn the_choices_come_before_joining() {
         let mut controls = CallControls::default();
-        let generation = match controls.start("a", true) {
+        let generation = match controls.start(&key("a"), true) {
             Start::Begin { generation, .. } => generation,
             other => panic!("{other:?}"),
         };
-        assert_eq!(controls.current(), Some(("a", generation, Phase::BeforeJoining)));
-        assert_eq!(controls.buttons("a", false, true), Buttons::Joining);
+        assert_eq!(controls.current(), Some((&key("a"), generation, Phase::BeforeJoining)));
+        assert_eq!(controls.buttons(&key("a"), false, true), Buttons::Joining);
         // Not joined before choosing to join.
         assert!(!controls.joined(generation, Clock::START));
         assert!(controls.ready(generation));
         assert!(controls.joined(generation, Clock::START));
         // Cancelling instead tells the server nothing.
         let mut controls = CallControls::default();
-        let generation = match controls.start("a", true) {
+        let generation = match controls.start(&key("a"), true) {
             Start::Begin { generation, .. } => generation,
             other => panic!("{other:?}"),
         };
@@ -738,7 +839,7 @@ mod tests {
         let generation = begin(&mut controls, "a");
         assert!(controls.joined(generation, Clock::START));
         assert!(controls.ended(generation));
-        assert_eq!(controls.buttons("a", false, true), Buttons::Start { enabled: true });
+        assert_eq!(controls.buttons(&key("a"), false, true), Buttons::Start { enabled: true });
         // The window closes a moment later: no second hang-up, no leave.
         assert_eq!(controls.hang_up(generation), None);
         assert!(!controls.ended(generation));
@@ -747,11 +848,11 @@ mod tests {
     #[test]
     fn the_header_hangs_up_whatever_call_is_current() {
         let mut controls = CallControls::default();
-        assert_eq!(controls.hang_up_in("a"), None);
+        assert_eq!(controls.hang_up_in(&key("a")), None);
         let generation = begin(&mut controls, "a");
-        assert_eq!(controls.hang_up_in("b"), None);
-        assert_eq!(controls.hang_up_in("a"), Some((generation, Phase::Joining)));
-        assert_eq!(controls.hang_up_in("a"), None);
+        assert_eq!(controls.hang_up_in(&key("b")), None);
+        assert_eq!(controls.hang_up_in(&key("a")), Some((generation, Phase::Joining)));
+        assert_eq!(controls.hang_up_in(&key("a")), None);
     }
 
     #[test]
@@ -760,17 +861,17 @@ mod tests {
         let generation = begin(&mut controls, "a");
         assert!(controls.joined(generation, Clock::START));
         assert_eq!(controls.hang_up(generation), Some(Phase::InCall));
-        controls.leaving(generation, "a", false);
+        controls.leaving(generation, &key("a"), false);
         // In flight: a refresh leaves it alone.
-        assert_eq!(controls.reconcile(|_| Some(true)), Reconcile::default());
+        assert_eq!(controls.reconcile(&account(), |_| Some(true)), Reconcile::default());
         assert!(controls.leave_failed(generation, LeaveFailure::Unreachable).is_some());
-        assert_eq!(controls.pending_leaves(), vec![(generation, "a")]);
-        let outcome = controls.reconcile(|_| Some(true));
+        assert_eq!(controls.pending_leaves(), vec![(generation, &key("a"))]);
+        let outcome = controls.reconcile(&account(), |_| Some(true));
         assert_eq!(outcome.retry, vec![generation]);
         // Tried again, it is in flight, not retried twice.
-        assert_eq!(controls.reconcile(|_| Some(true)), Reconcile::default());
+        assert_eq!(controls.reconcile(&account(), |_| Some(true)), Reconcile::default());
         assert_eq!(controls.leave_failed(generation, LeaveFailure::Unreachable), None);
-        controls.leaving(generation, "a", false);
+        controls.leaving(generation, &key("a"), false);
         controls.left(generation);
         assert!(controls.pending_leaves().is_empty());
     }
@@ -781,21 +882,21 @@ mod tests {
         let generation = begin(&mut controls, "a");
         assert!(controls.joined(generation, Clock::START));
         assert_eq!(controls.hang_up(generation), Some(Phase::InCall));
-        controls.leaving(generation, "a", false);
+        controls.leaving(generation, &key("a"), false);
         controls.left_behind(generation, "own".into());
         controls.leave_failed(generation, LeaveFailure::Unreachable);
-        assert_eq!(controls.sessions_left_behind("a"), vec!["own".to_string()]);
-        assert!(controls.sessions_left_behind("b").is_empty());
+        assert_eq!(controls.sessions_left_behind(&key("a")), vec!["own".to_string()]);
+        assert!(controls.sessions_left_behind(&key("b")).is_empty());
         let peer = |session: &str, user: &str| -> talk_api::signaling::CallPeer {
             serde_json::from_value(serde_json::json!({ "actorType": "users", "actorId": user, "sessionId": session })).unwrap()
         };
-        let left = controls.sessions_left_behind("a");
+        let left = controls.sessions_left_behind(&key("a"));
         let only_left_behind = CallCount { people: 0, elsewhere: false, only_left_behind: true };
-        assert_eq!(call_count(&[peer("own", "alice")], &left, "alice"), only_left_behind, "only oneself, left behind");
-        assert_eq!(call_count(&[peer("own", "alice"), peer("b", "bob")], &left, "alice"), CallCount { people: 1, ..Default::default() }, "the session left behind is not another device");
-        assert_eq!(call_count(&[peer("b", "bob")], &left, "alice"), CallCount { people: 1, ..Default::default() });
+        assert_eq!(call_count(&[peer("own", "alice")], &left, &crate::store::identities::Own::user("alice")), only_left_behind, "only oneself, left behind");
+        assert_eq!(call_count(&[peer("own", "alice"), peer("b", "bob")], &left, &crate::store::identities::Own::user("alice")), CallCount { people: 1, ..Default::default() }, "the session left behind is not another device");
+        assert_eq!(call_count(&[peer("b", "bob")], &left, &crate::store::identities::Own::user("alice")), CallCount { people: 1, ..Default::default() });
         controls.left(generation);
-        assert!(controls.sessions_left_behind("a").is_empty(), "confirmed: nothing left behind");
+        assert!(controls.sessions_left_behind(&key("a")).is_empty(), "confirmed: nothing left behind");
     }
 
     #[test]
@@ -803,18 +904,18 @@ mod tests {
         let peer = |session: &str, user: &str| -> talk_api::signaling::CallPeer {
             serde_json::from_value(serde_json::json!({ "actorType": "users", "actorId": user, "sessionId": session })).unwrap()
         };
-        let phone_and_bob = call_count(&[peer("phone", "alice"), peer("web", "alice"), peer("b", "bob")], &[], "alice");
+        let phone_and_bob = call_count(&[peer("phone", "alice"), peer("web", "alice"), peer("b", "bob")], &[], &crate::store::identities::Own::user("alice"));
         assert_eq!(phone_and_bob, CallCount { people: 1, elsewhere: true, only_left_behind: false }, "the account is not counted, however many devices");
         assert_eq!(call_bar_text(Some(phone_and_bob.people), phone_and_bob.elsewhere), "You're in this call on another device, with 1 other");
         assert_eq!(call_bar_text(Some(2), true), "You're in this call on another device, with 2 others");
-        let alone = call_count(&[peer("phone", "alice")], &[], "alice");
+        let alone = call_count(&[peer("phone", "alice")], &[], &crate::store::identities::Own::user("alice"));
         assert_eq!(alone, CallCount { people: 0, elsewhere: true, only_left_behind: false }, "a call of the account's alone still shows");
         assert_eq!(call_bar_text(Some(alone.people), alone.elsewhere), "You're in this call on another device");
         assert_eq!(call_bar_text(None, true), "You're in this call on another device");
         assert_eq!((call_bar_join(true), call_bar_join(false)), ("Join Here".to_string(), "Join".to_string()));
         // Another user of the same id on another server, or a guest, is not the account.
         let guest: talk_api::signaling::CallPeer = serde_json::from_value(serde_json::json!({ "actorType": "guests", "actorId": "alice", "sessionId": "g" })).unwrap();
-        assert!(!call_count(&[guest], &[], "alice").elsewhere);
+        assert!(!call_count(&[guest], &[], &crate::store::identities::Own::user("alice")).elsewhere);
     }
 
     #[test]
@@ -824,11 +925,11 @@ mod tests {
             let generation = begin(&mut controls, token);
             assert!(controls.joined(generation, Clock::START));
             assert_eq!(controls.hang_up(generation), Some(Phase::InCall));
-            controls.leaving(generation, token, false);
+            controls.leaving(generation, &key(token), false);
             controls.leave_failed(generation, LeaveFailure::NoAnswer);
         }
         // "a" has no call any more, "b" is gone from the list.
-        let outcome = controls.reconcile(|token| (token == "a").then_some(false));
+        let outcome = controls.reconcile(&account(), |token| (token == "a").then_some(false));
         assert_eq!(outcome.settled.len(), 2);
         assert!(outcome.retry.is_empty());
         assert!(controls.pending_leaves().is_empty());
@@ -840,14 +941,14 @@ mod tests {
         let old = begin(&mut controls, "a");
         assert!(controls.joined(old, Clock::START));
         assert_eq!(controls.hang_up(old), Some(Phase::InCall));
-        controls.leaving(old, "a", false);
+        controls.leaving(old, &key("a"), false);
         let new = begin(&mut controls, "a");
         assert!(controls.joined(new, Clock::START));
         // The old leave's outcome touches only the old call.
         controls.leave_failed(old, LeaveFailure::Refused);
-        assert_eq!(controls.buttons("a", true, true), Buttons::InCall);
+        assert_eq!(controls.buttons(&key("a"), true, true), Buttons::InCall);
         controls.left(old);
-        assert_eq!(controls.current(), Some(("a", new, Phase::InCall)));
+        assert_eq!(controls.current(), Some((&key("a"), new, Phase::InCall)));
     }
 
     #[test]
@@ -858,15 +959,15 @@ mod tests {
         let before = clock.tick();
         assert!(controls.joined(generation, clock.now()));
         // Asked for before the join came through: it cannot know of the call.
-        assert_eq!(controls.list_answered(before, |_| Some(false)), None);
-        assert!(controls.in_call("a"));
+        assert_eq!(controls.list_answered(&account(), before, |_| Some(false)), None);
+        assert!(controls.in_call(&key("a")));
         let after = clock.tick();
         // A call on, or the conversation not in the list: nothing changes.
-        assert_eq!(controls.list_answered(after, |_| Some(true)), None);
-        assert_eq!(controls.list_answered(after, |_| None), None);
+        assert_eq!(controls.list_answered(&account(), after, |_| Some(true)), None);
+        assert_eq!(controls.list_answered(&account(), after, |_| None), None);
         // No call any more (ended for everyone, without the signaling saying so).
-        assert_eq!(controls.list_answered(after, |_| Some(false)), Some(generation));
-        assert!(!controls.in_call("a"));
+        assert_eq!(controls.list_answered(&account(), after, |_| Some(false)), Some(generation));
+        assert!(!controls.in_call(&key("a")));
         assert_eq!(controls.hang_up(generation), None);
     }
 
@@ -875,9 +976,9 @@ mod tests {
         let mut controls = CallControls::default();
         let generation = begin(&mut controls, "a");
         let list = Clock::START;
-        assert_eq!(controls.list_answered(list, |_| Some(false)), None);
+        assert_eq!(controls.list_answered(&account(), list, |_| Some(false)), None);
         assert!(controls.joined(generation, list));
-        assert_eq!(controls.list_answered(list, |_| Some(false)), None);
+        assert_eq!(controls.list_answered(&account(), list, |_| Some(false)), None);
     }
 
     #[test]
@@ -886,11 +987,11 @@ mod tests {
         let generation = begin(&mut controls, "a");
         assert!(controls.joined(generation, Clock::START));
         assert_eq!(controls.hang_up(generation), Some(Phase::InCall));
-        controls.leaving(generation, "a", false);
+        controls.leaving(generation, &key("a"), false);
         let notice = controls.leave_failed(generation, LeaveFailure::Unreachable).expect("told");
         assert!(!notice.contains("http") && notice.ends_with("Trying again."));
         // Tried again and failed again: told once only.
-        controls.leaving(generation, "a", false);
+        controls.leaving(generation, &key("a"), false);
         assert_eq!(controls.leave_failed(generation, LeaveFailure::NoAnswer), None);
     }
 
@@ -900,13 +1001,13 @@ mod tests {
         let generation = begin(&mut controls, "a");
         assert!(controls.joined(generation, Clock::START));
         assert_eq!(controls.hang_up(generation), Some(Phase::InCall));
-        controls.leaving(generation, "a", true);
+        controls.leaving(generation, &key("a"), true);
         // The HPB takes the session out itself: nothing to tell, and the leave is still tried again.
         assert_eq!(controls.leave_failed(generation, LeaveFailure::Unreachable), None);
-        assert_eq!(controls.reconcile(|_| Some(true)).retry, vec![generation]);
+        assert_eq!(controls.reconcile(&account(), |_| Some(true)).retry, vec![generation]);
         assert_eq!(controls.leave_failed(generation, LeaveFailure::NoAnswer), None);
         // The server answering with a refusal is told.
-        assert!(controls.reconcile(|_| Some(true)).retry.contains(&generation));
+        assert!(controls.reconcile(&account(), |_| Some(true)).retry.contains(&generation));
         assert!(controls.leave_failed(generation, LeaveFailure::Refused).is_some());
     }
 
@@ -925,7 +1026,7 @@ mod tests {
     #[test]
     fn starting_needs_the_permission_but_joining_does_not() {
         let controls = CallControls::default();
-        assert_eq!(controls.buttons("a", false, false), Buttons::Start { enabled: false });
-        assert_eq!(controls.buttons("a", true, false), Buttons::Join);
+        assert_eq!(controls.buttons(&key("a"), false, false), Buttons::Start { enabled: false });
+        assert_eq!(controls.buttons(&key("a"), true, false), Buttons::Join);
     }
 }

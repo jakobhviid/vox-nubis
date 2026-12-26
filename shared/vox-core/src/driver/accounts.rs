@@ -1,0 +1,255 @@
+//! Two accounts held at once in one app store, each on a fake server of its own (docs/store.md, 9): the merged list,
+//! intents reaching their own account's server alone, the status for all, the call manager across accounts, whose
+//! messages are one's own, and each account's refresh its own.
+
+use super::*;
+use crate::account::MemoryCredentials;
+use crate::list_filter::Accounts;
+use crate::store::views::ListView;
+use serde_json::json;
+use std::sync::Mutex as StdMutex;
+
+struct Quiet;
+
+impl AccountPlatform for Quiet {
+    fn event(&self, _event: AccountEvent) {}
+    fn alerting(&self) -> crate::notifications::Alerting {
+        crate::notifications::Alerting::default()
+    }
+}
+
+/// A fake server: every request's method and path noted; the list answers `listed`; setting the status is refused
+/// where `refuses_status`; every other write answers ok.
+async fn serve(listed: Vec<serde_json::Value>, refuses_status: bool) -> (String, Arc<StdMutex<Vec<String>>>) {
+    let noted = Arc::new(StdMutex::new(Vec::new()));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}/", listener.local_addr().unwrap());
+    let kept = noted.clone();
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let (noted, listed) = (kept.clone(), listed.clone());
+            tokio::spawn(async move {
+                let mut request = [0u8; 8192];
+                let read = socket.read(&mut request).await.unwrap_or(0);
+                let head = String::from_utf8_lossy(&request[..read]).to_string();
+                let line = head.lines().next().unwrap_or_default().split(' ').take(2).collect::<Vec<_>>().join(" ");
+                let line = line.split('?').next().unwrap_or_default().to_owned();
+                noted.lock().unwrap().push(line.clone());
+                let room = "/ocs/v2.php/apps/spreed/api/v4/room";
+                let (code, data) = if line == format!("GET {room}") {
+                    (200, json!(listed))
+                } else if let Some(token) = line.strip_prefix(&format!("GET {room}/")) {
+                    (200, listed.iter().find(|conversation| conversation["token"] == token).cloned().unwrap_or(json!(null)))
+                } else if line.ends_with("/user_status/status") {
+                    if refuses_status {
+                        (500, json!(null))
+                    } else {
+                        (200, json!({ "userId": "ann", "status": "away" }))
+                    }
+                } else if line.starts_with("GET") {
+                    (200, json!({}))
+                } else {
+                    (200, json!(null))
+                };
+                let body = json!({ "ocs": { "meta": { "status": if code == 200 { "ok" } else { "failure" }, "statuscode": code }, "data": data } }).to_string();
+                let answer = format!("HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                let _ = socket.write_all(answer.as_bytes()).await;
+            });
+        }
+    });
+    (address, noted)
+}
+
+fn conversation(token: &str, name: &str, activity: i64, unread: u32) -> serde_json::Value {
+    json!({ "id": 1, "token": token, "type": 2, "displayName": name, "participantType": 3, "lastActivity": activity, "unreadMessages": unread, "notificationLevel": 1 })
+}
+
+/// Account `user` on the server at `server`, signed in, in `app`, its list `listed`.
+fn signed_in(app: &Arc<AppStore>, server: &str, user: &str, listed: &[serde_json::Value]) -> AccountDriver {
+    let driver = AccountDriver::in_app(app.clone(), Handle::current(), Arc::new(Quiet), Arc::new(MemoryCredentials::default()), "test");
+    let client = Client::new(server, "test").unwrap().signed_in(Credentials { login_name: user.into(), app_password: "none".into() });
+    let talk = TalkCapabilities {
+        version: "22.0.0".into(),
+        features: ["archived-conversations-v2".to_string()].into(),
+        chat: talk_api::capabilities::ChatConfig { max_length: 32000, read_privacy_private: false, typing_privacy_private: false },
+        attachments: talk_api::capabilities::AttachmentsConfig { allowed: true, folder: "/Talk".into(), conversation_subfolders: false },
+        config: json!({}),
+    };
+    let server_version = talk_api::capabilities::ServerVersion { major: 32, minor: 0, micro: 0, string: "32.0.0".into() };
+    let user_status = Some(talk_api::capabilities::UserStatusSupport { emoji: true, busy: true });
+    let capabilities = Capabilities { server: server_version, talk: Some(talk), reference_api: false, push: None, user_status, notifications: false };
+    let account = Account { server: server.into(), login_name: user.into(), user_id: user.into(), display_name: user.into(), trusted_certificates: Vec::new() };
+    let conversations = listed.iter().map(|value| serde_json::from_value(value.clone()).unwrap()).collect();
+    driver.signed_in_for_test(Session { account, client, capabilities, network: Default::default() }, conversations);
+    driver
+}
+
+async fn until(what: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !what() && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(what(), "in time");
+}
+
+struct Two {
+    app: Arc<AppStore>,
+    work: AccountDriver,
+    home: AccountDriver,
+    at_work: Arc<StdMutex<Vec<String>>>,
+    at_home: Arc<StdMutex<Vec<String>>>,
+}
+
+impl Two {
+    /// Work's list: "t" (Design review, unread) and "w"; home's: "t" too (Family, unread), one token on two servers.
+    /// Home's server refuses a status.
+    async fn new() -> Self {
+        let work_list = vec![conversation("t", "Design review", 30, 2), conversation("w", "Budget", 10, 0)];
+        let home_list = vec![conversation("t", "Family", 20, 1)];
+        let (work_server, at_work) = serve(work_list.clone(), false).await;
+        let (home_server, at_home) = serve(home_list.clone(), true).await;
+        let app = AppStore::new();
+        let work = signed_in(&app, &work_server, "ann", &work_list);
+        let home = signed_in(&app, &home_server, "annie", &home_list);
+        Self { app, work, home, at_work, at_home }
+    }
+
+    fn work_key(&self) -> AccountKey {
+        self.work.account_key().unwrap()
+    }
+
+    fn home_key(&self) -> AccountKey {
+        self.home.account_key().unwrap()
+    }
+}
+
+fn names(rows: &[crate::store::views::Row]) -> Vec<(String, String)> {
+    rows.iter().map(|row| (row.key.account.to_string(), row.conversation.display_name.clone())).collect()
+}
+
+#[tokio::test]
+async fn the_merged_list_holds_both_accounts_and_the_filter_narrows_it() {
+    let two = Two::new().await;
+    let (work, home) = (two.work_key(), two.home_key());
+    assert_eq!(two.app.accounts(), [work.clone(), home.clone()], "in the order they signed in");
+    let every = two.app.rows(&ListView::default(), &[]);
+    assert_eq!(
+        names(&every.conversations),
+        [(work.to_string(), "Design review".into()), (home.to_string(), "Family".into()), (work.to_string(), "Budget".into())],
+        "one list, newest first, each row with its account"
+    );
+    assert_eq!(every.conversations[1].key, home.conversation("t"), "one token on two servers is two rows");
+    let home_alone = two.app.rows(&ListView { accounts: Accounts::One(home.clone()), ..ListView::default() }, &[]);
+    assert_eq!(names(&home_alone.conversations), [(home.to_string(), "Family".into())]);
+    let unread = two.app.rows(&ListView { show: crate::list_filter::Show::Unread, ..ListView::default() }, &[]);
+    assert_eq!(names(&unread.shown).len(), 2, "both accounts' unread");
+    // The summary follows the filter.
+    let summary = two.app.summary(&Accounts::All);
+    assert_eq!((summary.unread_conversations, summary.first_unread), (2, Some(work.conversation("t"))));
+    let summary = two.app.summary(&Accounts::One(home.clone()));
+    assert_eq!((summary.unread_conversations, summary.first_unread), (1, Some(home.conversation("t"))));
+    // Here per conversation, from that conversation's own account.
+    assert!(two.app.here(&home.conversation("t")).is_some() && two.app.here(&home.conversation("w")).is_none(), "home has no w");
+    // Signed out, an account's rows leave the merged list.
+    two.home.sign_out();
+    assert_eq!(two.app.accounts(), std::slice::from_ref(&work));
+    assert!(two.app.rows(&ListView::default(), &[]).conversations.iter().all(|row| row.key.account == work));
+    two.work.sign_out();
+}
+
+#[tokio::test]
+async fn an_intent_on_one_account_never_reaches_the_others_server() {
+    let two = Two::new().await;
+    let (work, home) = (two.work_key(), two.home_key());
+    let favorite = Action::SetFavorite { conversation: home.conversation("t"), favorite: true };
+    two.app.act_and_wait(Origin::Person(Gesture::Click), favorite).await.unwrap();
+    assert!(two.at_home.lock().unwrap().iter().any(|line| line.ends_with("/room/t/favorite")), "home's server took it");
+    assert!(!two.at_work.lock().unwrap().iter().any(|line| line.contains("favorite")), "work's never heard: {:?}", two.at_work.lock().unwrap());
+    assert!(two.home.conversation("t").unwrap().is_favorite && !two.work.conversation("t").unwrap().is_favorite, "shown on home's row alone");
+    // An account not signed in queues nothing anywhere.
+    let elsewhere = AccountKey::from_kept("ann@elsewhere.example.net").conversation("t");
+    assert!(two.app.act(Origin::Person(Gesture::Click), Action::SetFavorite { conversation: elsewhere, favorite: true }).is_none());
+    let _ = work;
+    two.work.sign_out();
+    two.home.sign_out();
+}
+
+#[tokio::test]
+async fn the_status_for_all_reaches_both_and_names_the_one_that_failed() {
+    let two = Two::new().await;
+    let (work, home) = (two.work_key(), two.home_key());
+    let outcome = two.app.set_status(Origin::Person(Gesture::Menu), StatusType::Away).await;
+    assert_eq!(outcome.sent, [work.clone(), home.clone()]);
+    assert_eq!(outcome.failed.iter().map(|(key, error)| (key.clone(), error.status())).collect::<Vec<_>>(), [(home.clone(), Some(500))], "home's server refused it");
+    let status_writes = |noted: &Arc<StdMutex<Vec<String>>>| noted.lock().unwrap().iter().filter(|line| line.starts_with("PUT") && line.ends_with("/user_status/status")).count();
+    assert_eq!((status_writes(&two.at_work), status_writes(&two.at_home)), (1, 1), "each in its own lane");
+    // A lasting override on work: the next status for all skips it.
+    two.app.set_status_override(&work, Some(StatusType::Away));
+    let outcome = two.app.set_status(Origin::Person(Gesture::Menu), StatusType::Online).await;
+    assert_eq!(outcome.sent, std::slice::from_ref(&home));
+    assert_eq!(status_writes(&two.at_work), 1, "work kept its own");
+    two.work.sign_out();
+    two.home.sign_out();
+}
+
+#[tokio::test]
+async fn the_call_manager_keys_calls_by_conversation_across_accounts() {
+    let two = Two::new().await;
+    let (work, home) = (two.work_key(), two.home_key());
+    let crate::calls::Start::Begin { generation, .. } = two.work.start_call("t", false) else { panic!("a new call") };
+    assert!(two.work.calls(|calls| calls.in_call("t")) && !two.home.calls(|calls| calls.in_call("t")), "home's t is another conversation");
+    assert_eq!(two.home.calls(|calls| (calls.current().is_none(), calls.busy())), (true, true), "a call on elsewhere");
+    assert_eq!(two.app.calls().current_call(), Some(work.conversation("t")));
+    // One call at a time: home's call replaces work's.
+    let start = two.home.start_call("t", false);
+    assert!(matches!(&start, crate::calls::Start::Begin { replaces: Some((replaced, ended, _)), .. } if *replaced == work.conversation("t") && *ended == generation), "{start:?}");
+    assert_eq!(two.app.calls().current_call(), Some(home.conversation("t")));
+    assert!(two.app.summary(&Accounts::One(work.clone())).badge == crate::store::summary::Badge::InCall, "in a call shows on every account");
+    two.work.sign_out();
+    two.home.sign_out();
+}
+
+#[tokio::test]
+async fn mine_holds_across_both_identities() {
+    let two = Two::new().await;
+    let (work, home) = (two.work_key(), two.home_key());
+    let message = |actor_type: &str, actor_id: &str| -> Message {
+        serde_json::from_value(json!({ "id": 40, "token": "t", "actorType": actor_type, "actorId": actor_id, "actorDisplayName": "Ann",
+            "timestamp": 40, "message": "Hello", "messageParameters": [], "systemMessage": "", "messageType": "comment" }))
+        .unwrap()
+    };
+    // Home's identity writing in a conversation on work's server, as a federated actor: one's own on work too.
+    let from_home = message("federated_users", home.as_str());
+    let from_work = message("federated_users", work.as_str());
+    assert!(two.work.own().is_mine(&from_home) && two.home.own().is_mine(&from_work));
+    assert!(two.work.own().is_mine(&message("users", "ann")) && !two.work.own().is_mine(&message("users", "annie")));
+    assert!(!two.work.own().is_account(&from_home), "not work's to edit");
+    // So it counts as nothing unread on work's row, and offers no Mark Unread from Here.
+    assert!(!crate::timeline::offers_unread_from_here(&from_home, &two.work.own()));
+    assert_eq!(crate::timeline::count_unread([&from_home], 0, &two.work.own()), 0);
+    assert_eq!(crate::timeline::count_unread([&message("users", "bob")], 0, &two.work.own()), 1);
+    // Home signs out: its actor is no longer one's own on work.
+    two.home.sign_out();
+    assert!(!two.work.own().is_mine(&from_home));
+    two.work.sign_out();
+}
+
+#[tokio::test]
+async fn one_accounts_refresh_does_not_mark_the_others() {
+    let two = Two::new().await;
+    let lists = |noted: &Arc<StdMutex<Vec<String>>>| noted.lock().unwrap().iter().filter(|line| line.starts_with("GET") && line.ends_with("/api/v4/room")).count();
+    let rooms = |noted: &Arc<StdMutex<Vec<String>>>| noted.lock().unwrap().iter().filter(|line| line.starts_with("GET") && line.ends_with("/api/v4/room/t")).count();
+    two.work.refresh();
+    until(|| lists(&two.at_work) == 1).await;
+    // Marked stale on work: work's server fetches it alone, home's hears nothing.
+    two.work.stale("t");
+    until(|| rooms(&two.at_work) == 1).await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!((lists(&two.at_home), rooms(&two.at_home)), (0, 0), "home's server: {:?}", two.at_home.lock().unwrap());
+    // Each account's request clock is its own: work's list moved work's alone.
+    assert_eq!(two.home.state().list.clock(), crate::store::Clock::START);
+    assert!(two.work.state().list.clock() > crate::store::Clock::START);
+    two.work.sign_out();
+    two.home.sign_out();
+}

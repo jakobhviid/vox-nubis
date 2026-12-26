@@ -67,8 +67,9 @@ the non-person writes as listed; rings from the call notification, Decline local
 pair; messages of a conversation unopened for 90 days dropped from the cache). Stages 0 (the groundwork), 1 (the
 list and archive state), 2 (one persistence layer) and 3 (read state and threads) are in (ARCHITECTURE.md, "The
 store"), and stages 4a (the apps' derived state) and 4b (rings, notifications, the call manager) as far as their
-"As built" says, stage 5 (targeted refresh) and the threads stage (the Threads list and a thread's messages, renames
-and levels as intents), with what they left below. Where this section and the design differ,
+"As built" says, stage 5 (targeted refresh), the threads stage (the Threads list and a thread's messages, renames
+and levels as intents) and the accounts stage (N accounts in the core, `docs/store.md`, 11), with what they left
+below. Where this section and the design differ,
 the design is the later word: Client Push names no conversation (only the notifications list's diff does), and the 30
 s list poll stays with Client Push too.
 - **Left open by stages 0 and 1, for the stages that follow:**
@@ -192,6 +193,30 @@ s list poll stays with Client Push too.
     rename dialog open in it; the Mac's pane follows the role in place.
   - *No undo for a level or a rename:* the design's table names "the level before" as the undo; no app offers one,
     and the bell and the rename field are where it is changed back.
+- **Left open by the accounts stage** (`docs/store.md`, 11, the accounts stage's "As built"):
+  - *No second account in the apps:* adding and removing an account, the labels, and the account filter's interface
+    (Linux's Accounts section in the filter menu, the Mac's Focus filters) are the next round. The core takes the
+    filter (`list_filter::Accounts`); both apps pass all.
+  - *The apps hold one driver each:* the bridge's `Account` and Linux's window each make one `AccountDriver` with an
+    app store of its own (`AccountDriver::new`). A second account needs the app store made once per app run and
+    handed to each driver (`AccountDriver::in_app`), and the bridge's per-account objects (the list feed, settings,
+    calls) asked through the account's key.
+  - *Swift keys rows by token:* the bridge maps the list's `ConversationKey`s to tokens (`KeyedRow`), as does Linux's
+    window for its rows and selection; two accounts with one token would collide there until both key by the
+    account too.
+  - *The status override is in memory* (`AppStore::set_status_override`) with nothing to set it: it goes into the
+    per-account settings with their page (D16).
+  - *Being in a call shows every account in a call* (the setting, on by default) is not built: the call manager does
+    not yet tell the status fan-out.
+  - *Account-scoped comparisons left as the account's user:* the mention list leaving oneself out
+    (`composer::mention_choices`), the participants one may add (`details::already_in`), Go To's people and its found
+    messages' actions (`palette::sources`, `palette::messages::actions`), and Linux's palette and call window, compare
+    with the account's user id. Right for one account; with federated pairs they go through `store::identities`
+    too.
+  - *The pairs are not built* (D13): `talk_api`'s `Conversation` does not read `remoteServer` and `remoteToken` yet,
+    and nothing pairs a proxy's copy with the host's; the probe's findings are in `docs/store.md`, 9.
+  - *Fan-out outcomes:* the apps show the first failure's words as before; naming the accounts that failed waits for
+    a second account.
 - **The rest of the plan, below, is the agreed scope the design follows.**
 
 Why: many of the bugs fixed in the
@@ -281,17 +306,19 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
   muted), receiving no video (with the HPB unsubscribed; peer to peer, muted locally); the call window says "On hold:
   Design review" with Resume. One account needs call waiting too: designed once, above the accounts. The rules are
   built (store stage 4b, `store::calls::CallManager`: how a ring shows during a call, Hold & Answer, Resume, with
-  tests); not built: the waiting ring's look in the panel and dialog, its three buttons, the held call's media and
-  the call window's "On hold" line, and the manager keyed by `ConversationKey` rather than the token.
+  tests, keyed by `ConversationKey`); not built: the waiting ring's look in the panel and dialog, its three buttons,
+  the held call's media and the call window's "On hold" line.
 - **Settings unified as far as they can be:** the app's value is the preference; changed in Vox Nubis it goes to every
   account. An account added gets the app's values then (the person's action), with a notice listing what changed and
   Undo. A value changed elsewhere is not fought. What cannot be one: a path on one server (the attachments folder),
   and what a server lacks (an older Talk without threads or archiving): the interface asks per conversation what it
   can do, so it shows less there rather than splitting. Notification levels and bells stay per conversation.
-- **What the store holds for it:** everything keyed by account, the merged list a view over them; the set of one's
-  identities across accounts (whose message is one's own) and the pairs of one conversation seen from two accounts;
-  status and settings as app-wide intents that reach each account and answer for each; one call manager above the
-  accounts; capabilities per conversation.
+- **What the store holds for it** is built (`docs/store.md`, 11, the accounts stage): everything keyed by account, the
+  merged list a view over them with the account filter as a parameter; the set of one's identities across accounts
+  (whose message is one's own); status and Talk's settings as app-wide intents that reach each account and answer for
+  each; one call manager above the accounts; capabilities per conversation. Not built: the pairs of one conversation
+  seen from two accounts (the probe's findings are in `docs/store.md`, 9), and everything a person sees of more than
+  one account (below, "Left open by the accounts stage").
 
 ## To build
 

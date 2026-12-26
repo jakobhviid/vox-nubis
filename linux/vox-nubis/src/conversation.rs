@@ -309,7 +309,8 @@ impl ConversationView {
 
     fn make(window: &Rc<Window>, session: Session, conversation: Conversation, panel: Option<Panel>) -> Rc<Self> {
         let token = conversation.token.clone();
-        let here = Here::of(&conversation, &session.capabilities(&conversation));
+        // The store's, by the conversation's key; one the list does not hold yet is worked out from what opened it.
+        let here = window.driver.key(&token).and_then(|key| window.driver.here(&key)).unwrap_or_else(|| Here::of(&conversation, &session.capabilities(&conversation)));
         let (updates, updates_receiver) = async_channel::unbounded::<ConversationEvent>();
         let store = window.store.clone();
         // The panel shows once opened.
@@ -856,6 +857,12 @@ impl ConversationView {
 
     pub fn own_user(&self) -> &str {
         &self.session.account.user_id
+    }
+
+    /// Whose messages are one's own (`vox_core::store::identities`): the account's, and one's other accounts' as
+    /// federated actors.
+    pub fn own(&self) -> vox_core::store::identities::Own {
+        self.account.own()
     }
 
     /// A toast in the window the view is in: over the panel in the call window.
@@ -2042,7 +2049,7 @@ impl ConversationView {
     fn update_states(&self) {
         let state = self.state.borrow();
         let read = state.last_common_read;
-        let shown_on = vox_core::rows::state_shown_on(&state.items, self.own_user());
+        let shown_on = vox_core::rows::state_shown_on(&state.items, &self.own());
         for (widget, info) in &state.info {
             let Some((id, image)) = &info.status else { continue };
             let Some(image) = image.upgrade() else { continue };
@@ -2553,7 +2560,7 @@ impl ConversationView {
     fn hold_arrivals(self: &Rc<Self>, cached: bool) {
         let first = {
             let state = self.state.borrow();
-            self.arrivals.borrow_mut().hold(message::held_messages(&state.items), self.own_user(), cached, self.says_arrivals(), crate::heif::shows_as_picture)
+            self.arrivals.borrow_mut().hold(message::held_messages(&state.items), &self.own(), cached, self.says_arrivals(), crate::heif::shows_as_picture)
         };
         if first {
             glib::timeout_add_local_once(vox_core::arrivals::GATHER, glib::clone!(
@@ -2765,7 +2772,7 @@ impl ConversationView {
     }
 
     fn last_own_message(&self) -> Option<Message> {
-        composer::last_own_message(&self.state.borrow().items, &self.session.account.user_id).cloned()
+        composer::last_own_message(&self.state.borrow().items, &self.own()).cloned()
     }
 
     /// A reply restored from a draft without its name: named once the message it answers is among those loaded.
@@ -3822,7 +3829,7 @@ impl ConversationView {
         let read_marker = self.conversation().last_read_message;
         let opening = {
             let state = self.state.borrow();
-            vox_core::reading_place::settle(vox_core::reading_place::Opening::Place(place), read_marker, self.own_user(), message::held_messages(&state.items))
+            vox_core::reading_place::settle(vox_core::reading_place::Opening::Place(place), read_marker, &self.own(), message::held_messages(&state.items))
         };
         if opening == vox_core::reading_place::Opening::Unread {
             self.state.borrow_mut().returning = None;
@@ -3929,7 +3936,7 @@ impl ConversationView {
 
     /// The message whose foot carries one's read state: one's own newest that the server has.
     pub fn state_shown_on(&self) -> Option<i64> {
-        vox_core::rows::state_shown_on(&self.state.borrow().items, self.own_user())
+        vox_core::rows::state_shown_on(&self.state.borrow().items, &self.own())
     }
 
     pub fn last_common_read(&self) -> Option<i64> {

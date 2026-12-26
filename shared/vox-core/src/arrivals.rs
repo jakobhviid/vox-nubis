@@ -43,7 +43,7 @@ impl Arrivals {
     /// shows, and its window has the focus); what comes while they are not is passed over, as a notification tells
     /// of it. `shows_as_picture`: whether the platform shows a file as a picture or video. True when the first of a
     /// burst arrived: the app says [`Arrivals::take`] after [`GATHER`].
-    pub fn hold<'a>(&mut self, messages: impl IntoIterator<Item = &'a Message>, own_user: &str, cached: bool, saying: bool, shows_as_picture: impl Fn(&FileRef) -> bool) -> bool {
+    pub fn hold<'a>(&mut self, messages: impl IntoIterator<Item = &'a Message>, own: &crate::store::identities::Own, cached: bool, saying: bool, shows_as_picture: impl Fn(&FileRef) -> bool) -> bool {
         if cached {
             return false;
         }
@@ -54,7 +54,7 @@ impl Arrivals {
             return false;
         };
         self.newest = Some(before.max(newest));
-        let mut fresh: Vec<&Message> = messages.into_iter().filter(|message| message.id > before && is_said(message, own_user)).collect();
+        let mut fresh: Vec<&Message> = messages.into_iter().filter(|message| message.id > before && is_said(message, own)).collect();
         if !saying || fresh.is_empty() {
             return false;
         }
@@ -76,9 +76,10 @@ impl Arrivals {
     }
 }
 
-/// Whether a message is said as it arrives: someone else's, written by a person, and not deleted.
-fn is_said(message: &Message, own_user: &str) -> bool {
-    message.actor_id != own_user && !message.is_system() && !message.is_deleted()
+/// Whether a message is said as it arrives: someone else's (not one's own on any account), written by a person, and
+/// not deleted.
+fn is_said(message: &Message, own: &crate::store::identities::Own) -> bool {
+    !own.is_mine(message) && !message.is_system() && !message.is_deleted()
 }
 
 /// What a screen reader says for messages that arrived together: one as "{author}: {text}", several as how many and
@@ -158,7 +159,7 @@ mod tests {
     }
 
     fn hold(arrivals: &mut Arrivals, messages: &[Message], cached: bool, saying: bool) -> bool {
-        arrivals.hold(messages, "me", cached, saying, |_| false)
+        arrivals.hold(messages, &crate::store::identities::Own::user("me"), cached, saying, |_| false)
     }
 
     #[test]

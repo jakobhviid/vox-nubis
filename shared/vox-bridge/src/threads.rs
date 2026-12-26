@@ -14,7 +14,6 @@
 use talk_api::IntentTicket;
 use std::collections::HashSet;
 
-use talk_api::chat::ActorType;
 use talk_api::threads::ThreadInfo;
 use vox_core::failure::Action;
 use vox_core::rows;
@@ -91,11 +90,11 @@ pub fn thread_levels() -> Vec<String> {
 
 impl ThreadItem {
     /// `here` is the conversation's (none where the account does not hold it), `own_user` the account's user id.
-    fn of(info: &ThreadInfo, here: Option<&vox_core::allowed::Here>, own_user: &str) -> Self {
-        Self::shown(info, here, own_user, 0, false)
+    fn of(info: &ThreadInfo, here: Option<&vox_core::allowed::Here>, own: &vox_core::store::identities::Own) -> Self {
+        Self::shown(info, here, own, 0, false)
     }
 
-    fn shown(info: &ThreadInfo, here: Option<&vox_core::allowed::Here>, own_user: &str, new_replies: u32, pending: bool) -> Self {
+    fn shown(info: &ThreadInfo, here: Option<&vox_core::allowed::Here>, own: &vox_core::store::identities::Own, new_replies: u32, pending: bool) -> Self {
         ThreadItem {
             id: info.thread.id,
             title: info.thread.title.clone(),
@@ -103,7 +102,7 @@ impl ThreadItem {
             replies_line: threads::replies_line(info.thread.num_replies),
             last_activity: info.thread.last_activity,
             last_author: info.last.as_ref().map(rows::author_name),
-            renamable: here.is_some_and(|here| here.rename_thread(threads::own_first(info, own_user))),
+            renamable: here.is_some_and(|here| here.rename_thread(threads::own_first(info, own))),
             level: threads::thread_level_index(info.attendee.notification_level) as u32,
             new_replies,
             pending,
@@ -141,8 +140,8 @@ impl Account {
         if let Some(why) = threads::rename_refusal(&title) {
             return Err(refused(why));
         }
-        let session = ready_session(&self.driver).await?;
-        let (here, own_user) = self.here_and_user(&token, &session);
+        ready_session(&self.driver).await?;
+        let (here, own_user) = self.here_and_user(&token);
         let driver = self.driver.clone();
         let acted = cancellable(None, async move { driver.rename_thread(&token, thread_id, &title, Gesture::Menu).await.map_err(|error| worded(Action::RenameThread, error)) }).await?;
         log::info!("threads: renamed a thread");
@@ -154,8 +153,8 @@ impl Account {
     /// it.
     pub async fn set_thread_level(&self, token: String, thread_id: i64, level: u32) -> Result<ThreadItem, BridgeError> {
         let Some((_, level)) = threads::THREAD_LEVELS.get(level as usize).copied() else { return Err(refused("no such level")) };
-        let session = ready_session(&self.driver).await?;
-        let (here, own_user) = self.here_and_user(&token, &session);
+        ready_session(&self.driver).await?;
+        let (here, own_user) = self.here_and_user(&token);
         let driver = self.driver.clone();
         let acted = cancellable(None, async move { driver.set_thread_level(&token, thread_id, level, Gesture::Menu).await.map_err(|error| worded(Action::ThreadNotifications, error)) }).await?;
         log::info!("threads: changed how a thread notifies");
@@ -199,9 +198,9 @@ impl Account {
 impl Account {
     /// What the account may do in conversation `token` (none where the list does not hold it), and its user id: what
     /// a thread's `renamable` is read from.
-    fn here_and_user(&self, token: &str, session: &vox_core::driver::Session) -> (Option<vox_core::allowed::Here>, String) {
-        let here = self.driver.conversation(token).map(|conversation| vox_core::allowed::Here::of(&conversation, &session.capabilities(&conversation)));
-        (here, session.account.user_id.clone())
+    fn here_and_user(&self, token: &str) -> (Option<vox_core::allowed::Here>, vox_core::store::identities::Own) {
+        let here = self.driver.key(token).and_then(|key| self.driver.here(&key));
+        (here, self.driver.own())
     }
 }
 
@@ -218,7 +217,7 @@ impl Conversation {
         let inner = &self.inner;
         let here = self.here_now();
         let Some(view) = inner.account.threads(&inner.token) else { return ThreadsList { threads: None, cached: false, failure: None } };
-        let threads = view.threads.map(|rows| rows.iter().map(|row| ThreadItem::shown(&row.info, here.as_ref(), &inner.own_user, row.new_replies, row.pending)).collect());
+        let threads = view.threads.map(|rows| rows.iter().map(|row| ThreadItem::shown(&row.info, here.as_ref(), &inner.own, row.new_replies, row.pending)).collect());
         ThreadsList { threads, cached: view.cached, failure: view.failed }
     }
 
@@ -245,11 +244,11 @@ impl Conversation {
         let page = inner.account.thread_page(&inner.token, thread_id)?;
         locked(&inner.shown).thread_pages.extend(page.messages.iter().map(|message| (message.id, message.clone())));
         let here = self.here_now();
-        let own_user = &inner.own_user;
+        let own_user = &inner.own;
         let mut shown: Vec<MessageView> = Vec::new();
         let mut previous: Option<(String, i64)> = None;
         for message in page.messages.iter().filter(|message| message.is_visible() && !message.is_system()) {
-            let own = message.actor_type == ActorType::Users && &message.actor_id == own_user;
+            let own = own_user.is_account(message);
             let author = format!("{:?}/{}", message.actor_type, message.actor_id);
             let grouped = previous.as_ref().is_some_and(|(before, at)| *before == author && message.timestamp - at < rows::GROUP_SECONDS);
             shown.push(inner.message(message, grouped, own, &HashSet::new()));
@@ -280,7 +279,7 @@ mod tests {
                       "messageType": "comment", "message": "x", "threadId": 10, "isThread": true }
         }))
         .unwrap();
-        let item = ThreadItem::of(&info, None, "bob");
+        let item = ThreadItem::of(&info, None, &vox_core::store::identities::Own::user("bob"));
         assert_eq!((item.id, item.title.as_str(), item.replies_line.as_str()), (10, "Plans", "2 replies"));
         assert_eq!(item.last_author.as_deref(), Some("Bob"));
         assert!(!item.renamable, "not renamable where the conversation is not held");

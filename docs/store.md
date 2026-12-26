@@ -923,6 +923,10 @@ What the store holds for it, so stage 1 does not paint it into a corner:
 - **What stage 1 must already do:** keys with the account in them; the database per account; `act` taking keys; the
   list view merging N stores; `Here` per conversation key; the `CallManager` type in the `AppStore` (even if it only
   holds today's `CallControls` at first).
+- **Built** in the accounts stage (section 11): the `AppStore` holding N accounts, the merged list with the account
+  filter, intents reaching their own account's lane, `Here` per conversation key, the identities, the fan-out of
+  status and Talk's settings, and the call manager keyed by `ConversationKey`. Not built: the pairs, the labels, adding
+  and removing an account in the apps.
 
 ## 10. What MCP needs from it
 
@@ -1529,8 +1533,82 @@ user, as the analysis did.
     that fails once connected says why in the problem bar, and the next connection tries again.
   - *Left:* see ROADMAP.md, "Left open by the threads stage".
 
+### The accounts stage: N accounts in the core
+
+- **Scope** (section 9): one `AppStore` per app run holding every account's driver, each with its own database pair,
+  request clock and refresh; the call manager keyed by `ConversationKey`; the merged list with the account filter as a
+  parameter and each row carrying its account; intents reaching their own account's lane; `Here` per conversation
+  key; one place answering "is this message mine" across accounts; status and Talk's settings for all accounts as
+  fan-outs; both apps working with one account through it. No add-account interface, labels or filter interface.
+- **Files:** `store/app.rs`, `store/identities.rs`, `store/views.rs`, `store/feed.rs`, `store/summary.rs`,
+  `store/calls.rs`, `calls.rs`, `list_filter.rs`, `driver.rs`, `files.rs`, and every view that told one's own messages
+  by the session's user (`rows.rs`, `timeline.rs`, `threads.rs`, `composer.rs`, `reactions.rs`, `arrivals.rs`,
+  `reading_place.rs`, `ringing.rs`, `store/read.rs`, `store/refresh.rs`); the bridge's `conversations.rs`,
+  `background.rs`, `settings.rs`, `timeline.rs`, `threads.rs`; Linux's `window.rs`, `conversation.rs`,
+  `preferences.rs`, `message.rs`. Swift is unchanged.
+- **Tests:** against two fake servers in one app store (`driver/accounts.rs`):
+  `the_merged_list_holds_both_accounts_and_the_filter_narrows_it`,
+  `an_intent_on_one_account_never_reaches_the_others_server`,
+  `the_status_for_all_reaches_both_and_names_the_one_that_failed`,
+  `the_call_manager_keys_calls_by_conversation_across_accounts`, `mine_holds_across_both_identities`,
+  `one_accounts_refresh_does_not_mark_the_others`; on disk, `two_accounts_are_held_at_once_and_come_back_after_a_restart`
+  (`vox-disk`); pure, `the_call_manager_keys_by_conversation_across_accounts`,
+  `the_summary_of_two_accounts_adds_their_counts_and_follows_the_filter`, and the identities' own.
+- **Lab:** (2026-12-26, Linux in a GNOME VM as sb-ann and the Mac's test VM as sb-ben, on the lab's
+  Nextcloud 35.0.4 with Talk 25.0.10): each app's 2.1 build signed in through Login Flow, then this build started on
+  its database, with the list, unread counts, favourites and "You:" as the 2.1 build showed them; a favourite and its
+  reverse (Linux); reading a conversation and Mark as Unread, the Dock's badge following (Mac); a message each way,
+  each then deleted by its author, the menus offering Edit and Delete on one's own alone; a call rung each way,
+  declined, then answered and hung up; the person's status through the fan-out and an agent's `set_status` through
+  Act on both apps, each checked on the server and set back; a sign-in from scratch, which writes `accounts.json`.
+  Each action screenshotted at once, again after about 40 s, then reversed.
+- **As built:**
+  - *The `AppStore` holds its accounts weakly.* Each platform owns its account's driver (the bridge's `Account`,
+    Linux's window), and the driver holds the app store, so the app store keeps a weak handle (`WeakDriver`) per
+    account key, in the order they joined. A driver joins as it starts from a kept account, connects or signs in, and
+    leaves as it signs out or the server signs it out; its identity goes with it. Locks: a driver's state first, the
+    app store's after, never the other way. `AccountDriver::new` makes an app store of its own, one per app run with
+    one account; `AccountDriver::in_app` joins a given one, as the tests' two accounts do.
+  - *Accounts on disk:* `accounts.json` lists every account kept by a sign-in (one kept by 2.x is read from
+    `account.json` until then), and `account.json` stays the first, so a 2.x build and the database migration read
+    what they always did. Each account's database pair is under its own key;
+    forgetting one account drops its pair, its folders and its line, and forgetting the last one is signing out as
+    before.
+  - *The call manager is keyed by `ConversationKey`* (`store::calls::CallManager`, `calls::CallControls`): this
+    client's call, its leaves and its rings carry the account. A list from one account reconciles only that
+    account's call and leaves. The apps reach their account's part by token through `calls::AccountCalls`, which
+    answers `busy` for a call on any account.
+  - *The merged list* is `AppStore::rows`: each account's rows by `views::account_rows`, merged per section by the
+    order's own comparison (archived matches last while searching), then the accounts' join order, then each
+    account's place; Manual keeps each account's own order, accounts in join order. Rows carry their
+    `ConversationKey`, and the feed's diffs are keyed by it, so two accounts' conversations of one token stay two rows.
+    `ListView::accounts` (`list_filter::Accounts`, all or one) narrows it, and changing it starts the filter's rows
+    anew. The bridge maps the keys to tokens for Swift (`KeyedRow`), which shows one account.
+  - *The summary follows the filter:* `AppStore::summary(&Accounts)` adds the accounts' counts, opens the newest
+    counted conversation of any account, and badges a ring on any account or this client's call. The Mac's menu bar
+    and Dock and Linux's top bar take it for all accounts.
+  - *Intents on the app store* (`AppStore::act`, `act_and_wait`) go to the driver of `Action::account`; with that
+    account not signed in nothing is queued anywhere and the caller hears signed out.
+  - *`Here` is asked by key* (`AppStore::here`, `AccountDriver::here`): the store's conversation with its own
+    capabilities, none for a conversation another account holds. The bridge's message menu, private reply, thread
+    rename and Go To's breakout rooms ask so, and Linux's view as it opens; Linux's view follows the store after.
+  - *Identities* (`store::identities`): `Identities` holds each signed-in account's user and cloud id; `Own` is what
+    one account's views ask. `is_mine` (the timeline's own side, New Messages, unread, the list's "You:", arrivals,
+    rings) holds one's user and one's other accounts' cloud ids as `federated_users`; `is_account` (editing,
+    deleting, the read state's ticks, a thread's first author, Mark Unread) is this account's user alone, as only it
+    may change its messages.
+  - *Fan-out* (`AppStore::set_status`, `set_talk_setting`): one intent per account in that account's lane, run
+    together, with one outcome (`FanOut`) naming the accounts sent to and those that failed with their errors. The
+    status skips accounts with a lasting override, without a session, or whose server has no statuses; a Talk
+    setting skips servers that lack it (Unarchive on New Messages before Talk 25.0.6, read status and typing privacy
+    where Talk has neither), and the attachments folder goes to one account only. The person's status on both apps and
+    the Talk settings in Settings go through it; Linux's first-archive question sets its own account's alone. An
+    agent's `set_status` stays on its own account. Nothing writes on observing, so a status set elsewhere stays until
+    the next one set here.
+- **Left:** see ROADMAP.md, "Left open by the accounts stage".
+
 After the store, in ROADMAP.md's order: MCP's Read and Act on the intents (section 10), then more than one account
-(section 9).
+(section 9), whose core is the accounts stage above.
 
 ## 12. Decisions
 
@@ -1553,3 +1631,12 @@ reasoning.
 | D12 | Rings | (a) from the server's call notification where the notifications app runs, the list elsewhere; Decline local; (b) the list always | (a), the analysis's Fix 3: Talk's own clients' way, with `silentFor`, ring again and the lobby for nothing. "Decline everywhere" (deleting the call notification) stays local, as the analysis recommends |
 | D13 | A paired federated conversation's row | (a) the person's choice per pair, the host's copy by default; (b) always the host's | (a), after the probe ROADMAP.md asks for |
 | D14 | Old messages in the cache | (a) as today per conversation, and a conversation not opened for 90 days loses its messages; (b) kept until signing out | (a): the cache stays small on a laptop open all day |
+
+**Made in the accounts stage (2026-12-26),** each where the design left it open; the maintainer may change any:
+
+| # | Decision | Options | Made |
+|---|---|---|---|
+| D15 | Who owns an account's driver | (a) the platform, the `AppStore` holding weak handles; (b) the `AppStore` | (a): the driver holds the app store for the call manager and the identities, so a strong handle back would be a cycle; each app already owns its driver |
+| D16 | An account's lasting status override | (a) in memory in the `AppStore` until the settings page exists; (b) in `settings.json` from the start | (a): no interface sets it yet; it goes on disk with the per-account settings of the next round |
+| D17 | Talk's settings for all | (a) to every account whose server has the setting, the attachments folder to one; (b) to all, failing where a server lacks it | (a): ROADMAP.md, "Settings unified as far as they can be": a server without a setting shows less rather than failing |
+| D18 | The merged list's order across accounts | (a) the order's comparison, then the accounts' join order; (b) one account after the other | (a): one list, as the design's merged view; Manual is per account, so it keeps each account's own order, accounts in join order |

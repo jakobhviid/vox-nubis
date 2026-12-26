@@ -4,7 +4,7 @@
 //! the core's announcement, the call's line from `background::call_line`; Swift draws it as it comes.
 
 use vox_core::background as core_background;
-use vox_core::store::summary::{AccountSummary, Badge};
+use vox_core::store::summary::{AppSummary, Badge};
 
 use crate::account::Account;
 
@@ -74,12 +74,14 @@ pub fn background_call_line(name: String, seconds: Option<u64>) -> String {
     core_background::call_line(&name, seconds.map(vox_core::mini_call::length).as_deref())
 }
 
-impl From<AccountSummary> for BackgroundView {
-    fn from(view: AccountSummary) -> Self {
+/// The summary over every account (`vox_core::store::app::AppStore::summary`); Swift opens the newest by its token,
+/// the app showing one account.
+impl From<AppSummary> for BackgroundView {
+    fn from(view: AppSummary) -> Self {
         let count = view.unread_conversations;
         Self {
             unread_conversations: u32::try_from(count).unwrap_or(u32::MAX),
-            first_unread: view.first_unread,
+            first_unread: view.first_unread.map(|key| key.token),
             badge: view.badge.into(),
             open_title: core_background::open_title(),
             new_messages_title: if count == 0 { String::new() } else { core_background::new_messages_title(count) },
@@ -114,7 +116,7 @@ impl Account {
             .driver
             .calls(|controls| controls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string()))
             .and_then(|token| list.get(&token).map(|conversation| BackgroundCall { name: conversation.display_name.clone(), token }));
-        let mut view = BackgroundView::from(self.driver.summary());
+        let mut view = BackgroundView::from(self.driver.app().summary(&vox_core::list_filter::Accounts::All));
         view.ringing = ringing;
         view.call = call;
         view
@@ -127,11 +129,12 @@ mod tests {
 
     #[test]
     fn the_view_carries_the_count_and_the_words() {
-        let view = BackgroundView::from(AccountSummary { unread_conversations: 2, first_unread: Some("t".into()), badge: Badge::Unread });
+        let first = vox_core::store::AccountKey::from_kept("ann@cloud.example").conversation("t");
+        let view = BackgroundView::from(AppSummary { unread_conversations: 2, first_unread: Some(first), badge: Badge::Unread });
         assert_eq!((view.unread_conversations, view.first_unread.as_deref(), view.badge), (2, Some("t"), MenuBarBadge::Unread));
         assert_eq!(view.new_messages_title, "New Messages in 2 Conversations");
         assert_eq!((view.open_title.as_str(), view.quit_title.as_str()), ("Open Vox Nubis", "Quit Vox Nubis"));
-        let none = BackgroundView::from(AccountSummary { unread_conversations: 0, first_unread: None, badge: Badge::None });
+        let none = BackgroundView::from(AppSummary { unread_conversations: 0, first_unread: None, badge: Badge::None });
         assert_eq!((none.new_messages_title.as_str(), none.badge), ("", MenuBarBadge::None));
         assert_eq!((none.ringing, none.call), (None, None));
     }

@@ -49,14 +49,14 @@ pub fn fingerprint(message: &Message) -> u64 {
 
 /// Who reacted with one emoji, as a line: "You, Bob and Carol", oldest reaction first with oneself first of all,
 /// at most [`MOST_NAMES`] names and then "and 4 others". `own_user` is the account's user id.
-pub fn names(reactors: &[Reactor], own_user: &str) -> String {
+pub fn names(reactors: &[Reactor], own: &crate::store::identities::Own) -> String {
     let mut ordered: Vec<&Reactor> = reactors.iter().collect();
-    ordered.sort_by_key(|reactor| (!is_own(reactor, own_user), reactor.timestamp));
+    ordered.sort_by_key(|reactor| (!is_own(reactor, own), reactor.timestamp));
     let mut shown: Vec<String> = ordered
         .iter()
         .take(MOST_NAMES)
         // Translators: oneself, among the names of who reacted to a message with an emoji ("You, Bob and Carol").
-        .map(|reactor| if is_own(reactor, own_user) { tr("You").to_string() } else { display_name(reactor) })
+        .map(|reactor| if is_own(reactor, own) { tr("You").to_string() } else { display_name(reactor) })
         .collect();
     let others = ordered.len().saturating_sub(MOST_NAMES);
     if others > 0 {
@@ -76,8 +76,8 @@ pub fn names(reactors: &[Reactor], own_user: &str) -> String {
     }
 }
 
-fn is_own(reactor: &Reactor, own_user: &str) -> bool {
-    reactor.actor_type == "users" && reactor.actor_id == own_user
+fn is_own(reactor: &Reactor, own: &crate::store::identities::Own) -> bool {
+    own.is(&reactor.actor_type, &reactor.actor_id)
 }
 
 /// The reactor's name; a guest without one is "Guest", as the timeline names them.
@@ -112,24 +112,24 @@ mod tests {
     #[test]
     fn names_put_oneself_first_then_by_time() {
         let reactors = [reactor("users", "carol", "Carol", 5), reactor("users", "alice", "Alice", 9), reactor("users", "bob", "Bob", 2)];
-        assert_eq!(names(&reactors, "alice"), "You, Bob and Carol");
-        assert_eq!(names(&reactors, "dave"), "Bob, Carol and Alice");
-        assert_eq!(names(&reactors[..1], "alice"), "Carol");
-        assert_eq!(names(&reactors[1..2], "alice"), "You");
-        assert_eq!(names(&[], "alice"), "");
+        assert_eq!(names(&reactors, &crate::store::identities::Own::user("alice")), "You, Bob and Carol");
+        assert_eq!(names(&reactors, &crate::store::identities::Own::user("dave")), "Bob, Carol and Alice");
+        assert_eq!(names(&reactors[..1], &crate::store::identities::Own::user("alice")), "Carol");
+        assert_eq!(names(&reactors[1..2], &crate::store::identities::Own::user("alice")), "You");
+        assert_eq!(names(&[], &crate::store::identities::Own::user("alice")), "");
     }
 
     #[test]
     fn names_stop_at_ten_and_count_the_rest() {
         let many: Vec<Reactor> = (0..12).map(|n| reactor("users", &format!("peer{n:02}"), &format!("Peer {n:02}"), n)).collect();
-        assert_eq!(names(&many, "alice"), "Peer 00, Peer 01, Peer 02, Peer 03, Peer 04, Peer 05, Peer 06, Peer 07, Peer 08, Peer 09 and 2 others");
-        assert!(names(&many[..11], "alice").ends_with("Peer 09 and 1 other"));
+        assert_eq!(names(&many, &crate::store::identities::Own::user("alice")), "Peer 00, Peer 01, Peer 02, Peer 03, Peer 04, Peer 05, Peer 06, Peer 07, Peer 08, Peer 09 and 2 others");
+        assert!(names(&many[..11], &crate::store::identities::Own::user("alice")).ends_with("Peer 09 and 1 other"));
     }
 
     #[test]
     fn a_guest_without_a_name_is_a_guest() {
-        assert_eq!(names(&[reactor("guests", "a1b2", "", 1)], "alice"), "Guest");
-        assert_eq!(names(&[reactor("users", "zed", "", 1)], "alice"), "zed");
+        assert_eq!(names(&[reactor("guests", "a1b2", "", 1)], &crate::store::identities::Own::user("alice")), "Guest");
+        assert_eq!(names(&[reactor("users", "zed", "", 1)], &crate::store::identities::Own::user("alice")), "zed");
     }
 
     #[test]

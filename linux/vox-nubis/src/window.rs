@@ -39,7 +39,7 @@ struct State {
     /// What the list's filter shows (`vox_core::list_filter`), and the rows it showed last, by token, for the row one
     /// opened staying once read (`vox_core::store::views::rows`); emptied when the filter changes.
     show: Show,
-    filter_shown: Vec<String>,
+    filter_shown: Vec<vox_core::store::ConversationKey>,
 }
 
 /// What the window shows, for AI agents (`Window::agents_shown`).
@@ -678,8 +678,8 @@ impl Window {
                 action.set_state(&value.to_variant());
                 // The foot, the menu and the top bar icon show the server's status once it answers (put back where
                 // it refused).
-                let driver = this.driver.clone();
-                tasks::run(async move { driver.set_status(status).await }, glib::clone!(
+                let app = this.driver.app();
+                tasks::run(async move { app.set_status(Origin::Person(Gesture::Menu), status).await.result() }, glib::clone!(
                     #[weak]
                     this,
                     move |result| {
@@ -1412,7 +1412,7 @@ impl Window {
         }
         AgentsShown {
             open: state.open.as_ref().map(|(token, _)| token.clone()),
-            rows: state.filter_shown.clone(),
+            rows: state.filter_shown.iter().map(|key| key.token.clone()).collect(),
             filter: state.show.key().to_owned(),
             order: self.sort_order().key().to_owned(),
             panels,
@@ -1504,12 +1504,12 @@ impl Window {
             .and_then(|token| list.get(&token).map(|conversation| conversation.display_name.clone()));
         let call_muted = call.is_some() && self.call.borrow().as_ref().is_some_and(|window| window.is_muted());
         let status = self.driver.own_status().and_then(vox_core::statuses::key).unwrap_or_default();
-        let summary = self.driver.summary();
+        let summary = self.driver.app().summary(&vox_core::list_filter::Accounts::All);
         vox_linux::tray::View {
             signed_in: self.session().map(|session| session.account.display_name),
             status: status.into(),
             unread_conversations: summary.unread_conversations,
-            first_unread: summary.first_unread,
+            first_unread: summary.first_unread.map(|key| key.token),
             ringing,
             call,
             call_muted,
@@ -1743,8 +1743,10 @@ impl Window {
             settings.unarchive_chosen.push(account);
             let _ = self.store.save_settings(&settings);
         }
-        let client = session.client.clone();
-        tasks::run(async move { client.set_talk_setting(&IntentTicket::person(), vox_core::talk_api::settings::TalkSetting::Unarchive(choice)).await }, glib::clone!(
+        // Asked as this account archived: its own setting, not every account's.
+        let (app, key) = (self.driver.app(), vox_core::store::AccountKey::of(&session.account));
+        let setting = vox_core::talk_api::settings::TalkSetting::Unarchive(choice);
+        tasks::run(async move { app.set_talk_setting(Origin::Person(Gesture::Menu), setting, Some(&key)).await.result() }, glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |result| {
@@ -2031,10 +2033,10 @@ impl Window {
     /// A conversation's row shows it again: its draft changed, or it was opened or closed.
     pub fn refresh_row(self: &Rc<Self>, token: &str) {
         let (Some(conversation), Some(row)) = (self.driver.conversation(token), self.rows.borrow().get(token).cloned()) else { return };
-        let own_user = self.kept_account().map(|account| account.user_id).unwrap_or_default();
+        let own = self.own();
         let archived_shown = self.state.borrow().show == Show::Archived;
         let waiting = self.driver.waiting_for_server().contains(token);
-        row.show(self, &self.driver.list(), &conversation, &own_user, conversation.is_archived && !archived_shown, waiting);
+        row.show(self, &self.driver.list(), &conversation, &own, conversation.is_archived && !archived_shown, waiting);
     }
 
     /// Signs in with what is kept, or from the environment (a lab session), or shows the sign-in page.
@@ -2439,20 +2441,21 @@ impl Window {
                 tag: None,
                 selected: self.state.borrow().open.as_ref().map(|(token, _)| token.clone()),
                 count_all,
+                accounts: vox_core::list_filter::Accounts::All,
             };
             let previous = self.state.borrow().filter_shown.clone();
-            let rows = vox_core::store::views::rows(&all, &view, &previous);
-            let shown = if show == Show::All { rows.favorites.into_iter().chain(rows.conversations).collect() } else { rows.shown };
+            let rows = self.driver.app().rows(&view, &previous);
+            let shown: Vec<_> = if show == Show::All { rows.favorites.into_iter().chain(rows.conversations).collect() } else { rows.shown };
+            self.state.borrow_mut().filter_shown = shown.iter().map(|row| row.key.clone()).collect();
             (shown.into_iter().map(|row| row.conversation).collect::<Vec<Conversation>>(), rows.archived_badge, rows.archived_attention)
         };
-        self.state.borrow_mut().filter_shown = shown.iter().map(|conversation| conversation.token.clone()).collect();
         // Rows of conversations no longer in the list at all go; those the filter leaves out are kept for later.
         self.rows.borrow_mut().retain(|token, _| all.get(token).is_some());
         self.tiles.borrow_mut().retain(|token, _| all.get(token).is_some());
         // The favourites as a grid, where chosen, over All Conversations; the filters list them as rows.
         let grid = grid_chosen && show == Show::All;
         let mut wanted_tiles: Vec<gtk::FlowBoxChild> = Vec::new();
-        let own_user = self.kept_account().map(|account| account.user_id).unwrap_or_default();
+        let own = self.own();
         // The rows whose change waits for the server have the waiting look.
         let waiting = self.driver.waiting_for_server();
         // Favourites (Talk's pinned conversations, the same on every device) in a section of their own, over All
@@ -2480,7 +2483,7 @@ impl Window {
                         tile
                     }
                 };
-                tile.show(self, &all, conversation, &own_user, waiting.contains(&conversation.token));
+                tile.show(self, &all, conversation, &own, waiting.contains(&conversation.token));
                 wanted_tiles.push(tile.child.clone());
                 continue;
             }
@@ -2493,7 +2496,7 @@ impl Window {
                     row
                 }
             };
-            row.show(self, &all, conversation, &own_user, conversation.is_archived && show != Show::Archived, waiting.contains(&conversation.token));
+            row.show(self, &all, conversation, &own, conversation.is_archived && show != Show::Archived, waiting.contains(&conversation.token));
             wanted.push(row.row.clone());
         }
         self.show_filter(show, shown.is_empty(), archived_badge, archived_attention, count_all);
@@ -2681,6 +2684,16 @@ impl Window {
     /// The conversation list's order, as chosen.
     fn sort_order(&self) -> SortOrder {
         SortOrder::parse(&self.store.settings().conversation_order)
+    }
+
+    /// Whose messages are one's own (`vox_core::store::identities`): the account's, its kept user before the first
+    /// connection.
+    pub fn own(&self) -> vox_core::store::identities::Own {
+        let own = self.driver.own();
+        if !own.user_id.is_empty() {
+            return own;
+        }
+        self.kept_account().map(|account| vox_core::store::identities::Own::user(&account.user_id)).unwrap_or_default()
     }
 
     /// The account signed in, or kept for a start that has not connected yet (the cached list shows meanwhile).
@@ -3632,7 +3645,7 @@ impl ConversationRow {
 
     /// Shows the conversation as it is now, changing only what differs from what the row shows. `list` holds its
     /// breakout rooms, whose unread messages that alert its badge counts (`vox_core::sidebar::row_unread`).
-    fn show(&self, window: &Rc<Window>, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own_user: &str, archived_mark: bool, waiting: bool) {
+    fn show(&self, window: &Rc<Window>, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own: &vox_core::store::identities::Own, archived_mark: bool, waiting: bool) {
         let avatar_key = format!("{}:{}:{}", conversation.token, conversation.avatar_version, adw::StyleManager::default().is_dark());
         if *self.avatar_key.borrow() != avatar_key {
             self.avatar.set_text(Some(&conversation.display_name));
@@ -3642,7 +3655,7 @@ impl ConversationRow {
                 *self.avatar_key.borrow_mut() = avatar_key;
             }
         }
-        let face = RowFace::of(window, list, conversation, own_user, archived_mark, waiting);
+        let face = RowFace::of(window, list, conversation, own, archived_mark, waiting);
         if self.face.borrow().as_ref() == Some(&face) {
             return;
         }
@@ -3676,11 +3689,11 @@ impl ConversationRow {
 impl RowFace {
     /// What a conversation's row (or tile) shows now. `list` holds its breakout rooms, whose unread messages that
     /// alert its badge counts (`vox_core::sidebar::row_unread`).
-    fn of(window: &Rc<Window>, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own_user: &str, archived_mark: bool, waiting: bool) -> Self {
+    fn of(window: &Rc<Window>, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own: &vox_core::store::identities::Own, archived_mark: bool, waiting: bool) -> Self {
         let unread = vox_core::sidebar::row_unread(list, conversation);
         RowFace {
             name: conversation.display_name.clone(),
-            preview: vox_core::conversations::RowPreview::new(conversation, own_user, window.row_draft(&conversation.token).as_ref()),
+            preview: vox_core::conversations::RowPreview::new(conversation, own, window.row_draft(&conversation.token).as_ref()),
             time: util::short_time(conversation.last_activity),
             call_event: vox_core::conversations::last_message_is_call(conversation),
             has_call: conversation.has_call,
@@ -3770,7 +3783,7 @@ impl FavoriteTile {
     }
 
     /// Shows the conversation as it is now, changing only what differs, as a row does.
-    fn show(&self, window: &Rc<Window>, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own_user: &str, waiting: bool) {
+    fn show(&self, window: &Rc<Window>, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own: &vox_core::store::identities::Own, waiting: bool) {
         let avatar_key = format!("{}:{}:{}", conversation.token, conversation.avatar_version, adw::StyleManager::default().is_dark());
         if *self.avatar_key.borrow() != avatar_key {
             self.avatar.set_text(Some(&conversation.display_name));
@@ -3780,7 +3793,7 @@ impl FavoriteTile {
                 *self.avatar_key.borrow_mut() = avatar_key;
             }
         }
-        let face = RowFace::of(window, list, conversation, own_user, false, waiting);
+        let face = RowFace::of(window, list, conversation, own, false, waiting);
         if self.face.borrow().as_ref() == Some(&face) {
             return;
         }

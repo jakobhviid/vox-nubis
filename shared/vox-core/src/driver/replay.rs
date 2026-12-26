@@ -337,8 +337,8 @@ impl Replay {
                 }
             }
             Step::Feed => {
-                let list = driver.list();
-                self.feed.take(|view, shown| crate::store::views::rows(&list, view, shown));
+                let app = driver.app();
+                self.feed.take(|view, shown| app.rows(view, shown));
             }
             Step::Open(token) => drop(driver.set_open(token.as_deref())),
             Step::Beside(token) => drop(driver.set_beside(token.as_deref())),

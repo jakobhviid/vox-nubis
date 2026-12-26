@@ -267,3 +267,44 @@ fn the_cached_list_reads_back_as_listed() {
     assert_eq!(listed, [conversation("b", true)]);
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn two_accounts_are_held_at_once_and_come_back_after_a_restart() {
+    let root = folder("two-accounts");
+    let work = Account { server: "https://work.example.com/".into(), login_name: "ann".into(), user_id: "ann".into(), ..Default::default() };
+    let home = Account { server: "https://home.example.org/nextcloud".into(), login_name: "ann".into(), user_id: "ann".into(), ..Default::default() };
+    {
+        let (_disk, files) = run_with_database(&root);
+        files.save_account(&work).unwrap();
+        files.save_account(&home).unwrap();
+        // One token on both servers: two conversations, one in each account's database pair.
+        files.keep_list(&work.key(), &[conversation("t", false), conversation("w", false)], &[]).unwrap();
+        files.keep_list(&home.key(), &[conversation("t", true)], &[]).unwrap();
+        files.save_outbox(&work.key(), "t", &outbox()).unwrap();
+    }
+    // A restart: a new run of the app, both accounts read back with what each kept.
+    let (disk, files) = run_with_database(&root);
+    assert_eq!(files.accounts().iter().map(Account::key).collect::<Vec<_>>(), [work.key(), home.key()], "in the order they signed in");
+    assert_eq!(files.account().map(|account| account.key()), Some(work.key()), "2.x's one account is the first");
+    let tokens = |key: &str| files.cached_list(key).into_iter().map(|conversation| (conversation.token, conversation.is_sensitive)).collect::<Vec<_>>();
+    let mut at_work = tokens(&work.key());
+    at_work.sort();
+    assert_eq!(at_work, [("t".to_string(), false), ("w".to_string(), false)]);
+    assert_eq!(tokens(&home.key()), [("t".to_string(), true)]);
+    assert_eq!(files.outbox(&work.key(), "t").len(), 3);
+    assert!(files.outbox(&home.key(), "t").is_empty(), "the outbox is the account's");
+    let (work_key, home_key) = (AccountKey::of(&work), AccountKey::of(&home));
+    for key in [&work_key, &home_key] {
+        assert!(disk.state_path(key).exists() && disk.cache_path(key).exists(), "a database pair for {key}");
+    }
+    // Signing out of one leaves the other and all it kept.
+    files.forget(&work.key(), &[]).unwrap();
+    assert_eq!(files.accounts().iter().map(Account::key).collect::<Vec<_>>(), [home.key()]);
+    assert!(!disk.state_path(&work_key).exists() && !disk.cache_path(&work_key).exists());
+    assert_eq!(tokens(&home.key()), [("t".to_string(), true)]);
+    assert!(files.cached_list(&work.key()).is_empty());
+    // The last one takes the rest with it.
+    files.forget(&home.key(), &[]).unwrap();
+    assert!(files.accounts().is_empty() && !disk.state_path(&home_key).exists());
+    let _ = std::fs::remove_dir_all(root);
+}

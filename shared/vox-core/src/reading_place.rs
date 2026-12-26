@@ -58,9 +58,9 @@ pub enum Opening {
 /// its last refresh, so a message from someone else that came after the conversation was left is known only here.
 /// Opened at its place, with such messages past the account's read marker as it opened (`read_marker`), the "New
 /// Messages" rule wins ([`Opening::Unread`]), as it would have with the list's count; any other opening stands.
-pub fn settle<'a>(opening: Opening, read_marker: i64, own_user: &str, messages: impl IntoIterator<Item = &'a Message>) -> Opening {
+pub fn settle<'a>(opening: Opening, read_marker: i64, own: &crate::store::identities::Own, messages: impl IntoIterator<Item = &'a Message>) -> Opening {
     match opening {
-        Opening::Place(_) if count_unread(messages, read_marker, own_user) > 0 => Opening::Unread,
+        Opening::Place(_) if count_unread(messages, read_marker, own) > 0 => Opening::Unread,
         _ => opening,
     }
 }
@@ -211,11 +211,11 @@ mod tests {
     fn unread_in_the_first_snapshot_wins_over_the_place() {
         // Left at 42 with everything read up to 50; Anna wrote 51 before the list's refresh knew it.
         let messages = [message(49, "anna"), message(50, "me"), message(51, "anna")];
-        assert_eq!(settle(Opening::Place(place(42, 50.0)), 50, "me", &messages), Opening::Unread);
+        assert_eq!(settle(Opening::Place(place(42, 50.0)), 50, &crate::store::identities::Own::user("me"), &messages), Opening::Unread);
         // Nothing past the marker, or only one's own: the place stands.
-        assert_eq!(settle(Opening::Place(place(42, 50.0)), 51, "me", &messages), Opening::Place(place(42, 50.0)));
+        assert_eq!(settle(Opening::Place(place(42, 50.0)), 51, &crate::store::identities::Own::user("me"), &messages), Opening::Place(place(42, 50.0)));
         let own = [message(49, "anna"), message(51, "me")];
-        assert_eq!(settle(Opening::Place(place(42, 50.0)), 50, "me", &own), Opening::Place(place(42, 50.0)));
+        assert_eq!(settle(Opening::Place(place(42, 50.0)), 50, &crate::store::identities::Own::user("me"), &own), Opening::Place(place(42, 50.0)));
     }
 
     #[test]
@@ -223,15 +223,15 @@ mod tests {
         // Talk does not count events (someone joined, a call ended) as unread, nor does the list.
         let mut joined = message(51, "anna");
         joined.message_type = talk_api::chat::MessageType::System;
-        assert_eq!(settle(Opening::Place(place(42, 50.0)), 50, "me", [&joined]), Opening::Place(place(42, 50.0)));
+        assert_eq!(settle(Opening::Place(place(42, 50.0)), 50, &crate::store::identities::Own::user("me"), [&joined]), Opening::Place(place(42, 50.0)));
     }
 
     #[test]
     fn the_snapshot_changes_no_other_opening() {
         let messages = [message(51, "anna")];
-        assert_eq!(settle(Opening::Newest, 50, "me", &messages), Opening::Newest);
-        assert_eq!(settle(Opening::Unread, 50, "me", &messages), Opening::Unread);
-        assert_eq!(settle(Opening::Unread, 51, "me", &messages), Opening::Unread);
+        assert_eq!(settle(Opening::Newest, 50, &crate::store::identities::Own::user("me"), &messages), Opening::Newest);
+        assert_eq!(settle(Opening::Unread, 50, &crate::store::identities::Own::user("me"), &messages), Opening::Unread);
+        assert_eq!(settle(Opening::Unread, 51, &crate::store::identities::Own::user("me"), &messages), Opening::Unread);
     }
 
     #[test]

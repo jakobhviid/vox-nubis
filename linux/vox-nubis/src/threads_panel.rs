@@ -360,7 +360,7 @@ fn fill_list(state: &State) {
 /// moderator, where they may write.
 fn may_rename(state: &State, info: &ThreadInfo) -> bool {
     let Some(view) = state.view.upgrade() else { return false };
-    view.here().rename_thread(vox_core::threads::own_first(info, view.own_user()))
+    view.here().rename_thread(vox_core::threads::own_first(info, &view.own()))
 }
 
 /// A thread's menu: Rename Thread…, on its row (`in_header` false) and in its page's header bar.

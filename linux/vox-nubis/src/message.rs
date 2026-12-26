@@ -324,7 +324,8 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<RowObject> {
     let lone_picture = |message: &Message| is_lone_picture(message);
     // The read state is the store's (`vox_core::store::read`): what was seen of the threads, and those with new replies.
     let reading = view.reading();
-    let context = vox_core::rows::Layout { own_user: view.own_user(), unread_from: view.unread_from(), day: &day, lone_picture: &lone_picture, seen_threads: &reading.seen };
+    let own = view.own();
+    let context = vox_core::rows::Layout { own: &own, unread_from: view.unread_from(), day: &day, lone_picture: &lone_picture, seen_threads: &reading.seen };
     let laid = vox_core::rows::layout(&items, &context);
     view.set_unread_threads(&reading.threads, reading.replies);
     laid.into_iter()
@@ -378,7 +379,7 @@ fn gap_row(view: &Rc<ConversationView>, gap: Gap) -> gtk::Widget {
 /// or closing it, Reply in Thread, and the thread view for replies not shown in place.
 fn thread_row(view: &Rc<ConversationView>, thread: &ThreadItem) -> gtk::Widget {
     // On the side of its first message: under the avatar's column for others', at the end for one's own.
-    let own = thread.root_actor == view.own_user();
+    let own = view.own().is_user(&thread.root_actor);
     let row = gtk::Box::builder().spacing(6).margin_top(2).css_classes(["thread-summary"]).build();
     if own {
         row.set_margin_start(INSET);
@@ -1060,7 +1061,7 @@ fn who_reacted_on(view: &Rc<ConversationView>, chip: &gtk::ToggleButton, message
 /// "Bob and Carol reacted with 👍", or `None` while the names are asked for: then `waiting` (a chip showing its
 /// tooltip, or a popover's label) is updated once they come.
 fn who_reacted_line(view: &Rc<ConversationView>, message: &Rc<Message>, emoji: &str, waiting: &gtk::Widget) -> Option<String> {
-    let own_user = view.session.account.user_id.clone();
+    let own_user = view.own();
     if let Some(reactions) = view.who_reacted.borrow().get(message) {
         let reactors = reactions.0.get(emoji).map(Vec::as_slice).unwrap_or_default();
         if reactors.is_empty() {
@@ -2105,7 +2106,7 @@ fn open_menu(view: &Rc<ConversationView>, anchor: &gtk::Widget, message: &Messag
 
         // For the person alone: coming back to the message later.
         let later = gio::Menu::new();
-        if vox_core::timeline::offers_unread_from_here(message, view.own_user()) && view.session.talk().has("chat-read-marker") {
+        if vox_core::timeline::offers_unread_from_here(message, &view.own()) && view.session.talk().has("chat-read-marker") {
             later.append(Some(tr("Mark Unread from Here")), Some("message.unread-from-here"));
             let weak = weak.clone();
             add("unread-from-here", Box::new(move |_| {

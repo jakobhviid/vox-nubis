@@ -1670,7 +1670,7 @@ impl Account {
         let left_behind = self.driver.calls(|controls| controls.sessions_left_behind(&token));
         cancellable(None, async move {
             let peers = session.client.call_participants(&token).await?;
-            let count = core_calls::call_count(&peers, &left_behind, &session.account.user_id);
+            let count = core_calls::call_count(&peers, &left_behind, &vox_core::store::identities::Own::user(&session.account.user_id));
             Ok(CallCount {
                 words: core_calls::call_bar_text(Some(count.people), count.elsewhere),
                 only_left_behind: count.only_left_behind,

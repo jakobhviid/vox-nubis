@@ -28,7 +28,7 @@ use super::keys::ConversationKey;
 use crate::conversations::changes_conversation;
 use std::collections::{BTreeSet, HashMap};
 use std::time::{Duration, Instant};
-use talk_api::chat::{ActorType, Message};
+use talk_api::chat::Message;
 use talk_api::conversations::Conversation;
 
 /// How long marks gather before they are fetched, from the first: a burst of events (a notifications list naming
@@ -135,12 +135,12 @@ impl Refresh {
     /// The timeline of `conversation` (as the list shows it, `listed`) holds `messages`: those newer than what was
     /// looked at last mark it stale where they change it ([`arrival_marks_stale`]), at `now`, at once where `at_once`
     /// (the open conversation). `own_user` is the account's user id. True when it was marked.
-    pub fn arrived<'a>(&mut self, conversation: &ConversationKey, listed: Option<&Conversation>, messages: impl IntoIterator<Item = &'a Message>, own_user: &str, at_once: bool, now: Instant) -> bool {
+    pub fn arrived<'a>(&mut self, conversation: &ConversationKey, listed: Option<&Conversation>, messages: impl IntoIterator<Item = &'a Message>, own: &crate::store::identities::Own, at_once: bool, now: Instant) -> bool {
         let looked = self.looked.get(conversation).copied().unwrap_or(0);
         let new: Vec<&Message> = messages.into_iter().filter(|message| message.id > looked).collect();
         let Some(newest) = new.iter().map(|message| message.id).max() else { return false };
         self.looked.insert(conversation.clone(), newest);
-        let stale = arrival_marks_stale(listed, &new, own_user);
+        let stale = arrival_marks_stale(listed, &new, own);
         if stale {
             self.mark(conversation.clone(), at_once, now);
         }
@@ -155,14 +155,14 @@ impl Refresh {
 /// never do: what the
 /// person sends from the app unarchives through its own write (`AccountDriver::wrote`), and Talk never unarchives on
 /// them.
-pub fn arrival_marks_stale(listed: Option<&Conversation>, new: &[&Message], own_user: &str) -> bool {
+pub fn arrival_marks_stale(listed: Option<&Conversation>, new: &[&Message], own: &crate::store::identities::Own) -> bool {
     let known = listed.and_then(|listed| listed.last_message.as_ref()).map_or(0, |last| last.id);
     if new.iter().any(|message| message.id > known && changes_conversation(&message.system_message)) {
         return true;
     }
     let Some(_) = listed.filter(|listed| listed.is_archived) else { return false };
     new.iter().any(|message| {
-        let own = message.actor_type == ActorType::Users && message.actor_id == own_user;
+        let own = own.is_mine(message);
         message.id > known && message.system_message.is_empty() && !own
     })
 }
@@ -261,16 +261,16 @@ mod tests {
         let listed = archived(5);
         let others = message(6, "ben", "");
         let own = message(7, "ann", "");
-        assert!(arrival_marks_stale(Some(&listed), &[&others], "ann"), "someone else wrote in an archived one");
-        assert!(!arrival_marks_stale(Some(&listed), &[&own], "ann"), "one's own message");
-        assert!(!arrival_marks_stale(Some(&listed), &[&message(5, "ben", "")], "ann"), "the list has it already");
+        assert!(arrival_marks_stale(Some(&listed), &[&others], &crate::store::identities::Own::user("ann")), "someone else wrote in an archived one");
+        assert!(!arrival_marks_stale(Some(&listed), &[&own], &crate::store::identities::Own::user("ann")), "one's own message");
+        assert!(!arrival_marks_stale(Some(&listed), &[&message(5, "ben", "")], &crate::store::identities::Own::user("ann")), "the list has it already");
         let mut open = archived(5);
         open.is_archived = false;
-        assert!(!arrival_marks_stale(Some(&open), &[&others], "ann"), "not archived");
-        assert!(arrival_marks_stale(Some(&open), &[&message(8, "ben", "read_only")], "ann"), "made read-only");
-        assert!(!arrival_marks_stale(Some(&open), &[&message(4, "ben", "read_only")], "ann"), "the list has it already");
-        assert!(arrival_marks_stale(None, &[&message(8, "ben", "call_started")], "ann"), "a call");
-        assert!(!arrival_marks_stale(Some(&listed), &[&message(8, "ben", "reaction")], "ann"), "a reaction is no message");
+        assert!(!arrival_marks_stale(Some(&open), &[&others], &crate::store::identities::Own::user("ann")), "not archived");
+        assert!(arrival_marks_stale(Some(&open), &[&message(8, "ben", "read_only")], &crate::store::identities::Own::user("ann")), "made read-only");
+        assert!(!arrival_marks_stale(Some(&open), &[&message(4, "ben", "read_only")], &crate::store::identities::Own::user("ann")), "the list has it already");
+        assert!(arrival_marks_stale(None, &[&message(8, "ben", "call_started")], &crate::store::identities::Own::user("ann")), "a call");
+        assert!(!arrival_marks_stale(Some(&listed), &[&message(8, "ben", "reaction")], &crate::store::identities::Own::user("ann")), "a reaction is no message");
     }
 
     #[test]
@@ -279,8 +279,8 @@ mod tests {
         let listed = archived(5);
         let page = [message(5, "ben", ""), message(6, "ben", "")];
         let now = Instant::now();
-        assert!(refresh.arrived(&key("a"), Some(&listed), &page, "ann", true, now));
-        assert!(!refresh.arrived(&key("a"), Some(&listed), &page, "ann", true, now), "the same messages again mark nothing");
+        assert!(refresh.arrived(&key("a"), Some(&listed), &page, &crate::store::identities::Own::user("ann"), true, now));
+        assert!(!refresh.arrived(&key("a"), Some(&listed), &page, &crate::store::identities::Own::user("ann"), true, now), "the same messages again mark nothing");
         assert_eq!(refresh.plan(now).rooms, [key("a")], "the open conversation, at once");
     }
 }

@@ -269,7 +269,7 @@ impl Conversation {
     /// Up in an empty field: one's own last message, to edit ([`Conversation::start_edit`]).
     pub fn last_own_message(&self) -> Option<i64> {
         let shown = locked(&self.inner.shown);
-        composer::last_own_message(&shown.items, &self.inner.own_user).map(|message| message.id)
+        composer::last_own_message(&shown.items, &self.inner.own).map(|message| message.id)
     }
 
     /// Ends the reply or the edit (the bar's cross): whether it was an edit, whose text then leaves the field.
@@ -395,7 +395,7 @@ impl Conversation {
 
     /// The people `query` (the word after `@`) matches here, for the mention list, oneself left out.
     pub async fn mention_choices(&self, query: String) -> Result<Vec<MentionChoice>, BridgeError> {
-        let (client, token, own_user) = (self.inner.session.client.clone(), self.inner.token.clone(), self.inner.own_user.clone());
+        let (client, token, own_user) = (self.inner.session.client.clone(), self.inner.token.clone(), self.inner.own.user_id.clone());
         cancellable(None, async move {
             let suggestions = client.mention_suggestions(&token, &query, 8).await?;
             Ok(composer::mention_choices(suggestions, &own_user)

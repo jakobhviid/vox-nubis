@@ -8,6 +8,7 @@
 //! two takes are one diff. A feed's rows are the core's ([`crate::store::views::Row`]) or a platform's records made from
 //! them (the Mac's, through the bridge): whatever is diffed is what was delivered.
 
+use super::keys::ConversationKey;
 use super::views::{self, Keyed, ListDiff, ListRows, ListView};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -47,7 +48,7 @@ impl<R: Keyed> ListFeed<R> {
     /// last filter showed holds in it.
     pub fn set_view(&self, view: ListView) {
         let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if state.view.show != view.show {
+        if state.view.show != view.show || state.view.accounts != view.accounts {
             if let Some(delivered) = state.delivered.as_mut() {
                 delivered.shown.clear();
             }
@@ -65,11 +66,11 @@ impl<R: Keyed> ListFeed<R> {
     }
 
     /// What changed since the last take, from the rows `make` works out for the view (given the filter's rows this
-    /// feed delivered last, by token).
-    pub fn take(&self, make: impl FnOnce(&ListView, &[String]) -> ListRows<R>) -> ListDiff<R> {
+    /// feed delivered last, by key).
+    pub fn take(&self, make: impl FnOnce(&ListView, &[ConversationKey]) -> ListRows<R>) -> ListDiff<R> {
         self.woken.store(false, Ordering::Release);
         let mut state = self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let shown_before: Vec<String> = state.delivered.as_ref().map(|rows| rows.shown.iter().map(|row| row.key().to_string()).collect()).unwrap_or_default();
+        let shown_before: Vec<ConversationKey> = state.delivered.as_ref().map(|rows| rows.shown.iter().map(|row| row.key().clone()).collect()).unwrap_or_default();
         let now = make(&state.view, &shown_before);
         let diff = views::diff(state.delivered.as_ref(), &now);
         state.delivered = Some(now);
@@ -85,6 +86,10 @@ mod tests {
     use std::sync::atomic::AtomicUsize;
     use std::sync::Arc;
     use talk_api::conversations::Conversation;
+
+    fn ann() -> crate::store::AccountKey {
+        crate::store::AccountKey::from_kept("ann@cloud.example.com")
+    }
 
     struct Counting(Arc<AtomicUsize>);
 
@@ -106,7 +111,7 @@ mod tests {
         let feed: ListFeed<views::Row> = ListFeed::new(Box::new(Counting(wakes.clone())), ListView::default());
         let mut list = ConversationList::default();
         list.upsert(conversation("a", 0));
-        let first = feed.take(|view, shown| views::rows(&list, view, shown));
+        let first = feed.take(|view, shown| views::rows(&[(ann(), &list)], view, shown));
         assert!(first.reset);
         feed.wake();
         feed.wake();
@@ -114,7 +119,7 @@ mod tests {
         list.upsert(conversation("a", 2));
         feed.wake();
         assert_eq!(wakes.load(Ordering::SeqCst), 1, "one wake outstanding");
-        let second = feed.take(|view, shown| views::rows(&list, view, shown));
+        let second = feed.take(|view, shown| views::rows(&[(ann(), &list)], view, shown));
         assert!(!second.reset);
         assert_eq!(second.conversations.inserted.len(), 1);
         assert_eq!(second.conversations.changed.len(), 1, "two changes, one diff");
@@ -127,12 +132,12 @@ mod tests {
         let feed: ListFeed<views::Row> = ListFeed::new(Box::new(Counting(Arc::default())), ListView { show: Show::Unread, selected: Some("a".into()), ..ListView::default() });
         let mut list = ConversationList::default();
         list.upsert(conversation("a", 1));
-        feed.take(|view, shown| views::rows(&list, view, shown));
+        feed.take(|view, shown| views::rows(&[(ann(), &list)], view, shown));
         list.upsert(conversation("a", 0));
-        let read = feed.take(|view, shown| views::rows(&list, view, shown));
-        assert_eq!(read.shown.order, ["a"], "kept while selected");
+        let read = feed.take(|view, shown| views::rows(&[(ann(), &list)], view, shown));
+        assert_eq!(read.shown.order, [ann().conversation("a")], "kept while selected");
         feed.set_view(ListView { selected: None, ..feed.view() });
-        let moved = feed.take(|view, shown| views::rows(&list, view, shown));
-        assert_eq!(moved.shown.removed, ["a"]);
+        let moved = feed.take(|view, shown| views::rows(&[(ann(), &list)], view, shown));
+        assert_eq!(moved.shown.removed, [ann().conversation("a")]);
     }
 }

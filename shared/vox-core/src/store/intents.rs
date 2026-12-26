@@ -171,10 +171,15 @@ pub enum Action {
     /// A reaction added to a message (`on`) or taken back, shown so at once. The person's, or an agent's (MCP's
     /// `react`).
     React { conversation: ConversationKey, message: i64, emoji: String, on: bool },
-    /// The account's status. An agent's (MCP's `set_status`); the person's goes through `AccountDriver::set_status`.
+    /// The account's status: an agent's (MCP's `set_status`) on its account, the person's for all accounts
+    /// (`AppStore::set_status`).
     SetStatus { account: AccountKey, status: talk_api::user_status::StatusType },
     /// The account's status message, words everyone on the server sees beside the person's name; none clears it.
     SetStatusMessage { account: AccountKey, message: Option<String> },
+    /// One of the account's Talk settings (sharing one's read status or typing, Unarchive on New Messages): shown
+    /// after the answer, as the capabilities carry it. The person's, from Preferences, for every account at once
+    /// (`store::app::AppStore::set_talk_setting`).
+    SetTalkSetting { account: AccountKey, setting: talk_api::settings::TalkSetting },
     /// A thread renamed (its first message's author, or a moderator): the title shows at once (`store::threads`).
     RenameThread { conversation: ConversationKey, thread: i64, title: String },
     /// How a thread notifies the account (following it): shows at once, and waits for the server offline (D5).
@@ -408,14 +413,14 @@ impl Action {
             | Action::React { conversation, .. }
             | Action::RenameThread { conversation, .. }
             | Action::SetThreadLevel { conversation, .. } => Some(conversation),
-            Action::StartOneToOne { .. } | Action::SetStatus { .. } | Action::SetStatusMessage { .. } => None,
+            Action::StartOneToOne { .. } | Action::SetStatus { .. } | Action::SetStatusMessage { .. } | Action::SetTalkSetting { .. } => None,
         }
     }
 
     /// The account it is on.
     pub fn account(&self) -> &AccountKey {
         match self {
-            Action::StartOneToOne { account, .. } | Action::SetStatus { account, .. } | Action::SetStatusMessage { account, .. } => account,
+            Action::StartOneToOne { account, .. } | Action::SetStatus { account, .. } | Action::SetStatusMessage { account, .. } | Action::SetTalkSetting { account, .. } => account,
             other => &other.conversation().expect("on a conversation").account,
         }
     }
@@ -484,6 +489,7 @@ impl Action {
             Action::React { on: false, .. } => "taking a reaction back",
             Action::SetStatus { .. } => "the status",
             Action::SetStatusMessage { .. } => "the status message",
+            Action::SetTalkSetting { .. } => "a setting",
             Action::RenameThread { .. } => "renaming a thread",
             Action::SetThreadLevel { .. } => "a thread's notifications",
         }
@@ -539,6 +545,7 @@ impl Action {
             | Action::React { .. }
             | Action::SetStatus { .. }
             | Action::SetStatusMessage { .. }
+            | Action::SetTalkSetting { .. }
             | Action::RenameThread { .. }
             | Action::SetThreadLevel { .. } => Vec::new(),
         }
@@ -613,6 +620,7 @@ impl Action {
             | Action::React { .. }
             | Action::SetStatus { .. }
             | Action::SetStatusMessage { .. }
+            | Action::SetTalkSetting { .. }
             | Action::RenameThread { .. }
             | Action::SetThreadLevel { .. } => None,
         }
@@ -997,6 +1005,7 @@ impl Action {
             Action::React { .. } => Words::React,
             Action::SetStatus { .. } | Action::SetStatusMessage { message: Some(_), .. } => Words::SetStatus,
             Action::SetStatusMessage { message: None, .. } => Words::ClearStatus,
+            Action::SetTalkSetting { .. } => Words::ChangePreference,
             Action::RenameThread { .. } => Words::RenameThread,
             Action::SetThreadLevel { .. } => Words::ThreadNotifications,
         }

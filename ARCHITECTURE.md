@@ -463,18 +463,29 @@ of the core's rules; the account's driver runs it.
   promoted or demoted, from any device, seen in the open timeline or as the list's last message) or a change made
   here (`participants_changed`). Only the answer to the fetch last asked for shows; a failure is kept, worded, for
   the People page to say. They are drawn from the open view (`people`) and forgotten as the last view closes.
+- **The app's store above the accounts** (`store::app::AppStore`, one per app run; docs/store.md, 11, the accounts
+  stage): every signed-in account's driver by its `AccountKey`, held weakly (the platform owns each driver, and the
+  driver holds the app store), each with its own database pair, request clock and refresh. It merges the list
+  (`AppStore::rows`, each row carrying its `ConversationKey`, the account filter `list_filter::Accounts` as a
+  parameter) and the summary (`AppStore::summary`), sends an intent to its own account's lane (`AppStore::act`), asks
+  `Here` by key, and fans the status and Talk's settings for all out to each account's lane with one outcome naming
+  those that failed (`AppStore::set_status`, `set_talk_setting`; an account's lasting status override is skipped).
+  Whose messages are one's own is `store::identities`: `Own::is_mine` holds one's user and one's other accounts as
+  `federated_users`, `Own::is_account` this account's user alone (what it may edit or delete); no view compares an
+  actor with the session's user. Both apps hold one account through it today.
 - **The rings and the call manager** (`store::calls`, stage 4b): each conversation's ring as one state the apps draw
-  ("The apps draw the rings from the store"), and above the accounts the app's store (`store::app::AppStore`, one
-  per app run) with the `CallManager`: this client's call (`CallControls`) and its unconfirmed leaves with the
-  sessions to tell them over, the call on hold, and how a ring shows during a call (`ring_look`: a ring, or call
+  ("The apps draw the rings from the store"), and in the app's store the `CallManager`, keyed by `ConversationKey`:
+  this client's call (`CallControls`, which the apps reach by token through `calls::AccountCalls`) and its
+  unconfirmed leaves with the sessions to tell them over, the call on hold, and how a ring shows during a call (`ring_look`: a ring, or call
   waiting offering End & Answer, Hold & Answer while a call is up and none is held, and Decline). Hold & Answer holds
   the current call and starts the other beside it, replacing nothing; Resume swaps them, each keeping its
   generation. The rules are built and tested; no app offers waiting or Hold yet (ROADMAP.md, "More than one
   account"). The call's end by the list reads the account's request clock: a list that left after the join
   (`AccountDriver::call_joined`) and shows no call ends it. Lock order: a driver's state, then the app store's.
 - **What may be done, per conversation** (`allowed::ConversationCapabilities`): `Here` and the palette's context
-  take the capabilities that apply in that conversation (`Session::capabilities`, `AccountDriver::here` by its key),
-  the account's today, a federated conversation's own server's once it has its own.
+  take the capabilities that apply in that conversation (`Session::capabilities`, `AppStore::here` and
+  `AccountDriver::here` by its key, from the store's conversation on its own account), the account's narrowed for a
+  federated conversation.
 - **The disk is a trait** (`store::disk::Disk`), so the portable core never touches a file format: per account a
   shelf that must survive and one that may go (D3), written in batches (`disk::Write`), whole or not at all.
   `vox_disk::SqliteDisk` implements it on both apps (D1, D2); `MemoryDisk` serves the tests.

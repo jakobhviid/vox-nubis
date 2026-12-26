@@ -590,7 +590,7 @@ mod tests {
         };
         let mut items = vec![Item::Message(Box::new(by("bob", 2, Some(2)))), Item::Thread(Box::new(thread))];
         items.extend((4..=newest).map(|id| Item::Message(Box::new(by("bob", id, None)))));
-        crate::store::read::Held::of(&items, "ann", Some(newest))
+        crate::store::read::Held::of(&items, &crate::store::identities::Own::user("ann"), Some(newest))
     }
 
     /// The conversation open, its timeline held, the person having seen it at the foot and the mark queued and sent.

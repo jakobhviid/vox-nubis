@@ -133,8 +133,8 @@ impl CallBar {
                 if let Ok(peers) = result {
                     let window = this.window.upgrade();
                     let left_behind = window.as_ref().map(|window| window.sessions_left_behind(&this.token)).unwrap_or_default();
-                    let own_user = window.and_then(|window| window.session()).map(|session| session.account.user_id.clone()).unwrap_or_default();
-                    let count = vox_core::calls::call_count(&peers, &left_behind, &own_user);
+                    let own = window.map(|window| window.driver.own()).unwrap_or_default();
+                    let count = vox_core::calls::call_count(&peers, &left_behind, &own);
                     this.people.set(Some(count.people));
                     this.elsewhere.set(count.elsewhere);
                     this.only_left_behind.set(count.only_left_behind);

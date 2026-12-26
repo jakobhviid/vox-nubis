@@ -43,11 +43,11 @@ pub fn key(terms: &[String]) -> String {
 
 /// A row's second line: the list's preview of the conversation's last message, or none for a sensitive conversation
 /// or one with no message yet.
-pub fn description(conversation: &Conversation, own_user: &str) -> Option<String> {
+pub fn description(conversation: &Conversation, own: &crate::store::identities::Own) -> Option<String> {
     if conversation.is_sensitive {
         return None;
     }
-    Some(last_message_preview(conversation, own_user)).filter(|text| !text.is_empty())
+    Some(last_message_preview(conversation, own)).filter(|text| !text.is_empty())
 }
 
 /// What a result's id opens: a conversation by its token, or someone without a one-to-one by their user id; `None`
@@ -159,9 +159,9 @@ mod tests {
         let open = conversation("dr", 2, "design", "Design review", false, Some("The plan is ready"));
         let sensitive = conversation("hr", 2, "hr", "Salaries", true, Some("The numbers"));
         let empty = conversation("new", 2, "new", "New", false, None);
-        assert_eq!(description(&open, "me").as_deref(), Some("Bo: The plan is ready"));
-        assert_eq!(description(&sensitive, "me"), None);
-        assert_eq!(description(&empty, "me"), None);
+        assert_eq!(description(&open, &crate::store::identities::Own::user("me")).as_deref(), Some("Bo: The plan is ready"));
+        assert_eq!(description(&sensitive, &crate::store::identities::Own::user("me")), None);
+        assert_eq!(description(&empty, &crate::store::identities::Own::user("me")), None);
     }
 
     #[test]

@@ -19,6 +19,7 @@ use talk_api::conversations::{Conversation, ConversationType};
 
 use crate::conversations::{ConversationList, SortOrder};
 use crate::i18n::{tr, tr_in};
+use crate::store::AccountKey;
 use crate::sidebar::{listed, row_unread};
 
 /// What the list shows: the filter's Show section, one at a time.
@@ -133,21 +134,42 @@ impl Show {
     }
 }
 
-/// The filter's whole state: what shows. With more than one account (ROADMAP.md, "More than one account"), the
-/// accounts chosen join here as a section of their own beside Show.
+/// Whose conversations the list shows: the filter's Accounts section (ROADMAP.md, "More than one account"), set by
+/// hand on Linux and by a Focus filter on the Mac. The Dock's and the top bar's count and the summary follow it
+/// (`store::app::AppStore::summary`). With one account signed in, All and One are the same list.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Accounts {
+    #[default]
+    All,
+    One(AccountKey),
+}
+
+impl Accounts {
+    /// Whether account `key`'s conversations show.
+    pub fn keeps(&self, key: &AccountKey) -> bool {
+        match self {
+            Self::All => true,
+            Self::One(one) => one == key,
+        }
+    }
+}
+
+/// The filter's whole state: what shows ([`Show`]), and whose ([`Accounts`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ListFilter {
     pub show: Show,
+    pub accounts: Accounts,
 }
 
 impl ListFilter {
+    /// `show`, of every account.
     pub fn new(show: Show) -> Self {
-        Self { show }
+        Self { show, accounts: Accounts::All }
     }
 
     /// Whether it shows less than every conversation: the button is filled, and the list is titled with Show All.
     pub fn narrows(&self) -> bool {
-        self.show != Show::All
+        self.show != Show::All || self.accounts != Accounts::All
     }
 }
 
@@ -295,6 +317,10 @@ mod tests {
         assert!(Show::Archived.offered(false, Show::Archived), "while it shows");
         assert!(Show::Favorites.offered(false, Show::All));
         assert!(!ListFilter::default().narrows() && ListFilter::new(Show::Unread).narrows());
+        let work = AccountKey::from_kept("ann@work.example.com");
+        assert!(ListFilter { show: Show::All, accounts: Accounts::One(work.clone()) }.narrows(), "one account's alone");
+        assert!(Accounts::All.keeps(&work) && Accounts::One(work.clone()).keeps(&work));
+        assert!(!Accounts::One(work).keeps(&AccountKey::from_kept("ann@home.example.org")));
         assert!(Show::All.empty().is_none() && Show::ALL.iter().skip(1).all(|show| show.empty().is_some()));
     }
 }

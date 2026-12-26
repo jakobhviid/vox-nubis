@@ -216,12 +216,40 @@ impl AccountFiles {
         &self.paths
     }
 
+    /// The first account signed in (the one 2.x kept), while one is.
     pub fn account(&self) -> Option<Account> {
-        read_json(&self.paths.config.join("account.json"))
+        self.accounts().into_iter().next()
     }
 
+    /// Every account signed in, in the order they signed in (docs/store.md, 9): `accounts.json`, or 2.x's one
+    /// `account.json` where there is no list yet.
+    pub fn accounts(&self) -> Vec<Account> {
+        read_json(&self.paths.config.join("accounts.json")).unwrap_or_else(|| read_json(&self.paths.config.join("account.json")).into_iter().collect())
+    }
+
+    /// Keeps `account`: in place of the one kept with its key (a certificate trusted, its name changed), or after the
+    /// others. The first account is kept in `account.json` too, so 2.x, gone back to, still finds it.
     pub fn save_account(&self, account: &Account) -> std::io::Result<()> {
-        write_json(&self.paths.config.join("account.json"), account)
+        let mut accounts = self.accounts();
+        match accounts.iter_mut().find(|kept| kept.key() == account.key()) {
+            Some(kept) => *kept = account.clone(),
+            None => accounts.push(account.clone()),
+        }
+        self.keep_accounts(&accounts)
+    }
+
+    fn keep_accounts(&self, accounts: &[Account]) -> std::io::Result<()> {
+        match accounts.first() {
+            Some(first) => {
+                write_json(&self.paths.config.join("account.json"), first)?;
+                write_json(&self.paths.config.join("accounts.json"), &accounts)
+            }
+            None => {
+                let _ = std::fs::remove_file(self.paths.config.join("account.json"));
+                let _ = std::fs::remove_file(self.paths.config.join("accounts.json"));
+                Ok(())
+            }
+        }
     }
 
     /// The account's database, once it is ready for `account` in this run: opened, today's files moved in and read
@@ -277,16 +305,46 @@ impl AccountFiles {
         }
     }
 
-    /// Signing out: the account and everything kept for it go, its database first (closed, then deleted). What the
-    /// data folder holds under the names in `keep` is the app's, not the account's, and stays.
+    /// Signing out of the first account (the one 2.x kept): as [`AccountFiles::forget`].
     pub fn forget_account(&self, keep: &[&str]) -> std::io::Result<()> {
-        if let (Some(database), Some(account)) = (&self.database, self.account()) {
-            if let Err(error) = database.disk.forget(&AccountKey::of(&account)) {
+        match self.account() {
+            Some(account) => self.forget(&account.key(), keep),
+            None => self.forget_everything(keep),
+        }
+    }
+
+    /// Signing out of account `key`: the account and everything kept for it go, its database pair first (closed,
+    /// then deleted), then its folders in the data and cache folders. The other accounts and theirs stay. The last
+    /// account takes the rest of the data and cache folders with it, but for what the data folder holds under the
+    /// names in `keep`, which is the app's, not the account's.
+    pub fn forget(&self, key: &str, keep: &[&str]) -> std::io::Result<()> {
+        if let Some(database) = &self.database {
+            if let Err(error) = database.disk.forget(&AccountKey::from_kept(key)) {
                 log::error!("the account's database could not be deleted: {error}");
             }
+            locked(&database.accounts).remove(key);
+        }
+        let others: Vec<Account> = self.accounts().into_iter().filter(|kept| kept.key() != key).collect();
+        if others.is_empty() {
+            return self.forget_everything(keep);
+        }
+        self.keep_accounts(&others)?;
+        for folder in [self.paths.account_data(key), self.paths.account_cache(key)] {
+            match std::fs::remove_dir_all(&folder) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// The last account went: every account's file, the cache folder, and the data folder but for `keep`.
+    fn forget_everything(&self, keep: &[&str]) -> std::io::Result<()> {
+        if let Some(database) = &self.database {
             locked(&database.accounts).clear();
         }
         let _ = std::fs::remove_file(self.paths.config.join("account.json"));
+        let _ = std::fs::remove_file(self.paths.config.join("accounts.json"));
         let _ = std::fs::remove_dir_all(&self.paths.cache);
         let listing = match std::fs::read_dir(&self.paths.data) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -317,10 +375,10 @@ impl AccountFiles {
         self.paths.account_data(account).join(name)
     }
 
-    /// Whether `account` is the account kept: what is cached for it is written only then, so a write that comes after
-    /// signing out (a view closing as it happens) leaves nothing behind.
+    /// Whether `account` is one of the accounts kept: what is cached for it is written only then, so a write that
+    /// comes after signing out (a view closing as it happens) leaves nothing behind.
     fn keeps(&self, account: &str) -> bool {
-        self.account().is_some_and(|kept| kept.key() == account)
+        self.accounts().iter().any(|kept| kept.key() == account)
     }
 
     /// A conversation's runs of messages as last seen ([`crate::timeline::Timeline::cached_runs`]), to show at once

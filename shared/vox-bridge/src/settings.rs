@@ -13,7 +13,6 @@
 //! **Pictures sent smaller** follow Linux's rules (`vox_core::pictures::smaller`); a HEIC is decoded by the Mac's
 //! ImageIO through [`PictureReader`], at no more than the edge a picture is sent with.
 
-use talk_api::IntentTicket;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -578,11 +577,13 @@ impl Account {
 }
 
 impl Account {
+    /// One of Talk's settings for all accounts, in each one's lane (`vox_core::store::app::AppStore::set_talk_setting`).
     async fn set_talk_setting(&self, setting: TalkSetting) -> Result<TalkSettings, BridgeError> {
         let session = ready_session(&self.driver).await?;
         let driver = self.driver.clone();
         cancellable(None, async move {
-            session.client.set_talk_setting(&IntentTicket::person(), setting).await.map_err(|error| worded(vox_core::failure::Action::ChangePreference, error))?;
+            let origin = vox_core::store::Origin::Person(vox_core::store::Gesture::Menu);
+            driver.app().set_talk_setting(origin, setting, None).await.result().map_err(|error| worded(vox_core::failure::Action::ChangePreference, error))?;
             // The capabilities carry the setting: fetched again, so the app follows it.
             let talk = driver.capabilities_now().await.unwrap_or_else(|| session.talk());
             Ok(TalkSettings::of(&talk))

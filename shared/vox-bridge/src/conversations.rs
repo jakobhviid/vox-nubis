@@ -26,7 +26,7 @@ use vox_core::driver::Session;
 use vox_core::list_filter::Show;
 use vox_core::sidebar;
 use vox_core::store::feed::{ListFeed as CoreFeed, Listener};
-use vox_core::store::views::{self, Keyed, ListRows, ListView, Row, SectionDiff};
+use vox_core::store::views::{Keyed, ListRows, ListView, Row, SectionDiff};
 use vox_core::store::{Action, Gesture, Origin};
 
 use crate::details::ready_session;
@@ -202,7 +202,7 @@ impl ConversationRow {
     /// A row without threads' replies, for the tests.
     #[cfg(test)]
     fn of(conversation: &Conversation, unread: sidebar::RowUnread, own_user: &str, draft: Option<&vox_core::drafts::Draft>, link: String, talk: &vox_core::allowed::ConversationCapabilities) -> Self {
-        Self::with_threads(conversation, unread, own_user, draft, link, talk, 0)
+        Self::with_threads(conversation, unread, &vox_core::store::identities::Own::user(own_user), draft, link, talk, 0)
     }
 
     /// `unread`: the row's badge, its breakout rooms' unread messages that alert among it (`sidebar::row_unread`);
@@ -210,13 +210,13 @@ impl ConversationRow {
     fn with_threads(
         conversation: &Conversation,
         unread: sidebar::RowUnread,
-        own_user: &str,
+        own: &vox_core::store::identities::Own,
         draft: Option<&vox_core::drafts::Draft>,
         link: String,
         talk: &vox_core::allowed::ConversationCapabilities,
         thread_replies: u32,
     ) -> Self {
-        let preview = RowPreview::new(conversation, own_user, draft);
+        let preview = RowPreview::new(conversation, own, draft);
         let one_to_one = conversation.kind == ConversationType::OneToOne;
         let other_status = conversation.status.as_deref().filter(|_| one_to_one).map(|status| match status {
             "online" => Status::Online,
@@ -426,11 +426,14 @@ pub fn pointer_rest_millis() -> u64 {
 
 /// Rows as the sidebar draws them, from the core's (`vox_core::store::views::Row`): with the drafts typed, the links,
 /// and what may be done in each (its own capabilities, `AccountDriver::capabilities_for`).
-fn make_rows(driver: &vox_core::driver::AccountDriver, files: &vox_core::files::AccountFiles, rows: ListRows<Row>) -> ListRows<ConversationRow> {
+fn make_rows(driver: &vox_core::driver::AccountDriver, files: &vox_core::files::AccountFiles, rows: ListRows<Row>) -> ListRows<KeyedRow> {
     let session = driver.session();
     // The kept account before the first connection, so the cached list has its drafts and "You:".
     let account = session.as_ref().map(|session| session.account.clone()).or_else(|| files.account());
-    let own_user = account.as_ref().map(|account| account.user_id.clone()).unwrap_or_default();
+    let mut own = driver.own();
+    if own.user_id.is_empty() {
+        own = account.as_ref().map(|account| vox_core::store::identities::Own::user(&account.user_id)).unwrap_or_default();
+    }
     let drafts = account.as_ref().map(|account| files.drafts(&account.key())).unwrap_or_default();
     let link = |token: &str| session.as_ref().map(|session| session.client.conversation_link(token)).unwrap_or_default();
     let talk = session.as_ref().map(Session::talk);
@@ -443,15 +446,23 @@ fn make_rows(driver: &vox_core::driver::AccountDriver, files: &vox_core::files::
         };
         let token = row.conversation.token.clone();
         let replies = threads.get(&token).copied().unwrap_or(0);
-        let mut made = ConversationRow::with_threads(&row.conversation, row.unread, &own_user, drafts.get(&token), link(&token), &capabilities, replies);
+        let mut made = ConversationRow::with_threads(&row.conversation, row.unread, &own, drafts.get(&token), link(&token), &capabilities, replies);
         made.waiting = waiting.contains(&token);
-        made
+        KeyedRow { key: row.key, row: made }
     })
 }
 
-impl Keyed for ConversationRow {
-    fn key(&self) -> &str {
-        &self.token
+/// A row with its conversation's key, which the list's diff keys rows by (`vox_core::store::views::Keyed`). Swift
+/// hears the token alone: the app shows one account.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct KeyedRow {
+    key: vox_core::store::ConversationKey,
+    row: ConversationRow,
+}
+
+impl Keyed for KeyedRow {
+    fn key(&self) -> &vox_core::store::ConversationKey {
+        &self.key
     }
 }
 
@@ -462,8 +473,12 @@ impl Account {
 
     pub(crate) fn rows<'a>(&self, conversations: impl IntoIterator<Item = &'a Conversation>) -> Vec<ConversationRow> {
         let list = self.driver.list();
-        let core = conversations.into_iter().map(|conversation| Row { conversation: conversation.clone(), unread: sidebar::row_unread(&list, conversation) }).collect();
-        make_rows(&self.driver, &self.files, ListRows { conversations: core, ..ListRows::default() }).conversations
+        let Some(account) = self.driver.account_key() else { return Vec::new() };
+        let core = conversations
+            .into_iter()
+            .map(|conversation| Row { key: account.conversation(&conversation.token), conversation: conversation.clone(), unread: sidebar::row_unread(&list, conversation) })
+            .collect();
+        make_rows(&self.driver, &self.files, ListRows { conversations: core, ..ListRows::default() }).conversations.into_iter().map(|keyed| keyed.row).collect()
     }
 
     /// The conversation's key on the signed-in account; none while signed out.
@@ -562,11 +577,12 @@ pub struct SectionChanges {
     pub order: Vec<String>,
 }
 
-impl From<SectionDiff<ConversationRow>> for SectionChanges {
-    fn from(diff: SectionDiff<ConversationRow>) -> Self {
-        let mut rows: Vec<ConversationRow> = diff.inserted.into_iter().map(|(_, row)| row).collect();
-        rows.extend(diff.changed);
-        SectionChanges { removed: diff.removed, rows, moved: diff.moved.into_iter().map(|(token, _)| token).collect(), order: diff.order }
+impl From<SectionDiff<KeyedRow>> for SectionChanges {
+    fn from(diff: SectionDiff<KeyedRow>) -> Self {
+        let mut rows: Vec<ConversationRow> = diff.inserted.into_iter().map(|(_, keyed)| keyed.row).collect();
+        rows.extend(diff.changed.into_iter().map(|keyed| keyed.row));
+        let tokens = |keys: Vec<vox_core::store::ConversationKey>| keys.into_iter().map(|key| key.token).collect();
+        SectionChanges { removed: tokens(diff.removed), rows, moved: diff.moved.into_iter().map(|(key, _)| key.token).collect(), order: tokens(diff.order) }
     }
 }
 
@@ -598,7 +614,7 @@ pub struct ListChanges {
 pub struct ListFeed {
     driver: vox_core::driver::AccountDriver,
     files: vox_core::files::AccountFiles,
-    feed: Arc<CoreFeed<ConversationRow>>,
+    feed: Arc<CoreFeed<KeyedRow>>,
     _watcher: Arc<dyn Fn() + Send + Sync>,
 }
 
@@ -614,16 +630,16 @@ impl ListFeed {
             tag: None,
             selected: options.selected,
             count_all: options.archived_badge_all,
+            accounts: vox_core::list_filter::Accounts::All,
         });
     }
 
     /// What changed since the last take (everything at the first).
     pub fn take(&self) -> ListChanges {
-        let list = self.driver.list();
         let mut counts_all = false;
         let diff = self.feed.take(|view, shown| {
             counts_all = view.count_all;
-            make_rows(&self.driver, &self.files, views::rows(&list, view, shown))
+            make_rows(&self.driver, &self.files, self.driver.app().rows(view, shown))
         });
         let can_archive = self.driver.session().is_some_and(|session| session.talk().has("archived-conversations-v2"));
         ListChanges {
@@ -804,10 +820,11 @@ impl Account {
         Ok(PictureData::of(bytes))
     }
 
-    /// Sets the account's status; [`AccountEvent::OwnStatus`] follows with the server's.
+    /// Sets the status for all accounts (`vox_core::store::app::AppStore::set_status`); [`AccountEvent::OwnStatus`]
+    /// follows with the server's.
     pub async fn set_status(&self, status: Status) -> Result<(), BridgeError> {
-        let driver = self.driver.clone();
-        cancellable(None, async move { Ok(driver.set_status(status.into()).await?) }).await
+        let app = self.driver.app();
+        cancellable(None, async move { Ok(app.set_status(Origin::Person(Gesture::Menu), status.into()).await.result()?) }).await
     }
 
     /// Set Status Message…'s sheet: the message and emoji as the server has them now (set elsewhere too), the

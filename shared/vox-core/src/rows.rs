@@ -133,14 +133,14 @@ pub fn shown_messages(items: &[Item]) -> impl Iterator<Item = &Message> {
 /// (in the timeline or an open thread). Talk's read marker is the conversation's common read, so a mark on an older
 /// message of one's own says nothing the newest does not; a message on its way and one that failed keep their own
 /// marks, as they are not the server's.
-pub fn state_shown_on(items: &[Item], own_user: &str) -> Option<i64> {
+pub fn state_shown_on(items: &[Item], own: &crate::store::identities::Own) -> Option<i64> {
     items
         .iter()
         .filter_map(|item| match item {
             Item::Message(message) | Item::ThreadReply(message) => Some(message.as_ref()),
             _ => None,
         })
-        .filter(|message| message.actor_id == own_user && message.system_message.is_empty())
+        .filter(|message| own.is_account(message) && message.system_message.is_empty())
         .map(|message| message.id)
         .max()
 }
@@ -200,8 +200,9 @@ pub enum RowKind {
 
 /// What [`layout`] needs to know beyond the items.
 pub struct Layout<'a> {
-    /// The account's user id: its messages are one's own.
-    pub own_user: &'a str,
+    /// Whose messages are one's own (`store::identities`): the account's, and one's other accounts' as federated
+    /// actors.
+    pub own: &'a crate::store::identities::Own,
     /// The newest message read when the conversation was opened (or before the one Mark Unread from Here was chosen
     /// on): "New Messages" goes before the first message from someone else after it. 0 for none.
     pub unread_from: i64,
@@ -265,7 +266,7 @@ pub fn layout(items: &[Item], context: &Layout) -> Vec<Row> {
         match item {
             Item::Message(message) => {
                 // "New messages" before the first message someone else wrote since the conversation was last read.
-                if !line_drawn && context.unread_from > 0 && message.id > context.unread_from && message.actor_id != context.own_user {
+                if !line_drawn && context.unread_from > 0 && message.id > context.unread_from && !context.own.is_mine(message) {
                     line_drawn = true;
                     rows.push(row("new-messages".into(), 1, RowKind::NewMessages));
                     previous = None;
@@ -302,7 +303,7 @@ pub fn layout(items: &[Item], context: &Layout) -> Vec<Row> {
                     // Too few to fold: each on its line.
                     index -= events.len() - 1;
                 }
-                let own = message.actor_id == context.own_user;
+                let own = context.own.is_mine(message);
                 // Pictures sent one after another, each alone, share one bubble.
                 let mut run = vec![message.as_ref()];
                 while (context.lone_picture)(run[0]) {
@@ -330,13 +331,13 @@ pub fn layout(items: &[Item], context: &Layout) -> Vec<Row> {
             }
             Item::Thread(thread) => {
                 let mut thread = thread.clone();
-                thread.unread = context.seen_threads.unread(thread.root, &thread.held, context.own_user);
+                thread.unread = context.seen_threads.unread(thread.root, &thread.held, context.own);
                 let fingerprint = hash_of((&thread.title, thread.replies, thread.open, thread.not_shown, thread.newest, thread.unread));
                 rows.push(row(format!("t{}", thread.root), fingerprint, RowKind::Thread(thread)));
                 previous = None;
             }
             Item::ThreadReply(message) => {
-                let own = message.actor_id == context.own_user;
+                let own = context.own.is_mine(message);
                 // Its own fingerprint, as the same message is drawn otherwise where its thread is not held.
                 let fingerprint = fingerprint_message(message, true).wrapping_add(1);
                 rows.push(row(format!("m{}", message.id), fingerprint, RowKind::ThreadReply { message: message.clone(), own }));
@@ -453,11 +454,11 @@ mod tests {
             Item::Message(Box::new(system(5, 50))),
             Item::Message(Box::new(message(4, "bob", 40, "later"))),
         ];
-        assert_eq!(state_shown_on(&items, "alice"), Some(3), "a system message by one's own hand is not a message sent");
-        assert_eq!(state_shown_on(&items, "carol"), None);
+        assert_eq!(state_shown_on(&items, &crate::store::identities::Own::user("alice")), Some(3), "a system message by one's own hand is not a message sent");
+        assert_eq!(state_shown_on(&items, &crate::store::identities::Own::user("carol")), None);
         let mut in_thread = items.clone();
         in_thread.push(Item::ThreadReply(Box::new(message(6, "alice", 60, "in a thread"))));
-        assert_eq!(state_shown_on(&in_thread, "alice"), Some(6));
+        assert_eq!(state_shown_on(&in_thread, &crate::store::identities::Own::user("alice")), Some(6));
     }
 
     fn keys(rows: &[Row]) -> Vec<&str> {
@@ -483,7 +484,7 @@ mod tests {
         ];
         let (day, lone, unread_from) = context(1);
         let seen = crate::threads::Seen::new(unread_from);
-        let rows = layout(&items, &Layout { own_user: "bob", unread_from, day: &day, lone_picture: &lone, seen_threads: &seen });
+        let rows = layout(&items, &Layout { own: &crate::store::identities::Own::user("bob"), unread_from, day: &day, lone_picture: &lone, seen_threads: &seen });
         assert_eq!(keys(&rows), ["d0-0-1", "m1", "new-messages", "m2", "m3", "d0-0-2", "s4", "m7", "typing"]);
         assert!(matches!(rows[1].kind, RowKind::Message { own: true, grouped: false, .. }));
         assert!(matches!(rows[3].kind, RowKind::Message { own: false, grouped: false, .. }), "the line starts a group");

@@ -25,6 +25,7 @@ use std::time::{Duration, Instant};
 use talk_api::conversations::Conversation;
 use talk_api::ringing::Ringing;
 use talk_api::Client;
+use super::keys::{AccountKey, ConversationKey};
 
 /// What changed for the calls that ring.
 #[derive(Clone, Debug)]
@@ -146,7 +147,7 @@ impl Rings {
     /// `calling`: the conversation whose call this client is in. `rang_at` (seconds since the epoch) is when. Where
     /// rings come from the call notifications ([`Source::Notifications`]), a new call in the list is only known: its
     /// notification rings it.
-    pub fn list<'a>(&mut self, conversations: impl IntoIterator<Item = &'a Conversation>, own_user: &str, calling: Option<&str>, rang_at: i64) -> Vec<RingChange> {
+    pub fn list<'a>(&mut self, conversations: impl IntoIterator<Item = &'a Conversation>, own: &crate::store::identities::Own, calling: Option<&str>, rang_at: i64) -> Vec<RingChange> {
         let first = self.known.is_empty();
         let mut changes = Vec::new();
         for conversation in conversations {
@@ -169,7 +170,7 @@ impl Rings {
                 continue;
             }
             // Held back (the gate, or this client's own call): known, so it never rings nor is missed later.
-            let quiet = if calling == Some(token.as_str()) { Err(Quiet::InCallHere) } else { ring_decision(conversation, own_user, listed_start(conversation), None, false) };
+            let quiet = if calling == Some(token.as_str()) { Err(Quiet::InCallHere) } else { ring_decision(conversation, own, listed_start(conversation), None, false) };
             let state = match quiet {
                 Err(quiet) => RingState::Withheld(quiet),
                 Ok(()) => {
@@ -185,18 +186,18 @@ impl Rings {
     /// A conversation fetched alone (the planner's, `store::refresh`): the list's rules for it alone, so a call's start
     /// is checked before it rings and its end stops the ring and tells a missed call at once, not at the next list.
     /// Nothing before the first list, which rings nothing and says which calls are known.
-    pub fn fetched_alone(&mut self, conversation: &Conversation, own_user: &str, calling: Option<&str>, rang_at: i64) -> Vec<RingChange> {
+    pub fn fetched_alone(&mut self, conversation: &Conversation, own: &crate::store::identities::Own, calling: Option<&str>, rang_at: i64) -> Vec<RingChange> {
         if self.known.is_empty() {
             return Vec::new();
         }
-        self.list(std::iter::once(conversation), own_user, calling, rang_at)
+        self.list(std::iter::once(conversation), own, calling, rang_at)
     }
 
     /// A new call notification came for `conversation` (as the list has it), for the call that started at `call`
     /// (seconds since the epoch): it rings once checked ([`RingChange::Check`]), also for a call already known and
     /// rung, which is Talk's ring again. Nothing while it rings or is checked already, or where this client is in it
     /// (`calling`).
-    pub fn notified(&mut self, conversation: &Conversation, call: i64, own_user: &str, calling: Option<&str>, rang_at: i64) -> Option<RingChange> {
+    pub fn notified(&mut self, conversation: &Conversation, call: i64, own: &crate::store::identities::Own, calling: Option<&str>, rang_at: i64) -> Option<RingChange> {
         let token = conversation.token.as_str();
         if matches!(self.state(token), Some(RingState::Ringing { .. } | RingState::Checking { .. })) {
             return None;
@@ -210,7 +211,7 @@ impl Rings {
         conversation.has_call = true;
         conversation.notification_calls = 1;
         let call = conversation.call_start_time;
-        let quiet = if calling == Some(token) { Err(Quiet::InCallHere) } else { ring_decision(&conversation, own_user, listed_start(&conversation), None, false) };
+        let quiet = if calling == Some(token) { Err(Quiet::InCallHere) } else { ring_decision(&conversation, own, listed_start(&conversation), None, false) };
         if let Err(quiet) = quiet {
             self.rings.insert(token.to_string(), Ring { call, state: RingState::Withheld(quiet) });
             return None;
@@ -261,10 +262,10 @@ impl Rings {
     /// where the chat had it, the server's `state` and whether the account acted in this call where asked
     /// ([`ring_decision`]). The ring to tell, from `now`; none where the gate holds it back, or the call ended or this
     /// client joined it (`calling`) meanwhile.
-    pub fn checked(&mut self, conversation: &Conversation, own_user: &str, state: Option<Ringing>, account_acted: bool, calling: Option<&str>, now: Instant) -> Option<RingChange> {
+    pub fn checked(&mut self, conversation: &Conversation, own: &crate::store::identities::Own, state: Option<Ringing>, account_acted: bool, calling: Option<&str>, now: Instant) -> Option<RingChange> {
         let token = conversation.token.as_str();
         let Some(RingState::Checking { rang_at }) = self.state(token).cloned() else { return None };
-        let quiet = if calling == Some(token) { Err(Quiet::InCallHere) } else { ring_decision(conversation, own_user, listed_start(conversation), state, account_acted) };
+        let quiet = if calling == Some(token) { Err(Quiet::InCallHere) } else { ring_decision(conversation, own, listed_start(conversation), state, account_acted) };
         if let Err(quiet) = quiet {
             self.set(token, RingState::Withheld(quiet));
             return None;
@@ -473,21 +474,21 @@ pub enum WaitingOffer {
 pub struct HoldStart {
     pub start: Start,
     /// The call put on hold: its conversation and generation. It stays connected; its window mutes it.
-    pub held: Option<(String, Generation)>,
+    pub held: Option<(ConversationKey, Generation)>,
 }
 
 /// Resume: the held call is this client's call again, and the call that was current is held in its place.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Swap {
-    pub resumed: (String, Generation),
-    pub held: Option<(String, Generation)>,
+    pub resumed: (ConversationKey, Generation),
+    pub held: Option<(ConversationKey, Generation)>,
 }
 
 /// This client's calls, above the accounts (docs/store.md, 8.4): the current call and its leaves
 /// ([`CallControls`]), the call on hold, and the call sessions of leaves the server has not confirmed, to tell it
 /// again. Pure but for those sessions; the apps' call windows do the media (a held call keeps its connection, its
-/// microphone and camera off). One account today, so keyed by the conversation's token; with more, by
-/// [`crate::store::ConversationKey`].
+/// microphone and camera off). Keyed by [`ConversationKey`], so one call at a time holds across accounts and two
+/// accounts' conversations of one token stay apart.
 #[derive(Debug, Default)]
 pub struct CallManager {
     controls: CallControls,
@@ -495,8 +496,8 @@ pub struct CallManager {
     leave_sessions: HashMap<Generation, Client>,
 }
 
-fn named(held: &Held) -> (String, Generation) {
-    (held.token().to_string(), held.generation())
+fn named(held: &Held) -> (ConversationKey, Generation) {
+    (held.key().clone(), held.generation())
 }
 
 impl CallManager {
@@ -505,20 +506,20 @@ impl CallManager {
         &mut self.controls
     }
 
-    /// The conversation whose call this client is in or on its way into, if any.
-    pub fn current_call(&self) -> Option<String> {
-        self.controls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string())
+    /// The conversation whose call this client is in or on its way into, on any account, if any.
+    pub fn current_call(&self) -> Option<ConversationKey> {
+        self.controls.current().filter(|(_, _, phase)| phase.is_active()).map(|(key, _, _)| key.clone())
     }
 
     /// The call on hold: its conversation and generation.
-    pub fn held(&self) -> Option<(String, Generation)> {
+    pub fn held(&self) -> Option<(ConversationKey, Generation)> {
         self.held.as_ref().map(named)
     }
 
-    /// How a call ringing in `token` shows: as call waiting while this client is in another conversation's call (or
-    /// on its way in) or holds one, with what it offers; as a ring otherwise.
-    pub fn ring_look(&self, token: &str) -> RingLook {
-        let current = self.controls.current().filter(|(other, _, phase)| *other != token && phase.is_active());
+    /// How a call ringing in `key` shows: as call waiting while this client is in another conversation's call (on
+    /// any account, or on its way in) or holds one, with what it offers; as a ring otherwise.
+    pub fn ring_look(&self, key: &ConversationKey) -> RingLook {
+        let current = self.controls.current().filter(|(other, _, phase)| *other != key && phase.is_active());
         if current.is_none() && self.held.is_none() {
             return RingLook::Ring;
         }
@@ -531,23 +532,23 @@ impl CallManager {
         RingLook::Waiting { offers }
     }
 
-    /// End & Answer: the call in `token` is started as any call is, which hangs up the current one
+    /// End & Answer: the call in `key` is started as any call is, which hangs up the current one
     /// ([`Start::Begin`]'s `replaces`); a held call stays held.
-    pub fn answer_ending(&mut self, token: &str, before_joining: bool) -> Start {
-        self.controls.start(token, before_joining)
+    pub fn answer_ending(&mut self, key: &ConversationKey, before_joining: bool) -> Start {
+        self.controls.start(key, before_joining)
     }
 
-    /// Hold & Answer: the current call, where it is up and none is held, goes on hold, and the call in `token` starts
+    /// Hold & Answer: the current call, where it is up and none is held, goes on hold, and the call in `key` starts
     /// beside it, replacing nothing. Otherwise as [`CallManager::answer_ending`].
-    pub fn answer_holding(&mut self, token: &str, before_joining: bool) -> HoldStart {
-        if self.held.is_none() && self.controls.current().is_some_and(|(other, _, _)| other != token) {
+    pub fn answer_holding(&mut self, key: &ConversationKey, before_joining: bool) -> HoldStart {
+        if self.held.is_none() && self.controls.current().is_some_and(|(other, _, _)| other != key) {
             if let Some(held) = self.controls.hold() {
                 let named = named(&held);
                 self.held = Some(held);
-                return HoldStart { start: self.controls.start(token, before_joining), held: Some(named) };
+                return HoldStart { start: self.controls.start(key, before_joining), held: Some(named) };
             }
         }
-        HoldStart { start: self.answer_ending(token, before_joining), held: None }
+        HoldStart { start: self.answer_ending(key, before_joining), held: None }
     }
 
     /// Resume: the held call is the current one again, and the current call, where one is up, is held in its place.
@@ -572,10 +573,10 @@ impl CallManager {
         self.held.take_if(|held| held.generation() == generation).is_some()
     }
 
-    /// A leave of the call of `generation` in `token` went to the server over the call's own session, kept until the
+    /// A leave of the call of `generation` in `key` went to the server over the call's own session, kept until the
     /// server confirms ([`CallControls::leaving`]).
-    pub fn leaving(&mut self, generation: Generation, token: &str, client: Client, over_hpb: bool) {
-        self.controls.leaving(generation, token, over_hpb);
+    pub fn leaving(&mut self, generation: Generation, key: &ConversationKey, client: Client, over_hpb: bool) {
+        self.controls.leaving(generation, key, over_hpb);
         self.leave_sessions.insert(generation, client);
     }
 
@@ -585,14 +586,14 @@ impl CallManager {
         self.leave_sessions.remove(&generation);
     }
 
-    /// At a list: unconfirmed leaves told again where the call is still on, with the session to tell it over;
-    /// forgotten where it is over ([`CallControls::reconcile`]).
-    pub fn reconcile(&mut self, has_call: impl Fn(&str) -> Option<bool>) -> Vec<(Generation, String, Client)> {
-        let outcome = self.controls.reconcile(has_call);
+    /// At `account`'s list: its unconfirmed leaves told again where the call is still on, with the session to tell it
+    /// over; forgotten where it is over ([`CallControls::reconcile`]). By token, as the list is the account's.
+    pub fn reconcile(&mut self, account: &AccountKey, has_call: impl Fn(&str) -> Option<bool>) -> Vec<(Generation, String, Client)> {
+        let outcome = self.controls.reconcile(account, has_call);
         for generation in &outcome.settled {
             self.leave_sessions.remove(generation);
         }
-        let pending: HashMap<Generation, String> = self.controls.pending_leaves().into_iter().map(|(generation, token)| (generation, token.to_string())).collect();
+        let pending: HashMap<Generation, String> = self.controls.pending_leaves().into_iter().map(|(generation, key)| (generation, key.token.clone())).collect();
         outcome.retry.into_iter().filter_map(|generation| Some((generation, pending.get(&generation)?.clone(), self.leave_sessions.get(&generation)?.clone()))).collect()
     }
 }
@@ -626,9 +627,9 @@ mod tests {
     /// A list, each call it checks passing the check with nothing more known (the server not asked).
     fn listed(ringer: &mut Rings, conversations: &[Conversation], calling: Option<&str>, now: Instant, rang_at: i64) -> Vec<RingChange> {
         let mut changes = Vec::new();
-        for change in ringer.list(conversations, "me", calling, rang_at) {
+        for change in ringer.list(conversations, &crate::store::identities::Own::user("me"), calling, rang_at) {
             match change {
-                RingChange::Check { conversation } => changes.extend(ringer.checked(&conversation, "me", None, false, calling, now)),
+                RingChange::Check { conversation } => changes.extend(ringer.checked(&conversation, &crate::store::identities::Own::user("me"), None, false, calling, now)),
                 other => changes.push(other),
             }
         }
@@ -652,15 +653,15 @@ mod tests {
         // Checked with the chat's start: it rings, and its missed call names them.
         let mut ringer = Rings::default();
         let now = Instant::now();
-        ringer.list(&[conversation("a", false)], "me", None, 0);
-        assert_eq!(checks(&ringer.list(&[joined.clone()], "me", None, 1000)), ["a"]);
+        ringer.list(&[conversation("a", false)], &crate::store::identities::Own::user("me"), None, 0);
+        assert_eq!(checks(&ringer.list(&[joined.clone()], &crate::store::identities::Own::user("me"), None, 1000)), ["a"]);
         assert!(ringer.is_checking("a") && !ringer.is_ringing("a"), "not told before the check");
         joined.last_message = Some(chat[1].clone());
         assert!(start_known(&joined));
-        assert_eq!(rings(ringer.checked(&joined, "me", Some(Ringing::Ring), false, None, now).as_slice()), ["a"]);
+        assert_eq!(rings(ringer.checked(&joined, &crate::store::identities::Own::user("me"), Some(Ringing::Ring), false, None, now).as_slice()), ["a"]);
         let Some(RingChange::Stopped { why: RingEnd::RangOut(missed), .. }) = ringer.rang_out("a", now + Duration::from_secs(RING_SECONDS)) else { panic!("rang out") };
         assert_eq!((missed.announcement.heading.as_str(), missed.rang_at), ("Ben started a call", 1000));
-        assert!(ringer.checked(&joined, "me", None, false, None, now).is_none(), "checked once");
+        assert!(ringer.checked(&joined, &crate::store::identities::Own::user("me"), None, false, None, now).is_none(), "checked once");
     }
 
     /// A conversation whose call started at 100, its last message `last`.
@@ -674,11 +675,11 @@ mod tests {
     #[test]
     fn a_call_the_account_started_does_not_ring() {
         let mut ringer = Rings::default();
-        ringer.list(&[conversation("a", false)], "me", None, 0);
+        ringer.list(&[conversation("a", false)], &crate::store::identities::Own::user("me"), None, 0);
         // The list says so at once: nothing to check, nothing told.
         let mine = calling("a", Some(message(11, "call_started", "Me", 100)));
-        assert!(ringer.list(std::slice::from_ref(&mine), "me", None, 1000).is_empty());
-        assert_eq!(ring_decision(&mine, "me", listed_start(&mine), None, false), Err(Quiet::StartedByAccount));
+        assert!(ringer.list(std::slice::from_ref(&mine), &crate::store::identities::Own::user("me"), None, 1000).is_empty());
+        assert_eq!(ring_decision(&mine, &crate::store::identities::Own::user("me"), listed_start(&mine), None, false), Err(Quiet::StartedByAccount));
         assert!(!ringer.is_checking("a") && !ringer.is_ringing("a"));
     }
 
@@ -688,12 +689,12 @@ mod tests {
         // starter left their own call.
         let mut ringer = Rings::default();
         let now = Instant::now();
-        ringer.list(&[conversation("a", false)], "me", None, 0);
+        ringer.list(&[conversation("a", false)], &crate::store::identities::Own::user("me"), None, 0);
         let listed = calling("a", Some(message(12, "call_left", "Me", 103)));
-        assert_eq!(checks(&ringer.list(std::slice::from_ref(&listed), "me", None, 1000)), ["a"]);
+        assert_eq!(checks(&ringer.list(std::slice::from_ref(&listed), &crate::store::identities::Own::user("me"), None, 1000)), ["a"]);
         let chat = [message(12, "call_left", "Me", 103), message(11, "call_started", "Me", 100)];
         let found = Conversation { last_message: call_start(&chat, 100).cloned(), ..listed };
-        assert!(ringer.checked(&found, "me", Some(Ringing::Ring), false, None, now).is_none());
+        assert!(ringer.checked(&found, &crate::store::identities::Own::user("me"), Some(Ringing::Ring), false, None, now).is_none());
         assert!(!ringer.is_ringing("a"));
     }
 
@@ -701,15 +702,15 @@ mod tests {
     fn a_call_the_account_is_in_elsewhere_does_not_ring() {
         let mut ringer = Rings::default();
         let now = Instant::now();
-        ringer.list(&[conversation("a", false)], "me", None, 0);
+        ringer.list(&[conversation("a", false)], &crate::store::identities::Own::user("me"), None, 0);
         let ben = calling("a", Some(message(11, "call_started", "Ben", 100)));
-        assert_eq!(checks(&ringer.list(std::slice::from_ref(&ben), "me", None, 1000)), ["a"]);
+        assert_eq!(checks(&ringer.list(std::slice::from_ref(&ben), &crate::store::identities::Own::user("me"), None, 1000)), ["a"]);
         // Answered on the phone before the check: the server says stop, and the chat shows the account joined.
         let chat = [message(12, "call_joined", "Me", 101), message(11, "call_started", "Ben", 100)];
-        let acted = stopped_by_the_account(&chat, "me", 100);
+        let acted = stopped_by_the_account(&chat, &crate::store::identities::Own::user("me"), 100);
         assert!(acted);
-        assert!(ringer.checked(&ben, "me", Some(Ringing::Stop), acted, None, now).is_none());
-        assert_eq!(ring_decision(&ben, "me", listed_start(&ben), Some(Ringing::Stop), acted), Err(Quiet::InCallElsewhere));
+        assert!(ringer.checked(&ben, &crate::store::identities::Own::user("me"), Some(Ringing::Stop), acted, None, now).is_none());
+        assert_eq!(ring_decision(&ben, &crate::store::identities::Own::user("me"), listed_start(&ben), Some(Ringing::Stop), acted), Err(Quiet::InCallElsewhere));
     }
 
     #[test]
@@ -718,27 +719,27 @@ mod tests {
         // in this call. It rings.
         let mut ringer = Rings::default();
         let now = Instant::now();
-        ringer.list(&[conversation("a", false)], "me", None, 0);
+        ringer.list(&[conversation("a", false)], &crate::store::identities::Own::user("me"), None, 0);
         let ben = calling("a", Some(message(11, "call_started", "Ben", 100)));
-        ringer.list(std::slice::from_ref(&ben), "me", None, 1000);
-        let acted = stopped_by_the_account(&[message(11, "call_started", "Ben", 100), message(9, "call_ended", "Ben", 60)], "me", 100);
+        ringer.list(std::slice::from_ref(&ben), &crate::store::identities::Own::user("me"), None, 1000);
+        let acted = stopped_by_the_account(&[message(11, "call_started", "Ben", 100), message(9, "call_ended", "Ben", 60)], &crate::store::identities::Own::user("me"), 100);
         assert!(!acted);
-        assert_eq!(rings(ringer.checked(&ben, "me", Some(Ringing::Stop), acted, None, now).as_slice()), ["a"]);
+        assert_eq!(rings(ringer.checked(&ben, &crate::store::identities::Own::user("me"), Some(Ringing::Stop), acted, None, now).as_slice()), ["a"]);
     }
 
     #[test]
     fn a_silent_call_does_not_ring() {
         let mut ringer = Rings::default();
         let now = Instant::now();
-        ringer.list(&[conversation("a", false), conversation("b", false)], "me", None, 0);
+        ringer.list(&[conversation("a", false), conversation("b", false)], &crate::store::identities::Own::user("me"), None, 0);
         let mut start = message(11, "call_started", "Ben", 100);
         start.silent = true;
         // Known from the list, or found in the chat by the check.
-        assert!(ringer.list(&[calling("a", Some(start.clone())), conversation("b", false)], "me", None, 1000).is_empty());
+        assert!(ringer.list(&[calling("a", Some(start.clone())), conversation("b", false)], &crate::store::identities::Own::user("me"), None, 1000).is_empty());
         let joined = calling("b", Some(message(12, "call_joined", "Cy", 101)));
-        assert_eq!(checks(&ringer.list(&[calling("a", Some(start.clone())), joined.clone()], "me", None, 1000)), ["b"]);
+        assert_eq!(checks(&ringer.list(&[calling("a", Some(start.clone())), joined.clone()], &crate::store::identities::Own::user("me"), None, 1000)), ["b"]);
         let found = Conversation { last_message: Some(start), ..joined };
-        assert!(ringer.checked(&found, "me", Some(Ringing::Ring), false, None, now).is_none(), "Talk says ring (200) for a silent call");
+        assert!(ringer.checked(&found, &crate::store::identities::Own::user("me"), Some(Ringing::Ring), false, None, now).is_none(), "Talk says ring (200) for a silent call");
     }
 
     #[test]
@@ -746,31 +747,31 @@ mod tests {
         let mut ringer = Rings::default();
         let mut file = conversation("a", false);
         file.object_type = "file".into();
-        ringer.list(std::slice::from_ref(&file), "me", None, 0);
+        ringer.list(std::slice::from_ref(&file), &crate::store::identities::Own::user("me"), None, 0);
         file.has_call = true;
-        assert!(ringer.list(std::slice::from_ref(&file), "me", None, 1000).is_empty());
-        assert_eq!(ring_decision(&file, "me", None, None, false), Err(Quiet::FileConversation));
+        assert!(ringer.list(std::slice::from_ref(&file), &crate::store::identities::Own::user("me"), None, 1000).is_empty());
+        assert_eq!(ring_decision(&file, &crate::store::identities::Own::user("me"), None, None, false), Err(Quiet::FileConversation));
     }
 
     #[test]
     fn an_own_unanswered_call_ending_is_not_a_missed_call() {
         let mut ringer = Rings::default();
         let now = Instant::now();
-        ringer.list(&[conversation("a", false), conversation("b", false)], "me", None, 0);
+        ringer.list(&[conversation("a", false), conversation("b", false)], &crate::store::identities::Own::user("me"), None, 0);
         // Started here: held back from the list, and its end is a plain end.
         let mine = calling("a", Some(message(11, "call_started", "Me", 100)));
         // Started elsewhere and hung up before the check: Talk wrote `call_tried` and says missed (201).
         let tried = calling("b", Some(message(13, "call_tried", "Me", 102)));
-        assert_eq!(checks(&ringer.list(&[mine, tried.clone()], "me", None, 1000)), ["b"]);
-        assert!(ringer.checked(&tried, "me", Some(Ringing::Missed), false, None, now).is_none(), "the start not found: missed still holds it back");
-        let changes = ringer.list(&[conversation("a", false), conversation("b", false)], "me", None, 0);
+        assert_eq!(checks(&ringer.list(&[mine, tried.clone()], &crate::store::identities::Own::user("me"), None, 1000)), ["b"]);
+        assert!(ringer.checked(&tried, &crate::store::identities::Own::user("me"), Some(Ringing::Missed), false, None, now).is_none(), "the start not found: missed still holds it back");
+        let changes = ringer.list(&[conversation("a", false), conversation("b", false)], &crate::store::identities::Own::user("me"), None, 0);
         assert!(changes.iter().all(|change| matches!(change, RingChange::Over { missed: None, .. })), "{changes:?}");
         // One that ends while it is checked is over, and its check says nothing.
-        ringer.list(&[conversation("a", false), calling("b", Some(message(20, "call_started", "Ben", 100)))], "me", None, 0);
+        ringer.list(&[conversation("a", false), calling("b", Some(message(20, "call_started", "Ben", 100)))], &crate::store::identities::Own::user("me"), None, 0);
         assert!(ringer.is_checking("b"));
-        let changes = ringer.list(&[conversation("a", false), conversation("b", false)], "me", None, 0);
+        let changes = ringer.list(&[conversation("a", false), conversation("b", false)], &crate::store::identities::Own::user("me"), None, 0);
         assert!(matches!(changes.as_slice(), [RingChange::Over { missed: None, .. }]), "{changes:?}");
-        assert!(ringer.checked(&calling("b", Some(message(20, "call_started", "Ben", 100))), "me", None, false, None, now).is_none());
+        assert!(ringer.checked(&calling("b", Some(message(20, "call_started", "Ben", 100))), &crate::store::identities::Own::user("me"), None, false, None, now).is_none());
     }
 
     #[test]
@@ -788,16 +789,16 @@ mod tests {
     fn a_conversation_fetched_alone_runs_the_lists_rules() {
         let mut ringer = Rings::default();
         let now = Instant::now();
-        assert!(ringer.fetched_alone(&conversation("a", true), "me", None, 0).is_empty(), "nothing before the first list");
+        assert!(ringer.fetched_alone(&conversation("a", true), &crate::store::identities::Own::user("me"), None, 0).is_empty(), "nothing before the first list");
         assert!(ringer.ringing().is_empty());
         listed(&mut ringer, &[conversation("a", false), conversation("b", false)], None, now, 0);
         // A call started, seen in a fetch of the conversation alone: checked, then it rings.
-        let changes = ringer.fetched_alone(&conversation("a", true), "me", None, 10);
+        let changes = ringer.fetched_alone(&conversation("a", true), &crate::store::identities::Own::user("me"), None, 10);
         assert_eq!(checks(&changes), ["a"]);
         let RingChange::Check { conversation: checked } = &changes[0] else { unreachable!() };
-        assert_eq!(rings(&ringer.checked(checked, "me", None, false, None, now).into_iter().collect::<Vec<_>>()), ["a"]);
+        assert_eq!(rings(&ringer.checked(checked, &crate::store::identities::Own::user("me"), None, false, None, now).into_iter().collect::<Vec<_>>()), ["a"]);
         // Its end, fetched alone: the ring stops at once, and the others are left as they are.
-        let changes = ringer.fetched_alone(&conversation("a", false), "me", None, 20);
+        let changes = ringer.fetched_alone(&conversation("a", false), &crate::store::identities::Own::user("me"), None, 20);
         assert!(matches!(&changes[..], [RingChange::Over { token, .. }, RingChange::Stopped { .. }] if token == "a"), "{changes:?}");
         assert!(ringer.ringing().is_empty());
         assert!(listed(&mut ringer, &[conversation("a", false), conversation("b", false)], None, now, 30).is_empty(), "the next list agrees");
@@ -852,21 +853,21 @@ mod tests {
         let mut controls = CallControls::default();
         let now = Instant::now();
         listed(&mut ringer, &[conversation("a", false), conversation("b", false)], None, now, 0);
-        let Start::Begin { generation: first, .. } = controls.start("a", false) else { panic!("a new call") };
+        let Start::Begin { generation: first, .. } = controls.start(&work("a"), false) else { panic!("a new call") };
         assert!(controls.joined(first, crate::store::Clock::START));
         // The call this client is in does not ring; another conversation's does.
         let changes = listed(&mut ringer, &[conversation("a", true), conversation("b", true)], Some("a"), now, 0);
         assert_eq!(rings(&changes), vec!["b"]);
         // Answering it (End & Answer): the ring stops and the call in "a" is the one replaced, hung up on the server.
         assert!(ringer.stop("b"));
-        match controls.start("b", false) {
-            Start::Begin { replaces: Some((token, generation, phase)), .. } => {
-                assert_eq!((token.as_str(), generation, phase), ("a", first, Phase::InCall));
+        match controls.start(&work("b"), false) {
+            Start::Begin { replaces: Some((key, generation, phase)), .. } => {
+                assert_eq!((key, generation, phase), (work("a"), first, Phase::InCall));
                 assert!(phase.tells_server());
             }
             other => panic!("expected the call in a to be replaced, got {other:?}"),
         }
-        assert!(controls.in_call("b") && !controls.in_call("a"));
+        assert!(controls.in_call(&work("b")) && !controls.in_call(&work("a")));
     }
 
     #[test]
@@ -953,7 +954,7 @@ mod tests {
     fn from_notifications(conversations: &[Conversation]) -> Rings {
         let mut ringer = Rings::default();
         ringer.set_source(Source::Notifications);
-        ringer.list(conversations, "me", None, 0);
+        ringer.list(conversations, &crate::store::identities::Own::user("me"), None, 0);
         ringer
     }
 
@@ -963,15 +964,15 @@ mod tests {
         let mut ringer = from_notifications(&[conversation("a", false)]);
         let ben = calling("a", Some(message(11, "call_started", "Ben", 100)));
         // The list sees the call first: only known, its notification rings.
-        assert!(ringer.list(std::slice::from_ref(&ben), "me", None, 1000).is_empty(), "the list rings nothing here");
-        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&ben, 100, "me", None, 1000) else { panic!("checked first") };
-        assert_eq!(rings(ringer.checked(&checking, "me", Some(Ringing::Ring), false, None, now).as_slice()), ["a"]);
-        assert!(ringer.notified(&ben, 100, "me", None, 1000).is_none(), "rung once while it rings");
+        assert!(ringer.list(std::slice::from_ref(&ben), &crate::store::identities::Own::user("me"), None, 1000).is_empty(), "the list rings nothing here");
+        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&ben, 100, &crate::store::identities::Own::user("me"), None, 1000) else { panic!("checked first") };
+        assert_eq!(rings(ringer.checked(&checking, &crate::store::identities::Own::user("me"), Some(Ringing::Ring), false, None, now).as_slice()), ["a"]);
+        assert!(ringer.notified(&ben, 100, &crate::store::identities::Own::user("me"), None, 1000).is_none(), "rung once while it rings");
         // Joined on another device: Talk processes the call notification, and the ring stops at once.
         assert!(matches!(ringer.call_gone("a"), Some(RingChange::Stopped { why: RingEnd::Elsewhere, .. })));
         assert!(!ringer.is_ringing("a") && ringer.call_gone("a").is_none());
         // The call ends: over, no missed call.
-        let changes = ringer.list(&[conversation("a", false)], "me", None, 0);
+        let changes = ringer.list(&[conversation("a", false)], &crate::store::identities::Own::user("me"), None, 0);
         assert!(matches!(changes.as_slice(), [RingChange::Over { missed: None, .. }]), "{changes:?}");
     }
 
@@ -980,22 +981,22 @@ mod tests {
         let now = Instant::now();
         let mut ringer = from_notifications(&[conversation("a", false)]);
         let ben = calling("a", Some(message(11, "call_started", "Ben", 100)));
-        ringer.list(std::slice::from_ref(&ben), "me", None, 1000);
-        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&ben, 100, "me", None, 1000) else { panic!("checked") };
-        ringer.checked(&checking, "me", None, false, None, now);
+        ringer.list(std::slice::from_ref(&ben), &crate::store::identities::Own::user("me"), None, 1000);
+        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&ben, 100, &crate::store::identities::Own::user("me"), None, 1000) else { panic!("checked") };
+        ringer.checked(&checking, &crate::store::identities::Own::user("me"), None, false, None, now);
         // Declined here, then a moderator rings again: a new call notification for the call the list knows.
         assert!(ringer.stop("a"));
-        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&ben, 130, "me", None, 1030) else { panic!("rung again") };
+        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&ben, 130, &crate::store::identities::Own::user("me"), None, 1030) else { panic!("rung again") };
         assert_eq!(checking.call_start_time, 100, "the call the list knows, not the notification's time");
-        assert_eq!(rings(ringer.checked(&checking, "me", None, false, None, now).as_slice()), ["a"]);
+        assert_eq!(rings(ringer.checked(&checking, &crate::store::identities::Own::user("me"), None, false, None, now).as_slice()), ["a"]);
         // Rung out, and rung again: rings again, its missed call one can join until then.
         assert!(ringer.rang_out("a", now + Duration::from_secs(RING_SECONDS)).is_some());
         assert!(ringer.missed_goes_on("a"));
-        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&ben, 200, "me", None, 1100) else { panic!("rung again") };
-        assert_eq!(rings(ringer.checked(&checking, "me", None, false, None, now).as_slice()), ["a"]);
+        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&ben, 200, &crate::store::identities::Own::user("me"), None, 1100) else { panic!("rung again") };
+        assert_eq!(rings(ringer.checked(&checking, &crate::store::identities::Own::user("me"), None, false, None, now).as_slice()), ["a"]);
         // Never while this client is in it.
         ringer.stop("a");
-        assert!(ringer.notified(&ben, 300, "me", Some("a"), 1200).is_none());
+        assert!(ringer.notified(&ben, 300, &crate::store::identities::Own::user("me"), Some("a"), 1200).is_none());
     }
 
     #[test]
@@ -1003,12 +1004,12 @@ mod tests {
         let now = Instant::now();
         let mut ringer = from_notifications(&[conversation("a", false)]);
         // The call ended before its notification was read: the check at once answers 201.
-        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&conversation("a", false), 100, "me", None, 1000) else { panic!("checked") };
+        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&conversation("a", false), 100, &crate::store::identities::Own::user("me"), None, 1000) else { panic!("checked") };
         assert!(checking.has_call && checking.call_start_time == 100, "the notification's call");
-        assert!(ringer.checked(&checking, "me", Some(Ringing::Missed), false, None, now).is_none());
+        assert!(ringer.checked(&checking, &crate::store::identities::Own::user("me"), Some(Ringing::Missed), false, None, now).is_none());
         assert!(!ringer.is_ringing("a"));
         // Nor is it a missed call when the list shows it over.
-        let changes = ringer.list(&[conversation("a", false)], "me", None, 0);
+        let changes = ringer.list(&[conversation("a", false)], &crate::store::identities::Own::user("me"), None, 0);
         assert!(changes.iter().all(|change| !matches!(change, RingChange::Stopped { .. })), "{changes:?}");
     }
 
@@ -1017,7 +1018,7 @@ mod tests {
         let now = Instant::now();
         let mut ringer = Rings::default();
         assert_eq!(ringer.source(), Source::List);
-        ringer.list(&[conversation("a", false)], "me", None, 0);
+        ringer.list(&[conversation("a", false)], &crate::store::identities::Own::user("me"), None, 0);
         let ben = calling("a", Some(message(11, "call_started", "Ben", 100)));
         let changes = listed(&mut ringer, std::slice::from_ref(&ben), None, now, 1000);
         assert_eq!(rings(&changes), ["a"], "the list's call, through the gate");
@@ -1027,13 +1028,13 @@ mod tests {
     fn a_ring_for_the_next_call_stays_when_the_list_sees_it_late() {
         let now = Instant::now();
         let mut ringer = from_notifications(&[conversation("a", false)]);
-        ringer.list(&[calling("a", None)], "me", None, 0);
+        ringer.list(&[calling("a", None)], &crate::store::identities::Own::user("me"), None, 0);
         // The first call (at 100) ends and the next starts at 200; its notification comes before the list shows it.
-        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&conversation("a", false), 200, "me", None, 2000) else { panic!("checked") };
-        ringer.checked(&checking, "me", None, false, None, now);
+        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&conversation("a", false), 200, &crate::store::identities::Own::user("me"), None, 2000) else { panic!("checked") };
+        ringer.checked(&checking, &crate::store::identities::Own::user("me"), None, false, None, now);
         let mut next = calling("a", None);
         next.call_start_time = 200;
-        let changes = ringer.list(std::slice::from_ref(&next), "me", None, 0);
+        let changes = ringer.list(std::slice::from_ref(&next), &crate::store::identities::Own::user("me"), None, 0);
         assert!(changes.is_empty(), "the first call's end is not this ring's: {changes:?}");
         assert!(ringer.is_ringing("a"));
     }
@@ -1066,15 +1067,15 @@ mod tests {
         let mut ringer = from_notifications(&[conversation("a", false)]);
         let mut feed = CallsFeed::default();
         let ben = calling("a", Some(message(11, "call_started", "Ben", 100)));
-        ringer.list(std::slice::from_ref(&ben), "me", None, 1000);
-        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&ben, 100, "me", None, 1000) else { panic!("checked") };
-        ringer.checked(&checking, "me", None, false, None, now);
+        ringer.list(std::slice::from_ref(&ben), &crate::store::identities::Own::user("me"), None, 1000);
+        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&ben, 100, &crate::store::identities::Own::user("me"), None, 1000) else { panic!("checked") };
+        ringer.checked(&checking, &crate::store::identities::Own::user("me"), None, false, None, now);
         taken(&mut feed, &ringer);
         // It rings out and rings again before the app takes: the missed call, then the ring anew.
         let Some(change) = ringer.rang_out("a", now + Duration::from_secs(RING_SECONDS)) else { panic!("rang out") };
         feed.changed(CallEffect::of(&change));
-        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&ben, 200, "me", None, 1100) else { panic!("rung again") };
-        ringer.checked(&checking, "me", None, false, None, now);
+        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&ben, 200, &crate::store::identities::Own::user("me"), None, 1100) else { panic!("rung again") };
+        ringer.checked(&checking, &crate::store::identities::Own::user("me"), None, false, None, now);
         let (stopped, effects, started) = taken(&mut feed, &ringer);
         assert_eq!(stopped, ["a"]);
         assert!(matches!(effects.as_slice(), [CallEffect::Missed { goes_on: true, .. }]), "{effects:?}");
@@ -1099,8 +1100,16 @@ mod tests {
         assert!(taken(&mut feed, &ringer).1.is_empty());
     }
 
-    fn in_call(manager: &mut CallManager, token: &str) -> Generation {
-        let Start::Begin { generation, .. } = manager.controls().start(token, false) else { panic!("a new call") };
+    fn work(token: &str) -> ConversationKey {
+        AccountKey::from_kept("ann@work.example.com").conversation(token)
+    }
+
+    fn home(token: &str) -> ConversationKey {
+        AccountKey::from_kept("ann@home.example.org").conversation(token)
+    }
+
+    fn in_call(manager: &mut CallManager, key: &ConversationKey) -> Generation {
+        let Start::Begin { generation, .. } = manager.controls().start(key, false) else { panic!("a new call") };
         assert!(manager.controls().joined(generation, crate::store::Clock::START));
         generation
     }
@@ -1108,48 +1117,84 @@ mod tests {
     #[test]
     fn a_call_ringing_during_a_call_rings_as_waiting() {
         let mut manager = CallManager::default();
-        assert_eq!(manager.ring_look("b"), RingLook::Ring, "no call: a ring");
+        assert_eq!(manager.ring_look(&work("b")), RingLook::Ring, "no call: a ring");
         // On the way into a's call: b waits, and cannot hold a call that is not up.
-        let Start::Begin { generation, .. } = manager.controls().start("a", false) else { panic!("a new call") };
-        assert_eq!(manager.ring_look("b"), RingLook::Waiting { offers: vec![WaitingOffer::AnswerEnding, WaitingOffer::Decline] });
+        let Start::Begin { generation, .. } = manager.controls().start(&work("a"), false) else { panic!("a new call") };
+        assert_eq!(manager.ring_look(&work("b")), RingLook::Waiting { offers: vec![WaitingOffer::AnswerEnding, WaitingOffer::Decline] });
         // In it: Hold & Answer too.
         assert!(manager.controls().joined(generation, crate::store::Clock::START));
-        assert_eq!(manager.ring_look("b"), RingLook::Waiting { offers: vec![WaitingOffer::AnswerEnding, WaitingOffer::AnswerHolding, WaitingOffer::Decline] });
+        assert_eq!(manager.ring_look(&work("b")), RingLook::Waiting { offers: vec![WaitingOffer::AnswerEnding, WaitingOffer::AnswerHolding, WaitingOffer::Decline] });
         // End & Answer: a is hung up, b is the call.
-        let Start::Begin { replaces: Some((token, ended, Phase::InCall)), .. } = manager.answer_ending("b", false) else { panic!("a replaced") };
-        assert_eq!((token.as_str(), ended), ("a", generation));
-        assert_eq!(manager.current_call().as_deref(), Some("b"));
+        let Start::Begin { replaces: Some((key, ended, Phase::InCall)), .. } = manager.answer_ending(&work("b"), false) else { panic!("a replaced") };
+        assert_eq!((key, ended), (work("a"), generation));
+        assert_eq!(manager.current_call(), Some(work("b")));
         // A failed join is no call: a ring rings.
         let mut failed = CallManager::default();
-        let Start::Begin { generation, .. } = failed.controls().start("a", false) else { panic!("a new call") };
+        let Start::Begin { generation, .. } = failed.controls().start(&work("a"), false) else { panic!("a new call") };
         assert!(failed.controls().failed(generation));
-        assert_eq!(failed.ring_look("b"), RingLook::Ring);
+        assert_eq!(failed.ring_look(&work("b")), RingLook::Ring);
     }
 
     #[test]
     fn hold_and_answer_holds_the_first_call() {
         let mut manager = CallManager::default();
-        let first = in_call(&mut manager, "a");
-        let answered = manager.answer_holding("b", false);
+        let first = in_call(&mut manager, &work("a"));
+        let answered = manager.answer_holding(&work("b"), false);
         let Start::Begin { generation: second, replaces: None } = answered.start else { panic!("b starts, replacing nothing: {answered:?}") };
-        assert_eq!(answered.held, Some(("a".to_string(), first)), "a is held, not hung up");
-        assert_eq!(manager.current_call().as_deref(), Some("b"));
-        assert!(!manager.controls().in_call("a") && manager.controls().hang_up(first).is_none(), "a held is not the current call");
+        assert_eq!(answered.held, Some((work("a"), first)), "a is held, not hung up");
+        assert_eq!(manager.current_call(), Some(work("b")));
+        assert!(!manager.controls().in_call(&work("a")) && manager.controls().hang_up(first).is_none(), "a held is not the current call");
         // While one is held, a third call waits without Hold & Answer.
         assert!(manager.controls().joined(second, crate::store::Clock::START));
-        assert_eq!(manager.ring_look("c"), RingLook::Waiting { offers: vec![WaitingOffer::AnswerEnding, WaitingOffer::Decline] });
+        assert_eq!(manager.ring_look(&work("c")), RingLook::Waiting { offers: vec![WaitingOffer::AnswerEnding, WaitingOffer::Decline] });
         // Resume swaps them, each keeping its generation.
         let swap = manager.resume().expect("resumed");
-        assert_eq!((swap.resumed, swap.held), (("a".to_string(), first), Some(("b".to_string(), second))));
-        assert_eq!(manager.controls().current().map(|(token, generation, phase)| (token.to_string(), generation, phase)), Some(("a".to_string(), first, Phase::InCall)));
+        assert_eq!((swap.resumed, swap.held), ((work("a"), first), Some((work("b"), second))));
+        assert_eq!(manager.controls().current().map(|(key, generation, phase)| (key.clone(), generation, phase)), Some((work("a"), first, Phase::InCall)));
         // The held call ends: nothing is held, and a ring with no other call in the way rings.
         assert!(manager.held_over(second) && !manager.held_over(second));
         assert!(manager.resume().is_none());
-        assert_eq!(manager.ring_look("a"), RingLook::Ring, "its own conversation's ring is not waiting");
+        assert_eq!(manager.ring_look(&work("a")), RingLook::Ring, "its own conversation's ring is not waiting");
         // Nothing to hold on the way in: Hold & Answer ends it as End & Answer does.
         let mut joining = CallManager::default();
-        joining.controls().start("a", false);
-        let answered = joining.answer_holding("b", false);
+        joining.controls().start(&work("a"), false);
+        let answered = joining.answer_holding(&work("b"), false);
         assert!(answered.held.is_none() && matches!(answered.start, Start::Begin { replaces: Some(_), .. }));
+    }
+
+    #[test]
+    fn the_call_manager_keys_by_conversation_across_accounts() {
+        let mut manager = CallManager::default();
+        // One token on two servers is two conversations: the same token on the other account rings as waiting.
+        let first = in_call(&mut manager, &work("t"));
+        assert!(manager.controls().in_call(&work("t")) && !manager.controls().in_call(&home("t")));
+        assert_eq!(manager.ring_look(&work("t")), RingLook::Ring, "its own call");
+        assert!(matches!(manager.ring_look(&home("t")), RingLook::Waiting { .. }), "another account's conversation of that token");
+        assert_eq!(manager.controls().buttons(&home("t"), true, true), crate::calls::Buttons::Join);
+        // Each account sees the call from its side: work's views have it, home's see a call on elsewhere.
+        let mut controls = manager.controls().clone();
+        let at_work = crate::calls::AccountCalls::new(&mut controls, work("t").account);
+        assert_eq!(at_work.current().map(|(token, generation, _)| (token.to_string(), generation)), Some(("t".to_string(), first)));
+        let mut controls = manager.controls().clone();
+        let at_home = crate::calls::AccountCalls::new(&mut controls, home("t").account);
+        assert!(at_home.current().is_none() && at_home.busy() && !at_home.in_call("t"));
+        // One call at a time across accounts: answering at home ends work's (End & Answer).
+        let Start::Begin { replaces: Some((replaced, ended, Phase::InCall)), generation: second } = manager.answer_ending(&home("t"), false) else { panic!("work's call replaced") };
+        assert_eq!((replaced, ended), (work("t"), first));
+        assert_eq!(manager.current_call(), Some(home("t")));
+        // A list of work's that says t has no call ends nothing of home's call, whatever its clock reads.
+        assert!(manager.controls().joined(second, crate::store::Clock::START));
+        let mut clock = crate::store::Clock::START;
+        clock.tick();
+        let later = clock.tick();
+        assert_eq!(manager.controls().list_answered(&work("t").account, later, |_| Some(false)), None);
+        assert_eq!(manager.controls().list_answered(&home("t").account, later, |_| Some(false)), Some(second));
+        // Leaves are each account's: work's list settles only work's.
+        let third = in_call(&mut manager, &work("u"));
+        manager.controls().hang_up(third);
+        manager.controls().leaving(third, &work("u"), false);
+        manager.controls().leave_failed(third, crate::calls::LeaveFailure::Unreachable);
+        assert!(manager.controls().reconcile(&home("u").account, |_| None).settled.is_empty(), "home's list knows nothing of work's u");
+        assert_eq!(manager.controls().reconcile(&work("u").account, |_| None).settled, vec![third]);
     }
 }
