@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 258 | 259 |
-| Partly | 1 | 11 |
+| Built | 258 | 260 |
+| Partly | 1 | 10 |
 | Not built | 15 | 21 |
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 9 |
 
-Of the 309 rows, 176 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-26 are **not yet** (a step brings it), 102 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
+Of the 309 rows, 177 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+25 are **not yet** (a step brings it), 102 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
 ### The gaps, with a recommendation
@@ -452,7 +452,7 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 | A preview of one's own share | Not built | Not built | gap |
 | Grid, speaker view, pages, pin | Built | Partly (no pages) | not yet: pages (step 12) |
 | A share in its own window, zoom | Built | Partly (large on the stage) | not yet (step 12) |
-| Raised hands numbered, hand toast | Built | Partly (numbered) | not yet: the toast (step 12) |
+| Raised hands numbered, hand toast | Built | Built (a notice) | |
 | Reactions in a call | Built | Built | |
 | "You are muted" | Built | Built | |
 | Push to talk | Built (Space) | Built (⌥Space) | key on purpose |

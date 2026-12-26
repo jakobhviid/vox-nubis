@@ -36,8 +36,7 @@ restart after an update, so that one hop took a click on "Install and Relaunch")
 ## 2.1: the Mac's group calls first
 
 Agreed with the maintainer on 2026-12-25, after 2.0.0, in this order:
-- (Mac) **The rest of calls on the Mac** (step 12): the raised hand's toast (the core's
-  `HandToast`); the grid's pages (the bridge hands the page and the count; the window shows the first page); a share in
+- (Mac) **The rest of calls on the Mac** (step 12): the grid's pages (the bridge hands the page and the count; the window shows the first page); a share in
   a window of its own with zoom; calls following breakout rooms; live transcription; the controls hiding over video
   (`call_basics::controls_hide`, `controls_float`; beside a strip at the side, centred on the stage alone as Linux's);
   the ringing and in-call badges on the Dock and the menu bar item, and the menu's call rows (`Account.background`

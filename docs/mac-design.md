@@ -1293,7 +1293,11 @@ as FaceTime's is: a call's pictures read best on dark (`call-grid.png`, `call-sp
 - **"You are muted"** shows as a small bubble over the controls when the microphone hears speech while muted, as
   Teams and FaceTime say it, with Unmute in it; once per stretch of speech.
 - **Raised hands are numbered** in the order they were raised, on the tile and in People, so the moderator takes
-  them in turn.
+  them in turn. **Others' raised hands are said** for a moment in a glass notice over the controls, in the core's
+  words ("Bob raised a hand", `call_basics::HandToast`), as Linux's toast says them: a notice in place, as "You are
+  muted" is, since the Mac has no toasts. Not for one's own hand, nor for hands up before joining; hands raised within
+  a few seconds of each other grow the one notice ("Bob and Carol raised their hands"), which stays 4 s after the
+  last hand it names and goes at once when those hands are down. VoiceOver hears each.
 - **The controls hide** after three seconds without the pointer moving over a call with video, as FaceTime's do, and
   come back with the pointer or a key; not while the keyboard or VoiceOver is in them, nor with a menu open.
 - **Full screen** (Globe-F, the green button; Escape leaves it) gives the call a Space of its own.

@@ -8,7 +8,8 @@ import VoxCore
 /// with its video or picture, its name, a muted microphone, a numbered raised hand and a blue ring while speaking; one
 /// glass bar of controls at the foot (Microphone and Camera with their devices, Share Screen, Raise Hand, Reactions,
 /// More, Leave with End Call for Everyone for moderators); "You are muted" over it with Unmute; ⌥Space held to talk
-/// while muted. Reactions, sent or received, float up over the stage's lower left with who sent them, and fade.
+/// while muted; others' raised hands said over it a moment ("Bob raised a hand"). Reactions, sent or received, float
+/// up over the stage's lower left with who sent them, and fade.
 /// Before joining, the sheet: the camera's preview and switch, the microphone's level and devices, Join Muted, the
 /// recording's line, Join.
 ///
@@ -94,12 +95,14 @@ struct CallWindowView: View {
         .safeAreaInset(edge: .bottom) { controls }
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
+                if let words = model.handNotice { handNotice(words) }
                 if let problem = model.cameraProblem { notice(problem, symbol: "video.slash.fill") }
                 if model.mutedNoticeShown { mutedNotice }
             }
             .padding(.bottom, 84)
         }
         .animation(.easeOut(duration: 0.2), value: model.mutedNoticeShown)
+        .animation(.easeOut(duration: 0.2), value: model.handNotice)
     }
 
     /// The title bar: the recording's mark in its centre, the status place (as Xcode's activity), while the server
@@ -326,6 +329,20 @@ struct CallWindowView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .glassEffect(.regular, in: .capsule)
+    }
+
+    /// Others' raised hands, in the core's words ("Bob raised a hand"), for a few seconds: in place over the controls,
+    /// as "You are muted" is, since the Mac has no toasts.
+    private func handNotice(_ words: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "hand.raised.fill").foregroundStyle(.yellow).accessibilityHidden(true)
+            Text(words)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .glassEffect(.regular, in: .capsule)
+        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+        .accessibilityElement(children: .combine)
     }
 
     /// "You are muted", once per stretch of speech, with Unmute (docs/mac-design.md, "The call window").

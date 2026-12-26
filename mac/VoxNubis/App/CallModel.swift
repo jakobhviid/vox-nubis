@@ -72,6 +72,10 @@ final class CallModel {
     /// This client's raised hand's place in the order (0 lowered) and its words.
     private(set) var ownHand: UInt32 = 0
     private(set) var ownHandWords = ""
+    /// Others' hands just raised, as the core says them ("Bob raised a hand"; `call_basics::HandToast`): a notice over
+    /// the controls for a few seconds after the last hand it names, gone sooner once those hands are down.
+    private(set) var handNotice: String?
+    @ObservationIgnored private var handNoticesShown = 0
     /// Reactions floating up over the stage, the newest last: sent here ("You") or by others, each for a few seconds
     /// (`call_basics::REACTIONS_AT_ONCE` at most, so a burst cannot bury the stage).
     private(set) var floating: [FloatingReaction] = []
@@ -283,6 +287,7 @@ final class CallModel {
         askingEnd = false
         ownHand = 0
         ownHandWords = ""
+        handNotice = nil
         floating = []
         arrangement = .waiting(own: VideoTiles.own)
         VideoTiles.shared.forgetAll()
@@ -410,6 +415,8 @@ final class CallModel {
                 forgetPicture(key)
             }
             rearrange()
+        case .handToast(let words):
+            showHandNotice(words)
         case .reaction(let name, let emoji, let spoken):
             float(emoji, from: name)
             VoiceOver.say(spoken, priority: .low)
@@ -629,6 +636,25 @@ final class CallModel {
 
     func raiseHand(_ raised: Bool) {
         session?.raiseHand(raised: raised)
+    }
+
+    /// How long the hands' notice stays after the last hand it names, as Linux's toast.
+    static let handNoticeSeconds = 4.0
+
+    /// The hands' notice shows, grows ("Bob and Carol raised their hands") or goes; VoiceOver hears each change.
+    private func showHandNotice(_ words: String?) {
+        guard let words else {
+            handNotice = nil
+            return
+        }
+        if words != handNotice { VoiceOver.say(words) }
+        handNotice = words
+        handNoticesShown += 1
+        let shown = handNoticesShown
+        Task {
+            try? await Task.sleep(for: .seconds(Self.handNoticeSeconds))
+            if self.handNoticesShown == shown { self.handNotice = nil }
+        }
     }
 
     func setLayout(_ layout: CallLayout) {

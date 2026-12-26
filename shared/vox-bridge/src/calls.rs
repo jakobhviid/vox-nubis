@@ -29,7 +29,7 @@ use talk_api::Client;
 use vox_call::audio::{EchoCancellation, Processing};
 use vox_call::call::{Call, CallEvent, CallOptions, Participant};
 use vox_call::controller::{Mode, PeerKey};
-use vox_core::call_basics::{self, Entry, MutedNotice, PushToTalk, RaisedHands, Recording, Shared};
+use vox_core::call_basics::{self, Entry, HandToast, MutedNotice, PushToTalk, RaisedHands, Recording, Shared};
 use vox_core::call_layout::{Arrangement, LayoutChoice, LayoutState, StripPlacement, StripSide, Tile, TileKind};
 use vox_core::calls::{self as core_calls, Buttons, Generation, Phase, Start};
 use vox_core::driver::AccountDriver;
@@ -229,6 +229,10 @@ pub enum CallUpdate {
     OwnHand { position: u32, words: String },
     /// A participant's shared screen came (its first picture) or went: its tile's key and its name ("Bob's screen").
     Screen { key: String, name: String, shown: bool },
+    /// Others raised their hands (`call_basics::HandToast`): the notice over the controls says `words` ("Bob raised a
+    /// hand", grown to "Bob and Carol raised their hands" while it shows), or, with none, goes, as every hand it named
+    /// is down again.
+    HandToast { words: Option<String> },
     /// Someone sent a reaction: it floats up over the stage with their name ("Someone" while not known), and VoiceOver
     /// hears `spoken` ("Bob reacted with 👍").
     Reaction { name: String, emoji: String, spoken: String },
@@ -447,6 +451,11 @@ struct RunState {
     speaking: HashMap<String, (bool, Option<u64>)>,
     /// The raised hands in their order, by tile key, one's own included.
     hands: RaisedHands,
+    /// Others' hands said ("Bob raised a hand"), from the join on; and whether its notice was told to show.
+    hand_toast: Option<HandToast>,
+    hand_toast_shown: bool,
+    /// This client's session in the call, left out of the hands said.
+    own_session: String,
     /// The participants' shared screens shown, in the order they came: their tile keys and names.
     screens: Vec<(String, String)>,
     layout: LayoutState,
@@ -542,6 +551,27 @@ impl Running {
         hands.position(key).map_or((0, String::new()), |(position, count)| (position as u32, call_basics::hand_tooltip(position, count)))
     }
 
+    /// Others' hands as `people` tell them now, for the notice (`HandToast`): `Some(Some(words))` when it shows or
+    /// grows, `Some(None)` when every hand it named is down while it was told to show, `None` for no change.
+    fn say_hands(state: &mut RunState, people: &[Participant], now_ms: i64) -> Option<Option<String>> {
+        let others: Vec<(String, String, Option<i64>)> = people
+            .iter()
+            .filter(|person| person.state.hand_raised && person.session_id != state.own_session)
+            .map(|person| (person.session_id.clone(), Self::name(&state.names, person), person.state.hand_raised_at))
+            .collect();
+        let raised: Vec<(&str, &str, Option<i64>)> = others.iter().map(|(key, name, at)| (key.as_str(), name.as_str(), *at)).collect();
+        let toast = state.hand_toast.get_or_insert_with(|| HandToast::new(now_ms));
+        if let Some(words) = toast.update(&raised, now_ms) {
+            state.hand_toast_shown = true;
+            return Some(Some(words));
+        }
+        if state.hand_toast_shown && toast.all_lowered() {
+            state.hand_toast_shown = false;
+            return Some(None);
+        }
+        None
+    }
+
     /// Tells who is in the call; asks the conversation's participants for names not known yet, at most every five
     /// seconds.
     fn tell_people(self: &Arc<Self>) {
@@ -619,23 +649,35 @@ impl Running {
     /// One of the call's events, for Swift and the core's rules. False once the call is over.
     fn on_event(self: &Arc<Self>, event: CallEvent, driver: &AccountDriver) -> bool {
         match event {
-            CallEvent::Joined { mode, .. } => self.listener.event(CallUpdate::Joined { over_hpb: mode == Mode::MediaServer || self.call.over_hpb() }),
+            CallEvent::Joined { session_id, mode } => {
+                {
+                    // Hands up before this join (or this reconnection) are not said.
+                    let mut state = locked(&self.state);
+                    state.own_session = session_id;
+                    state.hand_toast = Some(HandToast::new(wall_ms()));
+                }
+                self.listener.event(CallUpdate::Joined { over_hpb: mode == Mode::MediaServer || self.call.over_hpb() });
+            }
             CallEvent::Participants(people) => {
-                let gone = {
+                let (gone, toast) = {
                     let mut state = locked(&self.state);
                     let now = wall_ms();
                     let raised: Vec<(String, Option<i64>)> = people.iter().filter(|person| person.state.hand_raised).map(|person| (person.session_id.clone(), person.state.hand_raised_at)).collect();
                     state.hands.sync(raised.iter().map(|(key, at)| (key.as_str(), *at)), |key| key == OWN_TILE, now);
+                    let toast = Self::say_hands(&mut state, &people, now);
                     // A screen whose sharer left goes with them.
                     let (kept, gone): (Vec<_>, Vec<_>) = std::mem::take(&mut state.screens).into_iter().partition(|(key, _)| people.iter().any(|person| key.strip_prefix("screen:") == Some(person.session_id.as_str())));
                     state.screens = kept;
                     state.people = people;
-                    gone
+                    (gone, toast)
                 };
                 for (key, name) in gone {
                     self.listener.event(CallUpdate::Screen { key, name, shown: false });
                 }
                 self.tell_people();
+                if let Some(words) = toast {
+                    self.listener.event(CallUpdate::HandToast { words });
+                }
             }
             CallEvent::Connected(key) => {
                 log::info!("call: connected to a participant ({})", key.room_type);
@@ -1452,6 +1494,26 @@ mod tests {
         let aec3 = processing(Noise::Off, false);
         assert!(processing_line(aec3, "webrtc-apm", true).contains("echo cancellation AEC3;"));
         assert!(processing_line(aec3, "none", false).contains("AEC3 is not built in"));
+    }
+
+    fn person(session: &str, nick: &str, hand: bool) -> Participant {
+        let state = vox_call::controller::ParticipantState { nick: Some(nick.to_string()), hand_raised: hand, ..Default::default() };
+        Participant { session_id: session.to_string(), user_id: String::new(), in_call: 1, state }
+    }
+
+    #[test]
+    fn others_hands_are_said_once_joined_and_the_notice_goes_once_they_are_down() {
+        let mut state = RunState { own_session: "me".into(), hand_toast: Some(HandToast::new(1_000)), ..RunState::default() };
+        // The first participants are taken as they are: a hand up before the join is not said.
+        assert_eq!(Running::say_hands(&mut state, &[person("a", "Alice", true)], 2_000), None);
+        // One's own hand is never said; another's is.
+        let raised = [person("a", "Alice", true), person("b", "Bob", true), person("me", "Me", true)];
+        assert_eq!(Running::say_hands(&mut state, &raised, 3_000), Some(Some("Bob raised a hand".into())));
+        assert_eq!(Running::say_hands(&mut state, &raised, 3_500), None, "nothing new");
+        // Bob's hand down: the notice that named him goes, once.
+        let lowered = [person("a", "Alice", true), person("b", "Bob", false)];
+        assert_eq!(Running::say_hands(&mut state, &lowered, 4_000), Some(None));
+        assert_eq!(Running::say_hands(&mut state, &lowered, 4_500), None);
     }
 
     #[test]

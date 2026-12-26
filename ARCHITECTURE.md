@@ -2864,7 +2864,9 @@ bridge's `video` and `calls`). The engine, its codec plan and the layout are `vo
   `CallUpdate::Reaction`, with the sender's name from the call's names (the core's "Someone" while unknown) and what
   VoiceOver says (`call_basics::reaction_spoken`); the emoji offered are the plan's (`CallPlan::reactions`, from the
   server's capabilities by `call_basics::reactions`), and one sent is `CallSession::send_reaction`. Swift only animates
-  them, with the core's limit at once.
+  them, with the core's limit at once. Others' hands raised are said by the core's `HandToast`, kept per call in the
+  bridge (made again at each join, so hands up before it are not said; one's own session left out):
+  `CallUpdate::HandToast` with the words to show or grow, or with none once every hand they named is down.
 
 ### The Keychain
 
