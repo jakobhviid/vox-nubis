@@ -1452,6 +1452,53 @@ user, as the analysis did.
   - *D8 stays (a)* (section 12): no account-level signaling session, so a rename elsewhere still waits for its
     system message in an open conversation, the 30 s list, or the 5 min full list where it posts none.
 
+### The threads stage: threads in the store
+
+- **Scope:** the Threads list, a thread's messages and replies as the store's (`store::threads`); the `threads` table
+  written and read, so the list shows from the cache at a start without the server; renaming a thread and its
+  notification level as intents with tickets, shown at once; both apps reading it (Linux's Threads list and thread
+  page in the details panel, the Mac's Threads popover, its thread pane and the toolbar's Threads count). A reply in a
+  thread stays a send, the conversation driver's.
+- **Files:** `store/threads.rs`, `store/intents.rs`, `driver.rs`, `driver/threads.rs`, `files.rs`, `conversation.rs`;
+  the bridge's `threads.rs`; Linux's `threads_panel.rs`; the Mac's `ThreadPane.swift`.
+- **Tests:** `the_list_shows_from_the_cache_until_the_server_answers`;
+  `a_failed_fetch_is_said_and_what_was_known_stays`; `a_rename_shows_at_once_and_the_answer_is_the_servers_word`;
+  `a_refused_rename_shows_the_servers_title_again`; `a_level_shows_at_once_and_a_newer_one_wins`;
+  `the_timeline_moves_a_thread_up_and_a_page_takes_its_messages`; `the_caches_runs_seed_a_page_and_fetch_nothing`;
+  against a fake server, `a_rename_and_a_level_show_at_once_and_a_refusal_shows_the_servers_title_again` and
+  `a_start_without_the_server_shows_the_threads_as_last_kept`.
+- **As built** (what the design left open, decided as its reasoning points):
+  - *One `Held` per conversation while a view wants its threads* (`store::threads::Threads`): the list as the server
+    last gave it (`threads::ThreadList`, the 50 with the newest activity), whether it is the cache's or this run's,
+    one fetch at a time with another after it where one was wanted meanwhile (only its answer shows), and the pages
+    of the threads a pane shows. Views draw `ThreadsView` and `ThreadPage` and hear `ConversationEvent::Threads`
+    (the bridge's `TimelineEvent::Threads`), so a call's chat and the main window draw one list.
+  - *The list is fetched each time a view wants it* (the popover opening, the Threads page shown), and followed
+    between fetches by the open timeline (`Threads::timeline`): a reply moves its thread up and counts, a thread
+    started shows, a rename retitles it. A failed fetch is said under the list, and what was known stays.
+  - *A thread's page shows the timeline's messages first:* what the conversation's timeline holds of the thread,
+    its cached runs too, until the newest page (`thread_history`, 100) and the thread itself (`Client::thread`, its
+    title, count and level) answer; older pages as the person scrolls. A message of the thread that comes or changes
+    in the timeline has the newest page fetched again (an edit or a reaction a page holds); the cache's runs fetch
+    nothing. A page goes once no view shows its conversation, or the pane closes.
+  - *Kept on disk:* each conversation whose list changed is written with the list's batch (`keep_list_soon`, at most
+    once a second), replacing what was kept of it, at most 50 threads. It goes with the conversation when the list
+    drops it (`Write::Unlisted`), and with the cache.
+  - *Rename and level are intents* (`Action::RenameThread`, `Action::SetThreadLevel`), each a `pending::Field` over
+    the server's value on the list's clock: shown at once in the list and the page, gone once the answer (the
+    thread) or a fetch that left after it is in. A newer one of the same thread replaces one not yet sent. A refusal
+    drops it, so the server's title or level shows again; Linux says why in a toast, the Mac under the list or in
+    the pane, each with the core's words.
+  - *Offline (D5):* the level waits for the server as the conversation's own level does (it is the person's own); a
+    rename fails at once, as a title everyone sees is not replayed minutes later. Neither has an undo (no app offers
+    one; the bell and the rename field are where the person changes it back), and neither survives a restart.
+  - *The rename's own checks stay in the views* (`Here::rename_thread`: who may, a title that differs, fits and is not
+    empty), so a title the core refuses never becomes an intent.
+  - *The bridge's thread calls are the store's:* `Conversation::want_threads`, `threads`, `want_thread`,
+    `unwant_thread`, `older_thread` and `thread_page`, `Account::rename_thread` and `set_thread_level`, with no
+    fetch of its own. Starting a thread and replying in one are sends.
+  - *Left:* see ROADMAP.md, "Left open by the threads stage".
+
 After the store, in ROADMAP.md's order: MCP's Read and Act on the intents (section 10), then more than one account
 (section 9).
 

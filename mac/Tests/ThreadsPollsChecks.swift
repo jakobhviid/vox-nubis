@@ -59,9 +59,8 @@ struct ThreadsPollsChecks {
             ("voting", { _ = try await account.vote(token: "abc", pollId: 1, choice: [0]) }),
             ("ending a poll", { _ = try await account.endPoll(token: "abc", pollId: 1) }),
             ("making a poll", { try await account.createPoll(token: "abc", question: "Q", options: ["A", "B"], anonymous: false, maxVotes: 1) }),
-            ("the threads", { _ = try await account.recentThreads(token: "abc") }),
-            ("a thread", { _ = try await account.thread(token: "abc", threadId: 1) }),
             ("renaming a thread", { _ = try await account.renameThread(token: "abc", threadId: 1, title: "Budget") }),
+            ("a thread's notifications", { _ = try await account.setThreadLevel(token: "abc", threadId: 1, level: 3) }),
             ("the one-to-one for Reply Privately", { _ = try await account.oneToOne(userId: "ben") }),
             ("starting a thread", { _ = try await account.startThread(token: "abc", title: "Plans", text: "Hi") }),
             ("replying in a thread", { try await account.replyInThread(token: "abc", threadId: 1, text: "Hi") }),
@@ -105,9 +104,6 @@ struct ThreadsPollsChecks {
         } catch {
             expect(error.localizedDescription == "Give the thread a title.", "refused in the core's words: \(error.localizedDescription)")
         }
-        // Not in the list: no thread to rename, and nothing asked.
-        let renamable = try? await account.canRenameThread(token: "abc", threadId: 1)
-        expect(renamable == false, "no rename where the list has no such conversation")
         // Not in the list: no bar, and nothing asked.
         let banner = try? await account.breakoutBanner(token: "abc")
         expect(banner == .some(nil), "no bar for a conversation the list does not have")

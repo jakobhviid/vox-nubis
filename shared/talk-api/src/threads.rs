@@ -12,7 +12,7 @@ use crate::serde_lenient::EachOrSkip;
 use crate::conversations::NotificationLevel;
 use crate::ocs;
 use crate::{Client, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 impl Client {
     /// The conversation's threads with the newest activity, up to `limit` (50 at most).
@@ -74,8 +74,9 @@ impl Client {
     }
 }
 
-/// A thread, with the account's subscription and its first and last messages.
-#[derive(Clone, Debug, Deserialize)]
+/// A thread, with the account's subscription and its first and last messages. Serialised as Talk sends it, for the
+/// cache of a conversation's threads.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadInfo {
     pub thread: Thread,
@@ -87,7 +88,7 @@ pub struct ThreadInfo {
     pub last: Option<Message>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Thread {
     /// The first message's id.
@@ -100,7 +101,7 @@ pub struct Thread {
     pub num_replies: u32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadAttendee {
     pub notification_level: NotificationLevel,

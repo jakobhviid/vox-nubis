@@ -80,6 +80,9 @@ final class TimelineModel {
     var threadPane: ThreadRef?
     /// Reply in Thread asked for the pane's field: it takes the focus when this changes.
     var threadFieldSerial = 0
+    /// The store's threads of the conversation changed (`TimelineEvent.threads`): the Threads popover and the thread
+    /// pane read them again (`Conversation.threads`, `Conversation.threadPage`).
+    private(set) var threadsSerial = 0
     /// Breakout Rooms…' sheet shows (moderators).
     var showingBreakoutRooms = false
     /// Where the conversation opened (`vox_core::reading_place`), once open: the table places its view there.
@@ -195,6 +198,8 @@ final class TimelineModel {
         case .people(let people, let failure):
             if let people { self.people = people }
             peopleFailure = failure
+        case .threads:
+            threadsSerial &+= 1
         case .problem(let text):
             // The line in the composer's place already says it (the lobby holding the history back), as on Linux.
             if here?.silence != text { problem = text }
@@ -529,12 +534,6 @@ final class TimelineModel {
         guard let thread = message.threadId else { return }
         showThread(thread, title: threadTitle(thread) ?? "")
         threadFieldSerial += 1
-    }
-
-    /// A thread was renamed here (the pane's header, the Threads list): the pane, where it shows it, takes the new title
-    /// at once, before the server's `thread_renamed` comes back.
-    func threadRenamed(_ item: ThreadItem) {
-        if threadPane?.id == item.id { threadPane?.title = item.title }
     }
 
     /// The new replies of one thread, 0 for none.

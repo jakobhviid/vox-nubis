@@ -31,9 +31,9 @@ use vox_linux::store::Store;
 use vox_core::i18n::{fill, tr, tr_in, tr_n};
 use vox_core::reading_place::ReadingPlace;
 
-/// A thread view's list, given the timeline's new messages and all it holds (`ConversationView::watch_threads`); `false`
-/// once closed.
-pub type ThreadWatcher = Box<dyn Fn(&[Message], &[Message]) -> bool>;
+/// A thread view, told when the store's threads or read state of the conversation change
+/// (`ConversationView::watch_threads`); `false` once closed.
+pub type ThreadWatcher = Box<dyn Fn() -> bool>;
 
 /// Where the person is in the timeline, kept while a gap is filled beside what they read: the distance from the top
 /// when the page comes in below them (scrolling down into the gap), from the bottom when it comes in above.
@@ -202,7 +202,7 @@ pub struct ConversationView {
     pub voice_lengths: RefCell<HashMap<String, Duration>>,
     pub voice_playing: RefCell<Option<crate::message::VoicePlaying>>,
     /// The open thread views' lists, each with the newest message it was given (`watch_threads`).
-    thread_watchers: RefCell<Vec<(i64, ThreadWatcher)>>,
+    thread_watchers: RefCell<Vec<ThreadWatcher>>,
     /// The timeline's scroll position when it last moved, and when the person last scrolled, pressed or typed in
     /// it: a move up lets go of the foot only when the person made it, not when rows change size under it.
     scrolled_to: std::cell::Cell<f64>,
@@ -1773,7 +1773,11 @@ impl ConversationView {
             ConversationEvent::ReadChanged => {
                 self.redraw();
                 self.update_jump_badge();
+                self.tell_thread_watchers();
             }
+            // The store's threads changed (the list, a thread's page, a rename or a level set here): the thread
+            // views draw them again.
+            ConversationEvent::Threads => self.tell_thread_watchers(),
         }
     }
 
@@ -1816,7 +1820,6 @@ impl ConversationView {
         }
         self.hold_arrivals(cached);
         self.name_reply();
-        self.tell_thread_watchers();
         // The store took the snapshot before this view heard it (`ConversationStore::held`): the row's newest message
         // and read state, the pins, and a system message that changed the conversation (made read-only, renamed, the
         // lobby, a call) or someone else's message while it is archived, which has it fetched at once; the header,
@@ -2176,11 +2179,6 @@ impl ConversationView {
         if let Some(details) = self.details.get() {
             details.set_thread_unread(total);
         }
-    }
-
-    /// The threads with new replies, by their first messages, and how many each has: for the threads list's rows.
-    pub fn unread_threads(&self) -> Vec<vox_core::threads::Unread> {
-        self.reading().threads
     }
 
     /// The conversation's read state as the store has it, for the layout and the counts.
@@ -3709,11 +3707,6 @@ impl ConversationView {
         true
     }
 
-    /// A message as the timeline holds it now (folded into a summary too), if it does: a thread's page draws it so.
-    pub fn held_message(&self, id: i64) -> Option<Message> {
-        message::held_messages(&self.state.borrow().items).find(|message| message.id == id).cloned()
-    }
-
     /// Whether a message is held, folded into its thread's summary.
     fn is_folded(&self, id: i64) -> bool {
         self.state.borrow().items.iter().any(|item| matches!(item, Item::Thread(thread) if thread.held.iter().any(|message| message.id == id)))
@@ -3780,27 +3773,16 @@ impl ConversationView {
         crate::threads_panel::show_at(self, Some((root, title.to_string())));
     }
 
-    /// A thread view's list, given the timeline's messages newer than it was last given as they come (oldest first),
-    /// and every message the timeline holds (a thread's first message renamed is not new); it answers `false` once
-    /// closed, and is dropped.
+    /// A thread view, told each time the store's threads or read state of the conversation change; it answers
+    /// `false` once closed, and is dropped.
     pub fn watch_threads(&self, watcher: ThreadWatcher) {
-        let newest = message::held_messages(&self.state.borrow().items).map(|message| message.id).max().unwrap_or(0);
-        self.thread_watchers.borrow_mut().push((newest, watcher));
+        self.thread_watchers.borrow_mut().push(watcher);
     }
 
-    /// The timeline's new messages to the open thread views' lists.
+    /// The store's threads or read state changed: the open thread views draw them again.
     fn tell_thread_watchers(&self) {
-        if self.thread_watchers.borrow().is_empty() {
-            return;
-        }
-        let mut messages: Vec<Message> = message::held_messages(&self.state.borrow().items).cloned().collect();
-        messages.sort_by_key(|message| message.id);
         let mut watchers = self.thread_watchers.take();
-        watchers.retain_mut(|(seen, watcher)| {
-            let from = messages.partition_point(|message| message.id <= *seen);
-            *seen = messages.last().map_or(*seen, |message| message.id.max(*seen));
-            watcher(&messages[from..], &messages)
-        });
+        watchers.retain(|watcher| watcher());
         self.thread_watchers.borrow_mut().extend(watchers);
     }
 

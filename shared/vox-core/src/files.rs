@@ -572,6 +572,37 @@ impl AccountFiles {
         Self::write(disk, &key, &batch)
     }
 
+    /// A conversation's threads as the server last listed them (`store::threads`, the `threads` table), for a view
+    /// that wants them before the server answers: nothing in a run kept to the files.
+    pub fn cached_threads(&self, account: &str, token: &str) -> Vec<talk_api::threads::ThreadInfo> {
+        let Some((disk, key)) = self.disk(account) else { return Vec::new() };
+        match disk.rows_of(&key, Table::Threads, token) {
+            Ok(rows) => rows.into_iter().filter_map(|row| serde_json::from_str(&row.row).ok()).collect(),
+            Err(error) => {
+                log::warn!("the threads were not read: {error}");
+                Vec::new()
+            }
+        }
+    }
+
+    /// Keeps each conversation's threads as given, replacing what was kept of it, in one batch, only while the account
+    /// is kept: nothing in a run kept to the files.
+    pub fn keep_threads(&self, account: &str, threads: &[(String, Vec<talk_api::threads::ThreadInfo>)]) -> std::io::Result<()> {
+        if !self.keeps(account) {
+            return Ok(());
+        }
+        let Some((disk, key)) = self.disk(account) else { return Ok(()) };
+        let batch: Vec<Write> = threads
+            .iter()
+            .map(|(token, infos)| Write::Conversation {
+                table: Table::Threads,
+                token: token.clone(),
+                rows: infos.iter().map(|info| Row::new(token, info.thread.id, serde_json::to_string(info).expect("serialisable"))).collect(),
+            })
+            .collect();
+        Self::write(disk, &key, &batch)
+    }
+
     /// The cached messages holding every word of `text` (`palette::messages::query_words`), newest first, by
     /// conversation: never a sensitive conversation's. Nothing in a run kept to the files.
     pub fn search_cached(&self, account: &str, text: &str, limit: usize) -> Vec<(String, Message)> {

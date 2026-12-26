@@ -119,6 +119,9 @@ pub enum ConversationEvent {
     Changed,
     /// A change the server took, said in passing.
     Done(&'static str),
+    /// The conversation's threads in the store changed (the list, a page a view wants, a rename or a level set here,
+    /// its answer or refusal): the views draw them again from `AccountDriver::threads` and `thread_page`.
+    Threads,
     /// The conversation's read state in the store changed (what was seen, the marker, a thread's replies, from any
     /// view or another device): the views draw it again from `AccountDriver::reading`.
     ReadChanged,
@@ -654,6 +657,11 @@ impl OpenConversations {
         if let Some(inner) = inner.filter(|inner| inner.alive.load(Ordering::Relaxed)) {
             let _ = inner.commands.send(Work::Store { outbox, changes, answers });
         }
+    }
+
+    /// The threads of `token` changed in the store: every view of it hears (`ConversationEvent::Threads`).
+    pub fn threads_changed(&self, token: &str) {
+        self.tell(token, ConversationEvent::Threads);
     }
 
     fn tell(&self, token: &str, event: ConversationEvent) {

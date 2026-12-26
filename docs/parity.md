@@ -144,7 +144,10 @@ The rows behind each are marked **gap** in the tables below.
    `Here::rename_thread`), with the core's words for a title it refuses, and the open thread follows a rename and
    others' replies. Linux renames in a dialog from the details panel's Threads pages (a thread's row menu and its page's header menu);
    the Mac in place, as Finder and Notes rename, from the thread pane's Thread Menu, a double click on its title, and a
-   row's context menu in the Threads popover.
+   row's context menu in the Threads popover. Both show the new title and level at once, from the store's intents
+   (`store::threads`), and the server's again after a refusal; Linux says the refusal in a toast, as its other
+   intents do, the Mac in red under the popover's list or in the pane, where the field was, since a popover and a
+   pane have no toast.
 14. The Mac draws the chat as Messages on macOS 27 does (`docs/mac-design.md`, "The timeline"; the maintainer's
    decision, December 2026), Linux as GNOME's chat apps do (DESIGN.md, "The timeline"). On the Mac: one's own bubbles
    solid in the accent under white text, each accent darkened until white reads at 4.5:1, where Linux tints them;

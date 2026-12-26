@@ -294,6 +294,7 @@ fn write_one(transaction: &rusqlite::Transaction<'_>, write: &Write) -> rusqlite
         }
         Write::Unlisted { token } => {
             transaction.execute("DELETE FROM cache.conversations WHERE token = ?1", [token])?;
+            transaction.execute("DELETE FROM cache.threads WHERE token = ?1", [token])?;
         }
     }
     Ok(())

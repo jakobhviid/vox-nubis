@@ -335,8 +335,9 @@ intent: 3.0.0's first part, designed in `docs/store.md` (its decisions D1 to D14
 the stages its section 11 lists. Stages 0 to 3 are in: groundwork that changes nothing a person sees, the
 conversation list and archive state, one persistence layer, then read state and threads; stage 4a as far as
 `docs/store.md` says (the open conversation's view, the summary, offline intents, the timeline's wake and take); and
-stage 4b (rings, missed calls and notifications in the store, rings from the call notification, the call manager). It
-lives in `vox_core::store`, pure, like the rest
+stage 4b (rings, missed calls and notifications in the store, rings from the call notification, the call manager),
+stage 5 (targeted refresh) and the threads stage (the Threads list and a thread's messages, renames and levels as
+intents). It lives in `vox_core::store`, pure, like the rest
 of the core's rules; the account's driver runs it.
 
 - **Keys carry the account** (`store::keys`): `AccountKey` (`Account::key`), `ConversationKey { account, token }`,
@@ -404,6 +405,16 @@ of the core's rules; the account's driver runs it.
   conversation fetched alone, an answer) withdraws the notifications about messages at or before it, never a
   reaction's or a call's (Fix 4), and fetches them again; a rise this device did not tell, while the conversation
   is not open, reads its threads too.
+- **Threads** (`store::threads`, the threads stage): the Threads list and the pages of the threads a pane shows, held
+  per conversation while a view wants them, one state for the main window and a call's chat. The list is fetched as a
+  view wants it (`recent_threads`, 50) and followed between fetches by the open timeline (a reply moves its thread
+  up, a rename retitles it); it is kept in the cache's `threads` table with the list's batch, so a view shows it as
+  last fetched until the server answers, or while it cannot be reached. A page shows what the timeline holds of its thread
+  (its cached runs too) until the newest page and the thread answer. Renaming a thread and its notification level
+  are intents (`RenameThread`, `SetThreadLevel`), shown at once as pending fields and ended by the thread the server
+  answers; a refusal shows the server's value again. The level waits offline (D5); a rename fails at once. Views
+  draw `AccountDriver::threads` and `thread_page` and hear `ConversationEvent::Threads`. A reply in a thread is a
+  send, the conversation driver's.
 - **Targeted refresh** (`store::refresh`, docs/store.md, 4): a conversation is marked stale, and the planner fetches
   it alone (`GET /room/{token}`), one fetch per conversation at a time and another after it if marked again
   meanwhile; a 404 takes it out of the list, a 401 signs out, and the fetch never moves the list's cursor. Marks
@@ -467,7 +478,7 @@ of the core's rules; the account's driver runs it.
   `vox_disk::SqliteDisk` implements it on both apps (D1, D2); `MemoryDisk` serves the tests.
 - **Two database files per account:** `data/<account>/state.sqlite3` (the outbox, drafts, call layouts, the manual
   order, the messages scheduled here, the thread replies seen past the read marker) and `cache/<account>/cache.sqlite3` (the cached list, the conversations' runs
-  of messages, the places they were left at, the offline search's index), on one connection with the cache attached,
+  of messages and threads, the places they were left at, the offline search's index), on one connection with the cache attached,
   in WAL mode, private to their owner (0600 in folders 0700), the cache with `secure_delete`. Each table is rows of
   the store's JSON by conversation and number, so a field Talk adds needs no step. Versions are each file's
   `user_version`: the state file goes forward by numbered steps and one of a later version is refused; a cache of

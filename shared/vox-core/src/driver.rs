@@ -296,6 +296,8 @@ struct State {
     outcomes_told: bool,
     /// The messages lanes are to be tried again shortly (`driver::messages`, `TRY_AGAIN_EVERY`).
     trying_again: bool,
+    /// Each conversation's threads, the pages views want, and renames and levels set here (`store::threads`).
+    threads: crate::store::threads::Threads,
 }
 
 /// What waits for an intent's outcome ([`AccountDriver::act_and_wait`]).
@@ -313,11 +315,27 @@ pub struct Acted {
     /// A message refused before anything was asked (longer than the server takes, attachments not allowed): the words
     /// shown after "Not sent:"; it stays in the outbox, failed.
     pub not_sent: Option<String>,
+    /// The thread as the server answered it: a rename's, a level's.
+    pub thread: Option<talk_api::threads::ThreadInfo>,
 }
 
-/// Sends an intent's request, with its ticket: the conversation where the answer carries it.
-async fn send(client: &Client, intent: &Intent) -> talk_api::Result<Option<Conversation>> {
+/// Sends an intent's request, with its ticket: the conversation where the answer carries it, or the thread.
+async fn send(client: &Client, intent: &Intent) -> talk_api::Result<Acted> {
     let ticket = intent.ticket();
+    match &intent.action {
+        Action::RenameThread { conversation, thread, title } => {
+            return client.rename_thread(&ticket, &conversation.token, *thread, title).await.map(|info| Acted { thread: Some(info), ..Acted::default() });
+        }
+        Action::SetThreadLevel { conversation, thread, level } => {
+            return client.set_thread_notification_level(&ticket, &conversation.token, *thread, *level).await.map(|info| Acted { thread: Some(info), ..Acted::default() });
+        }
+        _ => {}
+    }
+    send_for_conversation(client, intent, ticket).await.map(|conversation| Acted { conversation, ..Acted::default() })
+}
+
+/// [`send`] for the intents whose answer is the conversation, where it carries it.
+async fn send_for_conversation(client: &Client, intent: &Intent, ticket: IntentTicket) -> talk_api::Result<Option<Conversation>> {
     match &intent.action {
         Action::SetFavorite { conversation, favorite } => client.set_favorite(&ticket, &conversation.token, *favorite).await.map(|()| None),
         Action::SetArchived { conversation, archived } => client.set_archived(&ticket, &conversation.token, *archived).await.map(Some),
@@ -346,6 +364,7 @@ async fn send(client: &Client, intent: &Intent) -> talk_api::Result<Option<Conve
         Action::SetStatus { status, .. } => client.set_status(&ticket, *status).await.map(|_| None),
         Action::SetStatusMessage { message: Some(message), .. } => client.set_custom_status_message(&ticket, None, message, None).await.map(|_| None),
         Action::SetStatusMessage { message: None, .. } => client.clear_status_message(&ticket).await.map(|()| None),
+        Action::RenameThread { .. } | Action::SetThreadLevel { .. } => Ok(None),
     }
 }
 
@@ -501,6 +520,7 @@ impl AccountDriver {
             outcomes: Vec::new(),
             outcomes_told: false,
             trying_again: false,
+            threads: Default::default(),
         };
         let inner = Inner {
             runtime,
@@ -590,13 +610,18 @@ impl AccountDriver {
                 let reads_changed: Vec<(String, Kept)> = reads.iter().filter(|(token, kept)| state.kept_reads.get(*token) != Some(*kept)).map(|(token, kept)| (token.clone(), kept.clone())).collect();
                 let reads_gone: Vec<String> = state.kept_reads.keys().filter(|token| !reads.contains_key(*token)).cloned().collect();
                 state.kept_reads = reads;
-                let any = !changed.is_empty() || !gone.is_empty() || !reads_changed.is_empty() || !reads_gone.is_empty();
-                any.then_some((key, changed, gone, reads_changed, reads_gone))
+                // The threads' lists that changed (`store::threads`).
+                let threads = state.threads.keep();
+                let any = !changed.is_empty() || !gone.is_empty() || !reads_changed.is_empty() || !reads_gone.is_empty() || !threads.is_empty();
+                any.then_some((key, changed, gone, reads_changed, reads_gone, threads))
             };
-            let Some((key, changed, gone, reads_changed, reads_gone)) = due else { return };
+            let Some((key, changed, gone, reads_changed, reads_gone, threads)) = due else { return };
             let written = tokio::task::spawn_blocking(move || {
                 let list = if changed.is_empty() && gone.is_empty() { Ok(()) } else { files.keep_list(&key, &changed, &gone) };
                 let reads = if reads_changed.is_empty() && reads_gone.is_empty() { Ok(()) } else { files.keep_reads(&key, &reads_changed, &reads_gone) };
+                if let Err(error) = if threads.is_empty() { Ok(()) } else { files.keep_threads(&key, &threads) } {
+                    log::warn!("the threads were not kept: {error}");
+                }
                 (list, reads)
             })
             .await;
@@ -1364,6 +1389,7 @@ impl AccountDriver {
             let state = &mut *state;
             state.told_views.retain(|token, _| tokens.contains(token));
             state.participants.retain(&tokens);
+            state.threads.retain_pages(&tokens.iter().cloned().collect());
             let mut asks = Vec::new();
             let mut people = Vec::new();
             for token in &tokens {
@@ -1695,6 +1721,7 @@ impl AccountDriver {
 
     fn queue(&self, origin: Origin, action: Action, waiter: Option<Waiter>) -> IntentId {
         let what = action.what();
+        let mut threads_changed = None;
         let (intent, replaced, changed) = {
             let mut state = self.state();
             let state = &mut *state;
@@ -1717,6 +1744,9 @@ impl AccountDriver {
             };
             let (intent, replaced) = state.intents.push(Intent { id, origin, action }, waiter);
             let mut changed = state.list.change(&intent);
+            if state.threads.change(&intent) {
+                threads_changed = intent.action.conversation().map(|key| key.token.clone());
+            }
             match &intent.action {
                 // Marking unread or moving the marker by hand: the open conversation's read marks no longer hold.
                 Action::MarkUnread { conversation } | Action::MoveReadMarker { conversation, .. } | Action::MarkUnreadFrom { conversation, .. } => {
@@ -1738,6 +1768,9 @@ impl AccountDriver {
             // Shown at once in its timeline, and a message on disk before anything goes (PRINCIPLES.md, 1).
             let token = key.token.clone();
             self.lane_changed_now(&token);
+        }
+        if let Some(token) = threads_changed {
+            self.threads_changed(&token);
         }
         self.run_lane(intent.action.lane());
         intent.id
@@ -1766,6 +1799,7 @@ impl AccountDriver {
                     let sent = state.list.tick();
                     state.intents.sent(intent.id, sent);
                     state.list.intent_sent(&intent, sent);
+                    state.threads.sent(&intent, sent);
                     (intent, sent, client)
                 };
                 let withdraw = if let Action::MarkRead { conversation, up_to } = &intent.action { driver.read_notifications(&conversation.token, *up_to) } else { Vec::new() };
@@ -1802,7 +1836,7 @@ impl AccountDriver {
 
     /// An intent's request came back: answered, its answer is the server's word from then on; refused, its pending
     /// fields go and the conversation is fetched alone (docs/store.md, 3.4).
-    fn finish(&self, intent: Intent, sent: Clock, result: talk_api::Result<Option<Conversation>>, withdraw: Vec<i64>) {
+    fn finish(&self, intent: Intent, sent: Clock, result: talk_api::Result<Acted>, withdraw: Vec<i64>) {
         if matches!(&result, Err(error) if error.status() == Some(401)) {
             self.state().intents.finish(intent.id);
             return self.signed_out_by_server();
@@ -1821,7 +1855,11 @@ impl AccountDriver {
             let waiter = state.intents.finish(intent.id).and_then(|queued| queued.waiter);
             let key = intent.action.conversation().cloned();
             let reply = match result {
-                Ok(answer) => {
+                Ok(Acted { conversation: answer, thread, .. }) => {
+                    if intent.action.is_thread() {
+                        let finished = state.list.clock();
+                        state.threads.answered(&intent, finished, thread.clone());
+                    }
                     // The read state takes the marker the server took from here.
                     match &intent.action {
                         Action::MarkRead { conversation, up_to } => {
@@ -1850,10 +1888,11 @@ impl AccountDriver {
                     if let (Action::MarkUnread { .. } | Action::MoveReadMarker { .. } | Action::MarkUnreadFrom { .. }, None, Some(key)) = (&intent.action, &answer, &key) {
                         mark_stale(state, key.clone());
                     }
-                    Ok(Acted { conversation: answer, ..Acted::default() })
+                    Ok(Acted { conversation: answer, thread, ..Acted::default() })
                 }
                 Err(error) => {
                     state.list.intent_failed(&intent);
+                    state.threads.failed(&intent);
                     // What was seen is asked for again with the next look, or once the connection is back.
                     if let Action::MarkRead { conversation, .. } = &intent.action {
                         let token = conversation.token.clone();
@@ -1885,6 +1924,10 @@ impl AccountDriver {
                 let _ = waiter.send(reply);
             }
             None => self.feed_outcome(&intent, reply.as_ref().err()),
+        }
+        // A thread's views draw what the answer or the refusal left.
+        if let (true, Some(key)) = (intent.action.is_thread(), intent.action.conversation()) {
+            self.threads_changed(&key.token);
         }
         // The status as the server has it then, shown by the apps' status menus.
         if matches!(intent.action, Action::SetStatus { .. } | Action::SetStatusMessage { .. }) {
@@ -1961,6 +2004,7 @@ impl AccountDriver {
                 .into_iter()
                 .map(|queued| {
                     state.list.intent_failed(&queued.intent);
+                    state.threads.failed(&queued.intent);
                     if let Action::MarkRead { conversation, .. } = &queued.intent.action {
                         let token = conversation.token.clone();
                         state.list.read_state(&token, |reads| reads.failed(&token));
@@ -1975,6 +2019,9 @@ impl AccountDriver {
         }
         for (queued, error) in ended {
             log::info!("{} waited too long for the server", queued.intent.action.what());
+            if let (true, Some(key)) = (queued.intent.action.is_thread(), queued.intent.action.conversation()) {
+                self.threads_changed(&key.token);
+            }
             let what = queued.intent.action.what();
             let error = error.unwrap_or(talk_api::Error::SignedOut { what });
             if let (true, Some(key)) = (queued.intent.action.is_message(), queued.intent.action.conversation()) {
@@ -2133,6 +2180,7 @@ impl AccountDriver {
         if people {
             self.fetch_participants(token);
         }
+        self.threads_timeline(token, &held, cached);
         // The views take what they draw of it after this, from their own snapshot (`AccountDriver::reading`).
         if read_changed {
             self.keep_list_soon();
@@ -2824,6 +2872,7 @@ pub use messages::TRY_AGAIN_EVERY;
 
 #[cfg(test)]
 mod replay;
+mod threads;
 
 #[cfg(test)]
 impl AccountDriver {

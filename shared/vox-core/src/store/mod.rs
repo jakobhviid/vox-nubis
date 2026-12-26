@@ -17,6 +17,7 @@
 //! - [`open`]: the open conversation as its views draw it (stage 4a): the conversation, what may be done there, its
 //!   pin, its participants.
 //! - [`participants`]: the participants of the conversations open in a view, fetched while one wants them.
+//! - [`threads`]: each conversation's threads, a thread's messages for the pane, and renames and levels set here.
 //! - [`notifications`]: the account's notifications, which alert, which are withdrawn and which a read settles.
 //! - [`calls`]: each conversation's ring for its current call, from noticed to over, the missed calls, and the call
 //!   manager: this client's call and its leaves, call waiting and Hold.
@@ -44,6 +45,7 @@ pub mod pending;
 pub mod read;
 pub mod refresh;
 pub mod summary;
+pub mod threads;
 pub mod views;
 
 pub use clock::Clock;

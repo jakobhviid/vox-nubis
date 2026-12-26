@@ -175,6 +175,10 @@ pub enum Action {
     SetStatus { account: AccountKey, status: talk_api::user_status::StatusType },
     /// The account's status message, words everyone on the server sees beside the person's name; none clears it.
     SetStatusMessage { account: AccountKey, message: Option<String> },
+    /// A thread renamed (its first message's author, or a moderator): the title shows at once (`store::threads`).
+    RenameThread { conversation: ConversationKey, thread: i64, title: String },
+    /// How a thread notifies the account (following it): shows at once, and waits for the server offline (D5).
+    SetThreadLevel { conversation: ConversationKey, thread: i64, level: NotificationLevel },
 }
 
 /// A message written here, as it waits to go: what the outbox keeps of it (docs/store.md, 3.6), its state the intent's.
@@ -401,7 +405,9 @@ impl Action {
             | Action::Send { conversation, .. }
             | Action::EditMessage { conversation, .. }
             | Action::DeleteMessage { conversation, .. }
-            | Action::React { conversation, .. } => Some(conversation),
+            | Action::React { conversation, .. }
+            | Action::RenameThread { conversation, .. }
+            | Action::SetThreadLevel { conversation, .. } => Some(conversation),
             Action::StartOneToOne { .. } | Action::SetStatus { .. } | Action::SetStatusMessage { .. } => None,
         }
     }
@@ -478,6 +484,8 @@ impl Action {
             Action::React { on: false, .. } => "taking a reaction back",
             Action::SetStatus { .. } => "the status",
             Action::SetStatusMessage { .. } => "the status message",
+            Action::RenameThread { .. } => "renaming a thread",
+            Action::SetThreadLevel { .. } => "a thread's notifications",
         }
     }
 
@@ -485,13 +493,18 @@ impl Action {
     /// ([`Action::pending`], the person's own fields, D6), and the messages lane (a message, an edit, a deletion, a
     /// reaction), which shows at once in the timeline. What waits for the answer fails at once.
     pub fn waits_offline(&self) -> bool {
-        self.is_message() || !self.pending().is_empty()
+        self.is_message() || !self.pending().is_empty() || matches!(self, Action::SetThreadLevel { .. })
     }
 
     /// Whether, waiting for the server, it is dropped after [`OFFLINE_LIMIT`] (D5): everything but a message, which
     /// waits on disk until it goes (PRINCIPLES.md, 1).
     pub fn expires_offline(&self) -> bool {
         !matches!(self, Action::Send { .. })
+    }
+
+    /// Whether it changes a thread (`store::threads`), whose answer is the thread.
+    pub fn is_thread(&self) -> bool {
+        matches!(self, Action::RenameThread { .. } | Action::SetThreadLevel { .. })
     }
 
     /// Nothing queued after this one merges with what was queued before it: moving the marker by hand.
@@ -525,7 +538,9 @@ impl Action {
             | Action::DeleteMessage { .. }
             | Action::React { .. }
             | Action::SetStatus { .. }
-            | Action::SetStatusMessage { .. } => Vec::new(),
+            | Action::SetStatusMessage { .. }
+            | Action::RenameThread { .. }
+            | Action::SetThreadLevel { .. } => Vec::new(),
         }
     }
 
@@ -547,6 +562,11 @@ impl Action {
             | (Action::SetTags { .. }, Action::SetTags { .. })
             | (Action::HidePin { .. }, Action::HidePin { .. }) => Some(self.clone()),
             (Action::EditMessage { message, .. }, Action::EditMessage { message: before, .. }) if message == before => Some(self.clone()),
+            (Action::RenameThread { thread, .. }, Action::RenameThread { thread: before, .. }) | (Action::SetThreadLevel { thread, .. }, Action::SetThreadLevel { thread: before, .. })
+                if thread == before =>
+            {
+                Some(self.clone())
+            }
             (Action::MarkRead { conversation, up_to }, Action::MarkRead { up_to: before, .. }) => {
                 Some(Action::MarkRead { conversation: conversation.clone(), up_to: (*up_to).max(*before) })
             }
@@ -592,7 +612,9 @@ impl Action {
             | Action::DeleteMessage { .. }
             | Action::React { .. }
             | Action::SetStatus { .. }
-            | Action::SetStatusMessage { .. } => None,
+            | Action::SetStatusMessage { .. }
+            | Action::RenameThread { .. }
+            | Action::SetThreadLevel { .. } => None,
         }
     }
 }
@@ -975,6 +997,8 @@ impl Action {
             Action::React { .. } => Words::React,
             Action::SetStatus { .. } | Action::SetStatusMessage { message: Some(_), .. } => Words::SetStatus,
             Action::SetStatusMessage { message: None, .. } => Words::ClearStatus,
+            Action::RenameThread { .. } => Words::RenameThread,
+            Action::SetThreadLevel { .. } => Words::ThreadNotifications,
         }
     }
 }

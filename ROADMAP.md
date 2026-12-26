@@ -69,7 +69,8 @@ the non-person writes as listed; rings from the call notification, Decline local
 pair; messages of a conversation unopened for 90 days dropped from the cache). Stages 0 (the groundwork), 1 (the
 list and archive state), 2 (one persistence layer) and 3 (read state and threads) are in (ARCHITECTURE.md, "The
 store"), and stages 4a (the apps' derived state) and 4b (rings, notifications, the call manager) as far as their
-"As built" says, and stage 5 (targeted refresh), with what they left below. Where this section and the design differ,
+"As built" says, stage 5 (targeted refresh) and the threads stage (the Threads list and a thread's messages, renames
+and levels as intents), with what they left below. Where this section and the design differ,
 the design is the later word: Client Push names no conversation (only the notifications list's diff does), and the 30
 s list poll stays with Client Push too.
 - **Left open by stages 0 and 1, for the stages that follow:**
@@ -104,8 +105,7 @@ s list poll stays with Client Push too.
     may be lost (it is fetched again). Drafts, the outbox, places and layouts are written as they change.
   - *No list cursor is kept:* the first list after a start is a full one. Keeping the cursor would make it
     incremental, at the risk of trusting a stale one.
-  - *Tables made for later stages,* written by nothing yet: `threads` (stage 3 left the threads' list out, below),
-    `agent_log` (MCP's log, kept in memory meanwhile). Stage 3 writes `thread_seen`. The intents' queue holds the outbox.
+  - *A table made for a later stage,* written by nothing yet: `agent_log` (MCP's log, kept in memory meanwhile).
   - *Drafts are written on the caller's thread,* as their files were (a small transaction); batching them with the
     list is open if it shows in a profile.
   - *A conversation picked before the first connection* does not show its cached messages: Linux opens nothing until
@@ -118,18 +118,11 @@ s list poll stays with Client Push too.
   - *Not checked in the lab yet:* the Mac's message scheduled here and posted while the app was closed
     (docs/parity.md).
 - **Left open by stage 3** (`docs/store.md`, 11, stage 3's "As built"):
-  - *The threads' list, a thread's messages and replies are not the store's yet:* stage 3 as the design writes it
-    moves the read state and the counts; the Threads list and the thread pane fetch as before, and the `threads`
-    table stays unwritten. A reply from the thread pane is a send through the outbox (sends as intents, below);
-    starting a thread (its first message with a title), renaming a thread and its level are direct
-    writes with the person's ticket, not intents, so they show after the answer. Moving them into the store, with
-    the list cached for an offline start, is open.
   - *Mark Unread from Here offline fails at once,* the line put back and the error said, as it waits for the
     server's answer (D6).
   - *A Threads count needs the timeline:* the store counts the replies of a conversation whose timeline it has held
     this run, or kept on disk; one never opened since a reply came counts none (Talk keeps no mark per thread, and
-    fetching every conversation's threads would cost a request each). The Mac's Threads popover marks its rows from
-    the open timeline's threads only.
+    fetching every conversation's threads would cost a request each).
 - **Left open by stage 4a** (`docs/store.md`, 11, stage 4a's "As built"):
   - *Offline (D5):* only messages wait across a restart (the outbox); a state intent made during a start without the
     server fails as signed out.
@@ -186,6 +179,19 @@ s list poll stays with Client Push too.
   - *A conversation fetched alone does not run the rings' list rules* (`Rings::list`): a call's start or end in it
     shows on the row at once and reaches the rings at the next list (30 s) or through the ring's own checks (the call
     notification, `notification-state` every 2 s, the ring's chat).
+- **Left open by the threads stage** (`docs/store.md`, 11, the threads stage's "As built"):
+  - *Not at a start without the server:* the store reads the kept list without it
+    (`a_start_without_the_server_shows_the_threads_as_last_kept`), but neither app opens a conversation before the
+    first connection (below, "A conversation picked before the first connection"), so the Threads list shows from the
+    cache only once connected, or with the server cut after it.
+  - *A thread's pages are not kept on disk:* without the server a pane shows what the conversation's cached runs hold
+    of the thread; the newest replies of a thread whose messages were never in the timeline are not there.
+  - *Followed threads* (Talk's `threads/followed`, across conversations) are not in the store; they go with "A
+    Threads view across conversations" (below, "Threads").
+  - *A reply in a thread is a send,* the conversation driver's: the pane fetches the thread's newest page again
+    after the answer, rather than taking the reply from the store's outcome. It moves with sends as intents.
+  - *No undo for a level or a rename:* the design's table names "the level before" as the undo; no app offers one,
+    and the bell and the rename field are where it is changed back.
 - **The rest of the plan, below, is the agreed scope the design follows.**
 
 Why: many of the bugs fixed in the

@@ -852,8 +852,13 @@ nothing else would go; a drag says it as it drops.
 - Renaming a thread (Rename Thread…, in its row's menu and its page's header menu) is offered to its first
   message's author and to owners and moderators (not guest moderators), where they may write, and not in a
   conversation bridged to Matrix. The new title must differ, be non-empty and fit 255 characters; the server cuts one
-  longer than 203 to 200 and an ellipsis. The list and the page show the new title as the server answers; everyone
+  longer than 203 to 200 and an ellipsis. The list and the page show the new title at once (below); everyone
   else's clients follow its `thread_renamed`, as Vox Nubis follows theirs.
+- A new title and a new level show at once in the list and the thread view, and stay as the server answers; one the
+  server refuses goes back to the server's, and the app says why. Without the server, a level waits for it (up to 10
+  minutes, for the run) and a rename fails at once. The Threads list opens as last fetched, from the cache, while the
+  server is asked or cannot be reached; a thread's view shows the messages the conversation holds of it until its
+  own pages come.
 
 ### Private replies
 

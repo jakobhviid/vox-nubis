@@ -309,14 +309,12 @@ struct ConversationDetail: View {
     }
 
     private func threadsPopover(_ row: ConversationRow) -> some View {
-        ThreadsPopover(token: row.token, account: account, canStart: row.here.startThread, unread: { TimelineModel.find(row.token)?.unreadReplies(in: $0) ?? 0 }, open: { thread in
+        ThreadsPopover(model: TimelineModel.find(row.token), token: row.token, account: account, canStart: row.here.startThread, open: { thread in
             threadsShown = false
             TimelineModel.find(row.token)?.showThread(thread.id, title: thread.title)
         }, start: {
             threadsShown = false
             TimelineModel.find(row.token)?.startingThread = true
-        }, renamed: { thread in
-            TimelineModel.find(row.token)?.threadRenamed(thread)
         })
     }
 }

@@ -136,7 +136,7 @@ pub enum Write {
     Timeline { token: String, runs: Vec<Row>, messages: Vec<CachedMessage>, opened: i64 },
     /// A conversation as listed, and whether it is sensitive: its messages are then out of the search.
     Listed { row: Row, sensitive: bool },
-    /// A conversation gone from the list.
+    /// A conversation gone from the list, with its threads.
     Unlisted { token: String },
 }
 
@@ -282,6 +282,7 @@ impl Disk for MemoryDisk {
                 }
                 Write::Unlisted { token } => {
                     Self::remove_conversation(kept, Table::Conversations, token);
+                    Self::remove_conversation(kept, Table::Threads, token);
                     kept.sensitive.remove(token);
                 }
             }

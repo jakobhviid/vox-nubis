@@ -45,6 +45,7 @@ fn audience(event: &ConversationEvent) -> Audience {
         | ConversationEvent::Progress { .. }
         | ConversationEvent::ReadChanged
         | ConversationEvent::Changed
+        | ConversationEvent::Threads
         | ConversationEvent::ProblemOver(_)
         | ConversationEvent::Gone => Audience::All,
         ConversationEvent::Problem(_)

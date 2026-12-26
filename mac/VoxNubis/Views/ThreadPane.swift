@@ -5,24 +5,27 @@ import VoxCore
 /// The toolbar's Threads (and View > Threads, Go To): the conversation's recent threads in a popover, as Linux's
 /// Threads dialog lists them, each with its title, its replies and when the last came, newest activity first; one
 /// opens in the thread pane (docs/mac-design.md, "Threads"). New Thread… starts one where Talk allows it. The list is
-/// the core's (`vox_core::threads`), fetched as the popover opens. A row's menu has Rename… where the core lets the
-/// person rename the thread (`ThreadItem.renamable`), which renames it in place, in the row. A thread with new replies
-/// (as its summary in the timeline counts them) has its title bold, an accent dot and "2 new replies".
+/// the store's (`vox_core::store::threads`, `Conversation.threads`): the one kept from the last run at once where
+/// nothing is known yet, then the server's, read again as the model hears `TimelineEvent.threads`. A row's menu has
+/// Rename… where the core lets the person rename the thread (`ThreadItem.renamable`), which renames it in place, in
+/// the row: the new title shows at once, and a refusal is said under the list with the title as it was. A thread with
+/// new replies (the store's read state) has its title bold, an accent dot and "2 new replies".
 struct ThreadsPopover: View {
+    /// The open conversation's model, whose conversation holds the store's threads.
+    let model: TimelineModel?
     let token: String
     let account: Account
     /// The person may start a thread here (`Here.startThread`).
     let canStart: Bool
-    /// A thread's new replies, by its id, as the timeline counts them.
-    let unread: (Int64) -> UInt32
     let open: (ThreadItem) -> Void
     let start: () -> Void
-    /// A thread was renamed in the list: the pane, where it shows it, takes the new title.
-    let renamed: (ThreadItem) -> Void
-    @State private var threads: [ThreadItem]?
-    @State private var failure: String?
+    @State private var list: ThreadsList?
+    /// A rename refused, in the core's words.
+    @State private var refusal: String?
     /// The thread whose row is being renamed.
     @State private var renaming: Int64?
+
+    private var threads: [ThreadItem]? { list?.threads }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -34,14 +37,14 @@ struct ThreadsPopover: View {
                         if renaming == thread.id {
                             VStack(alignment: .leading, spacing: 2) {
                                 ThreadRenameField(current: thread.title, font: .body.bold()) { title in
-                                    await rename(thread, to: title)
+                                    rename(thread, to: title)
                                 } done: {
                                     renaming = nil
                                 }
                                 Text(detail(thread)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                         } else {
-                            let new = unread(thread.id)
+                            let new = thread.newReplies
                             Button { open(thread) } label: {
                                 HStack(alignment: .firstTextBaseline) {
                                     VStack(alignment: .leading, spacing: 2) {
@@ -79,13 +82,17 @@ struct ThreadsPopover: View {
                 } else if threads != nil {
                     ContentUnavailableView(tr("No Threads Yet", comment: "The threads pane while the conversation has none."), systemImage: "bubble.left.and.text.bubble.right",
                                            description: Text(canStart ? tr("Start one with New Thread…", comment: "Under No Threads Yet, where one may start a thread.") : tr("Threads started here show up here.", comment: "Under No Threads Yet, where one may not start a thread.")))
-                } else if let failure {
+                } else if let failure = list?.failure {
                     Text(failure).font(.callout).foregroundStyle(.secondary).padding(14)
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             .frame(height: listHeight)
+            if let refusal {
+                Text(refusal).font(.caption).foregroundStyle(.red).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14).padding(.vertical, 6)
+            }
             if canStart {
                 Divider()
                 Button(tr("New Thread…", comment: "The composer's + menu: starts a thread."), systemImage: "plus") { start() }
@@ -94,7 +101,12 @@ struct ThreadsPopover: View {
             }
         }
         .frame(width: 320)
-        .task { await load() }
+        .onAppear {
+            model?.conversation?.wantThreads()
+            read()
+        }
+        .onChange(of: model?.threadsSerial) { _, _ in read() }
+        .onChange(of: model?.unreadThreads) { _, _ in read() }
     }
 
     /// As tall as its rows, up to about seven; room for the empty state's words otherwise.
@@ -111,27 +123,27 @@ struct ThreadsPopover: View {
         return parts.joined(separator: " · ")
     }
 
-    /// Renames a thread from its row: the row takes the server's answer, and so does the pane. The failure's words, if
-    /// it failed.
-    private func rename(_ thread: ThreadItem, to title: String) async -> String? {
-        do {
-            let item = try await account.renameThread(token: token, threadId: thread.id, title: title)
-            Log.app.info("threads: renamed a thread from the list")
-            if let index = threads?.firstIndex(where: { $0.id == item.id }) { threads?[index] = item }
-            renamed(item)
-            return nil
-        } catch {
-            return error.localizedDescription
-        }
+    /// The store's threads as they are now.
+    private func read() {
+        guard let now = model?.conversation?.threads(), now != list else { return }
+        if list?.threads == nil, let count = now.threads?.count { Log.app.info("threads: listed \(count) threads\(now.cached ? " as kept" : "")") }
+        list = now
     }
 
-    private func load() async {
-        do {
-            threads = try await account.recentThreads(token: token)
-            Log.app.info("threads: listed \(threads?.count ?? 0) threads")
-        } catch {
-            failure = error.localizedDescription
+    /// Renames a thread from its row, as the store's intent: the row shows the new title at once (told with
+    /// `TimelineEvent.threads`), and a refusal is said under the list, the title as it was. Nothing to wait for here.
+    private func rename(_ thread: ThreadItem, to title: String) -> String? {
+        refusal = nil
+        let (account, token) = (account, token)
+        Task {
+            do {
+                _ = try await account.renameThread(token: token, threadId: thread.id, title: title)
+                Log.app.info("threads: renamed a thread from the list")
+            } catch {
+                refusal = error.localizedDescription
+            }
         }
+        return nil
     }
 }
 
@@ -139,21 +151,20 @@ struct ThreadsPopover: View {
 /// side, beside the conversation, as Slack and Teams show a thread: its title and count, its messages oldest first,
 /// drawn as the timeline draws them (`MessageRow`: bubbles, pictures, files, reactions, links, the hover bar and the
 /// context menu), older pages as the person scrolls up, and a field of its own that replies in the thread. The bell in
-/// its header says how the thread notifies (following it, Talk's four levels). It follows the timeline: a reply that
-/// comes (its summary's count changes) or a rename (its summary's title) fetches the thread again. Showing the thread
-/// reads its replies, so its summary drops its mark. Linux shows the same in its details panel.
+/// its header says how the thread notifies (following it, Talk's four levels). What it shows is the store's
+/// (`Conversation.threadPage`): what the timeline holds of the thread at once, then the server's, read again as the
+/// model hears `TimelineEvent.threads` (a reply from anyone, a rename, a level). Showing the thread reads its replies,
+/// so its summary drops its mark. Linux shows the same in its details panel.
 /// Where the core lets the person rename it (`ThreadItem.renamable`), the header's menu has Rename…, and a double click
-/// on the title does the same: the title becomes a field in place, as Finder and Notes rename.
+/// on the title does the same: the title becomes a field in place, as Finder and Notes rename. A rename and a level
+/// show at once; a refusal is said under the messages, the value as it was.
 struct ThreadPane: View {
     let model: TimelineModel
     let thread: ThreadRef
     let here: Here
     let close: () -> Void
-    @State private var messages: [MessageView]?
-    /// Older messages than those shown are there.
-    @State private var hasOlder = false
-    @State private var loadingOlder = false
-    @State private var info: ThreadItem?
+    @State private var page: ThreadPage?
+    /// A reply, a rename or a level refused, in the core's words.
     @State private var failure: String?
     @State private var text = ""
     @State private var sending = false
@@ -162,7 +173,9 @@ struct ThreadPane: View {
     /// Whether the pane's window is the key window of the app in front: only then are its replies seen.
     @Environment(\.controlActiveState) private var activeState
 
-    private var title: String { info?.title ?? (thread.title.isEmpty ? tr("Thread", comment: "A thread without a title, in the threads pane.") : thread.title) }
+    private var info: ThreadItem? { page?.info }
+    private var messages: [MessageView]? { page.flatMap { $0.messages.isEmpty && $0.loading ? nil : $0.messages } }
+    private var title: String { info.map { $0.title.isEmpty ? nil : $0.title }.flatMap { $0 } ?? (thread.title.isEmpty ? tr("Thread", comment: "A thread without a title, in the threads pane.") : thread.title) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -170,7 +183,7 @@ struct ThreadPane: View {
                 VStack(alignment: .leading, spacing: 1) {
                     if renaming {
                         ThreadRenameField(current: title, font: .headline) { newTitle in
-                            await rename(to: newTitle)
+                            rename(to: newTitle)
                         } done: {
                             renaming = false
                         }
@@ -205,12 +218,11 @@ struct ThreadPane: View {
             ScrollViewReader { scroller in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        if hasOlder {
-                            Button(tr("Show Older Replies", comment: "At the top of an open thread, while it has older replies than shown.")) { Task { await loadOlder() } }
+                        if page?.hasOlder == true {
+                            Button(tr("Show Older Replies", comment: "At the top of an open thread, while it has older replies than shown.")) { model.conversation?.olderThread(threadId: thread.id) }
                                 .buttonStyle(.link).font(.callout)
                                 .frame(maxWidth: .infinity).padding(.vertical, 6)
-                                .disabled(loadingOlder)
-                                .onAppear { Task { await loadOlder() } }
+                                .onAppear { model.conversation?.olderThread(threadId: thread.id) }
                         }
                         let shown = messages ?? []
                         ForEach(Array(shown.enumerated()), id: \.element.id) { index, message in
@@ -223,8 +235,8 @@ struct ThreadPane: View {
                 }
                 .defaultScrollAnchor(.bottom)
                 .overlay {
-                    if messages == nil && failure == nil { ProgressView() }
-                    if let failure, messages == nil {
+                    if messages == nil && page?.failure == nil { ProgressView() }
+                    if let failure = page?.failure, messages == nil {
                         ContentUnavailableView(tr("Cannot Show the Thread", comment: "An open thread, when its messages could not be read."), systemImage: "exclamationmark.triangle", description: Text(failure))
                     }
                 }
@@ -232,25 +244,22 @@ struct ThreadPane: View {
                     if let last { scroller.scrollTo(last, anchor: .bottom) }
                 }
             }
-            if let failure, messages != nil {
-                Text(failure).font(.caption).foregroundStyle(.red).lineLimit(2).padding(.horizontal, 12).padding(.top, 4)
+            if let words = failure ?? (messages != nil ? page?.failure : nil) {
+                Text(words).font(.caption).foregroundStyle(.red).lineLimit(2).padding(.horizontal, 12).padding(.top, 4)
             }
             field
         }
         .background(Color(nsColor: .textBackgroundColor))
         .task(id: thread.id) {
             renaming = false
-            await load()
+            failure = nil
+            model.conversation?.wantThread(threadId: thread.id)
+            read()
         }
-        // A reply from anyone shows in the summary's count: the thread again.
-        .onChange(of: model.threadSummary(thread.id)?.replies) { _, _ in Task { await load() } }
-        // A rename from anyone (the server's `thread_renamed` retitles the summary), or from the Threads list here.
-        .onChange(of: model.threadSummary(thread.id)?.title) { _, new in
-            if let new, !new.isEmpty, new != info?.title { Task { await load() } }
-        }
-        .onChange(of: thread.title) { _, new in
-            if new != info?.title { Task { await load() } }
-        }
+        .onChange(of: thread.id) { old, _ in model.conversation?.unwantThread(threadId: old) }
+        .onDisappear { model.conversation?.unwantThread(threadId: thread.id) }
+        // The store's threads changed: a reply from anyone, a rename, a level, the server's page.
+        .onChange(of: model.threadsSerial) { _, _ in read() }
         .onChange(of: model.threadFieldSerial, initial: true) { _, _ in
             DispatchQueue.main.async { fieldFocused = true }
         }
@@ -301,8 +310,8 @@ struct ThreadPane: View {
         }
     }
 
-    /// The bell: how the thread notifies the account, Talk's four levels, the one in effect checked; a choice goes to
-    /// the server at once, and the header takes its answer.
+    /// The bell: how the thread notifies the account, Talk's four levels, the one in effect checked; a choice shows at
+    /// once (the store's intent) and goes to the server.
     private func bell(_ info: ThreadItem) -> some View {
         let levels = threadLevels()
         let name = tr("Thread Notifications", comment: "The bell in an open thread's header: its tooltip and its name for VoiceOver; how the thread notifies.")
@@ -325,9 +334,11 @@ struct ThreadPane: View {
     }
 
     private func setLevel(_ level: UInt32) {
+        failure = nil
+        let (account, token, id) = (model.accountForDetails, model.token, thread.id)
         Task {
             do {
-                info = try await model.accountForDetails.setThreadLevel(token: model.token, threadId: thread.id, level: level)
+                _ = try await account.setThreadLevel(token: token, threadId: id, level: level)
                 Log.app.info("threads: changed how a thread notifies")
             } catch {
                 failure = error.localizedDescription
@@ -335,37 +346,12 @@ struct ThreadPane: View {
         }
     }
 
-    /// The newest page again, the older pages already shown kept above it.
-    private func load() async {
-        guard let conversation = model.conversation else { return }
-        async let fetched = conversation.threadMessages(threadId: thread.id, before: nil)
-        async let about = model.accountForDetails.thread(token: model.token, threadId: thread.id)
-        do {
-            let page = try await fetched
-            let oldestNew = page.messages.first?.id ?? .max
-            let older = (messages ?? []).filter { $0.id < oldestNew }
-            if messages == nil { hasOlder = page.hasOlder }
-            messages = older + page.messages
-            failure = nil
-            saw()
-        } catch {
-            failure = error.localizedDescription
-        }
-        if let about = try? await about { info = about }
-    }
-
-    /// The page before the oldest shown, once, while there are more.
-    private func loadOlder() async {
-        guard hasOlder, !loadingOlder, let conversation = model.conversation, let oldest = messages?.first?.id else { return }
-        loadingOlder = true
-        defer { loadingOlder = false }
-        do {
-            let page = try await conversation.threadMessages(threadId: thread.id, before: oldest)
-            hasOlder = page.hasOlder
-            messages = page.messages + (messages ?? [])
-        } catch {
-            failure = error.localizedDescription
-        }
+    /// The thread as the store holds it now; the replies it shows are seen.
+    private func read() {
+        guard let now = model.conversation?.threadPage(threadId: thread.id), now != page else { return }
+        let newest = now.messages.last?.id != page?.messages.last?.id
+        page = now
+        if newest { saw() }
     }
 
     /// The pane shows the thread, in the key window of the app in front: its replies are seen, and its summary drops
@@ -375,18 +361,20 @@ struct ThreadPane: View {
         model.sawThread(thread.id, upTo: newest)
     }
 
-    /// Renames the thread from the header: the header takes the server's answer at once, others see it with the
-    /// server's `thread_renamed`. The failure's words, if it failed.
-    private func rename(to newTitle: String) async -> String? {
-        do {
-            let item = try await model.accountForDetails.renameThread(token: model.token, threadId: thread.id, title: newTitle)
-            Log.app.info("threads: renamed a thread from the pane")
-            info = item
-            model.threadRenamed(item)
-            return nil
-        } catch {
-            return error.localizedDescription
+    /// Renames the thread from the header, as the store's intent: the header shows the new title at once, others see
+    /// it with the server's `thread_renamed`; a refusal is said under the messages. Nothing to wait for here.
+    private func rename(to newTitle: String) -> String? {
+        failure = nil
+        let (account, token, id) = (model.accountForDetails, model.token, thread.id)
+        Task {
+            do {
+                _ = try await account.renameThread(token: token, threadId: id, title: newTitle)
+                Log.app.info("threads: renamed a thread from the pane")
+            } catch {
+                failure = error.localizedDescription
+            }
         }
+        return nil
     }
 
     private func send() {
@@ -397,7 +385,8 @@ struct ThreadPane: View {
         Task {
             do {
                 try await model.accountForDetails.replyInThread(token: model.token, threadId: thread.id, text: reply)
-                await load()
+                // The reply comes into the timeline with the chat's next answer, and the store's page with it.
+                model.conversation?.wantThread(threadId: thread.id)
             } catch {
                 // Nothing typed is lost: it goes back in the field.
                 if text.isEmpty { text = reply }
@@ -411,16 +400,17 @@ struct ThreadPane: View {
 /// Renaming a thread in place, as Finder and Notes rename: the title becomes a field with the focus and all of it
 /// selected. Return renames, or ends where nothing changed; Escape leaves it as it was; a click elsewhere renames where
 /// the title is a new one Talk takes (`threadNewTitle`), else leaves it. The core's words say why a title cannot be
-/// taken (`threadRenameRefusal`), under the field; the server's refusal shows there too, in red, with the field kept.
+/// taken (`threadRenameRefusal`), under the field. The rename itself shows at once and the field ends; the server's
+/// refusal is said by whoever asked (the popover under its list, the pane under its messages).
 struct ThreadRenameField: View {
     let current: String
     let font: Font
-    /// Renames to the title given: the failure's words, or none once renamed.
-    let rename: (String) async -> String?
+    /// Renames to the title given: the core's words where it cannot be sent, or none once asked (a rename is the
+    /// store's intent, shown at once; its refusal is said where the rename was asked).
+    let rename: (String) -> String?
     let done: () -> Void
     @State private var text = ""
     @State private var failure: String?
-    @State private var busy = false
     @State private var started = false
     @FocusState private var focused: Bool
 
@@ -430,7 +420,6 @@ struct ThreadRenameField: View {
                 .textFieldStyle(.roundedBorder)
                 .font(font)
                 .focused($focused)
-                .disabled(busy)
                 .onSubmit { commit(ending: true) }
                 .onExitCommand { done() }
                 .onChange(of: text) { _, _ in failure = nil }
@@ -449,28 +438,22 @@ struct ThreadRenameField: View {
         }
         .onChange(of: focused) { _, now in
             // The focus went elsewhere (a click outside): rename where the title is a new one, else leave it.
-            if !now && !busy && started && failure == nil { commit(ending: false) }
+            if !now && started && failure == nil { commit(ending: false) }
         }
     }
 
     /// Renames where the title is new and taken; `ending` (Return) also ends where nothing changed. A title refused by
     /// the core keeps the field, with its words, for Return; for a click away it leaves the title as it was.
     private func commit(ending: Bool) {
-        guard !busy else { return }
         guard let title = threadNewTitle(title: text, current: current) else {
             if threadRenameRefusal(title: text) == nil || !ending { done() }
             return
         }
-        busy = true
-        Task {
-            let failed = await rename(title)
-            busy = false
-            if let failed {
-                failure = failed
-                focused = true
-            } else {
-                done()
-            }
+        if let failed = rename(title) {
+            failure = failed
+            focused = true
+        } else {
+            done()
         }
     }
 }

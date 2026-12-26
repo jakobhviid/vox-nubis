@@ -431,6 +431,9 @@ pub enum TimelineEvent {
     /// The participants as the store has them changed, once a view wants them (`Account::want_participants`): the
     /// inspector's People draws them, or says why they could not be fetched (`failure`, the core's words).
     People { people: Option<crate::details::People>, failure: Option<String> },
+    /// The conversation's threads as the store has them changed: the Threads popover and the thread pane draw them
+    /// again (`Conversation::threads`, `Conversation::thread_page`).
+    Threads,
     /// Something asked for failed: the words to show (`vox_core::failure`).
     Problem { text: String },
     /// A problem told before, a failure of the connection, is over: the server answers again. Its words go where
@@ -960,6 +963,9 @@ impl ConversationPlatform for Platform {
             // The store's conversation changed (a list, a fetch after a refusal, an intent, another device): the pin and
             // what may be done here follow it (its composer, its menus through `Conversation::actions`).
             ConversationEvent::Changed => return inner.follow_store(),
+            // The store's threads changed (the list, a page the pane wants, a rename or a level set here): the
+            // popover and the pane draw them again.
+            ConversationEvent::Threads => TimelineEvent::Threads,
             ConversationEvent::Done(text) => TimelineEvent::Done { text: text.to_string() },
             ConversationEvent::SignedOut => TimelineEvent::SignedOut,
             // The store fetches it (the driver marked it stale), whose 404 takes it out of the list.
