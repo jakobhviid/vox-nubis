@@ -104,6 +104,26 @@ impl AccountDriver {
         state.session.as_ref().map(|session| session.account.key()).or_else(|| state.pending.as_ref().map(|(account, _)| account.key()))
     }
 
+    /// The server answers again: what failed of the threads the open conversations' views want is asked for once more
+    /// (`Threads::retry_failed`), so a list or a pane that said it could not reach the server fills in by itself.
+    pub(super) fn retry_threads(&self) {
+        let Some(views) = self.inner.views.get() else { return };
+        let open: std::collections::HashSet<String> = views.tokens().into_iter().collect();
+        let (lists, pages) = {
+            let mut state = self.state();
+            if state.session.is_none() {
+                return;
+            }
+            state.threads.retry_failed(&open)
+        };
+        for token in lists {
+            self.fetch_threads(&token);
+        }
+        for (token, root) in pages {
+            self.fetch_thread_page(&token, root, None);
+        }
+    }
+
     /// Fetches `token`'s threads; once in, its views draw them. Another wanted meanwhile is made after it, and only its
     /// answer shows.
     fn fetch_threads(&self, token: &str) {

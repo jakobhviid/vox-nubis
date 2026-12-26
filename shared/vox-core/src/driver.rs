@@ -668,14 +668,20 @@ impl AccountDriver {
 
     fn tell(&self, events: Vec<AccountEvent>) {
         let mut list_changed = false;
+        let mut back = false;
         for event in events {
             list_changed |= matches!(event, AccountEvent::ListUpdated { .. });
+            // The banner goes: the server answers again after it could not be reached.
+            back |= matches!(event, AccountEvent::Banner(None));
             self.inner.platform.event(event);
         }
         if list_changed {
             self.wake_watchers();
             self.keep_list_soon();
             self.follow_open_views();
+        }
+        if back {
+            self.retry_threads();
         }
     }
 

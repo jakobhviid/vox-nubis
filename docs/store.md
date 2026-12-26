@@ -1465,7 +1465,7 @@ user, as the analysis did.
   `a_failed_fetch_is_said_and_what_was_known_stays`; `a_rename_shows_at_once_and_the_answer_is_the_servers_word`;
   `a_refused_rename_shows_the_servers_title_again`; `a_level_shows_at_once_and_a_newer_one_wins`;
   `the_timeline_moves_a_thread_up_and_a_page_takes_its_messages`; `the_caches_runs_seed_a_page_and_fetch_nothing`;
-  `a_page_wanted_after_the_timeline_came_shows_what_it_held`;
+  `a_page_wanted_after_the_timeline_came_shows_what_it_held`; `what_failed_is_asked_again_once_where_a_view_still_wants_it`;
   against a fake server, `a_rename_and_a_level_show_at_once_and_a_refusal_shows_the_servers_title_again` and
   `a_start_without_the_server_shows_the_threads_as_last_kept`.
 - **As built** (what the design left open, decided as its reasoning points):
@@ -1477,7 +1477,9 @@ user, as the analysis did.
     (the bridge's `TimelineEvent::Threads`), so a call's chat and the main window draw one list.
   - *The list is fetched each time a view wants it* (the popover opening, the Threads page shown), and followed
     between fetches by the open timeline (`Threads::timeline`): a reply moves its thread up and counts, a thread
-    started shows, a rename retitles it. A failed fetch is said under the list, and what was known stays.
+    started shows, a rename retitles it. A failed fetch is said under the list, and what was known stays. Once the
+    server answers again (the connection banner goes), a list or a page an open view wants whose fetch failed is
+    fetched once more (`Threads::retry_failed`), so neither waits for the person to reopen it.
   - *A thread's page shows the timeline's messages first:* what the conversation's timeline holds of the thread,
     its cached runs too, until the newest page (`thread_history`, 100) and the thread itself (`Client::thread`, its
     title, count and level) answer; older pages as the person scrolls. A message of the thread that comes or changes

@@ -266,6 +266,24 @@ impl Threads {
         }
     }
 
+    /// What failed to come of the threads the open conversations' views want, asked for once more now that the server
+    /// answers again (its list came in): each conversation whose list failed, and each page whose newest failed, each
+    /// marked as asked.
+    pub fn retry_failed(&mut self, open: &HashSet<String>) -> (Vec<String>, Vec<(String, i64)>) {
+        let mut lists = Vec::new();
+        let mut pages = Vec::new();
+        for (token, held) in self.by_token.iter_mut().filter(|(token, _)| open.contains(*token)) {
+            if held.failed.is_some() && held.ask() {
+                lists.push(token.clone());
+            }
+            for (root, page) in held.pages.iter_mut().filter(|(_, page)| page.failed.is_some() && !page.asking) {
+                page.asking = true;
+                pages.push((token.clone(), *root));
+            }
+        }
+        (lists, pages)
+    }
+
     /// What a view draws of `token`'s threads, with each thread's new replies as the read state counts them
     /// (`store::read::Reading::threads`). None where no view wanted them.
     pub fn list(&self, token: &str, unread: &[Unread]) -> Option<ThreadsView> {
@@ -743,6 +761,19 @@ mod tests {
         assert!(fetch.is_empty());
         threads.want_page("t", 10);
         assert_eq!(threads.page("t", 10).unwrap().messages.len(), 1);
+    }
+
+    #[test]
+    fn what_failed_is_asked_again_once_where_a_view_still_wants_it() {
+        let mut threads = Threads::default();
+        threads.want_list("t");
+        threads.list_fetched("t", Err("Cannot show the threads: no server.".into()), Clock::default());
+        threads.want_page("t", 10);
+        threads.page_fetched("t", 10, None, Err("Cannot show the thread: no server.".into()));
+        let open: HashSet<String> = ["t".to_string()].into();
+        assert_eq!(threads.retry_failed(&open), (vec!["t".to_string()], vec![("t".to_string(), 10)]));
+        assert_eq!(threads.retry_failed(&open), (Vec::new(), Vec::new()), "asked once while on its way");
+        assert_eq!(threads.retry_failed(&HashSet::new()), (Vec::new(), Vec::new()), "no view shows the conversation");
     }
 
     #[test]
