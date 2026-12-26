@@ -495,6 +495,20 @@ impl Account {
         Some(self.talk_for_all())
     }
 
+    /// [`Account::talk_settings`] as the servers have them now: every account's capabilities fetched again first, so
+    /// a value changed elsewhere (Talk Web, a phone) shows, as Settings opens.
+    pub async fn talk_settings_now(&self) -> Option<TalkSettings> {
+        let driver = self.driver.clone();
+        let _ = cancellable(None, async move {
+            for (_, account) in driver.app().drivers() {
+                account.capabilities_now().await;
+            }
+            Ok(())
+        })
+        .await;
+        self.talk_settings()
+    }
+
     /// Sets Unarchive on New Messages; the settings as the server then has them. Chosen here, the first archive leaves
     /// it as it is, as on Linux.
     pub async fn set_unarchive(&self, choice: UnarchiveChoice) -> Result<TalkSettings, BridgeError> {

@@ -1744,11 +1744,12 @@ impl Ui {
                 }
             }
             Row::Message(found) => {
-                let opened = self.opened.borrow();
-                let conversation = opened.as_ref().and_then(|opened| opened.first(&found.token));
+                let (conversation, label) = self.found_conversation(&found.token);
+                let conversation = conversation.as_ref();
                 let name = conversation.map(|conversation| conversation.display_name.clone()).unwrap_or_default();
                 parts.title.set_markup(&glib::markup_escape_text(&name));
-                parts.detail.set_label(&message_line(found));
+                let line = message_line(found);
+                parts.detail.set_label(&if label.is_empty() { line } else { vox_core::accounts::label_and_time(&label, &line) });
                 parts.detail.set_visible(true);
                 parts.excerpt.set_markup(&marked_bytes(&found.excerpt, &found.marks));
                 parts.excerpt.set_visible(true);
@@ -1834,14 +1835,23 @@ impl Ui {
             Row::Searching => searching(),
             Row::SearchMessages(term) => search_messages_title(term),
             Row::Message(found) => {
-                let opened = self.opened.borrow();
-                let name = opened.as_ref().and_then(|opened| opened.first(&found.token)).map(|conversation| conversation.display_name.clone()).unwrap_or_default();
-                [name, message_line(found), found.excerpt.clone()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(", ")
+                let (conversation, label) = self.found_conversation(&found.token);
+                let name = conversation.map(|conversation| conversation.display_name.clone()).unwrap_or_default();
+                [name, label, message_line(found), found.excerpt.clone()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(", ")
             }
             Row::Note(note) | Row::Heading(note, _) => note.clone(),
             Row::Action(action, subject) => action_title(*action, &subject.title),
             Row::MessageAction(action, _) => found_action_title(*action),
         }
+    }
+
+    /// A message found's conversation, on its own account (another account's named by `ConversationKey::id`), and
+    /// that account's label, empty with one account.
+    fn found_conversation(&self, named: &str) -> (Option<Conversation>, String) {
+        let Some(window) = self.window.upgrade() else { return (None, String::new()) };
+        let Some(key) = window.key_of(named) else { return (None, String::new()) };
+        let conversation = window.entry(&key.account).and_then(|entry| entry.driver.conversation(&key.token));
+        (conversation, window.label_of(&key.account).text)
     }
 
     /// Does the row's one thing: a place opens, a command runs. Go To closes first, so the focus goes back to the

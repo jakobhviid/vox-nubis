@@ -199,6 +199,42 @@ pub fn show(window: &Rc<Window>) {
     PAGES.with_borrow_mut(|open| open.set(Some(&list)));
     STACK.with_borrow_mut(|open| open.set(Some(&stack)));
     preferences.present();
+    follow_talk_settings(window, &stack);
+}
+
+/// Talk's settings for all as the servers have them now: a value changed elsewhere (Talk Web, a phone) is not in the
+/// capabilities each account last fetched, so they are fetched again as Preferences opens, and the pages showing them
+/// (General's Unarchive on New Messages, Privacy) are made again where a value differs from what they show.
+fn follow_talk_settings(window: &Rc<Window>, stack: &gtk::Stack) {
+    let before = talk_for_all(window);
+    let drivers = window.drivers();
+    crate::tasks::run(
+        async move {
+            for driver in drivers {
+                driver.capabilities_now().await;
+            }
+        },
+        glib::clone!(
+            #[weak]
+            window,
+            #[weak]
+            stack,
+            move |()| {
+                if talk_for_all(&window) == before {
+                    return;
+                }
+                for (page, made) in [(Page::General, general_page(&window)), (Page::Privacy, privacy_page(&window))] {
+                    let Some(old) = stack.child_by_name(page.key()) else { continue };
+                    let shown = stack.visible_child_name().as_deref() == Some(page.key());
+                    stack.remove(&old);
+                    stack.add_titled(&made, Some(page.key()), page.title());
+                    if shown {
+                        stack.set_visible_child_name(page.key());
+                    }
+                }
+            }
+        ),
+    );
 }
 
 /// A setting an AI agent changed (`set_setting`, `vox_core::mcp::act::SETTABLE`), kept already: where Preferences is

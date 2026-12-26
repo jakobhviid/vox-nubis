@@ -68,6 +68,9 @@ final class SettingsModel {
         app = account.settings()
         talk = account.talkSettings()
         certificates = account.trustedCertificates()
+        // A value changed elsewhere is not in the capabilities last fetched: every account's, fetched again.
+        let account = account
+        Task { if let now = await account.talkSettingsNow() { talk = now } }
         loginItem = LoginItem.helper.status
         Task {
             let settings = await UNUserNotificationCenter.current().notificationSettings()

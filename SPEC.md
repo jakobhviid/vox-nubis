@@ -1136,7 +1136,9 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   app's: the one last set in Vox Nubis (`settings.json`, `talk`), else the first account's. Changed in Preferences or
   Settings, it goes to every account whose server has it, and becomes the app's value. A row shows where any
   account's server has the setting; where an account's own value was changed elsewhere, the row says so beneath
-  ("Differs on Work"), and it is not changed back until the next change made here. An account added takes the app's
+  ("Differs on Work"), and it is not changed back until the next change made here. Preferences and Settings fetch each
+  account's capabilities again as they open, as a value changed elsewhere is not in those fetched before; the pages
+  showing these settings follow once they are in. An account added takes the app's
   values its server has, where its own differ, as part of adding it, and a notice lists what changed ("Work now has
   your settings: Share Read Status: Off"; a toast on Linux, a note at the sidebar's top on the Mac) with Undo, which
   gives the account its own values back. The attachments folder (a path on one server) and what a server lacks stay

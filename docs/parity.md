@@ -739,13 +739,13 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Account labels (row, header, composer, notifications, Go To, call window) | Built (unchecked) | Built (unchecked) | on purpose: the Mac puts the label after a notification's sender, as macOS shows no subtitle there, and before its incoming call panel's "Vox Nubis · Call" |
 | The account filter | Built | Built | |
 | An account's settings (label, colour, lasting status, Remove) | Built | Built | on purpose: a dialog from Preferences on GNOME, the account's page in Settings, Accounts on the Mac |
-| One status for all: the foot's line names the accounts that differ | Built (unchecked) | Built (unchecked) | |
-| In a Call on Every Account (the setting, on by default) | Built (unchecked) | Built (unchecked) | on purpose: Preferences' Account page on GNOME, each account's details in Settings, Accounts on the Mac (docs/store.md, D36) |
-| Talk's settings one for all: the app's value, "Differs on" an account, an added account taking them with Undo | Built (unchecked) | Built (unchecked) | on purpose: a toast with Undo on GNOME, a note at the sidebar's top on the Mac (no toasts there) |
+| One status for all: the foot's line names the accounts that differ | Built | Built | |
+| In a Call on Every Account (the setting, on by default) | Built | Built | on purpose: Preferences' Account page on GNOME, each account's details in Settings, Accounts on the Mac (docs/store.md, D36) |
+| Talk's settings one for all: the app's value, "Differs on" an account, an added account taking them with Undo | Built | Built | on purpose: a toast with Undo on GNOME, a note at the sidebar's top on the Mac (no toasts there) |
 | Trusted Certificates per account | Built (unchecked) | Built (unchecked) | on purpose: one list saying whose on GNOME, each account's details on the Mac |
-| Go To with every account: places, message mode, the server's people | Built (unchecked) | Partly | not yet: the Mac's message mode and server people are the first account's (docs/store.md, D43) |
+| Go To with every account: places, message mode, the server's people | Built | Partly | not yet: the Mac's message mode and server people are the first account's (docs/store.md, D43) |
 | Spotlight with every account's conversations | N/A | Built (unchecked) | on purpose: Spotlight is the Mac's; GNOME's search provider already folds every account |
-| The MCP tools with every account (`account`, each answer naming it) | Built (unchecked) | Built (unchecked) | |
+| The MCP tools with every account (`account`, each answer naming it) | Built | Built | |
 | New Conversation "As" an account | Built | Built | |
 | Focus filter per account | N/A | Not built | on purpose: GNOME has no Focus; not yet on the Mac (ROADMAP.md, "Left open by the accounts UI round") |
 
@@ -972,8 +972,8 @@ holds the protocol, the tools' table and their answers, so both offer the same t
 | Titles, messages and names marked as untrusted content | Built | Built | |
 | Read: every conversation, a conversation's messages, search, threads, participants, shared items, without moving a read marker | Built | Built | |
 | Act: send, react, mark read and unread, set status, change some settings, each send and Do Not Disturb confirmed | Built [5] | Built [5] | on purpose |
-| Act's confirmation kinds: a message to others every time, Note to self never, Do Not Disturb once per agent (Allow Once, Always Allow, Don't Allow) | Built (unchecked) | Built (unchecked) | on purpose: a dialog on GNOME with the refusal as its default, a sheet on the Mac with Allow Once first, as macOS's prompts |
-| AI Agents: Allowed Without Asking, each allowance with Take Back | Built (unchecked) | Built (unchecked) | |
+| Act's confirmation kinds: a message to others every time, Note to self never, Do Not Disturb once per agent (Allow Once, Always Allow, Don't Allow) | Built | Built | on purpose: a dialog on GNOME with the refusal as its default, a sheet on the Mac with Allow Once first, as macOS's prompts |
+| AI Agents: Allowed Without Asking, each allowance with Take Back | Built | Built | |
 | Add and Remove per client, the agents found with their state | Built [4] | Built [4] | |
 | Meetings: a call's transcript, questions answered | Not built | Not built | not yet (ROADMAP.md, "Vox Nubis for AI agents") |
 
