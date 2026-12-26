@@ -63,7 +63,8 @@ private struct MenuBarMenu: View {
             Divider()
         }
         if let call = view.call {
-            Text(backgroundCallLine(name: call.name, seconds: calls.connectedAt.map { UInt64(max(0, Date().timeIntervalSince($0))) }))
+            let now = Background.shared.callClock
+            Text(backgroundCallLine(name: call.name, seconds: calls.connectedAt.map { UInt64(max(0, now.timeIntervalSince($0))) }))
             Button(MenuCommand.title("show-call")) { calls.showCall() }
             Button(MenuCommand.title(calls.muted ? "unmute" : "mute")) { calls.setMuted(!calls.muted) }
                 .disabled(calls.stage != .inCall)

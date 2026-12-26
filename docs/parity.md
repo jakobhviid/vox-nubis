@@ -427,7 +427,9 @@ The rows behind each are marked **gap** in the tables below.
 Both run the core's `vox-call` and its layout; the Mac adds its audio, video and screen edges (ARCHITECTURE.md,
 "Audio on the Mac", "Video on the Mac"). The Mac's video, screen sharing, mini window and incoming call panel
 (step 12's second half) were checked on the test VM against the lab with browser peers, on the internal signaling
-and through the HPB (ROADMAP.md, M3, step 12, for what was not).
+and through the HPB (ROADMAP.md, M3, step 12, for what was not); so were its reactions both ways, others' raised hands
+(the notice and the tile's hand), the grid's pages (with `-callPageSize 2`), the controls floating and hiding over
+video, the Dock's bounce while ringing and the menu bar item's ring and call rows, on the internal signaling.
 
 | Feature | Linux | Mac | Why they differ |
 |---|---|---|---|

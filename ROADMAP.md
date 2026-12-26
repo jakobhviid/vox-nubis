@@ -563,6 +563,8 @@ Built, not yet seen where it matters.
   connection is back (its security-scoped bookmark opened again at each try); a cut that answers nothing (packets
   dropped: each try waits the 10 s connect timeout).
 - A forward of a file its owner does not let be shared (withheld and said), against the lab.
+- The call window's Reactions submenu in the Call menu, and its controls held while Tab moves the focus through them
+  (built, not seen on the VM).
 - Drops on a row: several files at once, a picture or a link from Safari, a drop while signed out.
 - Background: the closed main window's view told it is not shown, so Talk notifies (`ConversationList.mainWindowShown`);
   the login item helper quitting when the app runs; the login item from a released build.
@@ -629,6 +631,7 @@ Built, not yet seen where it matters.
   rename field and Reply Privately, Go To's message actions, the filter button and its badge, the Threads pill and
   counts, the favourites grid and the centred title, the player and a voice message (Space on a focused one), the
   emoji picture sheet, Set Status Message's sheet.
+- In a call: reactions and others' raised hands said, the reactions popover's emoji and the grid's pager.
 
 ### In the GNOME VM
 

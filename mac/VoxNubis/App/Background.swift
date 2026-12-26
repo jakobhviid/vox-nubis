@@ -18,6 +18,10 @@ final class Background {
     private(set) var view: BackgroundView
     /// A window of the app is open (shown or in the Dock); the menu bar's and the Dock's windows are not counted.
     private(set) var windowsOpen = false
+    /// Now, to the second, while this client is in a call: the menu bar item's call row says how long it has run, and a
+    /// SwiftUI menu reads its words when what it observes changes, not when it opens.
+    private(set) var callClock = Date()
+    @ObservationIgnored private var callTimer: Timer?
 
     /// The main window, once it has been shown (ContentView): while it is closed or in the Dock, the list follows no
     /// conversation, so the open one's notifications post and its view tells Talk nobody looks.
@@ -158,6 +162,18 @@ final class Background {
         let read = account.background()
         if read != view { view = read }
         showBadge(Int(read.unreadConversations))
+        if read.call != nil, callTimer == nil {
+            callClock = Date()
+            let timer = Timer(timeInterval: 1, repeats: true) { _ in
+                MainActor.assumeIsolated { Background.shared.callClock = Date() }
+            }
+            // Common modes: it ticks on while the menu is open (the run loop tracks the menu then).
+            RunLoop.main.add(timer, forMode: .common)
+            callTimer = timer
+        } else if read.call == nil, let timer = callTimer {
+            timer.invalidate()
+            callTimer = nil
+        }
         if read.ringing != nil, ringAttention == nil {
             ringAttention = NSApp.requestUserAttention(.criticalRequest)
         } else if read.ringing == nil, let attention = ringAttention {
