@@ -230,6 +230,7 @@ $P --hpb share --user alice                              # a started peer shares
 $P --hpb unshare --user alice                            # and stops (Talk's own button)
 $P hand --user peer02                                    # a started peer raises its hand (Talk's own button)
 $P lower --user peer02                                   # and lowers it
+$P react 👍 --user peer02                                # a started peer sends a reaction (Talk's reactions menu)
 $P --hpb users 16                                        # lab users peer01 to peer16, kept if they exist
 $P users 64 60                                           # peer60 to peer64 alone (64 is the last, not a count)
 $P users ls6-ann ls6-ben                                 # users by name, an agent's own (--user ls6-ann)
@@ -247,6 +248,10 @@ all four.
 changed). In Talk 25 Raise hand is the first item of the "Send a reaction" menu, not a button of its own. Raise
 peers' hands one after another, each command waiting for the last, for a known order. A started peer runs the
 script it started with: stop and start it again after changing `peer.mjs`.
+
+**Reactions.** `react <emoji>` sends one of Talk's twelve from the same menu (a command file, then the document once
+`reactionsSent` grew). `reactionsSeen` lists, in order, the reaction emoji that appeared in the page outside its
+menus: those floating over its call, its own and others' (a client's reaction reaching the peer shows there).
 
 **Screen sharing.** `getDisplayMedia` answers a canvas's stream, 1280x720 at 15 frames a second: a dark background,
 "carol's screen" in large letters, a clock (UTC, seconds) and a moving square, so a screenshot of a client receiving

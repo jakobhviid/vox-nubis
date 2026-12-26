@@ -12,6 +12,7 @@
 #                                                         peer reads every second); prints the document once done,
 #                                                         and fails unless it is
 #   run.sh hand|lower [--user U]                          raise or lower the hand, alike
+#   run.sh react <emoji> [--user U]                       send a reaction from Talk's reactions menu, alike
 #   run.sh room [--with N]                                a new group conversation of alice's, with bob and carol
 #                                                         (and peer01 to peerNN with --with)
 #   run.sh users <N> [<first>] | users <name>...          the lab users peer01 (or peer<first>) to peerNN, or users
@@ -128,6 +129,20 @@ hand|lower)
   cat "$OUT/$user.json"; echo
   [ "$(jq -r .hand "$OUT/$user.json")" = "$want" ]
   ;;
+react)
+  # Done once the document counts one more reaction sent.
+  [ "$(state)" = in-call ] || { echo "$user is not in a call" >&2; exit 1; }
+  emoji=${rest[0]:?usage: run.sh react <emoji> [--user U]}
+  before=$(jq -r .reactionsSent "$OUT/$user.json")
+  echo "react $emoji" > "$OUT/$user.command"
+  deadline=$((SECONDS + 20))
+  until [ "$(jq -r .reactionsSent "$OUT/$user.json" 2>/dev/null)" -gt "$before" ] && [ ! -e "$OUT/$user.command" ]; do
+    [ "$SECONDS" -lt "$deadline" ] || break
+    sleep 1
+  done
+  cat "$OUT/$user.json"; echo
+  [ "$(jq -r .reactionsSent "$OUT/$user.json")" -gt "$before" ]
+  ;;
 stop)
   "$ENGINE" stop -t 30 "$name" >/dev/null 2>&1 || true
   "$ENGINE" rm -f "$name" >/dev/null 2>&1 || true
@@ -223,5 +238,5 @@ users|drop)
   done
   echo "users ${members[*]}" >&2
   ;;
-*) echo "usage: run.sh join|start <token> [--user U] [options] | status|stop|share|unshare|hand|lower [--user U] | room [--with N] | users <N> [<first>] | users <name>... | drop <name>..." >&2; exit 2 ;;
+*) echo "usage: run.sh join|start <token> [--user U] [options] | status|stop|share|unshare|hand|lower [--user U] | react <emoji> [--user U] | room [--with N] | users <N> [<first>] | users <name>... | drop <name>..." >&2; exit 2 ;;
 esac

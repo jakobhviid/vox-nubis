@@ -24,7 +24,9 @@
 // Screen sharing: getDisplayMedia answers a canvas (1280x720, 15 frames a second) saying "<user>'s screen", with a
 // clock and a moving square. --share starts sharing once in the call, with Talk's own button; with --commands, the
 // in-call loop reads FILE every second and runs what it says (share or unshare; hand or lower, which raise and lower
-// the hand with Talk's own button), then deletes it. screenShares counts
+// the hand with Talk's own button; react and an emoji, which sends it from Talk's reactions menu), then deletes it.
+// reactionsSent counts the reactions sent so, and reactionsSeen lists the emoji that floated over the page's call
+// (its own and others', in order, by Talk's reaction emoji appearing in the page). screenShares counts
 // the shares started, sharing says whether one is live, sent.screen whether it is sent, and video.streams lists the
 // video streams coming in at 5 frames a second or more.
 //
@@ -144,6 +146,8 @@ const report = {
   muteToggles: 0,
   screenShares: 0,
   hand: false,
+  reactionsSent: 0,
+  reactionsSeen: [],
   sharing: false,
   dataChannel: { received: {} },
   remoteState: {},
@@ -580,6 +584,35 @@ async function setHand(page, up) {
   if (report.hand !== up) report.errors.push(`${up ? 'hand' : 'lower'}: the reactions' menu offered: ${offered.join(' | ') || 'nothing about the hand'}`);
 }
 
+// A reaction from Talk's reactions menu ("Send a reaction"), by its emoji; counted once the menu took the click.
+async function sendReaction(page, emoji) {
+  await clickButton(page, ['Send a reaction'], 'body', true);
+  await sleep(500);
+  const clicked = await clickButton(page, [emoji], 'body', true);
+  if (clicked) { report.reactionsSent += 1; log(`reacted ${emoji}`); } else report.errors.push(`react: the reactions' menu offered: ${(await labels(page)).join(' | ')}`);
+  await page.keyboard.press('Escape');
+  await sleep(300);
+}
+
+// Each of Talk's reaction emoji that appears in the page outside its menus: a reaction floating over the call, sent or
+// received.
+const SEEN_REACTIONS = ['❤️', '🎉', '👏', '👋', '👍', '👎', '🔥', '😂', '🤩', '🤔', '😲', '😥'];
+async function watchReactions(page) {
+  await page.evaluate((emoji) => {
+    window.__voxReactions = [];
+    new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        for (const node of mutation.addedNodes) {
+          const element = node.nodeType === 1 ? node : node.parentElement;
+          const text = (node.textContent || '').trim();
+          if (!emoji.includes(text) || !element || element.closest('[role="menu"], [role="dialog"], .popover, button')) continue;
+          window.__voxReactions.push(text);
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  }, SEEN_REACTIONS);
+}
+
 const frameHistory = [];
 let bestFrameRate = 0;
 async function summarise(page) {
@@ -770,6 +803,7 @@ try {
   if (toggled) log(`clicked "${toggled}"`);
   await page.evaluate(() => window.__voxWatch());
   await page.evaluate(() => window.__voxGaps());
+  await watchReactions(page);
   if (options.share) await setSharing(page, true);
 
   const inCall = Date.now();
@@ -789,9 +823,11 @@ try {
       log(`command: ${command}`);
       if (command === 'share' || command === 'unshare') await setSharing(page, command === 'share');
       else if (command === 'hand' || command === 'lower') await setHand(page, command === 'hand');
+      else if (command.startsWith('react ')) await sendReaction(page, command.slice('react '.length).trim());
       else report.errors.push(`unknown command ${command}`);
     }
     await summarise(page);
+    report.reactionsSeen = await page.evaluate(() => window.__voxReactions || []);
     // The camera as asked once more, for a while: on a busy machine the devices can come after the join.
     if (Date.now() - inCall < 30000 && report.sent.video !== options.video) {
       const camera = await clickButton(page, [options.video ? 'Enable video (V)' : 'Disable video (V)']);
