@@ -35,6 +35,9 @@ struct BackgroundChecks {
         expect(view.unreadConversations == 0 && view.firstUnread == nil && view.badge == MenuBarBadge.none, "nothing unread before signing in: \(view)")
         expect(view.openTitle == "Open Vox Nubis" && view.quitTitle == "Quit Vox Nubis", "the menu's words: \(view.openTitle), \(view.quitTitle)")
         expect(view.newMessagesTitle.isEmpty, "no New Messages item without unread messages")
+        expect(view.ringing == nil && view.call == nil, "no call rings or is on before signing in")
+        expect(backgroundCallLine(name: "Design review", seconds: 724) == "Call: Design review · 12:04", "the call's line: \(backgroundCallLine(name: "Design review", seconds: 724))")
+        expect(backgroundCallLine(name: "Design review", seconds: nil) == "Call: Design review", "the call's line before it connects")
 
         // An image for each badge, both ways, at 1x and 2x, the symbolic ones templates.
         let assets = URL(fileURLWithPath: "VoxNubis/Assets.xcassets")

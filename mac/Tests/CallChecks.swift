@@ -1,5 +1,6 @@
 // Calls (check.py, `calls`): the bridge's calls for them before signing in (no call to begin, none current, the call
-// buttons and the call bar's words, voice processing wanted with Settings' default, the count needing a connection),
+// buttons and the call bar's words, voice processing wanted with Settings' default, the count needing a connection,
+// the reactions at once and the controls over video by the core's rules, `-callPageSize`),
 // and the audio's ring between the microphone, the call and the speakers (`CallAudio`'s `SampleRing`), which must keep
 // samples in order across its end and drop what does not fit.
 
@@ -57,6 +58,17 @@ struct CallChecks {
         expect(recordingMark(recording: .failed).badge == false, "no dot once a recording failed")
         expect(recordingAnnouncement(before: .off, now: .on) == "This call is being recorded", "joining a recorded call is said")
         expect(recordingAnnouncement(before: .on, now: .off) == "The recording of this call stopped", "a recording's end is said")
+        // Reactions at once, and the controls over video: the core's rules.
+        expect(callReactionsAtOnce() == 12, "twelve reactions float at once: \(callReactionsAtOnce())")
+        let free = CallControlsHeld(menuOpen: false, keyboardInside: false, screenReader: false, saying: false, pointerOn: false)
+        expect(callControlsHide(video: true, held: free), "the controls hide over video")
+        expect(!callControlsHide(video: false, held: free), "without video they stay")
+        expect(!callControlsHide(video: true, held: CallControlsHeld(menuOpen: true, keyboardInside: false, screenReader: false, saying: false, pointerOn: false)), "a menu open holds them")
+        expect(callControlsFloat(video: true, pages: false, stripBelow: false), "over video they float")
+        expect(!callControlsFloat(video: true, pages: true, stripBelow: false), "not over the grid's pager")
+        expect(!callControlsFloat(video: true, pages: false, stripBelow: true), "not over a strip under the stage")
+        expect(LaunchArguments(["app", "-callPageSize", "4"]).callPageSize == 4, "-callPageSize reads")
+        expect(LaunchArguments(["app", "-callPageSize", "0"]).callPageSize == nil, "a page of none is no page size")
 
         // The ring: in order across its end, and what does not fit is dropped.
         let ring = SampleRing(capacity: 1_000)
