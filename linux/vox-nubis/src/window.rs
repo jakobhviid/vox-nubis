@@ -28,8 +28,6 @@ use vox_core::i18n::{fill, to_translate, tr, tr_in, tr_n};
 
 /// A signed-in account, ready to use: the core's (`vox_core::driver`).
 pub use vox_core::driver::Session;
-/// A read marker the open view set: the core's (`vox_core::store::account_list`).
-pub use vox_core::store::account_list::ReadMark;
 
 pub fn user_agent() -> String {
     product::user_agent("Linux")
@@ -168,6 +166,9 @@ impl Window {
         let content = adw::NavigationPage::builder().title(product::NAME).child(&empty_content()).build();
         let toasts = adw::ToastOverlay::new();
         let (driver, events) = crate::platform::driver(store.clone());
+        // The open conversations' views hear the store's read state as it changes (`ConversationEvent::ReadChanged`).
+        let open_conversations = vox_core::conversation::OpenConversations::default();
+        driver.watch_views(open_conversations.clone());
         let this = Rc::new(Window {
             window: window.clone(),
             stack,
@@ -183,7 +184,7 @@ impl Window {
             palette: crate::palette::Palette::new(store.palette_path()),
             store,
             driver,
-            open_conversations: Default::default(),
+            open_conversations: open_conversations.clone(),
             call: RefCell::new(None),
             breakout: RefCell::new(Default::default()),
             suspended: RefCell::new(None),
@@ -1804,7 +1805,8 @@ impl Window {
     /// server's answer then has the last word.
     pub fn mark_read_here(self: &Rc<Self>, token: &str) {
         let Some(up_to) = self.driver.conversation(token).and_then(|conversation| conversation.last_message.as_ref().map(|message| message.id)) else { return };
-        self.act(token, Gesture::Menu, |conversation| StoreAction::MarkRead { conversation, up_to }, Action::MarkRead, |this, acted| this.withdraw_notifications(&acted.withdraw));
+        // Its notifications: the store takes them off the desktop itself (`AccountEvent::Withdraw`).
+        self.act(token, Gesture::Menu, |conversation| StoreAction::MarkRead { conversation, up_to }, Action::MarkRead, |_, _| {});
     }
 
     /// Mark as Unread, from a row's menu or the header's: the count is the server's answer.
@@ -3021,7 +3023,7 @@ impl Window {
         // Opened from elsewhere too (a notification, a search): its row is the selected one.
         self.sync_selection();
         // Opening it reads it: its notifications leave the desktop at once; the server's go when the view marks
-        // what they are about read (`conversation_read`).
+        // what they are about read (`AccountDriver::read_seen`).
         let shown = self.driver.set_open(Some(token));
         self.withdraw_notifications(&shown);
         // Its row shows the last message while it is open, not its draft.
@@ -3407,47 +3409,12 @@ impl Window {
         }
     }
 
-    /// The open view's conversation was marked read: its row's count is what the timeline has left unread, at once
-    /// rather than at the next refresh, and in lists fetched before the server took the mark; its notifications about
-    /// what was read are dismissed on the server, on every device, and taken off the desktop.
-    pub fn conversation_read(self: &Rc<Self>, token: &str, mark: ReadMark) {
-        let read = self.driver.read(token, mark);
-        self.withdraw_notifications(&read.withdraw);
-        if read.row_changed {
-            self.render_list();
-        }
-    }
-
-    /// The open conversation's threads hold this many new replies not seen: its row counts at least that many
-    /// (`vox_core::store::account_list::AccountList::threads_unread`).
-    pub fn threads_unread(self: &Rc<Self>, token: &str, replies: u32) {
-        if self.driver.threads_unread(token, replies) {
-            self.render_list();
-        }
-    }
-
-    /// Mark Unread from Here put the open view's read marker back: its row shows the server's count from there
-    /// (one's own messages after it included, as Talk counts them), and no notification comes for it. Without the
-    /// conversation in the answer (servers without `federation-v1`), it is fetched alone.
-    pub fn conversation_marked_unread(self: &Rc<Self>, token: &str, conversation: Option<Conversation>) {
-        self.forget_read_mark(token);
-        match conversation {
-            Some(conversation) => self.driver.answer(conversation),
-            None => self.driver.stale(token),
-        }
-        self.render_list();
-    }
-
     /// Puts a conversation's read marker at `marker` (Undo after Mark Unread from Here, once its view has closed), as
     /// an intent.
     pub fn move_read_marker(self: &Rc<Self>, token: &str, marker: i64) {
         self.act(token, Gesture::Undo, |conversation| StoreAction::MoveReadMarker { conversation, to: marker }, Action::MarkUnread, |_, _| {});
     }
 
-    /// The person marked the conversation unread: its count is the server's again.
-    pub fn forget_read_mark(&self, token: &str) {
-        self.driver.forget_read_mark(token);
-    }
 }
 
 fn empty_content() -> gtk::Widget {

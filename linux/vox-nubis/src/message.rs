@@ -322,12 +322,11 @@ pub fn layout(view: &Rc<ConversationView>) -> Vec<RowObject> {
     let items = view.items();
     let day = |timestamp: i64| util::day_key(timestamp);
     let lone_picture = |message: &Message| is_lone_picture(message);
-    let laid = {
-        let seen_threads = view.seen_threads();
-        let context = vox_core::rows::Layout { own_user: view.own_user(), unread_from: view.unread_from(), day: &day, lone_picture: &lone_picture, seen_threads: &seen_threads };
-        vox_core::rows::layout(&items, &context)
-    };
-    view.set_unread_threads(vox_core::threads::unread_threads(&laid));
+    // The read state is the store's (`vox_core::store::read`): what was seen of the threads, and those with new replies.
+    let reading = view.reading();
+    let context = vox_core::rows::Layout { own_user: view.own_user(), unread_from: view.unread_from(), day: &day, lone_picture: &lone_picture, seen_threads: &reading.seen };
+    let laid = vox_core::rows::layout(&items, &context);
+    view.set_unread_threads(&reading.threads, reading.replies);
     laid.into_iter()
         .map(|row| {
             let (key, members) = (row.key, row.members);

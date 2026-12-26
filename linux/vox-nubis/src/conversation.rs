@@ -26,7 +26,7 @@ pub use vox_core::conversation::Command;
 use vox_core::links::PreviewState;
 use vox_core::talk_api::chat::{MentionSuggestion, Message};
 use vox_core::talk_api::conversations::{Conversation, ConversationType};
-use vox_core::timeline::{Gap, GapEdge, ReadMarker};
+use vox_core::timeline::{Gap, GapEdge};
 use vox_linux::store::Store;
 use vox_core::i18n::{fill, tr, tr_in, tr_n};
 use vox_core::reading_place::ReadingPlace;
@@ -92,6 +92,8 @@ struct ViewState {
     progress_bars: HashMap<String, glib::WeakRef<gtk::ProgressBar>>,
     items: Vec<Item>,
     last_common_read: Option<i64>,
+    /// The newest message the server gave the timeline (`Snapshot::read_to`), for the store's read state.
+    read_to: Option<i64>,
     has_older: bool,
     /// Older messages were asked for: the view leaves its place to the list until they come.
     loading_older: bool,
@@ -138,6 +140,8 @@ pub struct ConversationView {
     connection_toast: RefCell<Option<(String, adw::Toast)>>,
     /// The conversation's driver in the core: its commands, waiting, the outbox and typing.
     driver: ConversationDriver,
+    /// The account's: the conversation's read state is the store's, one for both views (`vox_core::store::read`).
+    account: vox_core::driver::AccountDriver,
     root: adw::ToolbarView,
     title: adw::WindowTitle,
     /// The conversation's picture left of the title, with the other person's presence dot in a one-to-one (DESIGN.md,
@@ -220,8 +224,6 @@ pub struct ConversationView {
     /// The server's first snapshot of the messages was drawn: it decides once more where the conversation opens
     /// (`settle_place`).
     server_snapshot: std::cell::Cell<bool>,
-    /// After Mark Unread from Here, for Undo or a failure: the server's read marker and the line as they were.
-    unread_before: std::cell::Cell<Option<(i64, i64)>>,
     /// Back to the newest, shown while the person has scrolled up, with the number of unread messages below it.
     jump_down: gtk::Button,
     jump_revealer: gtk::Revealer,
@@ -230,13 +232,6 @@ pub struct ConversationView {
     /// `vox_core::threads::attention_line`): a click goes to the newest's summary and opens it there.
     thread_pill: gtk::Button,
     thread_pill_revealer: gtk::Revealer,
-    /// The threads with new replies as the last layout counted them, the newest first.
-    unread_threads: RefCell<Vec<vox_core::threads::Unread>>,
-    /// What the person has seen, and what the server was told (PRINCIPLES.md, 2).
-    read: std::cell::Cell<ReadMarker>,
-    /// What the person has seen of the threads' replies (`vox_core::threads::Seen`): a reply folded into its summary is
-    /// read only once that summary is on screen or the thread is open.
-    seen_threads: RefCell<vox_core::threads::Seen>,
     /// A look at what is on screen is due (coalesced to one per main loop turn), and a read marker waits to go.
     seen_due: std::cell::Cell<bool>,
     read_due: std::cell::Cell<bool>,
@@ -330,7 +325,6 @@ impl ConversationView {
         let driver = window.open_conversations.open(tasks::runtime().handle().clone(), platform, Arc::new(vox_core::session::PathReferences), store.files().clone(), &session, &token, opening);
         // The "New Messages" line as the first view of the conversation placed it.
         let unread_from = driver.line(if conversation.unread_messages > 0 { conversation.last_read_message } else { 0 });
-        let read_from = conversation.last_read_message;
         // Opened again where it was left, in this session or before it (the place kept with the cache), unless unread
         // messages open it at their line (`vox_core::reading_place`; a message gone to after opening wins too,
         // `reveal_message`). The panel opens at the newest, as a call's chat is read as it goes.
@@ -352,6 +346,7 @@ impl ConversationView {
             connection_toast: RefCell::new(None),
             conversation: RefCell::new(conversation),
             driver,
+            account: window.driver.clone(),
             root: adw::ToolbarView::new(),
             title: adw::WindowTitle::new("", ""),
             header_avatar: adw::Avatar::builder().size(32).show_initials(true).accessible_role(gtk::AccessibleRole::Presentation).build(),
@@ -387,6 +382,7 @@ impl ConversationView {
                 progress_bars: HashMap::new(),
                 items: Vec::new(),
                 last_common_read: None,
+                read_to: None,
                 has_older: true,
                 loading_older: false,
                 jump: None,
@@ -416,16 +412,12 @@ impl ConversationView {
             edge_hold: std::cell::Cell::new(None),
             unread: std::cell::Cell::new((unread_from, false)),
             server_snapshot: std::cell::Cell::new(false),
-            unread_before: std::cell::Cell::new(None),
             // Translators: the button that scrolls a conversation down to its newest message.
             jump_down: gtk::Button::builder().icon_name("go-down-symbolic").tooltip_text(tr("Jump to the Newest")).css_classes(["osd", "circular", "jump-down"]).build(),
             jump_revealer: gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::Crossfade).transition_duration(150).visible(false).build(),
             jump_badge: gtk::Label::builder().css_classes(["jump-badge", "numeric"]).halign(gtk::Align::Center).valign(gtk::Align::Start).visible(false).can_target(false).accessible_role(gtk::AccessibleRole::Presentation).build(),
             thread_pill: gtk::Button::builder().css_classes(["osd", "pill", "thread-pill"]).build(),
             thread_pill_revealer: gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::Crossfade).transition_duration(150).visible(false).build(),
-            unread_threads: RefCell::new(Vec::new()),
-            read: std::cell::Cell::new(ReadMarker::new(read_from)),
-            seen_threads: RefCell::new(vox_core::threads::Seen::new(read_from)),
             seen_due: std::cell::Cell::new(false),
             read_due: std::cell::Cell::new(false),
             narrow: std::cell::Cell::new(false),
@@ -571,9 +563,9 @@ impl ConversationView {
     }
 
     pub fn send(&self, command: Command) {
-        // Writing in the conversation reads it, after Mark Unread from Here too (`ReadMarker::release`).
+        // Writing in the conversation reads it, after Mark Unread from Here too (the store's hold goes).
         if matches!(command, Command::SendText { .. } | Command::SendFile { .. }) {
-            self.release_read_hold();
+            self.account.came_back(&self.token);
         }
         self.driver.send(command);
     }
@@ -757,39 +749,35 @@ impl ConversationView {
     }
 
     /// Mark Unread from Here (SPEC.md, "The read marker"): the "New Messages" line moves to the message at once, the
-    /// read marker goes back to the message before it, and what is on screen does not read it again until the person
-    /// leaves the conversation and comes back, or writes in it (`ReadMarker::hold`).
+    /// read marker goes back to the message before it, and what is on screen, in either view, does not read it again
+    /// until the person leaves the conversation and comes back, or writes in it (the store's hold,
+    /// `vox_core::store::read`).
     pub fn mark_unread_from(self: &Rc<Self>, id: i64) {
-        let mut read = self.read.get();
-        let marker = read.hold();
-        self.read.set(read);
         let (line, _) = self.unread.get();
-        // Of an earlier one not yet answered or undone, the first is what Undo goes back to.
-        if self.unread_before.get().is_none() {
-            self.unread_before.set(Some((marker, line)));
-        }
         // The line goes before the first message from someone else after this; the message is one. The conversation's
         // other view (the call window's chat, or the main window's) moves it too.
         self.unread.set((id - 1, true));
         self.driver.move_line(id - 1);
         self.move_line();
-        self.send(Command::MarkUnreadFrom { id });
+        let (account, token) = (self.account.clone(), self.token.clone());
+        tasks::run(async move { account.mark_unread_from(&token, id, line).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |result| match result {
+                Ok(before) => this.marked_unread(before),
+                Err((failure, line)) => {
+                    if let Some(line) = line {
+                        this.put_line_back(line);
+                    }
+                    this.problem(failure.text);
+                }
+            }
+        ));
     }
 
-    /// The server took the marker Mark Unread from Here put back: the conversation's row shows the server's count,
-    /// and a toast says so, with Undo.
-    fn marked_unread(self: &Rc<Self>, marker: i64, conversation: Option<Conversation>) {
-        let mut read = self.read.get();
-        // Marked unread in the conversation's other view: what this one shows does not read it again either, until
-        // the person writes here or comes back to it.
-        if self.unread_before.get().is_none() {
-            read.hold();
-        }
-        read.moved_back(marker);
-        self.read.set(read);
+    /// The server took the marker Mark Unread from Here put back: a toast says so, with Undo back to `before`.
+    fn marked_unread(self: &Rc<Self>, before: i64) {
         let Some(window) = self.window.upgrade() else { return };
-        window.conversation_marked_unread(&self.token, conversation);
-        let Some((before, _)) = self.unread_before.get() else { return };
         let (weak, token) = (Rc::downgrade(self), self.token.clone());
         // Translators: a toast after a conversation was marked unread from a message.
         window.toast_with_undo(tr("Marked unread"), move |window| match weak.upgrade().filter(|view| view.driver.is_open()) {
@@ -799,17 +787,11 @@ impl ConversationView {
         });
     }
 
-    /// Undo after Mark Unread from Here, or its request failed: the line and the hold as they were, and (`undo`) the
-    /// read marker where the server had it.
-    fn take_back_unread(self: &Rc<Self>, undo: bool) {
-        let Some((marker, line)) = self.unread_before.take() else { return };
+    /// The line as it was, after Undo or a failure of Mark Unread from Here, in both views.
+    fn put_line_back(self: &Rc<Self>, line: i64) {
         self.unread.set((line, true));
         self.driver.move_line(line);
         self.move_line();
-        self.release_read_hold();
-        if undo {
-            self.send(Command::MoveReadMarker { to: marker });
-        }
         self.schedule_seen();
     }
 
@@ -827,24 +809,18 @@ impl ConversationView {
         }
     }
 
+    /// Undo after Mark Unread from Here: the line and the read marker go back, and what is on screen reads again.
     fn undo_unread(self: &Rc<Self>) {
-        self.take_back_unread(true);
+        if let Some(line) = self.account.undo_mark_unread(&self.token) {
+            self.put_line_back(line);
+        }
     }
 
     /// The person came back to the conversation, which stayed open (a phone-narrow window, back to the list and in
     /// again): what they see reads it again.
     pub fn came_back(self: &Rc<Self>) {
-        if self.read.get().is_held() {
-            self.release_read_hold();
-            self.schedule_seen();
-        }
-    }
-
-    fn release_read_hold(&self) {
-        let mut read = self.read.get();
-        read.release();
-        self.read.set(read);
-        self.unread_before.set(None);
+        self.account.came_back(&self.token);
+        self.schedule_seen();
     }
 
     /// The server no longer has the conversation for this account (deleted elsewhere, or the account removed): it is
@@ -1347,7 +1323,7 @@ impl ConversationView {
             #[weak(rename_to = this)]
             self,
             move |_| {
-                let first = this.unread_threads.borrow().first().map(|thread| thread.root);
+                let first = this.reading().threads.first().map(|thread| thread.root);
                 if let Some(root) = first {
                     this.go_to_thread(root);
                 }
@@ -1790,8 +1766,6 @@ impl ConversationView {
                 }
             }
             ConversationEvent::Typing(line) => self.typing_label.set_label(&line),
-            ConversationEvent::MarkedUnread { marker, conversation } => self.marked_unread(marker, conversation.map(|conversation| *conversation)),
-            ConversationEvent::MarkUnreadFailed => self.take_back_unread(false),
             ConversationEvent::Revealed { id, found } => self.revealed(id, found),
             ConversationEvent::TakenBack { text, reply_to, reply_from } => self.edit_taken_back(&text, reply_to, reply_from),
             ConversationEvent::EditFailed { id, text, reason } => self.edit_refused(id, &text, &reason),
@@ -1800,22 +1774,13 @@ impl ConversationView {
                 self.unread.set((after, true));
                 self.move_line();
             }
-            ConversationEvent::Read { marker } => {
-                let mut read = self.read.get();
-                read.confirmed(marker);
-                self.read.set(read);
+            // Writing read it: the store takes the marker (one view tells it), and both views draw it.
+            ConversationEvent::Read { marker } => self.account.read_by_writing(&self.token, marker),
+            // The store's read state changed (seen here, in the other view, on another device, Mark Unread from
+            // Here): the summaries, the pill, the jump button follow.
+            ConversationEvent::ReadChanged => {
+                self.redraw();
                 self.update_jump_badge();
-                if let Some(window) = self.window.upgrade() {
-                    // What is left unread below the marker, as the timeline has it, and the newest message it
-                    // holds, one's own too: the list's count follows this until the server's catches up.
-                    let (left, newest) = {
-                        let state = self.state.borrow();
-                        let messages = || message::held_messages(&state.items);
-                        let left = vox_core::timeline::count_unread(messages(), read.seen(), self.own_user());
-                        (left, messages().map(|message| message.id).max().unwrap_or(0))
-                    };
-                    window.conversation_read(&self.token, crate::window::ReadMark { marker: read.seen(), left: left as u32, newest });
-                }
             }
         }
     }
@@ -1850,6 +1815,7 @@ impl ConversationView {
             }
             state.items = snapshot.items;
             state.last_common_read = snapshot.last_common_read;
+            state.read_to = snapshot.read_to;
             state.has_older = snapshot.has_older;
             state.loading_older = false;
         }
@@ -1865,7 +1831,8 @@ impl ConversationView {
         // message while it is archived, has the store fetch it at once, and the header, composer, details, call bar
         // and row follow it (`AccountDriver::timeline_held`). Client Push says nothing of such changes.
         if let Some(window) = self.window.upgrade() {
-            let changed = window.driver.timeline_held(&self.token, message::held_messages(&self.state.borrow().items), cached);
+            let read_to = self.state.borrow().read_to;
+            let changed = window.driver.timeline_held(&self.token, &self.state.borrow().items, read_to, cached);
             if changed {
                 window.render_list();
             }
@@ -2158,42 +2125,28 @@ impl ConversationView {
     fn check_seen(self: &Rc<Self>) {
         let looking = self.timeline.is_mapped() && self.root.root().and_downcast::<gtk::Window>().is_some_and(|window| window.is_active() && window.is_visible());
         if looking {
+            // The store keeps what was seen, of the threads too: a folded reply is seen once its summary or itself is
+            // on screen, or its thread open; at the foot, everything shown on its own (`vox_core::store::read`).
             let (on_screen, keys) = self.on_screen();
-            let (threads_changed, foot) = {
-                let state = self.state.borrow();
-                let mut seen = self.seen_threads.borrow_mut();
-                let changed = seen.see_rows(&state.items, keys.iter().map(String::as_str));
-                // At the foot, everything shown on its own is seen, and a thread's folded replies as far as the thread
-                // was seen (`vox_core::threads::newest_at_foot`).
-                let foot = if self.stuck.get() { vox_core::threads::newest_at_foot(&state.items, &seen) } else { 0 };
-                (changed, foot)
-            };
-            let mut read = self.read.get();
-            if read.see(on_screen.max(foot)) {
-                self.read.set(read);
-            }
-            if threads_changed {
-                self.redraw();
-            }
+            let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+            self.account.saw(&self.token, on_screen, &keys, self.stuck.get());
         }
         self.update_jump_badge();
         self.fill_gaps();
-        if self.read.get().to_send().is_some() && !self.read_due.replace(true) {
+        if looking && !self.read_due.replace(true) {
             glib::timeout_add_local_once(Duration::from_millis(500), glib::clone!(
                 #[weak(rename_to = this)]
                 self,
                 move || {
                     this.read_due.set(false);
-                    if let Some(up_to) = this.read.get().to_send() {
-                        this.send(Command::MarkRead { up_to });
-                    }
+                    this.account.read_seen(&this.token);
                 }
             ));
         }
     }
 
     /// What is on screen: the newest message of the rows whose foot shows (or that fill the view), and those rows'
-    /// keys, which say which threads' summaries and replies were seen (`vox_core::threads::Seen::see_rows`).
+    /// keys, which say which threads' summaries and replies were seen (`vox_core::store::read::Held::see_keys`).
     fn on_screen(&self) -> (i64, Vec<String>) {
         let state = self.state.borrow();
         let height = self.scrolled.height() as f32;
@@ -2219,12 +2172,10 @@ impl ConversationView {
         (newest, keys)
     }
 
-    /// The pill at the foot and the details' Threads row follow the threads with new replies, as the last layout
-    /// counted them (`message::layout`).
-    pub fn set_unread_threads(&self, unread: Vec<vox_core::threads::Unread>) {
-        let line = vox_core::threads::attention_line(&unread);
-        let total: u32 = unread.iter().map(|thread| thread.replies).sum();
-        self.unread_threads.replace(unread);
+    /// The pill at the foot and the details' Threads row follow the threads with new replies, as the store counts
+    /// them (`message::layout`).
+    pub fn set_unread_threads(&self, unread: &[vox_core::threads::Unread], total: u32) {
+        let line = vox_core::threads::attention_line(unread);
         if let Some(label) = self.thread_pill.child().and_then(|child| child.last_child()).and_downcast::<gtk::Label>() {
             label.set_label(line.as_deref().unwrap_or(""));
         }
@@ -2240,28 +2191,23 @@ impl ConversationView {
         if let Some(details) = self.details.get() {
             details.set_thread_unread(total);
         }
-        // The call window's chat panel leaves the list's row to the main window's view, whose count its own would
-        // contradict (each view keeps what it has seen).
-        if let (None, Some(window)) = (&self.panel, self.window.upgrade()) {
-            window.threads_unread(&self.token, total);
-        }
     }
 
     /// The threads with new replies, by their first messages, and how many each has: for the threads list's rows.
     pub fn unread_threads(&self) -> Vec<vox_core::threads::Unread> {
-        self.unread_threads.borrow().clone()
+        self.reading().threads
     }
 
-    /// What has been seen of the threads, for the layout.
-    pub fn seen_threads(&self) -> std::cell::Ref<'_, vox_core::threads::Seen> {
-        self.seen_threads.borrow()
+    /// The conversation's read state as the store has it, for the layout and the counts.
+    pub fn reading(&self) -> vox_core::store::read::Reading {
+        self.account.reading(&self.token)
     }
 
-    /// The thread view shows a thread up to this reply: its summary no longer counts it as new. The conversation's read
-    /// marker does not move for it, as the timeline may hold unread messages before it.
+    /// The thread view shows a thread up to this reply: its summary no longer counts it as new, in both views and the
+    /// row (`ConversationEvent::ReadChanged` draws it). The conversation's read marker does not move for it, as the
+    /// timeline may hold unread messages before it.
     pub fn saw_thread(self: &Rc<Self>, root: i64, up_to: i64) {
-        if self.seen_threads.borrow_mut().see(root, up_to) {
-            self.redraw();
+        if self.account.saw_thread(&self.token, root, up_to) {
             self.schedule_seen();
         }
     }
@@ -2318,12 +2264,8 @@ impl ConversationView {
 
     /// The jump button's count: messages from others below what the person has seen.
     fn update_jump_badge(&self) {
-        let seen = self.read.get().seen();
         // A thread's folded replies are not below: the summary and the pill at the foot say them.
-        let count = {
-            let state = self.state.borrow();
-            vox_core::timeline::count_unread(vox_core::rows::shown_messages(&state.items), seen, self.own_user())
-        };
+        let count = self.reading().unread_below as usize;
         self.jump_badge.set_visible(count > 0);
         self.jump_badge.set_label(&if count > 99 { "99+".to_string() } else { count.to_string() });
         let name = match count {
@@ -3464,7 +3406,7 @@ impl ConversationView {
         let snapshot = {
             let mut state = self.state.borrow_mut();
             state.rows.clear();
-            Snapshot { items: state.items.clone(), has_older: state.has_older, last_common_read: state.last_common_read, filled_gap: false, cached: false }
+            Snapshot { items: state.items.clone(), has_older: state.has_older, last_common_read: state.last_common_read, read_to: state.read_to, filled_gap: false, cached: false }
         };
         self.render(snapshot);
         self.show_subtitle();
