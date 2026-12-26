@@ -192,6 +192,7 @@ struct Sidebar: View {
         ForEach(rows, id: \.token) { row in
             ConversationRowView(row: row, showArchived: searching && row.archived, selected: list.selection == row.token)
                 .tag(row.token)
+                .background(KeepsSelectionAccent())
                 .modifier(AgentCover(token: row.token, sensitive: row.sensitive))
                 .modifier(RowDrop(token: row.token, list: list))
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -254,9 +255,9 @@ struct Sidebar: View {
 /// picture's lower trailing edge, the unread mark at its upper leading edge (`UnreadOnPicture`), and a green handset at
 /// its upper trailing edge while a call is on, the three growing with the picture. The open one sits on a rounded
 /// rectangle behind picture and name, as Messages marks a chosen pin and as the list's rows show theirs: the accent with
-/// the name white and semibold while the list has the focus in the active window, the system's unemphasized selection
-/// otherwise. A click opens it (and gives the list the focus, as a click on a row does), a double click opens it in its
-/// own window, a right click has the row's menu, and in the manual order a picture dragged onto another takes its
+/// the name white and semibold in the active window, the focus in the list or in the composer, as Messages keeps it;
+/// the system's unemphasized selection in a window behind. A click opens it (and gives the list the focus, as a click
+/// on a row does), a double click opens it in its own window, a right click has the row's menu, and in the manual order a picture dragged onto another takes its
 /// place. ⌘1 to ⌘9 open the first nine (the Conversation menu's Favorites); VoiceOver reads each as the row it was, a
 /// button.
 struct FavoritesGrid: View {
@@ -326,8 +327,9 @@ struct FavoritesGrid: View {
 
     private func tile(_ row: ConversationRow, size: CGFloat) -> some View {
         let chosen = list.selection == row.token
-        // As the list draws its own selection: the accent only where the keyboard is, in the window in front.
-        let emphasized = chosen && appearsActive && focused.wrappedValue
+        // As the list's rows show theirs (`KeepsSelectionAccent`): the accent in the window in front, wherever the
+        // keyboard is, as Messages shows the open conversation.
+        let emphasized = chosen && appearsActive
         let scale = size / Self.pictureRange.lowerBound
         let time = ConversationRowView.time(row.lastActivity)
         return VStack(spacing: 5) {
@@ -738,4 +740,46 @@ enum RowDropper {
             _ = provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in continuation.resume(returning: data) }
         }
     }
+}
+
+/// A sidebar row's selection in the accent colour while its window is the key window, wherever the keyboard focus is,
+/// as Messages keeps the open conversation's: the table behind the list shows a selection unemphasized (grey) once it
+/// is not the first responder, as when the composer takes the focus. Behind a row, it keeps that row's view
+/// emphasized while the window is key, and lets it go grey in a window behind.
+struct KeepsSelectionAccent: NSViewRepresentable {
+    func makeNSView(context: Context) -> KeepsSelectionAccentView { KeepsSelectionAccentView() }
+    func updateNSView(_ view: KeepsSelectionAccentView, context: Context) { view.settle() }
+}
+
+final class KeepsSelectionAccentView: NSView {
+    private var emphasis: NSKeyValueObservation?
+    private var keyChanges: [NSObjectProtocol] = []
+    private weak var rowView: NSTableRowView?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        emphasis = nil
+        keyChanges.forEach(NotificationCenter.default.removeObserver)
+        keyChanges = []
+        rowView = sequence(first: superview, next: { $0?.superview }).lazy.compactMap { $0 as? NSTableRowView }.first
+        guard let window, let rowView else { return }
+        emphasis = rowView.observe(\.isEmphasized) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.settle() }
+        }
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            keyChanges.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.settle() }
+            })
+        }
+        settle()
+    }
+
+    /// The row's view emphasized exactly while the window is the key window. Taken off the window (the row gone or
+    /// reused), it lets go of the observers above.
+    func settle() {
+        guard let rowView else { return }
+        let key = window?.isKeyWindow ?? false
+        if rowView.isEmphasized != key { rowView.isEmphasized = key }
+    }
+
 }

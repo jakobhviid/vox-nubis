@@ -223,9 +223,10 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   narrowest (220 points, the split view's minimum, which the sidebar keeps as its own) it has two, and three from
   about 250. The
   open one sits on a rounded rectangle (10 points, continuous corners) behind picture and name, as Messages marks a
-  chosen pin and as Linux's tile is drawn: the accent, its name white and semibold and its unread mark white, while
-  the list has the keyboard focus in the window in front; the system's unemphasized selection, the name in the
-  primary colour, otherwise, as the list's rows go grey then. A one-to-one's presence dot sits at the picture's lower
+  chosen pin and as Linux's tile is drawn: the accent, its name white and semibold and its unread mark white, in the
+  window in front wherever the keyboard focus is (the composer too), as Messages keeps the open conversation; the
+  system's unemphasized selection, the name in the primary colour, in a window behind. The list's picked row keeps
+  the accent the same way (`KeepsSelectionAccent` holds its table row emphasized while the window is key). A one-to-one's presence dot sits at the picture's lower
   right, about a third of the picture (18 points at 56) with its mark (a check, a clock, a handset, the bar;
   DESIGN.md, "Presence and unread"); an unread one has Messages' unread dot at its upper left, a quarter of the
   picture (14 points at 56) cut into the picture as the presence dot is (filled in the accent while it alerts, a
