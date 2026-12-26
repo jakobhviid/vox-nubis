@@ -5,15 +5,21 @@
 //! - **Every write is an intent of the agent's:** `Origin::Agent` with the agent's number in the activity and its
 //!   client's name, so the request's ticket names it (`Why::Agent`), and the store's lanes, failures and log are the
 //!   person's own. Nothing here writes to the server itself.
-//! - **Every message is confirmed by the person in the app:** a message, and a status message (words everyone on the
-//!   server reads beside the person's name), wait in the store as `AwaitingConfirmation` while the app asks ("Claude
-//!   Code wants to send to Design review", the whole text, Send or Cancel); only the person's Send releases it
-//!   ([`answered`]). Declined, or not answered in [`CONFIRM_WAIT`], it goes unsent. One waits at a time. The client's
-//!   own confirmation (MCP's elicitation) is not used: clients differ in whether and how they show it.
-//! - **So is Do Not Disturb:** it silences the ring and the message sounds (`sounds`, `notifications::Alerting`), which
-//!   an agent may not do unasked ([`FORBIDDEN`] keeps the same switches from `set_setting`), so it waits for the
-//!   person in the same way, with its status message where one is asked for in the same call. The other statuses
-//!   silence nothing and go at once; invisible shows the person as offline to others and changes nothing here.
+//! - **Three kinds of action, by how often the person is asked** (ARCHITECTURE.md, "Vox Nubis for AI agents", Act):
+//!   - *Every time:* what other people receive from the person, a message and a status message (words everyone on the
+//!     server reads beside the person's name). It waits in the store as `AwaitingConfirmation` while the app asks
+//!     ("Claude Code wants to send to Design review", the whole text, Send or Cancel); only the person's Send releases
+//!     it ([`answered`]). Declined, or not answered in [`CONFIRM_WAIT`], it goes unsent. One waits at a time. The
+//!     client's own confirmation (MCP's elicitation) is not used: clients differ in whether and how they show it. A
+//!     message to Note to self reaches nobody else, and goes without asking.
+//!   - *Once per agent, remembered and revocable* ([`ALLOWABLE`]): Do Not Disturb silences the ring and the message
+//!     sounds (`sounds`, `notifications::Alerting`), which an agent may not do unasked ([`FORBIDDEN`] keeps the same
+//!     switches from `set_setting`). The first time, the app asks with Don't Allow, Allow Once and Always Allow for the
+//!     agent ([`Answer::Always`]); the app keeps an Always in `Settings::ai_agents_allowed`, by the client's name, and
+//!     the AI Agents page lists each to take back. Asked together with a status message, it is asked every time, as the
+//!     message is. An agent without a name is asked every time.
+//!   - *Never,* beyond Allow Acting for You: a reaction, the read marker, the other statuses (which silence nothing;
+//!     invisible shows the person as offline to others and changes nothing here) and the settings [`SETTABLE`] lists.
 //! - **Sensitive conversations cannot be written to:** a token of one is answered as a token not listed, as Read does.
 //! - **Limits, for all agents together:** messages asked for, [`SENDS_PER_MINUTE`] a minute and [`SENDS_PER_HOUR`] an
 //!   hour (a declined one counts: each is a dialog put in front of the person); the other acts [`ACTS_PER_MINUTE`] a
@@ -34,7 +40,7 @@ use talk_api::user_status::StatusType;
 use super::{activity, Request};
 use crate::driver::{AccountDriver, Acted, Session};
 use crate::i18n::{fill, tr};
-use crate::settings::Settings;
+use crate::settings::{AgentAllowance, Settings};
 use crate::settings_rows::Platform;
 use crate::store::intents::{Action, IntentId, Origin};
 
@@ -46,6 +52,20 @@ pub const TOOL_NAMES: [&str; 5] = ["send_message", "react", "mark_read", "set_st
 pub const CONFIRM_WAIT: Duration = Duration::from_secs(50);
 /// A confirmation the app never answered (it ended its wait and did not say) is dropped after this.
 const FORGOTTEN_AFTER: Duration = Duration::from_secs(60);
+
+/// The actions of the second kind, which the person may allow an agent for good: each one's key in
+/// `Settings::ai_agents_allowed` and its name on the AI Agents page (marked for translation; `tr` where it shows).
+pub const ALLOWABLE: &[(&str, &str)] = &[
+    // Translators: on the AI Agents page, what an agent was allowed to do without asking, under the agent's name.
+    (DO_NOT_DISTURB, crate::i18n::to_translate("Turn On Do Not Disturb")),
+];
+/// Do Not Disturb's key in [`ALLOWABLE`].
+pub const DO_NOT_DISTURB: &str = "dnd";
+
+/// The name of an allowance's action on the AI Agents page, in the app's language; the key itself for one not known.
+pub fn allowance_words(action: &str) -> String {
+    ALLOWABLE.iter().find(|(key, _)| *key == action).map_or_else(|| action.to_owned(), |(_, words)| tr(words).to_owned())
+}
 
 /// Confirmations asked for (messages, status messages, Do Not Disturb), all agents together.
 pub const SENDS_PER_MINUTE: usize = 3;
@@ -100,14 +120,19 @@ fn admit_act() -> Result<(), String> {
 }
 
 /// What the app asks the person before an agent's message goes: a window-modal dialog (a sheet on the Mac), with
-/// `heading`, `body` (what it is in, where it goes, then the whole text), Cancel and `confirm`, which answers
-/// [`answered`] with this `id`, or [`Answer::NoAnswer`] after `wait`.
+/// `heading`, `body` (what it is in, where it goes, then the whole text), `decline` (Cancel, or Don't Allow) and
+/// `confirm`, which answers [`answered`] with this `id`, or [`Answer::NoAnswer`] after `wait`. An action of the second
+/// kind has `always` too ("Always Allow for Claude Code", [`Answer::Always`]), after which the app keeps `allowance`
+/// (`Settings::allow_agent`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Confirmation {
     pub id: u64,
     pub heading: String,
     pub body: String,
+    pub decline: String,
     pub confirm: String,
+    pub always: Option<String>,
+    pub allowance: Option<AgentAllowance>,
     pub wait: Duration,
 }
 
@@ -121,8 +146,11 @@ pub enum Prepared {
 /// The person's answer to a [`Confirmation`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Answer {
-    /// Send (or Set Status Message): the person's gesture, which releases the intent.
+    /// Send (or Set Status Message, Allow Once): the person's gesture, which releases the intent.
     Confirmed,
+    /// Always Allow for the agent: released as [`Answer::Confirmed`] is, and the app keeps the confirmation's
+    /// `allowance`, so this agent is not asked again for it.
+    Always,
     Declined,
     /// The wait ran out with the dialog still up: the app closed it.
     NoAnswer,
@@ -221,8 +249,9 @@ fn writable(driver: &AccountDriver, arguments: &Value) -> Result<Conversation, S
 }
 
 /// Runs Act's tool `tool` (one [`super::is_act`] names) with its `arguments` for `request`, on the driver's runtime:
-/// done or refused, or a [`Confirmation`] for the app to ask, whose answer goes to [`answered`].
-pub async fn prepare(request: &Request, tool: &str, arguments: &Value, driver: &AccountDriver) -> Prepared {
+/// done or refused, or a [`Confirmation`] for the app to ask, whose answer goes to [`answered`]. `settings` are the
+/// app's, for what the person allowed agents for good.
+pub async fn prepare(request: &Request, tool: &str, arguments: &Value, driver: &AccountDriver, settings: &Settings) -> Prepared {
     let refuse = |words: &str| Prepared::Answered(request.text(words, true));
     let Some(session) = super::first_state(driver).await else {
         return refuse("No account is signed in, or it cannot reach its server now.");
@@ -231,7 +260,7 @@ pub async fn prepare(request: &Request, tool: &str, arguments: &Value, driver: &
         "send_message" => send_message(request, arguments, driver, &session).await,
         "react" => react(request, arguments, driver).await,
         "mark_read" => mark_read(request, arguments, driver).await,
-        "set_status" => set_status(request, arguments, driver, &session).await,
+        "set_status" => set_status(request, arguments, driver, &session, settings).await,
         other => Err(format!("Vox Nubis has no acting tool {other}.")),
     };
     outcome.unwrap_or_else(|words| refuse(&words))
@@ -249,6 +278,10 @@ async fn send_message(request: &Request, arguments: &Value, driver: &AccountDriv
     }
     let reply_to = whole(arguments, "replyTo")?;
     let thread = whole(arguments, "thread")?;
+    let key = driver.key(&conversation.token).ok_or("No account is signed in.")?;
+    if conversation.kind == talk_api::conversations::ConversationType::NoteToSelf {
+        return note_to_self(request, driver, &conversation, key, text, reply_to, thread).await;
+    }
     // Where it goes, for the person: the thread's title, or the message replied to, its author and its words.
     let mut context = None;
     if let Some(thread) = thread.filter(|_| reply_to.is_none()) {
@@ -280,18 +313,41 @@ async fn send_message(request: &Request, arguments: &Value, driver: &AccountDriv
         Some(context) => format!("{context}\n\n{text}"),
         None => text.clone(),
     };
-    let key = driver.key(&conversation.token).ok_or("No account is signed in.")?;
     let message = crate::store::NewMessage::new(crate::timeline::OutgoingContent::Text(text), reply_to, None, thread);
     let action = Action::Send { conversation: key, message };
     // Translators: the button that sends an AI agent's message, in the dialog that asks first.
-    let confirmation = hold(request, vec![(driver.clone(), action)], Held::Message { conversation: named(&conversation) }, None, heading, body, tr("Send").to_owned())?;
+    let confirmation = hold(request, vec![(driver.clone(), action)], Held::Message { conversation: named(&conversation) }, None, heading, body, tr("Send").to_owned(), None)?;
     Ok(Prepared::Confirm(confirmation))
 }
 
+/// A message to Note to self: it reaches nobody else, so it goes without asking (the third kind), within the other
+/// acts' limit. The store releases it as the person's answer would (`confirmed_by_person`).
+async fn note_to_self(request: &Request, driver: &AccountDriver, conversation: &Conversation, key: crate::store::ConversationKey, text: String, reply_to: Option<i64>, thread: Option<i64>) -> Result<Prepared, String> {
+    admit_act()?;
+    let message = crate::store::NewMessage::new(crate::timeline::OutgoingContent::Text(text), reply_to, None, thread);
+    let origin = match origin(request) {
+        Origin::Agent { agent, client, .. } => Origin::Agent { agent, client, confirmed_by_person: true },
+        other => other,
+    };
+    log::info!("AI agents: an agent wrote to Note to self, which asks nobody");
+    let acted = driver.act_and_wait(origin, Action::Send { conversation: key, message }).await.map_err(|error| failed("Sending the message", &error))?;
+    let conversation = named(conversation);
+    Ok(Prepared::Answered(match (acted.message, acted.not_sent) {
+        (Some(message), _) => request.data(&json!({ "sent": true, "message": message, "conversation": conversation, "confirmedByPerson": false, "note": "Note to self reaches nobody else, so the person is not asked." }), true),
+        (None, Some(why)) => request.text(&format!("It was not sent: {why}. It stays in the conversation's outbox, failed."), true),
+        (None, None) => request.data(
+            &json!({ "sent": false, "waiting": true, "conversation": conversation,
+                "note": "The server could not be reached: the message waits in the outbox and goes by itself once it can. Its id is not known yet." }),
+            true,
+        ),
+    }))
+}
+
 /// Puts `actions` in the store awaiting the person's confirmation, in order, as the one waiting; or why not. One
-/// answer releases them all, or drops them all.
+/// answer releases them all, or drops them all. `allowance`: an action of the second kind, which the person may allow
+/// the agent for good.
 #[allow(clippy::too_many_arguments)]
-fn hold(request: &Request, actions: Vec<(AccountDriver, Action)>, held: Held, done: Option<String>, heading: String, body: String, confirm: String) -> Result<Confirmation, String> {
+fn hold(request: &Request, actions: Vec<(AccountDriver, Action)>, held: Held, done: Option<String>, heading: String, body: String, confirm: String, allowance: Option<AgentAllowance>) -> Result<Confirmation, String> {
     let mut slot = waiting();
     slot_free(&mut slot)?;
     admit_send()?;
@@ -314,7 +370,20 @@ fn hold(request: &Request, actions: Vec<(AccountDriver, Action)>, held: Held, do
     let numbers: Vec<String> = intents.iter().map(|held| held.intent.0.to_string()).collect();
     log::info!("AI agents: {} asked for {}, waiting for the person (intent {})", if client.is_empty() { "an agent" } else { client.as_str() }, what.join(" and "), numbers.join(", "));
     *slot = Some(Waiting { id, request: request.clone(), intents, asked: Instant::now(), held, done, client });
-    Ok(Confirmation { id, heading, body, confirm, wait: CONFIRM_WAIT })
+    let (decline, always) = match &allowance {
+        Some(allowance) => {
+            // Translators: the button that refuses what an AI agent asked to do, in the dialog that asks first (beside
+            // Allow Once and Always Allow).
+            let refuse = tr("Don't Allow").to_owned();
+            // Translators: the button that lets an AI agent do what it asked from now on without asking again, in the
+            // dialog that asks first. {agent} is the agent's name (Claude Code).
+            let always = fill(tr("Always Allow for {agent}"), &[("agent", &allowance.agent)]);
+            (refuse, Some(always))
+        }
+        // Translators: the button that keeps an AI agent's message from being sent, in the dialog that asks first.
+        None => (tr("Cancel").to_owned(), None),
+    };
+    Ok(Confirmation { id, heading, body, decline, confirm, always, allowance, wait: CONFIRM_WAIT })
 }
 
 /// The person's answer to the confirmation `id`: the result line of the call it was for, once its intent is sent or
@@ -329,7 +398,8 @@ pub async fn answered(id: u64, answer: Answer) -> Option<String> {
     };
     let who = if waiting.client.is_empty() { "an agent" } else { waiting.client.as_str() };
     // A Send that comes after the wait ran out is no answer: the agent was told nothing would go.
-    let answer = if answer == Answer::Confirmed && waiting.asked.elapsed() > CONFIRM_WAIT + Duration::from_secs(2) { Answer::NoAnswer } else { answer };
+    let late = waiting.asked.elapsed() > CONFIRM_WAIT + Duration::from_secs(2);
+    let answer = if matches!(answer, Answer::Confirmed | Answer::Always) && late { Answer::NoAnswer } else { answer };
     let request = &waiting.request;
     let nothing = match &waiting.held {
         Held::Message { .. } => "nothing was sent",
@@ -353,7 +423,7 @@ pub async fn answered(id: u64, answer: Answer) -> Option<String> {
             };
             Some(request.declined(&words))
         }
-        Answer::Confirmed => {
+        Answer::Confirmed | Answer::Always => {
             // All of them or none: a later one is declined where an earlier one no longer waited.
             if !waiting.intents.iter().all(|held| held.driver.confirm(held.intent)) {
                 for held in &waiting.intents {
@@ -361,7 +431,11 @@ pub async fn answered(id: u64, answer: Answer) -> Option<String> {
                 }
                 return Some(request.text(&format!("{before}It was no longer waiting (signed out meanwhile): {nothing}."), true));
             }
-            log::info!("AI agents: the person confirmed what {who} asked (intent {numbers})");
+            if answer == Answer::Always {
+                log::info!("AI agents: the person allowed {who} for good what it asked (intent {numbers})");
+            } else {
+                log::info!("AI agents: the person confirmed what {who} asked (intent {numbers})");
+            }
             let Waiting { intents, held, .. } = waiting;
             let mut outcomes = Vec::new();
             for held in intents {
@@ -390,6 +464,9 @@ pub async fn answered(id: u64, answer: Answer) -> Option<String> {
                     ),
                 },
                 Held::StatusMessage => request.text(&format!("{before}The person confirmed it: the status message is set."), false),
+                Held::DoNotDisturb { message: false } if answer == Answer::Always => {
+                    request.text(&format!("{before}The person allowed it for good: the status is dnd, and Vox Nubis will not ask again when this agent turns on Do Not Disturb."), false)
+                }
                 Held::DoNotDisturb { message: false } => request.text(&format!("{before}The person confirmed it: the status is dnd."), false),
                 Held::DoNotDisturb { message: true } => request.text(&format!("{before}The person confirmed it: the status is dnd, and the status message is set."), false),
             })
@@ -443,7 +520,7 @@ async fn mark_read(request: &Request, arguments: &Value, driver: &AccountDriver)
     }
 }
 
-async fn set_status(request: &Request, arguments: &Value, driver: &AccountDriver, session: &Session) -> Result<Prepared, String> {
+async fn set_status(request: &Request, arguments: &Value, driver: &AccountDriver, session: &Session, settings: &Settings) -> Result<Prepared, String> {
     if session.capabilities.user_status.is_none() {
         return Err("This server has no statuses.".to_owned());
     }
@@ -469,16 +546,26 @@ async fn set_status(request: &Request, arguments: &Value, driver: &AccountDriver
     }
     let account = driver.account_key().ok_or("No account is signed in.")?;
     // The status is the status for all, as the person's (`AppStore::set_status`): every account without its own.
-    // Do Not Disturb silences the ring and the sounds: the person confirms it, below. Any other status goes at once.
-    let dnd = status == Some(StatusType::Dnd);
+    // Do Not Disturb silences the ring and the sounds: the person confirms it, below, unless they allowed this agent
+    // for good. Any other status goes at once.
+    let client = request.agent().and_then(activity::name).unwrap_or_default();
+    let allowed = settings.agent_allowed(&client, DO_NOT_DISTURB);
+    let dnd = status == Some(StatusType::Dnd) && !allowed;
     let mut done = Vec::new();
     if let Some(status) = status.filter(|_| !dnd) {
         admit_act()?;
-        let outcome = driver.app().set_status(origin(request), status).await;
+        let mut origin = origin(request);
+        if let (StatusType::Dnd, Origin::Agent { confirmed_by_person, .. }) = (status, &mut origin) {
+            // The person's Always Allow stands for their answer.
+            *confirmed_by_person = true;
+            log::info!("AI agents: {client} turned on Do Not Disturb, which the person allowed it for good");
+        }
+        let outcome = driver.app().set_status(origin, status).await;
         if let Some((_, error)) = outcome.failed.first() {
             return Err(failed("Setting the status", error));
         }
-        done.push(format!("The status is {}.", arguments["status"].as_str().unwrap_or_default()));
+        let allowed_words = if status == StatusType::Dnd { " The person allowed this agent Do Not Disturb for good, on the AI Agents page." } else { "" };
+        done.push(format!("The status is {}.{allowed_words}", arguments["status"].as_str().unwrap_or_default()));
     }
     if clear {
         admit_act()?;
@@ -525,7 +612,13 @@ async fn set_status(request: &Request, arguments: &Value, driver: &AccountDriver
         // Translators: the button that sets the status message an AI agent asked for, in the dialog that asks first.
         (heading, message.clone().unwrap_or_default(), tr("Set Status Message").to_owned(), Held::StatusMessage)
     };
-    match hold(request, actions, held, done.clone(), heading, body, confirm) {
+    // Do Not Disturb alone may be allowed for good; asked with a status message, which others read, it is asked each
+    // time as the message is. An agent without a name cannot be told apart from the next.
+    let allowance = (dnd && message.is_none() && !client.is_empty()).then(|| AgentAllowance { agent: client.clone(), action: DO_NOT_DISTURB.to_owned() });
+    // Translators: the button that lets an AI agent turn on Do Not Disturb this once, in the dialog that asks first
+    // (beside Don't Allow and Always Allow).
+    let confirm = if allowance.is_some() { tr("Allow Once").to_owned() } else { confirm };
+    match hold(request, actions, held, done.clone(), heading, body, confirm, allowance) {
         Ok(confirmation) => Ok(Prepared::Confirm(confirmation)),
         Err(why) => Err(match done {
             Some(done) => format!("{done} The rest was not asked for: {why}"),
@@ -568,7 +661,7 @@ pub const SETTABLE: &[Settable] = &[
 /// Settings an agent asks for that are refused with a reason of their own: the person's alone, or what a prompt
 /// injected into a message would want changed.
 pub const FORBIDDEN: &[(&[&str], &str)] = &[
-    (&["aiAgents", "aiAgentsInterface", "aiAgentsAct"], "The AI Agents page's own settings are the person's to change, in Vox Nubis's settings."),
+    (&["aiAgents", "aiAgentsInterface", "aiAgentsAct", "aiAgentsAllowed"], "The AI Agents page's own settings are the person's to change, in Vox Nubis's settings."),
     (&["startAtLogin", "keepRunning", "stayInDock"], "When Vox Nubis runs decides when agents reach it: the person's to change."),
     (&["localLinkPreviews"], "Looking up links from this computer tells their servers it is here: the person's to change."),
     (&["sendTyping"], "What others see of the person is theirs to change."),
@@ -653,7 +746,7 @@ mod tests {
         let (changed, _) = set_setting(&json!({ "key": "archivedBadgeAll", "value": true }), &settings, Platform::Mac).unwrap();
         assert!(changed.archived_badge_all && changed == Settings { archived_badge_all: true, ..settings.clone() }, "nothing else changes");
         // The page's own, the running of the app, links, devices: refused, each with why.
-        for key in ["aiAgents", "aiAgentsInterface", "aiAgentsAct", "startAtLogin", "keepRunning", "localLinkPreviews", "camera", "sendTyping"] {
+        for key in ["aiAgents", "aiAgentsInterface", "aiAgentsAct", "aiAgentsAllowed", "startAtLogin", "keepRunning", "localLinkPreviews", "camera", "sendTyping"] {
             let refused = set_setting(&json!({ "key": key, "value": true }), &settings, Platform::Linux).unwrap_err();
             assert!(refused.contains("person"), "{key}: {refused}");
         }
@@ -703,10 +796,12 @@ mod tests {
                     let line = line.split('?').next().unwrap_or_default().to_owned();
                     noted.lock().unwrap().push(line.clone());
                     let chat = "/ocs/v2.php/apps/spreed/api/v1/chat/design";
+                    let notes = json!({ "id": 31, "token": "notes", "actorType": "users", "actorId": "ann", "actorDisplayName": "Ann", "timestamp": 31, "message": "Buy milk", "messageParameters": [], "systemMessage": "", "messageType": "comment" });
                     let message = json!({ "id": 30, "token": "design", "actorType": "users", "actorId": "ann", "actorDisplayName": "Ann", "timestamp": 30, "message": "Hi", "messageParameters": [], "systemMessage": "", "messageType": "comment" });
                     let status = json!({ "userId": "ann", "status": "away", "message": null, "icon": null, "clearAt": null, "messageId": null, "messageIsPredefined": false, "statusIsUserDefined": true });
                     let (code, data) = match line.as_str() {
                         _ if line == format!("POST {chat}") => (201, message),
+                        "POST /ocs/v2.php/apps/spreed/api/v1/chat/notes" => (201, notes),
                         "GET /ocs/v2.php/apps/spreed/api/v4/room/design" => (200, conversation_json("design", "Design review", false)),
                         _ if line == format!("GET {chat}/threads/7") => (200, json!({ "thread": { "id": 7, "roomToken": "design", "title": "Budget", "lastMessageId": 9, "lastActivity": 9, "numReplies": 1 }, "attendee": { "notificationLevel": 0 }, "first": null, "last": null })),
                         _ if line == format!("GET {chat}/12/context") => (200, json!([{ "id": 12, "token": "design", "actorType": "users", "actorId": "ben", "actorDisplayName": "Ben", "timestamp": 12, "message": "Lunch at noon?", "messageParameters": [], "systemMessage": "", "messageType": "comment" }])),
@@ -757,7 +852,11 @@ mod tests {
         let conversation = |token: &str, name: &str, sensitive: bool| -> Conversation { serde_json::from_value(conversation_json(token, name, sensitive)).unwrap() };
         driver.signed_in_for_test(
             Session { account, client, capabilities, network: Default::default() },
-            vec![conversation("design", "Design review", false), conversation("hr", "Salaries 2027", true)],
+            vec![conversation("design", "Design review", false), conversation("hr", "Salaries 2027", true), {
+                let mut notes = conversation("notes", "Note to self", false);
+                notes.kind = talk_api::conversations::ConversationType::NoteToSelf;
+                notes
+            }],
         );
         driver
     }
@@ -806,13 +905,13 @@ mod tests {
 
         // Asked: the dialog's words name the agent and the conversation, and hold the whole text; nothing is posted.
         let (request, arguments) = call("send_message", json!({ "token": "design", "text": "The plan is ready" }));
-        let Prepared::Confirm(asked) = prepare(&request, "send_message", &arguments, &driver).await else { panic!("not asked") };
+        let Prepared::Confirm(asked) = prepare(&request, "send_message", &arguments, &driver, &Settings::default()).await else { panic!("not asked") };
         assert_eq!((asked.heading.as_str(), asked.body.as_str(), asked.wait), ("Claude Code wants to send to Design review", "The plan is ready", CONFIRM_WAIT));
         settle().await;
         assert_eq!(posts(), 0, "nothing goes before the person answers");
         // A second message while one waits: refused, not asked.
         let (second, arguments_second) = call("send_message", json!({ "token": "design", "text": "Again" }));
-        let Prepared::Answered(busy) = prepare(&second, "send_message", &arguments_second, &driver).await else { panic!() };
+        let Prepared::Answered(busy) = prepare(&second, "send_message", &arguments_second, &driver, &Settings::default()).await else { panic!() };
         assert!(words(&busy).contains("waits for the person"), "{busy}");
         // Send: posted once, with the agent's ticket, which says the person confirmed it in the activity's terms.
         let sent = answered(asked.id, Answer::Confirmed).await.unwrap();
@@ -826,7 +925,7 @@ mod tests {
 
         // Cancel: nothing posted, the activity says declined.
         let (request, arguments) = call("send_message", json!({ "token": "design", "text": "Not this", "thread": 7 }));
-        let Prepared::Confirm(asked) = prepare(&request, "send_message", &arguments, &driver).await else { panic!() };
+        let Prepared::Confirm(asked) = prepare(&request, "send_message", &arguments, &driver, &Settings::default()).await else { panic!() };
         assert_eq!(asked.body, "In the thread Budget\n\nNot this");
         let declined = answered(asked.id, Answer::Declined).await.unwrap();
         assert!(words(&declined).contains("declined") && result(&declined)["isError"] == true);
@@ -834,7 +933,7 @@ mod tests {
         assert_eq!(agent_calls(request.agent().unwrap())[0].outcome, activity::Outcome::Declined);
         // No answer in time: nothing posted either.
         let (request, arguments) = call("send_message", json!({ "token": "design", "text": "Nor this", "replyTo": 12 }));
-        let Prepared::Confirm(asked) = prepare(&request, "send_message", &arguments, &driver).await else { panic!() };
+        let Prepared::Confirm(asked) = prepare(&request, "send_message", &arguments, &driver, &Settings::default()).await else { panic!() };
         assert_eq!(asked.body, "A reply to Ben: Lunch at noon?\n\nNor this");
         assert!(words(&answered(asked.id, Answer::NoAnswer).await.unwrap()).contains("did not answer"));
         settle().await;
@@ -851,10 +950,10 @@ mod tests {
         // A sensitive conversation, an empty or too long text: refused before anything is asked.
         for arguments in [json!({ "token": "hr", "text": "Hi" }), json!({ "token": "design", "text": " " }), json!({ "token": "design", "text": "x".repeat(41) })] {
             let (request, arguments) = call("send_message", arguments);
-            assert!(matches!(prepare(&request, "send_message", &arguments, &driver).await, Prepared::Answered(_)));
+            assert!(matches!(prepare(&request, "send_message", &arguments, &driver, &Settings::default()).await, Prepared::Answered(_)));
         }
         let (request, arguments) = call("send_message", json!({ "token": "hr", "text": "Hi" }));
-        let Prepared::Answered(hidden) = prepare(&request, "send_message", &arguments, &driver).await else { panic!() };
+        let Prepared::Answered(hidden) = prepare(&request, "send_message", &arguments, &driver, &Settings::default()).await else { panic!() };
         assert!(words(&hidden).contains("No conversation hr is listed"), "as a token not listed");
         driver.sign_out();
     }
@@ -870,7 +969,7 @@ mod tests {
             let driver = driver.clone();
             async move {
                 let (request, arguments) = call(tool, arguments);
-                (request.clone(), prepare(&request, tool, &arguments, &driver).await)
+                (request.clone(), prepare(&request, tool, &arguments, &driver, &Settings::default()).await)
             }
         };
         let (request, reacted) = run("react", json!({ "token": "design", "message": 12, "emoji": "👍" })).await;
@@ -928,13 +1027,16 @@ mod tests {
             let driver = driver.clone();
             async move {
                 let (request, arguments) = call(tool, arguments);
-                prepare(&request, tool, &arguments, &driver).await
+                prepare(&request, tool, &arguments, &driver, &Settings::default()).await
             }
         };
         // Do Not Disturb silences the ring and the sounds: asked first, with what it does, and nothing set meanwhile.
         let Prepared::Confirm(asked) = run("set_status", json!({ "status": "dnd" })).await else { panic!("Do Not Disturb is confirmed") };
         assert_eq!(asked.heading, "Claude Code wants to turn on Do Not Disturb");
-        assert!(asked.body.starts_with("Calls will not ring") && asked.confirm == "Turn On Do Not Disturb", "{asked:?}");
+        assert!(asked.body.starts_with("Calls will not ring"), "{asked:?}");
+        // The second kind: Don't Allow, Allow Once, Always Allow for the agent.
+        assert_eq!((asked.decline.as_str(), asked.confirm.as_str(), asked.always.as_deref()), ("Don't Allow", "Allow Once", Some("Always Allow for Claude Code")));
+        assert_eq!(asked.allowance, Some(AgentAllowance { agent: "Claude Code".into(), action: DO_NOT_DISTURB.into() }));
         settle().await;
         assert!(statuses().is_empty(), "nothing is set before the person answers");
         // Declined, or not answered: not set.
@@ -954,6 +1056,8 @@ mod tests {
         let Prepared::Confirm(asked) = run("set_status", json!({ "status": "dnd", "message": "Focus time" })).await else { panic!() };
         assert_eq!(asked.heading, "Claude Code wants to turn on Do Not Disturb and set your status message");
         assert!(asked.body.ends_with("\n\nFocus time"), "{}", asked.body);
+        // The status message is the first kind: asked each time, with no Always.
+        assert_eq!((asked.decline.as_str(), asked.confirm.as_str(), asked.always.clone(), asked.allowance.clone()), ("Cancel", "Turn On Do Not Disturb", None, None));
         assert!(words(&answered(asked.id, Answer::Declined).await.unwrap()).contains("neither the status nor the status message"));
         settle().await;
         assert_eq!(statuses().len(), 1, "neither went");
@@ -983,7 +1087,7 @@ mod tests {
             let work = work.clone();
             async move {
                 let (request, arguments) = call("set_status", arguments);
-                prepare(&request, "set_status", &arguments, &work).await
+                prepare(&request, "set_status", &arguments, &work, &Settings::default()).await
             }
         };
         // Away, asked of one account's agent: every account, as the person's status for all.
@@ -1003,5 +1107,62 @@ mod tests {
         assert_eq!((statuses(&at_work), statuses(&at_home)), (3, 2));
         work.sign_out();
         home.sign_out();
+    }
+
+    #[tokio::test]
+    async fn do_not_disturb_allowed_for_good_goes_without_asking_until_it_is_taken_back() {
+        let _one = ONE_AT_A_TIME.lock().await;
+        fresh_limits();
+        let noted = Arc::new(StdMutex::new(Vec::new()));
+        let driver = driver(&serve(noted.clone()).await, Arc::new(StdMutex::new(Vec::new())));
+        let statuses = || noted.lock().unwrap().iter().filter(|line| line.ends_with("/user_status/status")).count();
+        let mut settings = Settings::default();
+        // Always Allow: set as Allow Once is, and the app keeps the allowance the confirmation names.
+        let (request, arguments) = call("set_status", json!({ "status": "dnd" }));
+        let Prepared::Confirm(asked) = prepare(&request, "set_status", &arguments, &driver, &settings).await else { panic!("asked the first time") };
+        let set = answered(asked.id, Answer::Always).await.unwrap();
+        assert!(words(&set).contains("will not ask again"), "{set}");
+        assert_eq!(statuses(), 1);
+        assert!(settings.allow_agent(asked.allowance.as_ref().unwrap()));
+        assert!(!settings.allow_agent(asked.allowance.as_ref().unwrap()), "kept once");
+        // Allowed: the next goes at once, its answer saying where it was allowed.
+        let (request, arguments) = call("set_status", json!({ "status": "dnd" }));
+        let Prepared::Answered(line) = prepare(&request, "set_status", &arguments, &driver, &settings).await else { panic!("not asked again") };
+        assert!(words(&line).starts_with("The status is dnd.") && words(&line).contains("AI Agents page"), "{line}");
+        assert_eq!(statuses(), 2);
+        // With a status message, which others read: the message alone is asked, the status already set.
+        let (request, arguments) = call("set_status", json!({ "status": "dnd", "message": "Deep work" }));
+        let Prepared::Confirm(asked) = prepare(&request, "set_status", &arguments, &driver, &settings).await else { panic!("the message is asked") };
+        assert_eq!((asked.heading.as_str(), asked.always.clone()), ("Claude Code wants to set your status message", None));
+        assert!(words(&answered(asked.id, Answer::Declined).await.unwrap()).starts_with("The status is dnd."));
+        assert_eq!(statuses(), 3);
+        // Another agent is asked; and once taken back, this one is asked again.
+        assert!(!settings.agent_allowed("Codex", DO_NOT_DISTURB) && !settings.agent_allowed("", DO_NOT_DISTURB));
+        assert!(settings.revoke_agent(&AgentAllowance { agent: "Claude Code".into(), action: DO_NOT_DISTURB.into() }));
+        let (request, arguments) = call("set_status", json!({ "status": "dnd" }));
+        let Prepared::Confirm(asked) = prepare(&request, "set_status", &arguments, &driver, &settings).await else { panic!("asked again") };
+        answered(asked.id, Answer::Declined).await.unwrap();
+        assert_eq!(statuses(), 3);
+        driver.sign_out();
+    }
+
+    #[tokio::test]
+    async fn a_message_to_note_to_self_goes_without_asking_and_others_still_ask() {
+        let _one = ONE_AT_A_TIME.lock().await;
+        fresh_limits();
+        let (noted, tickets) = (Arc::new(StdMutex::new(Vec::new())), Arc::new(StdMutex::new(Vec::new())));
+        let driver = driver(&serve(noted.clone()).await, tickets.clone());
+        let (request, arguments) = call("send_message", json!({ "token": "notes", "text": "Buy milk" }));
+        let Prepared::Answered(line) = prepare(&request, "send_message", &arguments, &driver, &Settings::default()).await else { panic!("Note to self is not asked") };
+        let sent: Value = serde_json::from_str(result(&line)["content"][1]["text"].as_str().unwrap()).unwrap();
+        assert_eq!((result(&line)["isError"].as_bool(), sent["sent"].as_bool(), sent["confirmedByPerson"].as_bool()), (Some(false), Some(true), Some(false)), "{line}");
+        assert!(noted.lock().unwrap().iter().any(|noted| noted == "POST /ocs/v2.php/apps/spreed/api/v1/chat/notes"));
+        assert!(tickets.lock().unwrap().iter().all(|ticket| matches!(ticket.why(), Why::Agent(_))), "an agent's write all the same");
+        // Any other conversation still asks every time.
+        let (request, arguments) = call("send_message", json!({ "token": "design", "text": "Hello" }));
+        let Prepared::Confirm(asked) = prepare(&request, "send_message", &arguments, &driver, &Settings::default()).await else { panic!("asked") };
+        assert_eq!((asked.decline.as_str(), asked.always.clone()), ("Cancel", None));
+        answered(asked.id, Answer::Declined).await.unwrap();
+        driver.sign_out();
     }
 }

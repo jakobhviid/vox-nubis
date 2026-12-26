@@ -1000,7 +1000,8 @@ ROADMAP.md, "Vox Nubis for AI agents": the app serves MCP on its own socket; Rea
   the person's own sends stay in the conversation's outbox until 4a. `Origin::Agent` carries the agent's number in the
   activity, which the ticket carries (`Why::Agent`). A message and a status message are queued
   `AwaitingConfirmation`; the person's Send is a call that releases it (`AccountDriver::confirm`), not an intent of its
-  own, as it writes nothing; Cancel or no answer drops it unsent (`decline`). Stage 2's database has an `agent_log` table
+  own, as it writes nothing; Cancel or no answer drops it unsent (`decline`). A message to Note to self, and Do Not Disturb from an agent the
+  person allowed it for good, are queued already released (`confirmed_by_person`, D30 to D32). Stage 2's database has an `agent_log` table
   (`vox-disk`) that nothing writes yet: the activity stays in memory for the run.
 - **Interface:** "what the app reports" (ROADMAP.md's order, step 2) is a subscription's `take` with `reset`: the same
   rows on both apps, which is what lets agents verify the store's stages without screenshots alone.
@@ -1706,3 +1707,11 @@ reasoning.
 | D27 | The account filter and the counts | (a) the top bar's or Dock's count follows the filter, notifications come from every account (Linux), Focus takes the banners too (the Mac); (b) all follow the filter | (a): a filter chosen by hand is a view of the list; a Focus is a choice to be left alone, as Apple's filters work |
 | D28 | How the Mac's Swift names another account's conversation | (a) its token with its account's key after it, routed by the bridge; (b) every Swift call site given its account's `Account` | (a): Swift's 200 uses of a row's token stay as they are, the routing is Rust's and tested on Linux, and one account names nothing new; the system's names are `ConversationRef` |
 | D29 | A label in a Mac notification | (a) after the sender's or the group's name ("Alice · Work"); (b) the subtitle | (a): a communication notification shows no subtitle on macOS 27, as the lab showed; it is the GNOME form too |
+
+**Made in round 5 (2026-12-26),** each where the design left it open; the maintainer may change any:
+
+| # | Decision | Options | Made |
+|---|---|---|---|
+| D30 | Where an agent's lasting allowance (Always Allow) is kept, and by what | (a) `settings.json` (`aiAgentsAllowed`), by the name the agent's client gives; (b) the store's `agent_log` table, by the run's agent number | (a): it must outlive the run, which the agent's number does not, and the AI Agents page reads the settings already; the name is unchecked, which the main switch already trusts (SECURITY.md) |
+| D31 | Do Not Disturb asked together with a status message | (a) one question of the first kind, every time, no Always; (b) Always offered, remembering Do Not Disturb alone | (a): the message is words others read, asked every time, and one button that half remembers would be hard to read; once allowed, only the message is asked |
+| D32 | How an agent's message to Note to self goes without the dialog | (a) queued with `confirmed_by_person` set, as an allowed Do Not Disturb is; (b) a rule in the store's `needs_confirmation` on the conversation's kind | (a): the store keeps one rule for an agent's writes (held until released), and the release names why in `mcp::act`; the store's action does not carry the conversation's kind |

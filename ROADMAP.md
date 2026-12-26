@@ -28,8 +28,6 @@ extension's pictures. Next is round 5. Left from these:
 - (Mac) **The share sheet with two accounts:** the pictures beside the list per account (merged by hand when the
   share's pictures were rebased on round 4) are not tried in the lab: two accounts signed in, both accounts'
   pictures in the sheet, light and dark, and removing one account removes its folder.
-- **Round 5 also takes** the confirmation kinds under "More than one account": Do Not Disturb asks once per agent
-  (kind 2), and Note to self stops asking.
 - (Lab) `lab/slot.sh start` does not link `lab/mac-vm/.env.local` into the slot, so the pool cannot reach test VM 2
   from it (`link_env`).
 - (Lab) A release build (`ci/release.sh build`) needs 15 GB free in `target/release-tmp`; the host's disk was full on
@@ -597,19 +595,9 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### Vox Nubis for AI agents (MCP), both apps, after 2.0.0
 
-- (both) **Which of an agent's actions ask, and how often** (decided with the maintainer, 2026-12-26). Each action
-  Act offers is one of three kinds, and a new one is sorted before it is built:
-  1. *Every time:* what other people receive as content from the person (a message, a file, a poll), as each says
-     something new and cannot be unsent. Not for Note to self, which reaches nobody else.
-  2. *Once per agent, remembered and revocable:* what changes only the person's own state, visibly and undoably, but
-     can keep things from them: Do Not Disturb today, muting or archiving later. The first ask offers Allow Once,
-     Always Allow for (the agent) and Don't Allow; the AI Agents page lists each agent's lasting allowances with a
-     way to take each back.
-  3. *Never,* beyond Allow Acting for You: small, reversible actions (a reaction, read or unread, Online, Away,
-     Invisible, the settings `SETTABLE` lists).
-
-  To build: Do Not Disturb moves from every time (the 2.1 review's fix, a970ec6) to the second kind, and a message to
-  Note to self stops asking.
+- (both) **A new Act action is sorted into one of the three kinds before it is built** (ARCHITECTURE.md, "Vox Nubis
+  for AI agents", Act): a file or a poll is the first kind (every time), muting or archiving the second (once per
+  agent, `act::ALLOWABLE`).
 
 Decided by the maintainer (2026-12-25): Vox Nubis gets MCP. The server, the `--mcp` bridge, the AI Agents page with its
 activity list, the Interface group, Read, Act (its own switch, off by default, each message confirmed) and Add and
@@ -630,9 +618,6 @@ Remove per client are built on both apps
     for the person's own Mark Read, but `mcp::act` drops it: the apps' tools should take them off the desktop.
   - *The limits are a first choice* (3 confirmations a minute and 20 an hour, 20 other acts a minute; 50 s to answer
     a confirmation): to adjust once real agents use them.
-  - *The AI Agents page's line under Allow Acting for You* says an agent may "set your status", not that Do Not
-    Disturb is asked about first (SPEC.md, "Vox Nubis for AI agents"): to say at the line's next change, with its
-    translations.
   - *`set_setting`'s allowed list* (`mcp::act::SETTABLE`) grows only with settings whose apply path both apps have;
     everything else is refused by default.
 - **Add and Remove per client, later:** Zed, Windsurf and LM Studio; VS Code's other profiles, VS Code Insiders and

@@ -91,8 +91,9 @@ pub enum Origin {
     /// The person did it, with this kind of gesture.
     Person(Gesture),
     /// An AI agent, through MCP's Act: its number in this run's activity (`mcp::activity`) and its client's name,
-    /// and whether the person confirmed it, which a message and a status message need before they go
-    /// ([`Action::needs_confirmation`]).
+    /// and whether it is released, which a message, a status message and Do Not Disturb need before they go
+    /// ([`Action::needs_confirmation`]): the person confirmed it, or `mcp::act`'s kinds need no answer (a message to
+    /// Note to self; Do Not Disturb the person allowed the agent for good).
     Agent { agent: u64, client: String, confirmed_by_person: bool },
     /// A consequence of something the person did, by one of the listed rules: `of` the intent it follows, none
     /// where what it follows is not an intent (Unarchive on New Messages given at connect, a message scheduled here).

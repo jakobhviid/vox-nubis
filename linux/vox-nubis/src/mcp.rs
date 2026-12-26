@@ -21,7 +21,6 @@ use std::time::{Duration, Instant};
 use adw::prelude::*;
 use gtk::{gio, glib};
 use serde_json::{json, Value};
-use vox_core::i18n::tr;
 use vox_core::mcp::{self, act, views, Allowed, Connection, Handled, Request};
 use vox_core::product;
 use vox_linux::store::Store;
@@ -269,12 +268,19 @@ async fn run(request: &Request, tool: &str, arguments: &Value) -> String {
     if mcp::is_act(tool) {
         // Act's are the core's too, as intents of the agent's; a message waits for the person's answer here.
         let driver = window.driver().clone();
-        let (acting, tool, arguments) = (request.clone(), tool.to_owned(), arguments.clone());
-        let prepared = tasks::runtime().spawn(async move { act::prepare(&acting, &tool, &arguments, &driver).await }).await;
+        let (acting, tool, arguments, settings) = (request.clone(), tool.to_owned(), arguments.clone(), window.store.settings());
+        let prepared = tasks::runtime().spawn(async move { act::prepare(&acting, &tool, &arguments, &driver, &settings).await }).await;
         return match prepared {
             Ok(act::Prepared::Answered(line)) => line,
             Ok(act::Prepared::Confirm(asked)) => {
                 let answer = confirm(&window, &asked).await;
+                // Always Allow: kept, and listed on the AI Agents page to take back.
+                if let (act::Answer::Always, Some(allowance)) = (answer, &asked.allowance) {
+                    let mut settings = window.store.settings();
+                    if settings.allow_agent(allowance) && window.store.save_settings(&settings).is_err() {
+                        log::warn!("AI agents: an allowance could not be kept");
+                    }
+                }
                 let id = asked.id;
                 let line = tasks::runtime().spawn(async move { act::answered(id, answer).await }).await.ok().flatten();
                 line.unwrap_or_else(|| request.text("The message no longer waited for the person: nothing was sent.", true))
@@ -350,14 +356,17 @@ async fn run(request: &Request, tool: &str, arguments: &Value) -> String {
 
 /// Asks the person before an agent's message (or status message) goes (`act::Confirmation`), in a dialog over the
 /// main window, shown first where it was closed: the agent's name and where it goes in the heading, the whole text,
-/// Cancel and Send. Cancel is the default, for Return and Escape alike: the dialog comes unasked, perhaps while the
-/// person is typing, and a Return meant for the composer must not send the agent's words. After the wait it closes
-/// itself, as not answered.
+/// Cancel and Send; for an action of the second kind Don't Allow, Allow Once and Always Allow for the agent. The
+/// refusal is the default, for Return and Escape alike: the dialog comes unasked, perhaps while the person is typing,
+/// and a Return meant for the composer must not send the agent's words. After the wait it closes itself, as not
+/// answered.
 async fn confirm(window: &Rc<Window>, asked: &act::Confirmation) -> act::Answer {
     window.window.present();
     let dialog = adw::AlertDialog::builder().heading(asked.heading.as_str()).body(asked.body.as_str()).build();
-    // Translators: the button that keeps an AI agent's message from being sent, in the dialog that asks first.
-    dialog.add_response("cancel", tr("Cancel"));
+    dialog.add_response("cancel", &asked.decline);
+    if let Some(always) = &asked.always {
+        dialog.add_response("always", always);
+    }
     dialog.add_response("confirm", &asked.confirm);
     dialog.set_response_appearance("confirm", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("cancel"));
@@ -379,7 +388,11 @@ async fn confirm(window: &Rc<Window>, asked: &act::Confirmation) -> act::Answer 
         ),
     )));
     dialog.connect_response(None, move |_, response| {
-        let _ = sender.try_send(if response == "confirm" { act::Answer::Confirmed } else { act::Answer::Declined });
+        let _ = sender.try_send(match response {
+            "confirm" => act::Answer::Confirmed,
+            "always" => act::Answer::Always,
+            _ => act::Answer::Declined,
+        });
     });
     dialog.present(Some(&window.window));
     let answer = receiver.recv().await.unwrap_or(act::Answer::NoAnswer);

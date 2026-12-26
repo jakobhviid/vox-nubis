@@ -1336,8 +1336,9 @@ send messages they confirm one by one, react, mark read, set their status and ch
   `-aiAgents YES`, which turns it and Allow Using the Window on, as the switches keep them, and `-aiAgentsAct YES`,
   which turns it and Allow Acting for You on. Once on, the page shows, under Allow, **Allow Using the Window**
   (`aiAgentsInterface`, off) and **Allow Acting for You** (`aiAgentsAct`, off; its line says what it allows, that each
-  message is shown first to send or cancel, and that words in others' messages can steer an agent that reads them),
-  the command that adds Vox Nubis to an agent, with Copy, and
+  message is shown first to send or cancel, that Do Not Disturb is asked about first, and that words in others'
+  messages can steer an agent that reads them), **Allowed Without Asking** (what the person chose Always Allow for,
+  each agent's name over what it may do, with Take Back; "Nothing yet" while empty), the command that adds Vox Nubis to an agent, with Copy, and
   **Activity**: how many agents are connected now, and for each agent since Vox Nubis started (by the name its client
   gives, else "Unnamed Agent"; the newest first) when it came, whether it left, and its tool calls with their times (the
   newest first), each marked Failed, Refused or Declined (a message the person cancelled or did not answer) where it
@@ -1409,18 +1410,28 @@ send messages they confirm one by one, react, mark read, set their status and ch
   `pushToTalk` and `echoCancellation` on Linux, `ringInPanel` and `miniWindowWhenHidden` on the Mac; never the AI
   Agents page's own, the account's or its sign-in, whether new messages are shown or heard (`notifications`,
   `messageSound`) or calls ring aloud (`callSound`), nor when Vox Nubis runs, what it looks up or which devices it uses, each refused with why).
-  - **Every message is confirmed in the app:** before an agent's message goes, Vox Nubis shows its main window and asks
-    over it ("Claude Code wants to send to Design review", the agent named by its client, then where in the
-    conversation, the thread or the message replied to, and the whole text), with Cancel and Send. Only Send sends it.
-    Return never sends it (on Linux it answers Cancel, on the Mac nothing), Escape cancels. Unanswered after 50 seconds
-    the dialog closes and nothing is sent. The agent is told which: sent, declined, or not answered. A status message
-    is asked the same way ("Claude Code wants to set your status message", Set Status Message), and so is Do Not
-    Disturb, which silences the ring and the message sounds ("Claude Code wants to turn on Do Not Disturb", what it
-    does, Turn On Do Not Disturb; with a status message asked in the same call, one question for both). A reaction,
-    the read marker, the other statuses (invisible too: it shows the person as offline to others, and silences
-    nothing), clearing the status message and a setting are not asked about. A message sent is answered with its
-    id (`message`), for the agent to react or reply to it; with the server out of reach it is kept in the outbox and
-    goes by itself, and the agent is told it waits.
+  - **How often the person is asked** depends on what the action is (ARCHITECTURE.md, "Vox Nubis for AI agents",
+    Act):
+    - *Every time: what other people receive.* Before an agent's message goes, Vox Nubis shows its main window and
+      asks over it ("Claude Code wants to send to Design review", the agent named by its client, then where in the
+      conversation, the thread or the message replied to, and the whole text), with Cancel and Send. Only Send sends
+      it. Return never sends it (on Linux it answers Cancel, on the Mac nothing), Escape cancels. Unanswered after 50
+      seconds the dialog closes and nothing is sent. The agent is told which: sent, declined, or not answered. A status
+      message is asked the same way ("Claude Code wants to set your status message", Set Status Message). A message to
+      Note to self reaches nobody else and is not asked about; the agent's answer says so.
+    - *Once per agent, remembered: Do Not Disturb,* which silences the ring and the message sounds. The first time,
+      "Claude Code wants to turn on Do Not Disturb", what it does, and Don't Allow, Always Allow for Claude Code, and
+      Allow Once (on the Mac in that order down the sheet, Allow Once first). Always Allow sets it and keeps the
+      allowance (`aiAgentsAllowed`, by the name the agent's client gives): from then on that agent turns Do Not
+      Disturb on without asking, and is told it was allowed, until the person takes it back under Allowed Without
+      Asking. Asked with a status message in the same call, it is one question for both, Cancel and Turn On Do Not
+      Disturb, every time, as the message is; once allowed, only the message is asked. An agent whose client gives no
+      name is asked every time, without Always Allow. Escape and Return answer Don't Allow.
+    - *Never:* a reaction, the read marker, the other statuses (invisible too: it shows the person as offline to
+      others, and silences nothing), clearing the status message and a setting.
+
+    A message sent is answered with its id (`message`), for the agent to react or reply to it; with the server out of
+    reach it is kept in the outbox and goes by itself, and the agent is told it waits.
   - One message waits for the person at a time: another agent's asked meanwhile is refused. While it waits, what is
     behind it waits too: the person's own messages, edits and reactions in that conversation, and behind a status
     message or Do Not Disturb the account's own changes of the status and starting a one-to-one, for those 50 seconds

@@ -240,7 +240,8 @@ struct AgentCover: ViewModifier {
 
 /// Asks the person before an agent's message, status message or Do Not Disturb goes (the core's `act::Confirmation`):
 /// a sheet on the main window, shown first where it was closed, with the agent's name and where it goes, the whole
-/// text, Send and Cancel. The sheet comes unasked, perhaps while the person is typing, so no key sends: Return does
+/// text, Send and Cancel; for an action of the second kind Allow Once, Always Allow for the agent and Don't Allow,
+/// whose Always the bridge keeps (`mcpAllowances`). The sheet comes unasked, perhaps while the person is typing, so no key sends: Return does
 /// nothing, Escape cancels, and with Keyboard navigation on the focus starts on Cancel, so a Space meant for the
 /// composer cancels; Send takes a click, or Tab to it and Space, as on Linux. After the wait it closes itself, as not
 /// answered.
@@ -281,7 +282,9 @@ struct AgentCover: ViewModifier {
         }
         let confirm = alert.addButton(withTitle: asked.confirm)
         confirm.keyEquivalent = ""
-        let cancel = alert.addButton(withTitle: tr("Cancel", comment: "The button that keeps an AI agent's message from being sent, in the sheet that asks first."))
+        // The second kind's Always Allow sits between the two, as macOS's own permission prompts order them.
+        if let always = asked.always { alert.addButton(withTitle: always).keyEquivalent = "" }
+        let cancel = alert.addButton(withTitle: asked.decline)
         cancel.keyEquivalent = "\u{1b}"
         // NSAlert starts the keyboard's focus on its first button, Send: on Cancel instead.
         alert.layout()
@@ -299,6 +302,7 @@ struct AgentCover: ViewModifier {
         timer.cancel()
         switch response {
         case .alertFirstButtonReturn: return .confirmed
+        case .alertSecondButtonReturn where asked.always != nil: return .always
         case .abort: return .noAnswer
         default: return .declined
         }

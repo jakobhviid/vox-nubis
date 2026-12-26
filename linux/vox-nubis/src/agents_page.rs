@@ -63,7 +63,7 @@ pub fn page(window: &Rc<Window>) -> adw::PreferencesPage {
         adw::SwitchRow::builder()
             // Translators: the line under Allow Acting for You in Preferences, AI Agents. It says what an AI agent may
             // then do, and the risk: words in other people's messages can steer an agent that reads them.
-            .subtitle(tr("Send messages, each shown to you first to send or cancel; react, mark conversations read or unread, set your status and change some settings. Words in others' messages can steer an agent that reads them, even into sending what it read elsewhere."))
+            .subtitle(tr("Send messages, each shown to you first to send or cancel; react, mark conversations read or unread, set your status (Do Not Disturb asked about first) and change some settings. Words in others' messages can steer an agent that reads them, even into sending what it read elsewhere."))
             .active(settings.ai_agents_act)
             .build(),
         SettingId::AiAgentsAct,
@@ -79,6 +79,17 @@ pub fn page(window: &Rc<Window>) -> adw::PreferencesPage {
     ));
     allow.add(&act);
     page.add(&allow);
+
+    let allowed = adw::PreferencesGroup::builder()
+        // Translators: a heading in Preferences, AI Agents, over what the person allowed AI agents to do without asking.
+        .title(tr("Allowed Without Asking"))
+        // Translators: under Allowed Without Asking in Preferences, AI Agents.
+        .description(tr("What you chose Always Allow for. Take it back, and the agent asks again."))
+        .visible(on)
+        .build();
+    let allowed_rows: Rc<RefCell<Vec<gtk::Widget>>> = Rc::default();
+    show_allowed(window, &allowed, &allowed_rows);
+    page.add(&allowed);
 
     let connect = adw::PreferencesGroup::builder()
         // Translators: a heading in Preferences, AI Agents, over the commands that connect an AI agent to Vox Nubis.
@@ -130,11 +141,21 @@ pub fn page(window: &Rc<Window>) -> adw::PreferencesPage {
     show_activity(&activity_group, &shown);
     let generation = std::cell::Cell::new(activity::generation());
     let weak_group = activity_group.downgrade();
+    let (weak_allowed, weak_window) = (allowed.downgrade(), Rc::downgrade(window));
+    let allowances = RefCell::new(settings.ai_agents_allowed.clone());
     crate::mcp::watch(move || {
         let Some(group) = weak_group.upgrade() else { return false };
         let now = activity::generation();
         if generation.replace(now) != now {
             show_activity(&group, &shown);
+        }
+        // An Always Allow answered while the page is open shows here at once.
+        if let (Some(allowed), Some(window)) = (weak_allowed.upgrade(), weak_window.upgrade()) {
+            let now = window.store.settings().ai_agents_allowed;
+            if *allowances.borrow() != now {
+                allowances.replace(now);
+                show_allowed(&window, &allowed, &allowed_rows);
+            }
         }
         true
     });
@@ -150,18 +171,61 @@ pub fn page(window: &Rc<Window>) -> adw::PreferencesPage {
         agents,
         #[weak]
         activity_group,
+        #[weak]
+        allowed,
         move |switch| {
             let on = switch.is_active();
             let mut settings = window.store.settings();
             settings.ai_agents = on;
             let _ = window.store.save_settings(&settings);
             crate::mcp::sync();
-            for group in [&allow, &agents, &connect, &activity_group] {
+            for group in [&allow, &allowed, &agents, &connect, &activity_group] {
                 group.set_visible(on);
             }
         }
     ));
     page
+}
+
+/// What the person allowed agents for good (`Settings::ai_agents_allowed`) in `group`, in place of the rows shown
+/// before (`shown`): each agent's name over what it may do, with Take Back.
+fn show_allowed(window: &Rc<Window>, group: &adw::PreferencesGroup, shown: &Rc<RefCell<Vec<gtk::Widget>>>) {
+    for row in shown.borrow_mut().drain(..) {
+        group.remove(&row);
+    }
+    let allowances = window.store.settings().ai_agents_allowed;
+    if allowances.is_empty() {
+        // Translators: in Preferences, AI Agents, under Allowed Without Asking, while nothing is allowed.
+        let none = adw::ActionRow::builder().title(tr("Nothing yet")).css_classes(["dim-label"]).build();
+        group.add(&none);
+        shown.borrow_mut().push(none.upcast());
+        return;
+    }
+    for allowance in allowances {
+        let row = adw::ActionRow::builder().title(glib::markup_escape_text(&allowance.agent)).subtitle(vox_core::mcp::act::allowance_words(&allowance.action)).build();
+        // Translators: the button beside something an AI agent was allowed to do without asking, in Preferences, AI
+        // Agents: the agent asks again after it.
+        let take_back = gtk::Button::builder().label(tr("Take Back")).valign(gtk::Align::Center).build();
+        take_back.connect_clicked(glib::clone!(
+            #[weak]
+            window,
+            #[weak]
+            group,
+            #[strong]
+            shown,
+            move |_| {
+                let mut settings = window.store.settings();
+                if settings.revoke_agent(&allowance) {
+                    let _ = window.store.save_settings(&settings);
+                    log::info!("AI agents: the person took back an allowance");
+                }
+                show_allowed(&window, &group, &shown);
+            }
+        ));
+        row.add_suffix(&take_back);
+        group.add(&row);
+        shown.borrow_mut().push(row.upcast());
+    }
 }
 
 /// The agents of this run in `group`, in place of those shown before (`shown`).

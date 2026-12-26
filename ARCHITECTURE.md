@@ -544,7 +544,7 @@ event never causes a write.
 | Leaving a call as the app quits | `protocol(LeaveCallOnQuit)` | Not left in a call nobody hears |
 | A leave the server has not confirmed, told again | `protocol(LeaveAgain)` | The same leave, until Talk confirms it |
 | Unarchive on New Messages given at connect | `protocol(UnarchiveDefault)` | Decided with the maintainer (the review's B2); told once, with the way to the setting |
-| An AI agent's message, reaction, read marker, status and status message | `Agent(n)`, with its intent's number | Allowed by the person's switch, Allow Acting for You; each message, status message and Do Not Disturb confirmed by the person in the app first ("Vox Nubis for AI agents", Act) |
+| An AI agent's message, reaction, read marker, status and status message | `Agent(n)`, with its intent's number | Allowed by the person's switch, Allow Acting for You; each message (but to Note to self) and status message confirmed by the person in the app first, Do Not Disturb confirmed first or allowed the agent for good ("Vox Nubis for AI agents", Act) |
 
 - **Tested** by the replay harness (`driver::replay`): `observing_never_writes` feeds the account's driver what it
   observes (lists, conversations fetched again and marked stale, notifications, Client Push's events, the open
@@ -3429,6 +3429,14 @@ are built; meetings are the ROADMAP's.
     agent's write goes through the person's lanes, failures and refusals. The core runs them on the account's driver
     (`act::prepare`); the apps only ask the person and pass the answer on (`act::answered`): on Linux on the driver's
     runtime, on the Mac through the bridge's async `Account::mcp_act` and `mcp_act_answered`.
+  - **Three kinds of action, by how often the person is asked** (decided with the maintainer, 2026-12-26): a prompt
+    on every action trains people to click through, and no prompt lets a misled agent act, so each action is sorted
+    before it is built. *Every time:* what other people receive as content from the person (a message, a status
+    message), as each says something new and cannot be unsent; not Note to self, which reaches nobody else.
+    *Once per agent, remembered and revocable* (`act::ALLOWABLE`): what changes only the person's own state, visibly
+    and undoably, but can keep things from them: Do Not Disturb (muting or archiving would join it). *Never,* beyond
+    the switch: small, reversible actions (a reaction, read or unread, the other statuses, the settings `SETTABLE`
+    lists). The kinds below are how each is asked.
   - **Every message is confirmed by the person, in the app:** the message waits in the store as
     `AwaitingConfirmation` while the app asks, window-modal over the main window (shown first where it was closed):
     "Claude Code wants to send to Design review", the client's own name and the conversation's, then where in it (the
@@ -3444,6 +3452,12 @@ are built; meetings are the ROADMAP's.
     while one waits is refused, so dialogs never pile up. Sent, the answer names the message's id (`message`, from
     the send's `Acted::message`), so the agent can react or reply to it; with the server out of reach the message
     waits in the outbox, goes by itself, and the agent is told it waits (`waiting`).
+  - **Note to self is not asked about** (`act::note_to_self`): the conversation's kind is Talk's (`NoteToSelf`), and
+    what goes there reaches nobody else, so a confirmation would only teach the person to click Send. It is queued
+    with `confirmed_by_person` set, which is how the store lets an agent's send go without the dialog (the field reads
+    "released by the person or by the kind's rule"), counted among the acts' 20 a minute rather than the
+    confirmations' 3; the agent's answer says it was not asked. It is still the agent's intent, `Why::Agent` on its
+    ticket.
   - **Not chosen: the client's confirmation** (MCP's elicitation, or a client's own "allow this tool?"). Clients
     differ in whether they show it, how and to whom (some approve a tool once for good), and the words shown would be
     the agent's own; the app's dialog is the same on every client and shows what will go.
@@ -3464,6 +3478,19 @@ are built; meetings are the ROADMAP's.
     with its status message in the same question where one is asked: one answer releases or drops them all. **Not
     chosen: refusing it,** which would keep an agent from a status the person may well ask it for ("I'm in a
     meeting until three"); the confirmation already exists and costs one click.
+  - **Do Not Disturb is asked once per agent** (the second kind): the dialog has Don't Allow (the default and the
+    close response on Linux, Escape on the Mac), Allow Once, and Always Allow for the agent (`act::Answer::Always`).
+    The app keeps an Always in `settings.json` (`aiAgentsAllowed`: the agent and the action, `Settings::allow_agent`),
+    and `act::prepare` reads it: an allowed agent's Do Not Disturb goes at once, queued with `confirmed_by_person` set,
+    and its answer says the person allowed it and where to take it back. The AI Agents page lists each allowance with
+    Take Back (`Settings::revoke_agent`), after which the agent asks again; `set_setting` refuses `aiAgentsAllowed`
+    as the page's own. Asked together with a status message, the question is the first kind's (Cancel, Turn On Do Not
+    Disturb, no Always), since the message is words others read; once allowed, only the message is asked. **An agent
+    is known by the name its client gives** (`clientInfo`'s title, else its name): an app on this computer may give
+    any name, so an allowance trusts the person's own clients, which the main switch already does; an agent with no
+    name is asked every time, without Always. **Not chosen: an allowance for this run only,** which would ask again
+    after each restart and nag as much as before; **nor per conversation or per account**, which Do Not Disturb is
+    not (it is the status for all).
   - **An agent's status is the status for all,** as the person's (`AppStore::set_status`, the fan-out): an agent
     asked through one account sets every account without a status of its own, so the accounts never disagree because
     an agent spoke through one of them. Its status message stays on the account it came through, as the person's.

@@ -103,16 +103,32 @@ pub fn mcp_is_act(tool: String) -> bool {
 }
 
 /// What the Mac asks before an agent's message (or status message) goes: a sheet on the main window with `heading`,
-/// `body` (where it goes, then the whole text), Cancel and `confirm`; answered through [`Account::mcp_act_answered`]
-/// with `id`, or as not answered after `wait_seconds`.
+/// `body` (where it goes, then the whole text), `decline` (Cancel, or Don't Allow) and `confirm`; for an action of the
+/// second kind `always` too ("Always Allow for Claude Code", `vox_core::mcp::act`). Answered through
+/// [`Account::mcp_act_answered`] with `id`, or as not answered after `wait_seconds`.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct McpConfirmation {
     pub id: u64,
     pub heading: String,
     pub body: String,
+    pub decline: String,
     pub confirm: String,
+    pub always: Option<String>,
     pub wait_seconds: u32,
 }
+
+/// What the person allowed an agent for good (Settings, AI Agents, Allowed Without Asking): the agent's name, the
+/// action's key and its words.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct McpAllowance {
+    pub agent: String,
+    pub action: String,
+    pub words: String,
+}
+
+/// The allowance the confirmation waiting may be answered with Always for, kept by the bridge until it is answered
+/// (one waits at a time, `vox_core::mcp::act`).
+static ASKED_ALLOWANCE: Mutex<Option<(u64, vox_core::settings::AgentAllowance)>> = Mutex::new(None);
 
 /// An Act tool's call: its `result` line, or a `confirmation` to ask the person first.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -125,6 +141,8 @@ pub struct McpActed {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum McpAnswer {
     Confirmed,
+    /// Always Allow for the agent: the bridge keeps the allowance in the settings.
+    Always,
     Declined,
     NoAnswer,
 }
@@ -327,13 +345,25 @@ impl Account {
         let driver = self.driver.clone();
         let arguments: Value = serde_json::from_str(&arguments).unwrap_or_else(|_| serde_json::json!({}));
         let acting = Request::decode(&request);
-        let prepared = crate::cancellable(None, async move { Ok(act::prepare(&acting, &tool, &arguments, &driver).await) }).await;
+        let settings = self.settings.get();
+        let prepared = crate::cancellable(None, async move { Ok(act::prepare(&acting, &tool, &arguments, &driver, &settings).await) }).await;
         match prepared {
             Ok(act::Prepared::Answered(line)) => McpActed { result: Some(line), confirmation: None },
-            Ok(act::Prepared::Confirm(asked)) => McpActed {
-                result: None,
-                confirmation: Some(McpConfirmation { id: asked.id, heading: asked.heading, body: asked.body, confirm: asked.confirm, wait_seconds: asked.wait.as_secs() as u32 }),
-            },
+            Ok(act::Prepared::Confirm(asked)) => {
+                *ASKED_ALLOWANCE.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = asked.allowance.clone().map(|allowance| (asked.id, allowance));
+                McpActed {
+                    result: None,
+                    confirmation: Some(McpConfirmation {
+                        id: asked.id,
+                        heading: asked.heading,
+                        body: asked.body,
+                        decline: asked.decline,
+                        confirm: asked.confirm,
+                        always: asked.always,
+                        wait_seconds: asked.wait.as_secs() as u32,
+                    }),
+                }
+            }
             Err(_) => McpActed { result: Some(Request::decode(&request).text("Acting failed inside Vox Nubis.", true)), confirmation: None },
         }
     }
@@ -341,12 +371,37 @@ impl Account {
     /// The person's answer to the confirmation `id`: the result line of the call it was for, once the message is sent
     /// or dropped; none where it no longer waits.
     pub async fn mcp_act_answered(&self, id: u64, answer: McpAnswer) -> Option<String> {
+        let asked = ASKED_ALLOWANCE.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take().filter(|(asked, _)| *asked == id);
+        if let (McpAnswer::Always, Some((_, allowance))) = (answer, asked) {
+            // Kept, and listed in Settings, AI Agents, to take back.
+            self.settings.change(|settings| {
+                settings.allow_agent(&allowance);
+            });
+        }
         let answer = match answer {
             McpAnswer::Confirmed => act::Answer::Confirmed,
+            McpAnswer::Always => act::Answer::Always,
             McpAnswer::Declined => act::Answer::Declined,
             McpAnswer::NoAnswer => act::Answer::NoAnswer,
         };
         crate::cancellable(None, async move { Ok(act::answered(id, answer).await) }).await.ok().flatten()
+    }
+
+    /// What the person allowed agents for good, for Settings, AI Agents.
+    pub fn mcp_allowances(&self) -> Vec<McpAllowance> {
+        self.settings.get().ai_agents_allowed.iter().map(|allowed| McpAllowance { agent: allowed.agent.clone(), action: allowed.action.clone(), words: act::allowance_words(&allowed.action) }).collect()
+    }
+
+    /// Takes an allowance back (Settings, AI Agents, Take Back): the agent asks again.
+    pub fn mcp_take_back(&self, agent: String, action: String) -> Vec<McpAllowance> {
+        let allowance = vox_core::settings::AgentAllowance { agent, action };
+        if self.settings.get().ai_agents_allowed.contains(&allowance) {
+            self.settings.change(|settings| {
+                settings.revoke_agent(&allowance);
+            });
+            log::info!("AI agents: the person took back an allowance");
+        }
+        self.mcp_allowances()
     }
 
     /// `set_setting` for `request` (`vox_core::mcp::act::set_setting`): the setting changed and kept, or why not.

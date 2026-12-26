@@ -965,6 +965,8 @@ holds the protocol, the tools' table and their answers, so both offer the same t
 | Titles, messages and names marked as untrusted content | Built | Built | |
 | Read: every conversation, a conversation's messages, search, threads, participants, shared items, without moving a read marker | Built | Built | |
 | Act: send, react, mark read and unread, set status, change some settings, each send and Do Not Disturb confirmed | Built [5] | Built [5] | on purpose |
+| Act's confirmation kinds: a message to others every time, Note to self never, Do Not Disturb once per agent (Allow Once, Always Allow, Don't Allow) | Built (unchecked) | Built (unchecked) | on purpose: a dialog on GNOME with the refusal as its default, a sheet on the Mac with Allow Once first, as macOS's prompts |
+| AI Agents: Allowed Without Asking, each allowance with Take Back | Built (unchecked) | Built (unchecked) | |
 | Add and Remove per client, the agents found with their state | Built [4] | Built [4] | |
 | Meetings: a call's transcript, questions answered | Not built | Not built | not yet (ROADMAP.md, "Vox Nubis for AI agents") |
 

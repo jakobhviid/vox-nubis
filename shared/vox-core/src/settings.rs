@@ -45,6 +45,15 @@ impl UnarchiveDefault {
 /// The file's name in the config folder.
 const FILE: &str = "settings.json";
 
+/// An action the person allowed an agent for good (`mcp::act`'s second kind: once per agent, remembered, revocable).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentAllowance {
+    /// The agent, by the name its client gives as it connects ("Claude Code").
+    pub agent: String,
+    /// What it may do without asking: `dnd`, Do Not Disturb (`mcp::act::ALLOWABLE`).
+    pub action: String,
+}
+
 /// The app's settings, as Preferences (Linux) and Settings (the Mac) show them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -166,6 +175,9 @@ pub struct Settings {
     /// AI Agents' Allow Acting for You: the Act tools (`vox_core::mcp::Group::Act`), each message confirmed in the app.
     /// Off by default.
     pub ai_agents_act: bool,
+    /// What the person allowed an agent for good (Always Allow, `mcp::act`'s second kind): each agent by the name its
+    /// client gives, and the action (`mcp::act::ALLOWABLE`). Listed on the AI Agents page, where each is taken back.
+    pub ai_agents_allowed: Vec<AgentAllowance>,
     /// Each account's own settings, by account key (`accounts::AccountSettings`): its label and colour, its lasting
     /// status, and its server's name. An account removed takes its entry with it.
     pub accounts: std::collections::HashMap<String, crate::accounts::AccountSettings>,
@@ -252,6 +264,27 @@ impl Settings {
         signed_in.iter().find(|key| key.as_str() == self.account_filter).map_or(crate::list_filter::Accounts::All, |key| crate::list_filter::Accounts::One(key.clone()))
     }
 
+    /// Whether the person allowed `agent` to do `action` without asking (Always Allow).
+    pub fn agent_allowed(&self, agent: &str, action: &str) -> bool {
+        !agent.is_empty() && self.ai_agents_allowed.iter().any(|allowed| allowed.agent == agent && allowed.action == action)
+    }
+
+    /// The person chose Always Allow: `agent` does `action` from now on without asking. Whether that changed.
+    pub fn allow_agent(&mut self, allowance: &AgentAllowance) -> bool {
+        if allowance.agent.is_empty() || self.agent_allowed(&allowance.agent, &allowance.action) {
+            return false;
+        }
+        self.ai_agents_allowed.push(allowance.clone());
+        true
+    }
+
+    /// The person took an allowance back on the AI Agents page: the agent asks again. Whether that changed.
+    pub fn revoke_agent(&mut self, allowance: &AgentAllowance) -> bool {
+        let before = self.ai_agents_allowed.len();
+        self.ai_agents_allowed.retain(|allowed| allowed != allowance);
+        self.ai_agents_allowed.len() != before
+    }
+
     /// The app icon chosen for the desktop's dark style (`dark`) or its light style; the default for anything else.
     pub fn app_icon(&self, dark: bool) -> AppIcon {
         if dark {
@@ -312,6 +345,7 @@ impl Default for Settings {
             ai_agents: false,
             ai_agents_interface: false,
             ai_agents_act: false,
+            ai_agents_allowed: Vec::new(),
             accounts: Default::default(),
             account_filter: String::new(),
             last_account: String::new(),

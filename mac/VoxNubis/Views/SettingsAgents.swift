@@ -17,6 +17,9 @@ struct AgentsSettings: View {
     @State private var clients: [McpClient] = []
     /// Why the last change to an agent's settings did not happen.
     @State private var clientProblem: String?
+    /// What the person chose Always Allow for (`mcpAllowances`), read as the tab shows, after each agent's call and
+    /// after Take Back.
+    @State private var allowances: [McpAllowance] = []
 
     /// How many agents, and how many of an agent's calls, the tab lists: the newest. The tab does not scroll.
     private static let agentsShown = 6
@@ -36,9 +39,10 @@ struct AgentsSettings: View {
                                   line: tr("Open conversations and Settings, see the list as the sidebar shows it, take pictures of Vox Nubis's windows and read its log.", comment: "Settings, AI Agents, under Allow Using the Window."),
                                   isOn: Binding(get: { settings.app.aiAgentsInterface }, set: { on in settings.change { $0.aiAgentsInterface = on } }))
                     SettingToggle(title: settings.title("ai-agents-act"),
-                                  line: tr("Send messages, each shown to you first to send or cancel; react, mark conversations read or unread, set your status and change some settings. Words in others' messages can steer an agent that reads them, even into sending what it read elsewhere.", comment: "Settings, AI Agents, under Allow Acting for You. It says what an AI agent may then do, and the risk: words in other people's messages can steer an agent that reads them."),
+                                  line: tr("Send messages, each shown to you first to send or cancel; react, mark conversations read or unread, set your status (Do Not Disturb asked about first) and change some settings. Words in others' messages can steer an agent that reads them, even into sending what it read elsewhere.", comment: "Settings, AI Agents, under Allow Acting for You. It says what an AI agent may then do, and the risk: words in other people's messages can steer an agent that reads them."),
                                   isOn: Binding(get: { settings.app.aiAgentsAct }, set: { on in settings.change { $0.aiAgentsAct = on } }))
                 }
+                allowedWithoutAsking
                 agentsOnThisMac
                 Section {
                     LabeledContent {
@@ -63,6 +67,34 @@ struct AgentsSettings: View {
                 activity
             }
         }
+    }
+
+    /// Allowed Without Asking: what the person chose Always Allow for in the sheet that asks first (the core's second
+    /// kind), each agent's name over what it may do, with Take Back, after which it asks again.
+    @ViewBuilder private var allowedWithoutAsking: some View {
+        let account = AppModel.shared.account.account
+        Section {
+            if allowances.isEmpty {
+                Text(tr("Nothing yet", comment: "Settings, AI Agents, under Allowed Without Asking, while nothing is allowed.")).foregroundStyle(.secondary)
+            }
+            ForEach(Array(allowances.enumerated()), id: \.offset) { _, allowance in
+                LabeledContent {
+                    Button(tr("Take Back", comment: "The button beside something an AI agent was allowed to do without asking, in Settings, AI Agents: the agent asks again after it.")) {
+                        allowances = account.mcpTakeBack(agent: allowance.agent, action: allowance.action)
+                    }
+                } label: {
+                    Text(allowance.agent)
+                    Text(allowance.words)
+                }
+            }
+        } header: {
+            Text(tr("Allowed Without Asking", comment: "A heading in Settings, AI Agents, over what the person allowed AI agents to do without asking."))
+        } footer: {
+            Text(tr("What you chose Always Allow for. Take it back, and the agent asks again.", comment: "Settings, AI Agents, under Allowed Without Asking."))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .onAppear { allowances = account.mcpAllowances() }
+        .onChange(of: server.activity) { allowances = account.mcpAllowances() }
     }
 
     /// Agents on This Mac: each AI agent found here, whether it has Vox Nubis, with Add, Update or Remove. The core finds

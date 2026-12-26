@@ -81,10 +81,13 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
 - **What an AI agent may do as you,** off until you switch on Allow Acting for You as well: send messages in your name,
   react, mark conversations read or unread, set your status and status message, and change some of Vox Nubis's own
   settings (a list in the app; never the AI Agents page's switches, your account or its sign-in, when Vox Nubis runs,
-  the link lookups, the devices, or whether new messages are shown and heard and calls ring aloud). **Every message,
-  every status message and Do Not Disturb are shown to you first** in Vox Nubis's window, whole, with the agent's
-  name and the conversation, and go only if you click Send (Turn On Do Not Disturb, Set Status Message); no key sends
-  them, and unanswered for 50 seconds they are dropped. While one waits, your own messages in that conversation (for
+  the link lookups, the devices, or whether new messages are shown and heard and calls ring aloud). **Every message
+  and every status message are shown to you first** in Vox Nubis's window, whole, with the agent's name and the
+  conversation, and go only if you click Send (Set Status Message); no key sends them, and unanswered for 50 seconds
+  they are dropped. A message to your Note to self, which nobody else reads, is not asked about. **Do Not Disturb is
+  asked about the first time an agent turns it on:** Allow Once, Always Allow for that agent, or Don't Allow; an
+  Always is kept on this computer (`settings.json`) and listed on the AI Agents page, where Take Back makes the agent
+  ask again. While one waits, your own messages in that conversation (for
   a status, your own status changes) wait behind it. Reactions, the read marker, the other statuses (invisible
   included: it shows you as offline, and silences nothing) and the settings are not asked about. Turning Allow
   Acting for You or AI agents off refuses what an agent had queued and not yet run. Conversations marked sensitive
@@ -100,7 +103,7 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
     asked about first; a message written to steer it could otherwise silence them, so you miss what follows or a
     call.
   - **The agent's name** in the confirmation is what its client calls itself, not checked: any program you run that
-    can reach the socket can give any name.
+    can reach the socket can give any name, and so can take the name an Always Allow was given to.
 
 ## What it changes on your server by itself
 
@@ -112,7 +115,7 @@ Beyond what you do in it, Vox Nubis writes to your account on the server:
 - **An archived conversation's archive:** sending a message there from Vox Nubis unarchives it (a message scheduled
   there, when Talk posts it).
 - **Your read marker** as you read, and the notifications about what you read dismissed, on every device.
-- **What an AI agent does as you,** where you allowed it (above): each message only once you confirmed it.
+- **What an AI agent does as you,** where you allowed it (above): each message to others only once you confirmed it.
 - **Your presence** while the app is in use (Talk's status heartbeat: online, or away when idle).
 
 ## What it changes on your computer

@@ -41,6 +41,7 @@ cases = {
     'video': [app('VideoToolboxCoders'), 'Tests/VideoChecks.swift'],
     'translations': ['Tests/TranslationChecks.swift'],
     'agents': [app('AgentConnection'), 'Tests/AgentChecks.swift'],
+    'allowances': ['Tests/AllowanceChecks.swift'],
     'system': [app('SystemKeys'), 'Tests/SystemChecks.swift'],
     'share': [app('SystemKeys'), 'Shared/ShareFiles.swift', 'Tests/ShareChecks.swift'],
 }
@@ -50,7 +51,7 @@ cases = {
 runs = {'translations': [['-AppleLanguages', '(da)'], ['-AppleLanguages', '(en)']], 'version': [['-AppleLanguages', '(en)']]}
 
 # The checks that link the shared core.
-with_core = {'version', 'bridge', 'account', 'accounts', 'statuses', 'list', 'timeline', 'composer', 'palette', 'playing', 'details', 'sheets', 'threads-polls', 'settings', 'app-icon', 'background', 'notifications', 'calls', 'video', 'translations', 'agents'}
+with_core = {'version', 'bridge', 'account', 'accounts', 'statuses', 'list', 'timeline', 'composer', 'palette', 'playing', 'details', 'sheets', 'threads-polls', 'settings', 'app-icon', 'background', 'notifications', 'calls', 'video', 'translations', 'agents', 'allowances'}
 bridge = repo / 'build'
 core = out / 'core'
 # VoxCore loaded whole: an object file only a conformance needs (BridgeError's LocalizedError) is otherwise left out.
