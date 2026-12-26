@@ -344,11 +344,8 @@ final class AccountModel {
             Notifier.shared.post(notifications)
         case .withdraw(let ids):
             Notifier.shared.withdraw(ids)
-        case .ringing(let call):
-            Notifier.shared.ring(call)
-            Background.shared.refresh()
-        case .ringEnded(let token, let missed):
-            Notifier.shared.ringEnded(token, missed: missed)
+        case .calls:
+            Notifier.shared.draw(account.takeCalls())
             Background.shared.refresh()
         case .callNotice(let text):
             notice = text

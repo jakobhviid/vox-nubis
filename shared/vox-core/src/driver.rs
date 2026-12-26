@@ -32,7 +32,7 @@ use crate::conversations::ConversationList;
 use crate::notifications::{posting, Alerting, Posting};
 use crate::store::notifications::Inbox;
 use crate::presence::Heartbeat;
-use crate::store::calls::{Missed, RingChange, RingEnd, Rings, Source};
+use crate::store::calls::{CallEffect, CallsChanges, CallsFeed, RingChange, Rings, Source};
 use crate::sounds::RING_CHECK_SECONDS;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -121,13 +121,9 @@ pub enum AccountEvent {
     Post(Posting),
     /// Notifications to take off the desktop, by the server's ids.
     Withdraw(Vec<i64>),
-    /// A call rings in this conversation; `audible`: its sound plays (the person's choice and status allow it).
-    Ring { conversation: Box<Conversation>, audible: bool },
-    /// The call in this conversation is over: its announcement goes. `missed`: it rang out here, unanswered, and was
-    /// told as a missed call one could join (`RingEnd::RangOut`); now a missed call like the others.
-    CallOver { token: String, missed: Option<Missed> },
-    /// A ring stopped by itself, and why.
-    RingStopped { token: String, why: RingEnd },
+    /// The calls' state changed (rings, missed calls): take it ([`AccountDriver::take_calls`]) and draw what it says.
+    /// Told once until it is taken.
+    Calls,
     /// The account's status, as the server has it now. `offered`: whether the server has statuses at all (its
     /// user_status app is on); without them `status`, `message` and `icon` (the message's emoji) are none.
     OwnStatus { status: Option<StatusType>, message: Option<String>, icon: Option<String>, offered: bool },
@@ -197,6 +193,13 @@ fn ring_source(state: &State) -> Source {
     }
 }
 
+/// The rings changed: the missed calls' effects kept for the platform's take, and [`AccountEvent::Calls`] where none
+/// is outstanding.
+fn calls_changed(state: &mut State, changes: impl IntoIterator<Item = RingChange>) -> Option<AccountEvent> {
+    let effects: Vec<CallEffect> = changes.into_iter().filter_map(|change| CallEffect::of(&change)).collect();
+    state.calls_feed.changed(effects).then_some(AccountEvent::Calls)
+}
+
 /// The conversation whose call this client is in or joining, which never rings.
 fn calling(state: &State) -> Option<String> {
     state.calls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string())
@@ -234,6 +237,8 @@ struct State {
     /// calls ring from the list meanwhile ([`ring_source`]).
     notifications_failing: bool,
     rings: Rings,
+    /// What the platform was given of the rings, and the missed calls' effects it has not taken.
+    calls_feed: CallsFeed,
     calls: CallControls,
     /// The call sessions of leaves the server has not confirmed, by generation, to tell it again.
     leaves: HashMap<Generation, Client>,
@@ -406,6 +411,7 @@ impl AccountDriver {
             notifications_again: false,
             notifications_failing: false,
             rings: Rings::default(),
+            calls_feed: CallsFeed::default(),
             calls: CallControls::default(),
             leaves: HashMap::new(),
             connection: Connection::default(),
@@ -588,12 +594,11 @@ impl AccountDriver {
     }
 
     /// The account's summary (`store::summary`): the Dock's and the top bar's count, the newest conversation counted,
-    /// and the menu bar item's badge, from the list as it shows and this client's call. `ringing`: a call rings here
-    /// (each app's ringer until rings are the store's, stage 4b).
-    pub fn summary(&self, ringing: bool) -> crate::store::summary::AccountSummary {
+    /// and the menu bar item's badge, from the list as it shows, the rings and this client's call.
+    pub fn summary(&self) -> crate::store::summary::AccountSummary {
         let state = self.state();
         let in_call = state.calls.current().is_some_and(|(_, _, phase)| phase.is_active());
-        crate::store::summary::summary(&state.list.list(), ringing, in_call)
+        crate::store::summary::summary(&state.list.list(), !state.rings.ringing().is_empty(), in_call)
     }
 
     /// The account's status as last fetched.
@@ -852,8 +857,12 @@ impl AccountDriver {
             state.offline_errors.clear();
             state.refresh.clear();
             state.kept.clear();
-            state.session.take()
+            // The rings went with the sign-in: what shows them goes.
+            let wake = calls_changed(&mut state, []);
+            (state.session.take(), wake)
         };
+        let (session, wake) = session;
+        self.tell(wake.into_iter().collect());
         self.inner.signin.send_modify(|signin| *signin += 1);
         self.progressed();
         if let Some(session) = &session {
@@ -890,11 +899,13 @@ impl AccountDriver {
             state.offline_errors.clear();
             state.refresh.clear();
             state.kept.clear();
-            state.connection.answered().then(|| state.connection.banner())
+            (state.connection.answered().then(|| state.connection.banner()), calls_changed(&mut state, []))
         };
+        let (banner, wake) = banner;
         self.inner.signin.send_modify(|signin| *signin += 1);
         self.progressed();
         let mut events = vec![AccountEvent::SignedOutByServer];
+        events.extend(wake);
         if let Some(banner) = banner {
             events.insert(0, AccountEvent::Banner(banner));
         }
@@ -990,17 +1001,15 @@ impl AccountDriver {
             state.rings.set_source(source);
             let ring_changes = state.rings.list(list.all(), &own_user, calling.as_deref(), crate::now_seconds());
             let mut checks = Vec::new();
+            let mut told = Vec::new();
             for change in ring_changes {
-                events.push(match change {
-                    RingChange::Check { conversation } => {
-                        checks.push(conversation);
-                        continue;
-                    }
-                    // Only a check rings (`check_ring`).
-                    RingChange::Ring { .. } => continue,
-                    RingChange::Over { token, missed } => AccountEvent::CallOver { token, missed },
-                    RingChange::Stopped { token, why } => AccountEvent::RingStopped { token, why },
-                });
+                match change {
+                    RingChange::Check { conversation } => checks.push(conversation),
+                    other => told.push(other),
+                }
+            }
+            if !told.is_empty() {
+                events.extend(calls_changed(&mut state, told));
             }
             // Unconfirmed leaves told again where the call is still on, forgotten where it is over.
             let has_call = |token: &str| list.get(token).map(|conversation| conversation.has_call);
@@ -1090,7 +1099,6 @@ impl AccountDriver {
             }
             // A stop counts as the account's where the chat shows it acted, or cannot be read.
             let account_acted = stop && page.as_ref().is_none_or(|page| crate::ringing::stopped_by_the_account(&page.messages, &own_user, conversation.call_start_time));
-            let alerting = driver.inner.platform.alerting();
             let ring = {
                 let mut state = driver.state();
                 if !driver.current(signin) {
@@ -1102,10 +1110,10 @@ impl AccountDriver {
                 }
                 let calling = calling(&state);
                 let change = state.rings.checked(&conversation, &own_user, answer, account_acted, calling.as_deref(), Instant::now());
-                change.map(|change| (change, alerting.rings(state.own_status, conversation.is_important)))
+                change.map(|change| calls_changed(&mut state, [change]))
             };
-            let Some((RingChange::Ring { conversation }, audible)) = ring else { return };
-            driver.tell(vec![AccountEvent::Ring { conversation, audible }]);
+            let Some(wake) = ring else { return };
+            driver.tell(wake.into_iter().collect());
             driver.watch_ring(token);
         });
     }
@@ -2106,10 +2114,9 @@ impl AccountDriver {
                         state.notifications_failing = false;
                         let source = ring_source(&state);
                         state.rings.set_source(source);
-                        for token in &changes.calls_gone {
-                            if let Some(RingChange::Stopped { token, why }) = state.rings.call_gone(token) {
-                                events.push(AccountEvent::RingStopped { token, why });
-                            }
+                        let gone: Vec<RingChange> = changes.calls_gone.iter().filter_map(|token| state.rings.call_gone(token)).collect();
+                        if !gone.is_empty() {
+                            events.extend(calls_changed(&mut state, gone));
                         }
                         if source == Source::Notifications {
                             let (own_user, calling) = (state.session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default(), calling(&state));
@@ -2309,18 +2316,52 @@ impl AccountDriver {
     }
 
     fn tell_ring(&self, change: RingChange) {
-        if let RingChange::Stopped { token, why } = change {
-            self.tell(vec![AccountEvent::RingStopped { token, why }]);
-        }
+        let wake = calls_changed(&mut self.state(), [change]);
+        self.tell(wake.into_iter().collect());
     }
 
-    /// The call in `token` was answered, declined or dismissed here: it stops ringing. Whether it rang.
-    pub fn stop_ringing(&self, token: &str) -> bool {
-        self.state().rings.stop(token)
+    /// Decline (a person's call) or Dismiss (a group's), in its notification, dialog or panel: the call stops ringing
+    /// here, and only here (Talk has no state for it). Whether it rang. What shows it goes at the platform's next take.
+    pub fn decline_call(&self, token: &str) -> bool {
+        let (rang, wake) = {
+            let mut state = self.state();
+            let rang = state.rings.stop(token);
+            (rang, calls_changed(&mut state, []))
+        };
+        self.tell(wake.into_iter().collect());
+        rang
     }
 
-    /// The missed call of a call that rang out is done with (joined here, or opened from its notification): its
-    /// end posts nothing.
+    /// Starts, joins or answers the call in `token` (`before_joining`: the sheet before joining comes first): this
+    /// client's call ([`CallControls::start`]), its ring answered and a missed call one could join done with, so
+    /// what shows them goes at the platform's next take ([`CallEffect::MissedJoined`]).
+    pub fn start_call(&self, token: &str, before_joining: bool) -> crate::calls::Start {
+        let (start, wake) = {
+            let mut state = self.state();
+            let missed = state.rings.missed_goes_on(token);
+            state.rings.forget_missed(token);
+            state.rings.stop(token);
+            let start = state.calls.start(token, before_joining);
+            let effects = missed.then(|| CallEffect::MissedJoined { token: token.to_string() });
+            (start, state.calls_feed.changed(effects).then_some(AccountEvent::Calls))
+        };
+        self.tell(wake.into_iter().collect());
+        start
+    }
+
+    /// What changed of the calls' state since the last take ([`AccountEvent::Calls`]): rings stopped, missed calls to
+    /// post, replace or take away, and rings started, each with whether it rings aloud (the person's choice and the
+    /// account's status, read now) and whether it waits behind this client's call.
+    pub fn take_calls(&self) -> CallsChanges {
+        let alerting = self.inner.platform.alerting();
+        let mut state = self.state();
+        let (status, calling) = (state.own_status, calling(&state));
+        let State { calls_feed, rings, .. } = &mut *state;
+        calls_feed.take(rings, |conversation| (alerting.rings(status, conversation.is_important), calling.as_deref().is_some_and(|calling| calling != conversation.token)))
+    }
+
+    /// The missed call of a call that rang out is done with (opened from its notification, which the desktop takes
+    /// away): its end posts nothing.
     pub fn forget_missed(&self, token: &str) {
         self.state().rings.forget_missed(token);
     }
@@ -2897,17 +2938,19 @@ mod tests {
         log.lock().unwrap().clear();
         answered(vec![call_conversation("mine", true, Some(ring_message(2, "call_joined", "ben"))), call_conversation("ben", true, Some(ring_message(1, "call_started", "ben")))]);
         let deadline = Instant::now() + Duration::from_secs(5);
-        while !log.lock().unwrap().iter().any(|line| line == "event Ring") && Instant::now() < deadline {
+        while !log.lock().unwrap().iter().any(|line| line == "event Calls") && Instant::now() < deadline {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         settle().await;
         let log = log.lock().unwrap().clone();
         let at = |what: &str| log.iter().position(|line| line == what).unwrap_or_else(|| panic!("no {what} in {log:?}"));
-        assert!(at("GET /ocs/v2.php/apps/spreed/api/v4/call/ben/notification-state") < at("event Ring"), "asked at once, before it rings: {log:?}");
-        assert_eq!(log.iter().filter(|line| *line == "event Ring").count(), 1, "ann's own call does not ring: {log:?}");
+        assert!(at("GET /ocs/v2.php/apps/spreed/api/v4/call/ben/notification-state") < at("event Calls"), "asked at once, before it rings: {log:?}");
+        assert_eq!(log.iter().filter(|line| *line == "event Calls").count(), 1, "one wake until the app takes: {log:?}");
         assert!(log.contains(&"GET /ocs/v2.php/apps/spreed/api/v1/chat/mine".to_string()), "the chat read for who started it");
-        assert!(!log[..at("event Ring")].contains(&"GET /ocs/v2.php/apps/spreed/api/v1/chat/ben".to_string()), "the list said who started it (the wait on its chat follows the ring)");
-        assert_eq!(driver.ringing(), ["ben"]);
+        assert!(!log[..at("event Calls")].contains(&"GET /ocs/v2.php/apps/spreed/api/v1/chat/ben".to_string()), "the list said who started it (the wait on its chat follows the ring)");
+        assert_eq!(driver.ringing(), ["ben"], "ann's own call does not ring");
+        let taken = driver.take_calls();
+        assert_eq!(taken.started.iter().map(|ring| ring.token.as_str()).collect::<Vec<_>>(), ["ben"]);
         driver.sign_out();
     }
 
@@ -2946,7 +2989,7 @@ mod tests {
         listed(&driver, vec![call_conversation("ben", true, Some(ring_message(1, "call_started", "ben")))]);
         settle().await;
         assert!(!log.lock().unwrap().iter().any(|line| line.starts_with("GET /ocs/v2.php/apps/spreed/api/v4/call/ben")), "the list rings nothing here");
-        let rang = || log.lock().unwrap().iter().any(|line| line == "event Ring");
+        let rang = || log.lock().unwrap().iter().any(|line| line == "event Calls");
         driver.fetch_notifications();
         let deadline = Instant::now() + Duration::from_secs(5);
         while !rang() && Instant::now() < deadline {
@@ -2954,11 +2997,14 @@ mod tests {
         }
         assert!(rang(), "the call notification rings: {:?}", log.lock().unwrap());
         assert_eq!(driver.ringing(), ["ben"]);
+        assert_eq!(driver.take_calls().started.len(), 1);
+        log.lock().unwrap().clear();
         GONE.store(true, std::sync::atomic::Ordering::Relaxed);
         driver.fetch_notifications();
         settle().await;
-        assert!(log.lock().unwrap().iter().any(|line| line == "event RingStopped"), "gone from the server: answered elsewhere");
+        assert!(rang(), "gone from the server: answered elsewhere");
         assert!(driver.ringing().is_empty());
+        assert_eq!(driver.take_calls().stopped, ["ben"]);
         driver.sign_out();
     }
 

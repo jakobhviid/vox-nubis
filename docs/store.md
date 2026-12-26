@@ -1290,6 +1290,17 @@ user, as the analysis did.
     call started more than two seconds later. A call notification of a conversation the list lacks fetches it alone
     first (`AccountDriver::ring_unlisted`). The server's notification says the call's calls ring, so a list older than
     it does not hold it back as calls off.
+  - *The apps draw the calls' state as a wake and a take* (`store::calls::CallsFeed`, D7), not as `CallsState` in a
+    snapshot: `AccountEvent::Calls` (one outstanding), then `AccountDriver::take_calls` gives the rings stopped, the
+    missed-call effects in their order (`CallEffect`: post, post again without Join as its call ends, take away as it
+    is joined here) and the rings started, each ring numbered so one stopped and started again between two takes is
+    both. Whether a ring sounds and whether it waits behind this client's call are read at the take. The bridge's
+    `Ringing` and `RingEnded` and the core's `Ring`, `RingStopped` and `CallOver` events went with the apps' own
+    withdrawals (`CallModel.begin`'s, the panel's, the menu bar item's, Linux's `start_call` and `dismiss_call`):
+    Decline is `decline_call`, and starting or answering is `start_call`, which ends the ring and the missed call in
+    the store. The Mac leaves a missed call as it was when its call ends (its `MissedOver` is dropped in the bridge),
+    as before. Linux's `sounds` keeps the rings it drew, which the incoming call dialog closes with: what was drawn,
+    not a second answer to whether it rings, which the tray and `summary` read from the store.
 
 ### Stage 5: targeted refresh on every event
 

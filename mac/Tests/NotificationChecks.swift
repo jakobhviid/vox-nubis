@@ -69,7 +69,7 @@ struct NotificationChecks {
                "no sender, no intent")
 
         // A ring, and a missed call in the Mac's clock.
-        let ring = NotificationContent.ringing(RingingCall(token: "abc", title: "Bob is calling", body: nil, audible: false, important: false, answer: "Answer", answerWithVideo: "Answer with Video", decline: "Decline"))
+        let ring = NotificationContent.ringing(RingingCall(token: "abc", title: "Bob is calling", body: nil, audible: false, important: false, answer: "Answer", answerWithVideo: "Answer with Video", decline: "Decline", waiting: false))
         expect(ring.interruptionLevel == .timeSensitive && ring.sound == nil && ring.categoryIdentifier == "ringing", "a ring is time-sensitive, silent when not audible")
         let call = MissedCall(token: "abc", title: "Missed call from Bob", caller: "Bob", group: false, rangAt: 1_800_000_000, goesOn: false)
         let missed = NotificationContent.missed(call)
@@ -94,7 +94,9 @@ struct NotificationChecks {
         } catch {
             expect(false, "a reply while signed out: \(error)")
         }
-        expect(!account.stopRinging(token: "abc"), "nothing rang")
+        expect(!account.declineCall(token: "abc"), "nothing rang")
+        let take = account.takeCalls()
+        expect(take.stopped.isEmpty && take.missed.isEmpty && take.started.isEmpty, "signed out, no calls to draw")
         account.forgetMissed(token: "abc")
         account.setFocused(focused: true)
 

@@ -114,7 +114,7 @@ impl Account {
             .driver
             .calls(|controls| controls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string()))
             .and_then(|token| list.get(&token).map(|conversation| BackgroundCall { name: conversation.display_name.clone(), token }));
-        let mut view = BackgroundView::from(self.driver.summary(ringing.is_some()));
+        let mut view = BackgroundView::from(self.driver.summary());
         view.ringing = ringing;
         view.call = call;
         view

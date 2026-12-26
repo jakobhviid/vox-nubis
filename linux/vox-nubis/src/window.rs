@@ -17,10 +17,10 @@ use vox_core::calls::{Buttons, Generation, LeaveFailure, Start};
 use vox_core::conversations::SortOrder;
 use vox_core::list_filter::{ListFilter, Show};
 use vox_core::driver::{AccountDriver, AccountEvent, Acted};
+use vox_core::store::calls::CallEffect;
 use vox_core::store::{Action as StoreAction, ConversationKey, Gesture, Origin};
 use vox_core::failure::{self, Action};
 use vox_core::product;
-use vox_core::store::calls::RingEnd;
 use vox_core::talk_api::conversations::{Conversation, ConversationType};
 use vox_core::talk_api::{Client, Credentials};
 use vox_linux::store::Store;
@@ -909,18 +909,10 @@ impl Window {
     /// whether the sheet before joining comes first (`vox_core::call_basics::shows_sheet`).
     pub fn start_call(self: &Rc<Self>, session: Session, conversation: Conversation, video: bool, entry: vox_core::call_basics::Entry) {
         let token = conversation.token.clone();
-        // A call that rang out here and is joined now is no longer missed: its notification goes.
-        let missed = self.driver.missed_goes_on(&token);
-        self.driver.forget_missed(&token);
-        self.stop_ringing(&token);
-        if let Some(app) = self.window.application() {
-            crate::ring_notification::withdraw(&app, &token);
-            if missed {
-                app.withdraw_notification(&missed_call_id(&token));
-            }
-        }
+        // Its ring is answered, and a call that rang out here and is joined now is no longer missed: what shows them
+        // goes at the store's next take (`draw_calls`).
         let sheet = vox_core::call_basics::shows_sheet(entry, crate::call_window::needs_consent(&session, &conversation));
-        let start = self.driver.calls(|controls| controls.start(&token, sheet));
+        let start = self.driver.start_call(&token, sheet);
         match start {
             Start::Present(_) => {
                 let window = self.call.borrow().clone();
@@ -991,18 +983,14 @@ impl Window {
         }
     }
 
-    /// Stops the ring of a conversation's call here (answered, declined, dismissed): its sound, and in the driver.
-    fn stop_ringing(&self, token: &str) {
-        self.driver.stop_ringing(token);
-        let _ = crate::sounds::stop_ringing(token);
-    }
-
-    /// Dismisses an incoming call (its notification's or its dialog's Dismiss): that call stops ringing and its
-    /// notification goes; other calls ring on.
+    /// Dismisses an incoming call (its notification's or its dialog's Dismiss): that call stops ringing here, and its
+    /// sound, dialog and notification go at the store's next take (`draw_calls`); other calls ring on. A call that
+    /// rang out already stays missed. A notification of a ring that is over goes at once.
     pub fn dismiss_call(&self, token: &str) {
-        self.stop_ringing(token);
-        if let Some(app) = self.window.application() {
-            crate::ring_notification::withdraw(&app, token);
+        if !self.driver.decline_call(token) {
+            if let Some(app) = self.window.application() {
+                crate::ring_notification::withdraw(&app, token);
+            }
         }
     }
 
@@ -1504,7 +1492,7 @@ impl Window {
     pub fn tray_view(&self) -> vox_linux::tray::View {
         let settings = self.store.settings();
         let list = self.driver.list();
-        let ringing_tokens = crate::sounds::ringing();
+        let ringing_tokens = self.driver.ringing();
         let ringing = list.all().find(|conversation| ringing_tokens.contains(&conversation.token)).map(|conversation| {
             let announcement = vox_core::calls::announce(conversation);
             let (answer, _, decline) = announcement.buttons();
@@ -1516,7 +1504,7 @@ impl Window {
             .and_then(|token| list.get(&token).map(|conversation| conversation.display_name.clone()));
         let call_muted = call.is_some() && self.call.borrow().as_ref().is_some_and(|window| window.is_muted());
         let status = self.driver.own_status().and_then(vox_core::statuses::key).unwrap_or_default();
-        let summary = self.driver.summary(ringing.is_some());
+        let summary = self.driver.summary();
         vox_linux::tray::View {
             signed_in: self.session().map(|session| session.account.display_name),
             status: status.into(),
@@ -2118,33 +2106,7 @@ impl Window {
             AccountEvent::SignedOutByServer => self.show_signed_out_by_server(),
             AccountEvent::Post(posting) => self.post_notifications(posting),
             AccountEvent::Withdraw(ids) => self.withdraw_notifications(&ids),
-            AccountEvent::Ring { conversation, audible } => self.ring(&conversation, audible),
-            // A missed call that could be joined, as it rang out, is told again without Join, in its place. Not on
-            // KDE Plasma, which has no quiet way to: a notification replaced at normal urgency pops up again, and a
-            // low one is kept neither as a popup nor in the history. There it stays as it was, and its Join says the
-            // call has ended (`join-missed-call`).
-            AccountEvent::CallOver { token, missed } => {
-                if let Some(app) = self.window.application() {
-                    crate::ring_notification::withdraw(&app, &token);
-                    if let Some(missed) = missed.filter(|_| !util::on_plasma()) {
-                        missed_call(&app, &token, &missed, MissedCall::OverSince);
-                    }
-                }
-            }
-            // Stopping the ring closes the incoming call dialog (`sounds::when_stopped`). A call missed is told as
-            // missed; one that rang out too, with Join while it goes on; one answered or declined on another device
-            // takes its notification away.
-            AccountEvent::RingStopped { token, why } => {
-                if crate::sounds::stop_ringing(&token) {
-                    if let Some(app) = self.window.application() {
-                        match why {
-                            RingEnd::Missed(missed) => missed_call(&app, &token, &missed, MissedCall::Over),
-                            RingEnd::RangOut(missed) => missed_call(&app, &token, &missed, MissedCall::GoesOn),
-                            RingEnd::Elsewhere => crate::ring_notification::withdraw(&app, &token),
-                        }
-                    }
-                }
-            }
+            AccountEvent::Calls => self.draw_calls(),
             AccountEvent::OwnStatus { status, message, offered, .. } => self.own_status_changed(status, message.as_deref(), offered),
             AccountEvent::LeaveAnswered { notice, .. } => self.leave_told(notice),
             AccountEvent::UnarchiveDefaultGiven => self.unarchive_default_toast(),
@@ -2330,7 +2292,44 @@ impl Window {
         }
     }
 
-    /// A call rings (`vox_core::ringing`): a notification with Join naming who started it, and the ring while it
+    /// What changed of the calls ringing here since the last take (`vox_core::store::calls`), drawn in its order:
+    /// rings that stopped lose their sound, dialog (`sounds::when_stopped`) and notification; missed calls are told
+    /// (one that rang out with Join while it goes on), told again without Join once that call ends, or taken away when
+    /// it is joined here; rings that started ring.
+    fn draw_calls(self: &Rc<Self>) {
+        let changes = self.driver.take_calls();
+        let app = self.window.application();
+        for token in &changes.stopped {
+            crate::sounds::stop_ringing(token);
+            if let Some(app) = &app {
+                crate::ring_notification::withdraw(app, token);
+            }
+        }
+        if let Some(app) = &app {
+            for effect in &changes.effects {
+                match effect {
+                    CallEffect::Missed { token, missed, goes_on: false } => missed_call(app, token, missed, MissedCall::Over),
+                    CallEffect::Missed { token, missed, goes_on: true } => missed_call(app, token, missed, MissedCall::GoesOn),
+                    // Told again without Join, in its place. Not on KDE Plasma, which has no quiet way to: a
+                    // notification replaced at normal urgency pops up again, and a low one is kept neither as a popup
+                    // nor in the history. There it stays as it was, and its Join says the call has ended
+                    // (`join-missed-call`).
+                    CallEffect::MissedOver { token, missed } => {
+                        if !util::on_plasma() {
+                            missed_call(app, token, missed, MissedCall::OverSince);
+                        }
+                    }
+                    CallEffect::MissedJoined { token } => app.withdraw_notification(&missed_call_id(token)),
+                }
+            }
+        }
+        for ring in &changes.started {
+            self.ring(&ring.conversation, ring.audible);
+        }
+        self.update_tray();
+    }
+
+    /// A call rings (`vox_core::store::calls`): a notification with Join naming who started it, and the ring while it
     /// lasts. While Vox Nubis has the focus, the window's own dialog in the notification's place
     /// (`incoming_call`).
     fn ring(self: &Rc<Self>, conversation: &Conversation, audible: bool) {
@@ -3440,7 +3439,7 @@ enum MissedCall {
     /// It rang out, and the call goes on: Join joins it.
     GoesOn,
     /// It rang out, and the call has ended since: the same notification without Join, in its place, and quietly (low
-    /// priority: no banner again). Not on KDE Plasma (`AccountEvent::CallOver`).
+    /// priority: no banner again). Not on KDE Plasma (`Window::draw_calls`).
     OverSince,
 }
 

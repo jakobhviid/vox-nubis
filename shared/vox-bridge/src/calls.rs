@@ -93,8 +93,6 @@ pub struct CallPlan {
     pub join_label: String,
     /// The sheet's line about the recording, where the server asks for consent.
     pub recording_line: Option<String>,
-    /// The call rang out here unanswered and went on: its missed call's notification goes.
-    pub missed_goes: bool,
     /// The emoji the server takes as reactions in a call, in its order (`call_basics::reactions`).
     pub reactions: Vec<String>,
     /// The server offers live transcription: the call window's switch shows (`call_basics::live_transcription`).
@@ -1373,9 +1371,6 @@ impl Account {
     /// missed call that goes on is done with. None when the conversation is not in the list or not connected.
     pub fn begin_call(&self, token: String, entry: CallEntry) -> Option<CallPlan> {
         let (Some(session), Some(conversation)) = (self.driver.session(), self.driver.conversation(&token)) else { return None };
-        let missed_goes = self.driver.missed_goes_on(&token);
-        self.driver.forget_missed(&token);
-        self.driver.stop_ringing(&token);
         let consent = core_calls::needs_consent(&session.talk(), &conversation);
         let sheet = call_basics::shows_sheet(entry.into(), consent);
         let plan = |generation, present| CallPlan {
@@ -1386,11 +1381,10 @@ impl Account {
             name: conversation.display_name.clone(),
             join_label: call_basics::join_label(consent).to_string(),
             recording_line: consent.then(|| tr(call_basics::RECORDING_LINE).to_string()),
-            missed_goes,
             reactions: call_basics::reactions(&session.talk().config),
             live_transcription: call_basics::live_transcription(&session.talk().config),
         };
-        match self.driver.calls(|controls| controls.start(&token, sheet)) {
+        match self.driver.start_call(&token, sheet) {
             Start::Present(generation) => Some(plan(generation, true)),
             Start::Begin { generation, replaces } => {
                 if let Some((_, replaced, phase)) = replaces {

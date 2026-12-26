@@ -25,7 +25,6 @@ use vox_core::driver::{AccountDriver, AccountEvent as CoreEvent, AccountPlatform
 use vox_core::files::{AccountFiles, Paths};
 use vox_core::notifications::Alerting;
 use vox_core::product;
-use vox_core::store::calls::RingEnd;
 use vox_core::sounds::SoundChoice;
 
 use crate::{cancellable, runtime, BridgeError, Cancel, PLATFORM};
@@ -329,11 +328,9 @@ pub enum AccountEvent {
     Notify { notifications: Vec<crate::notifications::PostedNotification> },
     /// Notifications to take off the screen, by the server's ids: read here or elsewhere, or dismissed elsewhere.
     Withdraw { ids: Vec<i64> },
-    /// A call rings in a conversation: announced until it stops (`RingEnded`).
-    Ringing { call: crate::notifications::RingingCall },
-    /// The call in `token` stopped ringing here, or is over: its announcement goes. `missed`: nobody answered it here,
-    /// a missed call to post.
-    RingEnded { token: String, missed: Option<crate::notifications::MissedCall> },
+    /// The calls ringing here or their missed calls changed: take what changed ([`Account::take_calls`]) and draw it.
+    /// One is outstanding until the take.
+    Calls,
     /// About this client's call, once: a leave the server did not confirm, tried again by itself (`crate::calls`).
     CallNotice { text: String },
     /// Vox Nubis's default for Talk's Unarchive on New Messages, All Messages, was just given on the account as its
@@ -462,8 +459,6 @@ impl AccountPlatform for Platform {
         match &event {
             CoreEvent::Post(posting) => log::info!("notifications: {} to post, sound {}", posting.posted.len(), posting.sound),
             CoreEvent::Withdraw(ids) => log::info!("notifications: {} to withdraw", ids.len()),
-            CoreEvent::Ring { audible, .. } => log::info!("a call rings, aloud {audible}"),
-            CoreEvent::RingStopped { why, .. } => log::info!("a ring stopped: {why:?}"),
             _ => {}
         }
         let event = match event {
@@ -503,18 +498,7 @@ impl AccountPlatform for Platform {
                 None => return,
             },
             CoreEvent::Withdraw(ids) => AccountEvent::Withdraw { ids },
-            CoreEvent::Ring { conversation, audible } => AccountEvent::ringing(&conversation, audible),
-            CoreEvent::RingStopped { token, why } => {
-                let missed = match &why {
-                    RingEnd::Missed(missed) => Some(crate::notifications::MissedCall::of(token.clone(), missed, false)),
-                    RingEnd::RangOut(missed) => Some(crate::notifications::MissedCall::of(token.clone(), missed, true)),
-                    RingEnd::Elsewhere => None,
-                };
-                AccountEvent::RingEnded { token, missed }
-            }
-            // A call that rang out and went on is over: its missed call stays as it was (Call Back starts a call
-            // where Join joined one), and only an announcement left goes.
-            CoreEvent::CallOver { token, .. } => AccountEvent::RingEnded { token, missed: None },
+            CoreEvent::Calls => AccountEvent::Calls,
             // A leave told again at a refresh: the person hears of a failure once.
             CoreEvent::LeaveAnswered { notice, .. } => match notice {
                 Some(notice) => AccountEvent::CallNotice { text: notice.to_string() },

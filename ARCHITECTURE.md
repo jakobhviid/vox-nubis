@@ -259,7 +259,7 @@ driver only runs them.
   (`ringing::call_start`, no older than the call), and asks `notification-state` at once, both at the same time and
   3 s at most each, before it tells the ring. That also names the caller however the list came (Talk's "started a
   call" is the last message only until someone joins or writes), and the missed call keeps the name. A call held
-  back is known to the ringer, so its end is never a missed call: an own call hung up unanswered gives `call_tried`
+  back is known to the store's rings, so its end is never a missed call: an own call hung up unanswered gives `call_tried`
   and `notification-state` 201, which would otherwise read as missed. The starter decides from the chat and not from
   `notification-state`, which says ring (200) to a starter who left their own call, and ring to a silent call.
   Reading the participants in the call instead would name who is in it, not who started it.
@@ -289,7 +289,17 @@ driver only runs them.
     sign-in for its lifetime, which would have to go where the credential is kept, a bridge change for the Mac.
 - **What stays the platform's:** how a notification, a ring, the banner and a status look and sound; the sounds
   themselves; the network's state; where the credential is kept; the windows. A ring's sound and the notification
-  that shows it are Linux's (`sounds`, `gio::Notification`); when it starts and stops is the driver's.
+  that shows it are Linux's (`sounds`, `gio::Notification`); when it starts and stops is the store's.
+- **The apps draw the rings from the store** (`store::calls::CallsFeed`, docs/store.md, D7): a ring's start or end,
+  however it comes (the server, a Decline, a call started here, ringing out, a sign-out), wakes the app once with
+  `AccountEvent::Calls`, and the app takes what changed since its last take (`AccountDriver::take_calls`, the
+  bridge's `Account::take_calls`): the rings that stopped, whose panel, dialog, notification and sound go; the missed
+  calls to post, to post again without Join as their call ends (Linux, not on KDE Plasma) or to take away as their
+  call is joined here; and the rings that started, each with whether it sounds and whether it waits behind this
+  client's call. A ring stopped and started again between two takes is both. So no app stops a ring itself:
+  Decline is `decline_call`, and starting or answering a call is `start_call`, which also ends its ring and its
+  missed call; what shows them goes at the take. Linux's `sounds` keeps the rings it drew, for the dialog to close
+  with them.
 - **One driver per account,** made once and kept: signing in connects it, signing out stops its loops (each sign-in
   has a number, and every loop and late answer of an earlier one ends). A sign-in the server ended (a 401) takes the
   list with it, as Sign Out does, so the next sign-in, perhaps another account's, never shows the old rows before
@@ -3119,7 +3129,7 @@ windows and does what the design says with them:
 - **What counts is the store's** (`vox_core::store::summary`, `AccountDriver::summary`, from the list as it shows):
   the conversations whose unread messages alert, as Linux's top bar icon marks them, give the Dock's badge and the
   menu bar item's dot and New Messages item, read again with each list update. So do the call's badges and rows:
-  `Account.background` reads the driver's ringer (the first
+  `Account.background` reads the store's rings (the first
   ringing conversation in the list, with its announcement's words) and its call controls (the call this client is in
   or joining), as Linux's `tray_view` does, and Swift reads it again as a ring starts and ends and as the call's stage
   changes. The menu's words come from the core too.

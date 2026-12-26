@@ -1134,7 +1134,7 @@ With one account nothing of this shows.
   stopped (`requestUserAttention(.criticalRequest)`) while another app is in front. A call this client is in shows on
   the menu bar item and in its menu, not on the Dock icon: the Dock's one badge is the count, which the system's
   Badges switch governs, and the call has its windows. The ring and the call in the menu bar item are the core's
-  (`Account.background`: its ringer, its call controls), read again as a ring starts and stops and as the call's
+  (`Account.background`: the store's rings, its call controls), read again as a ring starts and stops and as the call's
   state changes; the rows' words are the core's too (the announcement's buttons, `background::call_line` with
   `mini_call::length`).
 - **Open at Login** registers the app with `SMAppService` (macOS 13 and later), shown in System Settings, Login Items,
@@ -1170,7 +1170,7 @@ conversation, a sensitive conversation's without its text.
 - **A missed call** is a notification of its own ("Missed call from Bob Smith", "At 14:05") with Call Back.
 
 **What the build does** (`Notifier`, `NotificationContent`; the core's `vox_core::notifications`, `store::calls` and
-`replying` through the bridge's `AccountEvent::Notify`, `Withdraw`, `Ringing` and `RingEnded`):
+`replying` through the bridge's `AccountEvent::Notify`, `Withdraw` and `Calls`, whose changes `Account::take_calls` gives):
 - **Without the Communication Notifications entitlement** (a Dev build), `usernoted` turns the content type back to
   default: no sender picture, but the banner still has the sender as its title and a group's name under it, and the
   body is what was said, without "Bob: " (the core's `said`).

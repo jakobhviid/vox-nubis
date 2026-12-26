@@ -7,7 +7,8 @@ import VoxCore
 /// Notifications (docs/mac-design.md, "Notifications"; ROADMAP.md, M3, step 11) through `UNUserNotificationCenter`,
 /// with the core's rules, Linux's own: what alerts and when, its words, an important conversation's urgency, whether
 /// the sound plays, what is withdrawn (read here or elsewhere), which calls ring and when they are missed. This posts
-/// what the bridge tells (`AccountEvent.notify`, `.withdraw`, `.ringing`, `.ringEnded`) and answers the actions: Reply
+/// what the bridge tells (`AccountEvent.notify`, `.withdraw`, and `.calls` with what changed of the calls since the last
+/// take, `Account.takeCalls`) and answers the actions: Reply
 /// through the core's outbox, Mark as Read through the core, Call Back and a click opening the conversation, at the
 /// message. macOS is asked once, at the first connection, with the badge (`Background.askToNotify`).
 @MainActor
@@ -135,18 +136,26 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         Task { await add(NotificationContent.identifier(ringing: call.token), content, what: "a ring") }
     }
 
-    /// The ring's notification goes (answered or declined in the panel).
-    func withdrawRing(_ token: String) {
-        center.removeDeliveredNotifications(withIdentifiers: [NotificationContent.identifier(ringing: token)])
-    }
-
-    /// The call in `token` stopped ringing or is over: its ring goes; a call nobody answered here is a missed call.
-    func ringEnded(_ token: String, missed: MissedCall?) {
-        IncomingCallPanel.shared.hide(token)
-        let ringing = NotificationContent.identifier(ringing: token)
-        center.removeDeliveredNotifications(withIdentifiers: [ringing])
-        guard let missed else { return }
-        Task { await add(NotificationContent.identifier(missed: token), NotificationContent.missed(missed), what: "a missed call's") }
+    /// What changed of the calls since the last take (the store's calls state, `Account.takeCalls`), in its order:
+    /// rings that stopped (answered here or elsewhere, declined, rung out, over) lose their panel, ringtone and
+    /// notification; a call nobody answered here is a missed call, and one that rang out and is joined here after all
+    /// loses its missed call; rings that started ring.
+    func draw(_ take: CallsTake) {
+        for token in take.stopped {
+            IncomingCallPanel.shared.hide(token)
+            center.removeDeliveredNotifications(withIdentifiers: [NotificationContent.identifier(ringing: token)])
+        }
+        for effect in take.missed {
+            switch effect {
+            case .post(let call):
+                Task { await add(NotificationContent.identifier(missed: call.token), NotificationContent.missed(call), what: "a missed call's") }
+            case .joined(let token):
+                center.removeDeliveredNotifications(withIdentifiers: [NotificationContent.identifier(missed: token)])
+            }
+        }
+        for call in take.started {
+            ring(call)
+        }
     }
 
     /// Signed out: nothing of the account stays on screen.
@@ -210,15 +219,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             await whenConnected()
             AppModel.shared.account.list.markRead(token)
         case NotificationContent.Action.decline:
-            IncomingCallPanel.shared.hide(token)
-            let rang = account.account.stopRinging(token: token)
+            // What shows the ring goes at the store's next take (`draw`).
+            let rang = account.account.declineCall(token: token)
             Log.app.info("notifications: the ring stopped here, it rang \(rang, privacy: .public)")
-            Background.shared.refresh()
         case NotificationContent.Action.answer, NotificationContent.Action.answerWithVideo:
             // Joined at once, as the caller waits: no sheet before joining (unless the recording's consent is asked).
             await whenConnected()
-            center.removeDeliveredNotifications(withIdentifiers: [NotificationContent.identifier(ringing: token)])
-            IncomingCallPanel.shared.hide(token)
             CallModel.shared.begin(token, entry: .answer, video: action == NotificationContent.Action.answerWithVideo)
         case NotificationContent.Action.callBack:
             account.account.forgetMissed(token: token)

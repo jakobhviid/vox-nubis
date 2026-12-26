@@ -716,7 +716,7 @@ async fn an_archive_offline_shows_at_once_and_goes_when_the_server_answers() {
 async fn the_summary_counts_the_list_as_it_shows() {
     let replay = Replay::new(&["a", "b", "c"]).await;
     replay.run(&Step::List).await;
-    let counted = || replay.driver.summary(false).unread_conversations;
+    let counted = || replay.driver.summary().unread_conversations;
     assert_eq!(counted(), 3, "each has a message on every-message notifications");
     replay.world.lock().unwrap().unreachable = true;
     let up_to = replay.world.lock().unwrap().conversations["a"]["lastMessage"]["id"].as_i64().unwrap();
@@ -728,10 +728,19 @@ async fn the_summary_counts_the_list_as_it_shows() {
     replay.world.lock().unwrap().unreachable = false;
     replay.world.lock().unwrap().conversations.get_mut("b").unwrap()["notificationLevel"] = 3.into();
     replay.run(&Step::List).await;
-    let summary = replay.driver.summary(false);
+    let summary = replay.driver.summary();
     assert_eq!((summary.unread_conversations, summary.first_unread.as_deref()), (1, Some("c")), "b muted elsewhere");
     assert_eq!(summary.badge, crate::store::summary::Badge::Unread);
-    assert_eq!(replay.driver.summary(true).badge, crate::store::summary::Badge::Ringing);
+    // A call rings, from its call notification: the badge is the ring's, from the store's rings.
+    replay.run(&Step::Notifications).await;
+    replay.run(&Step::Server(Change::Call { token: "c".into(), on: true })).await;
+    replay.run(&Step::List).await;
+    replay.run(&Step::Notifications).await;
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while replay.driver.ringing().is_empty() && std::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(replay.driver.summary().badge, crate::store::summary::Badge::Ringing);
     replay.driver.sign_out();
 }
 

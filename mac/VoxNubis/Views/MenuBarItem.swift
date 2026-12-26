@@ -95,18 +95,14 @@ private struct MenuBarMenu: View {
     /// Answers the ringing call, as the incoming call panel's Answer does: the call's window opens with it.
     private func answer(_ token: String, video: Bool) {
         Log.app.info("notifications: answered from the menu bar item, video \(video, privacy: .public)")
-        IncomingCallPanel.shared.hide(token)
-        Notifier.shared.withdrawRing(token)
         CallModel.shared.begin(token, entry: .answer, video: video)
     }
 
-    /// Stops the ring here, as the incoming call panel's Decline does.
+    /// Stops the ring here, as the incoming call panel's Decline does: the panel and the notification go at the
+    /// store's next take (`Notifier.draw`).
     private func decline(_ token: String) {
-        IncomingCallPanel.shared.hide(token)
-        Notifier.shared.withdrawRing(token)
-        let rang = model.account.account.stopRinging(token: token)
+        let rang = model.account.account.declineCall(token: token)
         Log.app.info("notifications: declined from the menu bar item, it rang \(rang, privacy: .public)")
-        Background.shared.refresh()
     }
 
     /// Opens a conversation in the main window, or brings forward the window of its own it is open in.

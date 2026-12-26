@@ -8,8 +8,8 @@ import VoxCore
 /// with words under them, Decline (red), Answer with Video and Answer (green); for a group's call Dismiss, Join with
 /// Video and Join. It shows on every Space and over full-screen apps, and never takes the keyboard as it appears (a
 /// non-activating panel), so a Return typed in another app never answers; once clicked, Return answers and Escape
-/// declines. VoiceOver announces it at high priority. It goes when the call stops ringing (the core's ring, through
-/// `Notifier.ringEnded`), and rings with the chosen ringtone (`Ringer`) while the call is audible, never during a call.
+/// declines. VoiceOver announces it at high priority. It goes when the call stops ringing (the store's calls state,
+/// through `Notifier.draw`), and rings with the chosen ringtone (`Ringer`) while the call is audible, never during a call.
 @MainActor
 final class IncomingCallPanel {
     static let shared = IncomingCallPanel()
@@ -48,17 +48,15 @@ final class IncomingCallPanel {
         guard let token else { return }
         Log.app.info("notifications: answered in the panel, video \(video, privacy: .public)")
         hide()
-        Notifier.shared.withdrawRing(token)
         CallModel.shared.begin(token, entry: .answer, video: video)
     }
 
     func decline() {
         guard let token else { return }
         hide()
-        Notifier.shared.withdrawRing(token)
-        let rang = AppModel.shared.account.account.stopRinging(token: token)
+        // Its notification goes at the store's next take (`Notifier.draw`).
+        let rang = AppModel.shared.account.account.declineCall(token: token)
         Log.app.info("notifications: declined in the panel, it rang \(rang, privacy: .public)")
-        Background.shared.refresh()
     }
 
     private func make() -> NSPanel {

@@ -39,7 +39,8 @@ fn stack_buttons(buttons: &gtk::Box, join: &gtk::Button, dismiss: &gtk::Button, 
 }
 
 /// Shows the dialog for `conversation`'s call over `parent`, while it rings; whether it shows. Nothing when another
-/// call's dialog shows already, or this call no longer rings.
+/// call's dialog shows already, or this call no longer rings as the window drew it from the store (`sounds::ring`),
+/// whose stop closes the dialog.
 pub fn show(window: &Rc<Window>, conversation: &Conversation, parent: &gtk::Window) -> bool {
     let token = conversation.token.clone();
     if SHOWN.with(|shown| shown.borrow().is_some()) || !crate::sounds::is_ringing(&token) {

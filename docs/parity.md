@@ -544,7 +544,9 @@ video, the Dock's bounce while ringing and the menu bar item's ring and call row
    the device: the server still rang the account's other devices. A file conversation's call is checked by the
    core's tests alone. Where the server has the notifications app, both ring from Talk's call notification
    (`store::calls`, the core's), which brings a moderator's Ring Again and stops a ring at once as the account joins
-   elsewhere.
+   elsewhere. Both draw the rings and missed calls from the store's take (`AccountEvent::Calls`), so neither stops a
+   ring itself, and a ring that stops by any path (Decline, a call started here, answered elsewhere) leaves the
+   screen. A missed call whose call ends is posted again without Join on Linux only; the Mac's stays as it was.
 15. The same feature in each platform's material: over video the controls float over the stage's foot, on Linux in a
    dark pill of GNOME's on-screen display (libadwaita's `.osd`, in both styles), on the Mac as its glass buttons; both
    hide by `vox_core::call_basics::controls_hide`, which also holds them while the pointer rests on them.
@@ -754,7 +756,7 @@ Both take what notifies from the core (`vox_core::notifications`).
    and the same menu: a ringing call with Answer (Join) and Decline (Dismiss), the Mac adding Answer with Video; the
    call this client is in with Mute, Show Call and Leave Call, its line on the Mac with the call's length ("Call:
    Design review · 12:04"); then Open Vox Nubis, New Messages in N Conversations, Status, Set Status Message…,
-   Settings… (Linux: Preferences…) and Quit. The ring and the call are the core's on both (its ringer, its call
+   Settings… (Linux: Preferences…) and Quit. The ring and the call are the core's on both (the store's rings, its call
    controls), the words its announcement's and `background::call_line`'s. The Mac's Dock icon bounces while a call
    rings with another app in front, and carries no call badge: its one badge is the count.
 3. The count of conversations whose unread messages alert, a breakout room's in its main conversation, the store's

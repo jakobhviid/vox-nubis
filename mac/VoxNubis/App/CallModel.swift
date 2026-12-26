@@ -2,7 +2,6 @@ import AppKit
 @preconcurrency import AVFoundation
 import Observation
 import SwiftUI
-import UserNotifications
 import VoxCore
 
 /// This client's call on the Mac (docs/mac-design.md, "Calls"; ROADMAP.md, M3, step 12): the core decides (which call
@@ -182,12 +181,8 @@ final class CallModel {
             Log.call.info("call: not begun, the conversation is not in the list or not connected")
             return
         }
-        if plan.missedGoes {
-            UNUserNotificationCenterBridge.withdrawMissed(token)
-        }
-        // Begun from the conversation or its call bar while it rings: the core stopped the ring without an end to
-        // tell, so its panel and its notification go here.
-        Notifier.shared.ringEnded(token, missed: nil)
+        // Its ring, and a missed call that went on, are done with: what shows them goes at the store's next take
+        // (`Notifier.draw`).
         if plan.present {
             showWindow()
             return
@@ -1015,13 +1010,6 @@ final class CallModel {
         func event(update: CallUpdate) {
             updates?.yield((generation, update))
         }
-    }
-}
-
-/// A missed call's notification withdrawn, where a call that rang out is joined after all.
-enum UNUserNotificationCenterBridge {
-    @MainActor static func withdrawMissed(_ token: String) {
-        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [NotificationContent.identifier(missed: token)])
     }
 }
 

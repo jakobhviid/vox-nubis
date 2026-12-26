@@ -12,7 +12,7 @@ use std::sync::{Arc, Weak};
 use vox_core::calls::Announcement;
 use vox_core::notifications::{self as core_notifications, Posting};
 use vox_core::replying::{self, Replied};
-use vox_core::store::calls::Missed;
+use vox_core::store::calls::{CallEffect, CallsChanges, Missed};
 use talk_api::conversations::Conversation as TalkConversation;
 
 use crate::account::{Account, AccountEvent};
@@ -71,8 +71,8 @@ impl PostedNotification {
     }
 }
 
-/// A call that rings here (`vox_core::ringing`): what its notification says and offers, and what the ringing panel
-/// will show.
+/// A call that rings here (`vox_core::store::calls`): what its notification says and offers, and what the ringing
+/// panel will show.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct RingingCall {
     pub token: String,
@@ -90,10 +90,12 @@ pub struct RingingCall {
     pub answer_with_video: String,
     /// The button that stops the ring here: Decline for a person's call, Dismiss for a group's.
     pub decline: String,
+    /// This client is in another call: it rings as call waiting.
+    pub waiting: bool,
 }
 
 impl RingingCall {
-    fn of(conversation: &TalkConversation, audible: bool) -> Self {
+    fn of(conversation: &TalkConversation, audible: bool, waiting: bool) -> Self {
         let announcement = vox_core::calls::announce(conversation);
         Self {
             token: conversation.token.clone(),
@@ -104,7 +106,44 @@ impl RingingCall {
             answer: announcement.buttons().0.to_string(),
             answer_with_video: announcement.buttons().1.to_string(),
             decline: announcement.buttons().2.to_string(),
+            waiting,
         }
+    }
+}
+
+/// What the Mac does with a missed call, in the order the store told it (`vox_core::store::calls::CallEffect`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum MissedEffect {
+    /// A missed call to post.
+    Post { call: MissedCall },
+    /// The call of a missed call that rang out was joined here: its notification goes.
+    Joined { token: String },
+}
+
+/// What changed of the calls ringing here since the last take ([`Account::take_calls`]), drawn in this order: the
+/// rings that stopped (their panel, notification and sound go), the missed calls, and the rings that started.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CallsTake {
+    pub stopped: Vec<String>,
+    pub missed: Vec<MissedEffect>,
+    pub started: Vec<RingingCall>,
+}
+
+impl CallsTake {
+    fn of(changes: CallsChanges) -> Self {
+        let missed = changes
+            .effects
+            .into_iter()
+            .filter_map(|effect| match effect {
+                CallEffect::Missed { token, missed, goes_on } => Some(MissedEffect::Post { call: MissedCall::of(token, &missed, goes_on) }),
+                CallEffect::MissedJoined { token } => Some(MissedEffect::Joined { token }),
+                // The Mac's missed call stays as it was when its call ends: Call Back starts a call where Join joined
+                // one (docs/parity.md).
+                CallEffect::MissedOver { .. } => None,
+            })
+            .collect();
+        let started = changes.started.iter().map(|ring| RingingCall::of(&ring.conversation, ring.audible, ring.waiting)).collect();
+        Self { stopped: changes.stopped, missed, started }
     }
 }
 
@@ -184,10 +223,6 @@ impl AccountEvent {
         let notifications = PostedNotification::of(posting);
         (!notifications.is_empty()).then_some(AccountEvent::Notify { notifications })
     }
-
-    pub(crate) fn ringing(conversation: &TalkConversation, audible: bool) -> Self {
-        AccountEvent::Ringing { call: RingingCall::of(conversation, audible) }
-    }
 }
 
 impl Account {
@@ -265,9 +300,15 @@ impl Account {
         }
     }
 
-    /// Decline (a person's call) or Dismiss (a group's) on the ring: it stops ringing here. True when it rang.
-    pub fn stop_ringing(&self, token: String) -> bool {
-        self.driver.stop_ringing(&token)
+    /// What changed of the calls ringing here and their missed calls since the last take, after `AccountEvent::Calls`.
+    pub fn take_calls(&self) -> CallsTake {
+        CallsTake::of(self.driver.take_calls())
+    }
+
+    /// Decline (a person's call) or Dismiss (a group's) on the ring: it stops ringing here, and what shows it goes at
+    /// the next take. True when it rang.
+    pub fn decline_call(&self, token: String) -> bool {
+        self.driver.decline_call(&token)
     }
 
     /// A missed call's notification was opened, or its Call Back chosen: its call's end says nothing more of it.
@@ -322,13 +363,34 @@ mod tests {
     }
 
     #[test]
+    fn a_take_keeps_the_missed_calls_order_and_leaves_the_end_of_a_missed_call() {
+        let conversation: TalkConversation = serde_json::from_value(serde_json::json!({
+            "id": 1, "token": "abc", "type": 1, "displayName": "Bob", "participantType": 3, "lastActivity": 1, "hasCall": true
+        }))
+        .unwrap();
+        let missed = Missed { announcement: vox_core::calls::announce(&conversation), rang_at: 5 };
+        let take = CallsTake::of(CallsChanges {
+            stopped: vec!["abc".into()],
+            effects: vec![
+                CallEffect::Missed { token: "abc".into(), missed: missed.clone(), goes_on: true },
+                CallEffect::MissedOver { token: "abc".into(), missed },
+                CallEffect::MissedJoined { token: "abc".into() },
+            ],
+            started: vec![vox_core::store::calls::RingShown { token: "abc".into(), conversation: Box::new(conversation), audible: false, waiting: true }],
+        });
+        assert_eq!(take.stopped, ["abc"]);
+        assert!(matches!(take.missed.as_slice(), [MissedEffect::Post { call }, MissedEffect::Joined { .. }] if call.goes_on && call.rang_at == 5), "{:?}", take.missed);
+        assert!(take.started[0].waiting && !take.started[0].audible);
+    }
+
+    #[test]
     fn a_ring_names_the_caller_and_its_button() {
         let conversation: TalkConversation = serde_json::from_value(serde_json::json!({
             "id": 1, "token": "abc", "type": 2, "displayName": "Design review", "participantType": 3, "lastActivity": 1,
             "hasCall": true, "isImportant": true
         }))
         .unwrap();
-        let AccountEvent::Ringing { call } = AccountEvent::ringing(&conversation, true) else { panic!("a ring") };
+        let call = RingingCall::of(&conversation, true, false);
         assert_eq!((call.title.as_str(), call.decline.as_str(), call.audible, call.important), ("Call in Design review", "Dismiss", true, true));
     }
 }

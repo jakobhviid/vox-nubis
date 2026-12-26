@@ -219,9 +219,7 @@ pub fn account_event(event: &crate::driver::AccountEvent) -> Option<String> {
         AccountEvent::SignedOutByServer => "account: signed out by the server".to_owned(),
         AccountEvent::Post(posting) => format!("notifications: {} to post, sound {}", posting.posted.len(), posting.sound),
         AccountEvent::Withdraw(ids) => format!("notifications: {} to withdraw", ids.len()),
-        AccountEvent::Ring { conversation, audible } => format!("a call rings in {}, aloud {audible}", conversation.token),
-        AccountEvent::CallOver { token, missed } => format!("the call in {token} is over{}", if missed.is_some() { ", missed" } else { "" }),
-        AccountEvent::RingStopped { token, why } => format!("the ring in {token} stopped: {why:?}"),
+        AccountEvent::Calls => "calls: the rings or missed calls changed".to_owned(),
         // Told with every fetch of the status, every half minute: too often for a line each.
         AccountEvent::OwnStatus { .. } => return None,
         AccountEvent::LeaveAnswered { notice, .. } => format!("call: a leave told again was answered{}", if notice.is_some() { ", told" } else { "" }),

@@ -65,8 +65,9 @@ pub enum RingState {
     Checking { rang_at: i64 },
     /// Held back (the gate, or this client's own call): it never rings, nor is it a missed call.
     Withheld(Quiet),
-    /// Ringing since `started`, as it would be missed.
-    Ringing { started: Instant, missed: Missed },
+    /// Ringing since `started`, as it would be missed, for the conversation as the check had it; `number` tells this
+    /// ring from one before it in the conversation (rung again), for what the apps were given ([`CallsFeed`]).
+    Ringing { started: Instant, missed: Missed, conversation: Box<Conversation>, number: u64 },
     /// Answered, declined or dismissed here.
     StoppedHere,
     /// Answered on another device: the server said stop.
@@ -111,6 +112,8 @@ pub struct Rings {
     known: HashMap<String, Option<i64>>,
     /// Each conversation's ring for its current call, where it has had one.
     rings: HashMap<String, Ring>,
+    /// The last ring's number ([`RingState::Ringing`]).
+    numbered: u64,
 }
 
 impl Rings {
@@ -253,7 +256,8 @@ impl Rings {
             return None;
         }
         let missed = Missed { announcement: announce(conversation), rang_at };
-        self.set(token, RingState::Ringing { started: now, missed });
+        self.numbered += 1;
+        self.set(token, RingState::Ringing { started: now, missed, conversation: Box::new(conversation.clone()), number: self.numbered });
         Some(RingChange::Ring { conversation: Box::new(conversation.clone()) })
     }
 
@@ -264,7 +268,7 @@ impl Rings {
 
     /// The ring in `token` rang out by `now`: it stops, missed, while its call goes on.
     pub fn rang_out(&mut self, token: &str, now: Instant) -> Option<RingChange> {
-        let Some(RingState::Ringing { started, missed }) = self.state(token) else { return None };
+        let Some(RingState::Ringing { started, missed, .. }) = self.state(token) else { return None };
         if now.duration_since(*started) < Duration::from_secs(RING_SECONDS) {
             return None;
         }
@@ -325,6 +329,106 @@ impl Rings {
     /// The conversations whose calls ring.
     pub fn ringing(&self) -> Vec<String> {
         self.rings.iter().filter(|(_, ring)| matches!(ring.state, RingState::Ringing { .. })).map(|(token, _)| token.clone()).collect()
+    }
+
+    /// The calls ringing, by conversation: each ring's number and the conversation as it was checked.
+    fn ringing_now(&self) -> impl Iterator<Item = (&str, u64, &Conversation)> {
+        self.rings.iter().filter_map(|(token, ring)| match &ring.state {
+            RingState::Ringing { number, conversation, .. } => Some((token.as_str(), *number, conversation.as_ref())),
+            _ => None,
+        })
+    }
+}
+
+/// What the apps are told once of the missed calls (docs/store.md, 8.3): the store keeps a missed call one can join
+/// while its call goes on ([`RingState::RangOut`]); posting it, replacing it and taking it away are the platform's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CallEffect {
+    /// A missed call to post: the call ended while it rang, or the server says so; or it rang out and `goes_on`, so
+    /// its Join joins it.
+    Missed { token: String, missed: Missed, goes_on: bool },
+    /// The call of a missed call that rang out ended: the same missed call without Join, quietly, where the platform
+    /// can replace a notification so.
+    MissedOver { token: String, missed: Missed },
+    /// The call of a missed call that rang out was joined here: its notification goes.
+    MissedJoined { token: String },
+}
+
+impl CallEffect {
+    /// The effect a ring's change brings, where it brings one.
+    pub fn of(change: &RingChange) -> Option<Self> {
+        match change {
+            RingChange::Stopped { token, why: RingEnd::Missed(missed) } => Some(CallEffect::Missed { token: token.clone(), missed: missed.clone(), goes_on: false }),
+            RingChange::Stopped { token, why: RingEnd::RangOut(missed) } => Some(CallEffect::Missed { token: token.clone(), missed: missed.clone(), goes_on: true }),
+            RingChange::Over { token, missed: Some(missed) } => Some(CallEffect::MissedOver { token: token.clone(), missed: missed.clone() }),
+            _ => None,
+        }
+    }
+}
+
+/// A call ringing, as the apps show it: its panel, dialog or notification, and its sound.
+#[derive(Clone, Debug)]
+pub struct RingShown {
+    pub token: String,
+    /// The conversation as the ring's check had it, its last message the call's start where found: who calls, and
+    /// the picture.
+    pub conversation: Box<Conversation>,
+    /// Its sound plays: the person's choice and the account's status allow it.
+    pub audible: bool,
+    /// This client is in another call: it rings as call waiting.
+    pub waiting: bool,
+}
+
+/// What changed for the apps since their last take ([`CallsFeed::take`]): rings that stopped (what shows them goes),
+/// the effects in the order they came, and rings that started. Drawn in that order.
+#[derive(Clone, Debug, Default)]
+pub struct CallsChanges {
+    pub stopped: Vec<String>,
+    pub effects: Vec<CallEffect>,
+    pub started: Vec<RingShown>,
+}
+
+/// The calls' state delivered as a wake, then a take (docs/store.md, D7): what each app was given of the rings, so a
+/// take is the difference from it, and the effects not taken yet. One wake is outstanding at most; a ring that
+/// stopped and rang again between two takes is both stopped and started.
+#[derive(Clone, Debug, Default)]
+pub struct CallsFeed {
+    delivered: HashMap<String, u64>,
+    effects: Vec<CallEffect>,
+    woken: bool,
+}
+
+impl CallsFeed {
+    /// Something changed: whether to wake the app (none is outstanding).
+    pub fn changed(&mut self, effects: impl IntoIterator<Item = CallEffect>) -> bool {
+        self.effects.extend(effects);
+        !std::mem::replace(&mut self.woken, true)
+    }
+
+    /// What changed since the last take, from `rings` as they are now; `look` says how a ringing call shows (whether
+    /// it is audible, whether it waits).
+    pub fn take(&mut self, rings: &Rings, look: impl Fn(&Conversation) -> (bool, bool)) -> CallsChanges {
+        self.woken = false;
+        let now: HashMap<&str, (u64, &Conversation)> = rings.ringing_now().map(|(token, number, conversation)| (token, (number, conversation))).collect();
+        let mut changes = CallsChanges { effects: std::mem::take(&mut self.effects), ..CallsChanges::default() };
+        self.delivered.retain(|token, number| {
+            let still = now.get(token.as_str()).is_some_and(|(now, _)| now == number);
+            if !still {
+                changes.stopped.push(token.clone());
+            }
+            still
+        });
+        for (token, (number, conversation)) in now {
+            if self.delivered.contains_key(token) {
+                continue;
+            }
+            self.delivered.insert(token.to_string(), number);
+            let (audible, waiting) = look(conversation);
+            changes.started.push(RingShown { token: token.to_string(), conversation: Box::new(conversation.clone()), audible, waiting });
+        }
+        changes.stopped.sort();
+        changes.started.sort_by(|one, other| one.token.cmp(&other.token));
+        changes
     }
 }
 
@@ -748,5 +852,66 @@ mod tests {
         let changes = ringer.list(std::slice::from_ref(&next), "me", None, 0);
         assert!(changes.is_empty(), "the first call's end is not this ring's: {changes:?}");
         assert!(ringer.is_ringing("a"));
+    }
+
+    fn taken(feed: &mut CallsFeed, ringer: &Rings) -> (Vec<String>, Vec<CallEffect>, Vec<String>) {
+        let changes = feed.take(ringer, |_| (true, false));
+        (changes.stopped, changes.effects, changes.started.into_iter().map(|ring| ring.token).collect())
+    }
+
+    #[test]
+    fn a_ring_stopped_by_starting_the_call_leaves_the_screen() {
+        let now = Instant::now();
+        let mut ringer = Rings::default();
+        let mut feed = CallsFeed::default();
+        listed(&mut ringer, &[conversation("a", false)], None, now, 0);
+        listed(&mut ringer, &[conversation("a", true)], None, now, 1000);
+        assert!(feed.changed([]), "the first change wakes");
+        assert!(!feed.changed([]), "one wake outstanding");
+        assert_eq!(taken(&mut feed, &ringer), (vec![], vec![], vec!["a".to_string()]));
+        // Answered here: the ring stops, and the take says so, so the panel, the dialog and the sound go.
+        assert!(ringer.stop("a"));
+        assert!(feed.changed([]), "woken again after the take");
+        assert_eq!(taken(&mut feed, &ringer), (vec!["a".to_string()], vec![], vec![]));
+        assert_eq!(taken(&mut feed, &ringer), (vec![], vec![], vec![]), "told once");
+    }
+
+    #[test]
+    fn a_ring_again_between_two_takes_is_stopped_and_started() {
+        let now = Instant::now();
+        let mut ringer = from_notifications(&[conversation("a", false)]);
+        let mut feed = CallsFeed::default();
+        let ben = calling("a", Some(message(11, "call_started", "Ben", 100)));
+        ringer.list(std::slice::from_ref(&ben), "me", None, 1000);
+        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&ben, 100, "me", None, 1000) else { panic!("checked") };
+        ringer.checked(&checking, "me", None, false, None, now);
+        taken(&mut feed, &ringer);
+        // It rings out and rings again before the app takes: the missed call, then the ring anew.
+        let Some(change) = ringer.rang_out("a", now + Duration::from_secs(RING_SECONDS)) else { panic!("rang out") };
+        feed.changed(CallEffect::of(&change));
+        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&ben, 200, "me", None, 1100) else { panic!("rung again") };
+        ringer.checked(&checking, "me", None, false, None, now);
+        let (stopped, effects, started) = taken(&mut feed, &ringer);
+        assert_eq!(stopped, ["a"]);
+        assert!(matches!(effects.as_slice(), [CallEffect::Missed { goes_on: true, .. }]), "{effects:?}");
+        assert_eq!(started, ["a"]);
+    }
+
+    #[test]
+    fn a_missed_call_is_told_once_in_the_order_it_came() {
+        let now = Instant::now();
+        let mut ringer = Rings::default();
+        let mut feed = CallsFeed::default();
+        listed(&mut ringer, &[conversation("a", false)], None, now, 0);
+        listed(&mut ringer, &[conversation("a", true)], None, now, 1000);
+        taken(&mut feed, &ringer);
+        let Some(change) = ringer.rang_out("a", now + Duration::from_secs(RING_SECONDS)) else { panic!("rang out") };
+        feed.changed(CallEffect::of(&change));
+        let ended = listed(&mut ringer, &[conversation("a", false)], None, now, 0);
+        feed.changed(ended.iter().filter_map(CallEffect::of));
+        let (stopped, effects, started) = taken(&mut feed, &ringer);
+        assert_eq!((stopped, started), (vec!["a".to_string()], vec![]));
+        assert!(matches!(effects.as_slice(), [CallEffect::Missed { goes_on: true, .. }, CallEffect::MissedOver { .. }]), "{effects:?}");
+        assert!(taken(&mut feed, &ringer).1.is_empty());
     }
 }
