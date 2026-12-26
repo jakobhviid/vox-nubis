@@ -5,8 +5,8 @@ import VoxCore
 /// The open conversation (docs/mac-design.md, "The conversation"): the pin bar under the toolbar, the timeline, the
 /// jump button at its lower trailing corner, and the composer at the foot (`Composer`), or in its place a dim line
 /// that says why the person cannot write here (`SilenceLine`; DESIGN.md, "What cannot be done"). What the person may
-/// do comes with the conversation's row (`ConversationRow.here`, the core's `allowed`), so the composer, the menus and
-/// the rows follow the list as it changes. Files dragged over the
+/// do is the store's (`TimelineModel.here`, the core's `allowed`, told by the bridge as it changes, in the main window
+/// and the call's chat alike), so the composer, the menus and the rows follow it. Files dragged over the
 /// conversation light it up with the conversation's name ("Send to Design review"), as the drop sends them.
 /// The timeline runs on under the toolbar, as Messages' and Mail's content does, so the toolbar's glass and its scroll
 /// edge effect lie over the messages (HIG, "Materials", Liquid Glass; "Toolbars"); the table keeps the toolbar's
@@ -19,12 +19,14 @@ struct ConversationPane: View {
     @Environment(\.controlActiveState) private var activeState
     @Environment(\.scenePhase) private var scenePhase
 
-    /// What the person may do here now: the row is made again with each change of the list.
-    private let here: Here
+    /// What the person may do here: the store's, through the timeline once it is open (`TimelineModel.here`, the same
+    /// in the call's chat), the list's row before.
+    private let rowHere: Here
+    private var here: Here { model.here ?? rowHere }
 
     init(model: TimelineModel, here: Here) {
         self.model = model
-        self.here = here
+        rowHere = here
     }
 
     var body: some View {
@@ -72,7 +74,6 @@ struct ConversationPane: View {
         .focusedSceneValue(\.composer, model.composer)
         .focusedSceneValue(\.timeline, model)
         .onChange(of: model.finding.showing) { _, _ in model.table?.pinChanged() }
-        .onChange(of: here, initial: true) { _, here in model.follow(here) }
         .onAppear { model.open(shown: true) }
         // Picked from the cached list before the account connected (a start without the server): opened once it has.
         .onChange(of: AppModel.shared.account.connected) { _, connected in

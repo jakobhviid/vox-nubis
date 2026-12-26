@@ -1,6 +1,6 @@
 //! The store: one state for each account, which both apps draw from (docs/store.md; ARCHITECTURE.md, "The store").
 //! Built in stages; stages 0 (the groundwork), 1 (the conversation list and archive state), 2 (one persistence layer)
-//! and 3 (read state and threads) are in:
+//! and 3 (read state and threads) are in, and stage 4a (the apps' derived state) as far as ROADMAP.md says:
 //!
 //! - [`keys`]: what entities are known by, every key carrying its account.
 //! - [`clock`]: the account's request clock, which tells two answers about one thing apart.
@@ -13,6 +13,8 @@
 //! - [`read`]: what the person has seen of each conversation and its threads, one state whatever the number of views,
 //!   and the unread counts worked out from it.
 //! - [`refresh`]: the conversations marked stale, fetched alone, and what in a timeline marks one.
+//! - [`open`]: the open conversation as its views draw it (stage 4a): the conversation, what may be done there, its
+//!   pin.
 //! - [`views`]: the list's view (the filter, the order, the search, the selected row), its rows and their diffs.
 //! - [`feed`]: a view delivered as a wake, then a take of what changed.
 //!
@@ -26,6 +28,7 @@ pub mod disk;
 pub mod feed;
 pub mod intents;
 pub mod keys;
+pub mod open;
 pub mod pending;
 pub mod read;
 pub mod refresh;

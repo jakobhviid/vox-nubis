@@ -37,7 +37,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 use talk_api::chat::ChatPage;
-use talk_api::conversations::Conversation;
 use talk_api::Client;
 use tokio::runtime::Handle;
 
@@ -108,15 +107,12 @@ pub enum ConversationEvent {
     /// A problem told before, a failure of the connection, is over: the server answers again. The app takes its
     /// words away where they still show.
     ProblemOver(String),
-    /// The conversation as the server has it now, fetched after the server refused something for what the person
-    /// may do there (its permissions, read-only state or lobby changed while it was open): the app follows it
-    /// ([`crate::allowed`]).
-    Changed(Box<Conversation>),
+    /// The conversation as the store has it changed (its fields, what the person may do there, its pin), from a list,
+    /// a fetch of it alone (the driver marks it stale after a refusal) or an intent: the views draw it again from the
+    /// account's driver (`AccountDriver::open_view`), never from a copy of their own (docs/store.md, F6).
+    Changed,
     /// A change the server took, said in passing.
     Done(&'static str),
-    /// Writing in the conversation read it: the server took this read marker (the platform tells the account's
-    /// driver, `AccountDriver::read_by_writing`).
-    Read { marker: i64 },
     /// The conversation's read state in the store changed (what was seen, the marker, a thread's replies, from any
     /// view or another device): the views draw it again from `AccountDriver::reading`.
     ReadChanged,
@@ -137,6 +133,21 @@ pub enum ConversationEvent {
     Draft(Draft),
     /// Another view moved the "New Messages" line: it goes after this message ([`ConversationDriver::move_line`]).
     Line(i64),
+}
+
+/// What the conversation's driver tells the account's store (docs/store.md, stage 4a), so no platform passes it on:
+/// each timeline before the views draw it, the read marker writing set, and that the conversation is stale. The
+/// account's driver gives it ([`OpenConversations`], `AccountDriver::watch_views`).
+pub trait ConversationStore: Send + Sync + 'static {
+    /// The timeline changed: the store takes what it needs of it (its read state, the row's newest message, the
+    /// pins, what marks the conversation stale), before any view lays it out.
+    fn held(&self, token: &str, snapshot: &Snapshot);
+    /// Writing in the conversation read it up to `marker`: the server took it.
+    fn read_by_writing(&self, token: &str, marker: i64);
+    /// The server refused something for what the person may do here, the chat says the conversation is gone, or the
+    /// server answers again after a failure of the connection: the store fetches the conversation alone, and every
+    /// view follows it ([`ConversationEvent::Changed`]).
+    fn stale(&self, token: &str);
 }
 
 /// A file made ready to queue ([`ConversationPlatform::prepare_file`]).
@@ -310,13 +321,28 @@ impl ConversationDriver {
         token: &str,
         opening: Opening,
     ) -> Self {
+        Self::open_with(runtime, platform, files, account_files, session, token, opening, None)
+    }
+
+    /// [`ConversationDriver::open`], telling `store` what the driver learns ([`ConversationStore`]).
+    #[allow(clippy::too_many_arguments)]
+    fn open_with(
+        runtime: Handle,
+        platform: Arc<dyn ConversationPlatform>,
+        files: Arc<dyn FileReferences>,
+        account_files: AccountFiles,
+        session: &Session,
+        token: &str,
+        opening: Opening,
+        store: Option<Arc<dyn ConversationStore>>,
+    ) -> Self {
         let talk = session.talk();
         let account = session.account.key();
         let (commands, receiver) = tokio::sync::mpsc::unbounded_channel();
         let alive = Arc::new(AtomicBool::new(true));
         let closing = Arc::new(tokio::sync::Notify::new());
         let (signaling_on, left) = tokio::sync::watch::channel(());
-        let views = Arc::new(Views::new(platform, opening.shown));
+        let views = Arc::new(Views::new(platform, opening.shown, token, store));
         let shared = Arc::new(Shared {
             signaling: Mutex::new(Signaling {
                 own: None,
@@ -523,6 +549,8 @@ fn set_looking(shared: &Shared, (shown, focused): (bool, bool)) {
 #[derive(Clone, Default)]
 pub struct OpenConversations {
     open: Arc<Mutex<HashMap<String, Weak<Inner>>>>,
+    /// The account's store, which each driver opened from here tells what it learns ([`ConversationStore`]).
+    store: Arc<Mutex<Option<Arc<dyn ConversationStore>>>>,
 }
 
 impl OpenConversations {
@@ -545,17 +573,38 @@ impl OpenConversations {
             drop(open);
             return ConversationDriver::joined(inner, platform, opening.shown);
         }
-        let driver = ConversationDriver::open(runtime, platform, files, account_files, session, token, opening);
+        let store = lock(&self.store).clone();
+        let driver = ConversationDriver::open_with(runtime, platform, files, account_files, session, token, opening, store);
         open.insert(token.to_string(), Arc::downgrade(&driver.view.inner));
         driver
     }
 
+    /// The account's store, which the drivers opened from now on tell what they learn. Given once, by the account's
+    /// driver (`AccountDriver::watch_views`).
+    pub fn attach(&self, store: Arc<dyn ConversationStore>) {
+        *lock(&self.store) = Some(store);
+    }
+
     /// The read state of `token` changed in the store: every view of it hears (`ConversationEvent::ReadChanged`).
     pub fn read_changed(&self, token: &str) {
+        self.tell(token, ConversationEvent::ReadChanged);
+    }
+
+    /// The conversation `token` changed in the store: every view of it hears (`ConversationEvent::Changed`).
+    pub fn changed(&self, token: &str) {
+        self.tell(token, ConversationEvent::Changed);
+    }
+
+    fn tell(&self, token: &str, event: ConversationEvent) {
         let inner = lock(&self.open).get(token).and_then(Weak::upgrade);
         if let Some(inner) = inner.filter(|inner| inner.alive.load(Ordering::Relaxed)) {
-            inner.views.tell(ConversationEvent::ReadChanged, None);
+            inner.views.tell(event, None);
         }
+    }
+
+    /// The conversations open in a view now.
+    pub fn tokens(&self) -> Vec<String> {
+        lock(&self.open).iter().filter(|(_, inner)| inner.upgrade().is_some_and(|inner| inner.alive.load(Ordering::Relaxed))).map(|(token, _)| token.clone()).collect()
     }
 
     /// Whether `token` is open in a view now.
@@ -731,8 +780,9 @@ impl CommandTask {
                         if connection_problem.is_some() {
                             // Nothing to send to find out: the conversation is asked for, so a failure told goes
                             // once the server answers, without waiting for the messages' wait to give up.
-                            if let Ok(conversation) = self.client.conversation(self.chat.token()).await {
-                                self.tell(ConversationEvent::Changed(Box::new(conversation)));
+                            if self.client.conversation(self.chat.token()).await.is_ok() {
+                                // The store fetches it on its clock, and the views follow.
+                                self.refetch();
                                 if let Some(text) = connection_problem.take() {
                                     self.tell(ConversationEvent::ProblemOver(text));
                                 }
@@ -776,6 +826,8 @@ impl CommandTask {
                 Next::Work(Work::Gone) => {
                     changed = false;
                     self.tell(ConversationEvent::Gone);
+                    // The store's fetch of it says whether it went (a 404 takes it out of the list).
+                    self.refetch();
                     Ok(())
                 }
                 Next::Work(Work::Close) => {
@@ -910,15 +962,10 @@ impl CommandTask {
         fill(tr("{failed}: {why}."), &[("failed", &action.failed()), ("why", &reason)]).into()
     }
 
-    /// Fetches the conversation after the server refused something for what the person may do there: the app
-    /// follows what it says now ([`ConversationEvent::Changed`]).
+    /// The conversation is stale after the server refused something for what the person may do there: the store
+    /// fetches it alone, and every view follows what it says now ([`ConversationEvent::Changed`]).
     fn refetch(&self) {
-        let (client, token, platform) = (self.client.clone(), self.chat.token().to_string(), self.platform.clone());
-        tokio::spawn(async move {
-            if let Ok(conversation) = client.conversation(&token).await {
-                platform.event(ConversationEvent::Changed(Box::new(conversation)));
-            }
-        });
+        self.platform.stale();
     }
 
     fn stop_typing(&self) {
@@ -937,6 +984,8 @@ impl CommandTask {
             Command::LoadLatest => match self.chat.load_latest(PAGE).await {
                 Err(error) if error.status() == Some(404) => {
                     self.tell(ConversationEvent::Gone);
+                    // The store's fetch of it says whether it went (a 404 takes it out of the list).
+                    self.refetch();
                     Ok(())
                 }
                 other => other.map(|_| ()).map_err(|error| Failure::of(Action::LoadMessages, &error)),
@@ -982,7 +1031,7 @@ impl CommandTask {
                 let sent = self.send_all(uploading).await;
                 // Writing in a conversation reads it (the view jumps to the foot as it sends).
                 if let Ok(Some(marker)) = self.chat.mark_read().await {
-                    self.tell(ConversationEvent::Read { marker });
+                    self.platform.read_by_writing(marker);
                 }
                 sent
             }

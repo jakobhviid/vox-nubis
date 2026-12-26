@@ -86,8 +86,9 @@ final class TimelineModel {
     private(set) var opening: ReadingOpening?
     /// Find in Conversation (⌘F): the find bar and what it found (`FindModel`).
     let finding = FindModel()
-    /// What the person may do here now (the core's `allowed`, with the conversation's row): observed, so the rows'
-    /// chips, hover bars and VoiceOver actions, and the composer, are drawn again when it changes.
+    /// What the person may do here now, as the store has it (the bridge tells it as the conversation opens and as it
+    /// changes, `TimelineEvent.here`): observed, so the rows' chips, hover bars and VoiceOver actions, and the
+    /// composer, are drawn again when it changes. None before the conversation is open.
     private(set) var here: Here?
 
     /// The table, told each change after the rows are updated.
@@ -179,6 +180,8 @@ final class TimelineModel {
         case .pin(let pin):
             self.pin = pin
             table?.pinChanged()
+        case .here(let here):
+            follow(here)
         case .problem(let text):
             // The line in the composer's place already says it (the lobby holding the history back), as on Linux.
             if here?.silence != text { problem = text }
@@ -254,9 +257,10 @@ final class TimelineModel {
         if pillChanged { table?.pinChanged() }
     }
 
-    /// What the person may do here changed (the list brought the conversation again): the composer gives way to the
-    /// line, or comes back with its draft, and the rows follow.
-    func follow(_ here: Here) {
+    /// What the person may do here changed in the store (a list, a fetch after a refusal, another device; the bridge's
+    /// `TimelineEvent.here`, in every view of the conversation): the composer gives way to the line, or comes back
+    /// with its draft, and the rows follow.
+    private func follow(_ here: Here) {
         guard here != self.here else { return }
         let wrote = self.here.map { $0.silence == nil } ?? true
         self.here = here

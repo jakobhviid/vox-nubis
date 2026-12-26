@@ -133,9 +133,11 @@ pub struct ConversationView {
     following_draft: std::cell::Cell<bool>,
     pub session: Session,
     pub token: String,
-    conversation: RefCell<Conversation>,
-    /// What the person may do here, from the conversation as last fetched (`vox_core::allowed`).
-    here: RefCell<Here>,
+    /// The conversation as the view opened it, drawn only while the store does not have it (`conversation`): the
+    /// store's (`AccountDriver::open_view`) is what the view draws, never a copy of its own (docs/store.md, F6).
+    opened: Conversation,
+    /// What the person may do here as last drawn, to tell when it changes (`follow_store`).
+    here_drawn: RefCell<Here>,
     /// The toast of a failure of the connection, taken away once the server answers again.
     connection_toast: RefCell<Option<(String, adw::Toast)>>,
     /// The conversation's driver in the core: its commands, waiting, the outbox and typing.
@@ -237,19 +239,11 @@ pub struct ConversationView {
     read_due: std::cell::Cell<bool>,
     /// The timeline is phone-narrow: no hover toolbar beside bubbles.
     narrow: std::cell::Cell<bool>,
-    /// The newest pinned message, unless hidden.
-    /// The pinned message, as a slim bar under the header: its author and text; a click goes to it.
+    /// The pinned message, as a slim bar under the header: its author and text; a click goes to it. The pin is the
+    /// store's (`AccountDriver::open_view`); this is the one drawn.
     pin_banner: gtk::Revealer,
     pin_text: gtk::Label,
     pinned_shown: std::cell::Cell<i64>,
-    /// The pins, from the server's list once and then following the chat's pin and unpin notices (one's own come
-    /// back as the server's answer), so the bar changes as they arrive. `None` until the list is in.
-    pins: RefCell<Option<vox_core::pins::Pins>>,
-    /// The newest pin or unpin notice the pins have followed.
-    pins_seen: std::cell::Cell<i64>,
-    pins_loading: std::cell::Cell<bool>,
-    /// The pin the account hid: the conversation's `hiddenPinnedId`, or the one hidden here before a refresh says so.
-    pin_hidden: std::cell::Cell<i64>,
     /// In a breakout room, or a parent whose rooms are open: what the account can do there.
     breakout_banner: Rc<crate::breakout_rooms::Banner>,
     /// A call on here that this client is not in, with Join (`call_bar`).
@@ -263,10 +257,10 @@ pub struct ConversationView {
     details: std::cell::OnceCell<Rc<crate::details::Details>>,
     /// Favorite in the menu: a check item whose state follows the conversation.
     favorite: std::cell::OnceCell<gio::SimpleAction>,
-    /// The menu's Archive and Unarchive, one enabled (and shown) as the conversation is (`update_conversation`).
+    /// The menu's Archive and Unarchive, one enabled (and shown) as the conversation is (`follow_store`).
     archiving: std::cell::OnceCell<(gio::SimpleAction, gio::SimpleAction)>,
     /// The menu's Breakout Rooms, enabled (and shown) while the account may manage them here, so a role changed
-    /// from another client shows or hides it (`update_conversation`).
+    /// from another client shows or hides it (`follow_store`).
     breakout_rooms: std::cell::OnceCell<gio::SimpleAction>,
     /// The empty composer's hint, which names the conversation.
     composer_hint: std::cell::OnceCell<gtk::Label>,
@@ -342,9 +336,9 @@ impl ConversationView {
             following_draft: std::cell::Cell::new(false),
             session,
             token,
-            here: RefCell::new(here),
+            here_drawn: RefCell::new(here),
             connection_toast: RefCell::new(None),
-            conversation: RefCell::new(conversation),
+            opened: conversation,
             driver,
             account: window.driver.clone(),
             root: adw::ToolbarView::new(),
@@ -424,10 +418,7 @@ impl ConversationView {
             pin_banner: gtk::Revealer::builder().transition_type(gtk::RevealerTransitionType::SlideDown).build(),
             pin_text: gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).use_markup(true).build(),
             pinned_shown: std::cell::Cell::new(0),
-            pins: RefCell::new(None),
-            pins_seen: std::cell::Cell::new(0),
-            pins_loading: std::cell::Cell::new(false),
-            pin_hidden: std::cell::Cell::new(0),
+
             breakout_banner,
             call_bar,
             call_button: gtk::Button::builder().icon_name("call-start-symbolic").tooltip_text(tr("Start Audio Call")).build(),
@@ -733,14 +724,15 @@ impl ConversationView {
         self.details.get().cloned()
     }
 
-    /// What the person may do here now (`vox_core::allowed::Here`).
+    /// What the person may do here now (`vox_core::allowed::Here`), as the store has it.
     pub fn here(&self) -> Here {
-        self.here.borrow().clone()
+        self.account.open_view(&self.token).map_or_else(|| self.here_drawn.borrow().clone(), |view| view.here)
     }
 
-    /// The conversation as the view has it now.
+    /// The conversation as the store has it now (`AccountDriver::open_view`), or as the view opened it while the
+    /// store does not have it.
     pub fn conversation(&self) -> Conversation {
-        self.conversation.borrow().clone()
+        self.account.conversation(&self.token).unwrap_or_else(|| self.opened.clone())
     }
 
     /// The newest message read when the conversation was opened, while there were unread ones; 0 otherwise.
@@ -838,12 +830,12 @@ impl ConversationView {
 
     /// A one-to-one conversation (or one that was): its messages need no names over them.
     pub fn is_one_to_one(&self) -> bool {
-        matches!(self.conversation.borrow().kind, ConversationType::OneToOne | ConversationType::FormerOneToOne)
+        matches!(self.conversation().kind, ConversationType::OneToOne | ConversationType::FormerOneToOne)
     }
 
     /// What the person may do to `message` now; `own` when it is the account's.
     pub fn actions(&self, message: &Message, own: bool) -> MessageActions {
-        self.here.borrow().message(message, own, vox_core::now_seconds())
+        self.here().message(message, own, vox_core::now_seconds())
     }
 
     pub fn window(&self) -> Option<Rc<Window>> {
@@ -890,7 +882,7 @@ impl ConversationView {
     }
 
     fn build(self: &Rc<Self>) {
-        let conversation = self.conversation.borrow().clone();
+        let conversation = self.conversation();
         self.title.set_title(&conversation.display_name);
         self.membership_seen.set(conversation.last_message.as_ref().map_or(0, |message| message.id));
         self.show_subtitle();
@@ -1150,7 +1142,7 @@ impl ConversationView {
         let placeholder = gtk::Label::builder()
             // Translators: the placeholder of the field a message is typed in: {name} is the conversation's name
             // (Message Alice).
-            .label(fill(tr("Message {name}"), &[("name", &self.conversation.borrow().display_name)]))
+            .label(fill(tr("Message {name}"), &[("name", &self.conversation().display_name)]))
             .xalign(0.0)
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .margin_start(8)
@@ -1163,7 +1155,7 @@ impl ConversationView {
             move |buffer| placeholder.set_visible(buffer.char_count() == 0)
         ));
         // The placeholder is a label drawn over the text view, so the text view is named for screen readers itself.
-        self.composer.update_property(&[gtk::accessible::Property::Label(&fill(tr("Message {name}"), &[("name", &self.conversation.borrow().display_name)]))]);
+        self.composer.update_property(&[gtk::accessible::Property::Label(&fill(tr("Message {name}"), &[("name", &self.conversation().display_name)]))]);
         let _ = self.composer_hint.set(placeholder.clone());
         let composer_scroll = gtk::ScrolledWindow::builder()
             .child(&self.composer)
@@ -1294,7 +1286,7 @@ impl ConversationView {
         column.append(&self.build_find_bar());
         column.append(self.call_bar.widget());
         column.append(self.breakout_banner.widget());
-        self.breakout_banner.update(&self.conversation.borrow());
+        self.breakout_banner.update(&self.conversation());
         column.append(&self.pin_banner);
         let timeline_overlay = gtk::Overlay::builder().child(&self.scrolled).vexpand(true).build();
         // The jump button sits at the lower end of the messages' column, inside its inset, with the number of unread
@@ -1381,7 +1373,8 @@ impl ConversationView {
         self.show_composer();
         self.root.add_top_bar(&header);
         self.root.set_content(Some(&column));
-        self.pins_from(&conversation);
+        // The pin as the store has it now: a view opening beside another hears no change for it.
+        self.show_pin(self.account.open_view(&self.token).and_then(|view| view.pin));
 
         // Dropped on the conversation (DESIGN.md, "Drag and drop"): files are sent; a link, or text, goes into the
         // composer, never as a file; a picture dragged as image data (no file) is sent as a picture. Text dropped on
@@ -1576,9 +1569,9 @@ impl ConversationView {
         ));
         group.add_action(&unread);
         // A stateful action: the menu shows it as a check item, and its state follows the conversation
-        // (`update_conversation`), so the menu needs no rebuilding. The window changes the list and this view at
+        // (`follow_store`), so the menu needs no rebuilding. The window changes the list and this view at
         // once (`Window::set_favorite`).
-        let favorite = gio::SimpleAction::new_stateful("favorite", None, &self.conversation.borrow().is_favorite.to_variant());
+        let favorite = gio::SimpleAction::new_stateful("favorite", None, &self.conversation().is_favorite.to_variant());
         // Shown at once, here and in the list (held over lists asked for before it), and put back if refused.
         favorite.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -1592,7 +1585,7 @@ impl ConversationView {
         ));
         group.add_action(&favorite);
         let _ = self.favorite.set(favorite);
-        let archived = self.conversation.borrow().is_archived;
+        let archived = self.conversation().is_archived;
         let [archive, unarchive] = [("archive", true), ("unarchive", false)].map(|(name, archive)| {
             let action = gio::SimpleAction::new(name, None);
             action.set_enabled(archived != archive);
@@ -1711,14 +1704,14 @@ impl ConversationView {
         ));
         group.add_action(&threads);
         let breakout_rooms = gio::SimpleAction::new("breakout-rooms", None);
-        breakout_rooms.set_enabled(crate::breakout_rooms::can_manage(&self.session, &self.conversation.borrow()));
+        breakout_rooms.set_enabled(crate::breakout_rooms::can_manage(&self.session, &self.conversation()));
         breakout_rooms.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |_, _| {
                 let Some(window) = this.window.upgrade() else { return };
                 let root = this.root.root().map(|root| root.upcast::<gtk::Widget>());
-                crate::breakout_rooms::show(&window, &this.session, &this.conversation.borrow(), root.as_ref());
+                crate::breakout_rooms::show(&window, &this.session, &this.conversation(), root.as_ref());
             }
         ));
         group.add_action(&breakout_rooms);
@@ -1746,11 +1739,8 @@ impl ConversationView {
                     window.server_answered();
                 }
             }
-            ConversationEvent::Changed(conversation) => {
-                if let Some(window) = self.window.upgrade() {
-                    window.apply_conversation(*conversation);
-                }
-            }
+            // The store's conversation changed: drawn again from it.
+            ConversationEvent::Changed => self.follow_store(),
             ConversationEvent::Done(text) => self.toast(text),
             ConversationEvent::Progress { reference_id, done, total } => {
                 let bar = self.state.borrow().progress_bars.get(&reference_id).and_then(|weak| weak.upgrade());
@@ -1774,8 +1764,6 @@ impl ConversationView {
                 self.unread.set((after, true));
                 self.move_line();
             }
-            // Writing read it: the store takes the marker (one view tells it), and both views draw it.
-            ConversationEvent::Read { marker } => self.account.read_by_writing(&self.token, marker),
             // The store's read state changed (seen here, in the other view, on another device, Mark Unread from
             // Here): the summaries, the pill, the jump button follow.
             ConversationEvent::ReadChanged => {
@@ -1824,19 +1812,12 @@ impl ConversationView {
         }
         self.hold_arrivals(cached);
         self.name_reply();
-        self.follow_pins();
         self.tell_thread_watchers();
-        // The list's row shows what this timeline already has, a pin's notice too, not what the last list fetch had; a
-        // system message that changed the conversation (made read-only, renamed, the lobby, a call), or someone else's
-        // message while it is archived, has the store fetch it at once, and the header, composer, details, call bar
-        // and row follow it (`AccountDriver::timeline_held`). Client Push says nothing of such changes.
-        if let Some(window) = self.window.upgrade() {
-            let read_to = self.state.borrow().read_to;
-            let changed = window.driver.timeline_held(&self.token, &self.state.borrow().items, read_to, cached);
-            if changed {
-                window.render_list();
-            }
-        }
+        // The store took the snapshot before this view heard it (`ConversationStore::held`): the row's newest message
+        // and read state, the pins, and a system message that changed the conversation (made read-only, renamed, the
+        // lobby, a call) or someone else's message while it is archived, which has it fetched at once; the header,
+        // composer, details, call bar and row then follow (`ConversationEvent::Changed`). Client Push says nothing
+        // of such changes.
         let rows = self.redraw();
         // A message gone to (a search hit, a pinned message, a quote) is scrolled to once it is shown.
         let jump = self.state.borrow().jump.as_ref().map(|(id, _)| *id);
@@ -2737,7 +2718,7 @@ impl ConversationView {
     fn edit_refused(self: &Rc<Self>, id: i64, text: &str, reason: &str) {
         // Translators: a toast when the server refused an edit; Copy Text keeps what was typed. {reason} is why.
         let said = fill(tr("The edit was not saved: {reason}."), &[("reason", &reason)]);
-        if self.composer_is_free() && self.here.borrow().write.usable() {
+        if self.composer_is_free() && self.here().write.usable() {
             self.start_edit(id, text);
             self.toast(&said);
             return;
@@ -3243,17 +3224,21 @@ impl ConversationView {
         self.mentions.popdown();
     }
 
-    /// The open conversation changed on the server (the list's refresh): its name, status, call and pin.
-    pub fn update_conversation(self: &Rc<Self>, conversation: Conversation) {
-        self.title.set_title(&conversation.display_name);
-        self.show_header_picture(&conversation);
-        if conversation.display_name != self.conversation.borrow().display_name {
+    /// Draws the conversation as the store has it (`AccountDriver::open_view`): its name, status, call, pin and what
+    /// the person may do here. Called when the store says it changed (`ConversationEvent::Changed`: a list, a fetch
+    /// after a refusal, an intent, another device) and with each list, for what follows the window's own state (the
+    /// call buttons, the participants' count).
+    pub fn follow_store(self: &Rc<Self>) {
+        let Some(vox_core::store::open::OpenView { conversation, here, pin }) = self.account.open_view(&self.token) else { return };
+        if conversation.display_name != self.title.title() {
             let hint = fill(tr("Message {name}"), &[("name", &conversation.display_name)]);
             if let Some(label) = self.composer_hint.get() {
                 label.set_label(&hint);
             }
             self.composer.update_property(&[gtk::accessible::Property::Label(&hint)]);
         }
+        self.title.set_title(&conversation.display_name);
+        self.show_header_picture(&conversation);
         // A group's participants are fetched again when someone joined or left (a system message says so), or, at
         // a refresh while the window is in use, when the count is older than a few minutes, for who is online.
         let newest = conversation.last_message.as_ref().map_or(0, |message| message.id);
@@ -3261,7 +3246,7 @@ impl ConversationView {
         self.membership_seen.set(self.membership_seen.get().max(newest));
         let stale = self.participants.borrow().as_ref().is_none_or(|(_, fetched)| fetched.elapsed() >= PARTICIPANTS_FRESH);
         let looking = self.root.root().and_downcast::<gtk::Window>().is_some_and(|window| window.is_active());
-        self.pins_from(&conversation);
+        self.show_pin(pin);
         self.breakout_banner.update(&conversation);
         if let Some(details) = self.details.get() {
             details.update(&conversation);
@@ -3274,13 +3259,11 @@ impl ConversationView {
             unarchive.set_enabled(conversation.is_archived);
         }
         let participant_line = has_participant_line(&conversation);
-        let here = Here::of(&conversation, &self.session.capabilities(&conversation));
         if let Some(breakout_rooms) = self.breakout_rooms.get() {
             breakout_rooms.set_enabled(here.breakout_rooms);
         }
-        let changed = here != *self.here.borrow();
-        *self.here.borrow_mut() = here;
-        *self.conversation.borrow_mut() = conversation;
+        let changed = here != *self.here_drawn.borrow();
+        *self.here_drawn.borrow_mut() = here;
         self.show_composer();
         if changed {
             // The rows' actions follow what the person may do now (reacting, replying).
@@ -3298,7 +3281,8 @@ impl ConversationView {
     /// as the conversation's update brings it.
     fn show_composer(&self) {
         let Some((composer, silence_line)) = self.composer_area.get() else { return };
-        let silence = self.here.borrow().silence;
+        let here = self.here();
+        let silence = here.silence;
         let can_chat = silence.is_none();
         if composer.is_visible() && !can_chat {
             self.mentions.popdown();
@@ -3307,9 +3291,9 @@ impl ConversationView {
         }
         composer.set_visible(can_chat);
         if let Some((attach_file, new_poll, new_thread)) = self.add_actions.get() {
-            attach_file.set_enabled(self.here.borrow().attach);
-            new_poll.set_enabled(self.here.borrow().polls);
-            new_thread.set_enabled(self.here.borrow().start_thread());
+            attach_file.set_enabled(here.attach);
+            new_poll.set_enabled(here.polls);
+            new_thread.set_enabled(here.start_thread());
         }
         self.offer_paste_image();
         silence_line.set_label(silence.map_or("", |silence| silence.line()));
@@ -3319,7 +3303,7 @@ impl ConversationView {
     /// Paste from Clipboard is offered while the clipboard holds an image, where files may be sent.
     fn offer_paste_image(&self) {
         if let Some(action) = self.paste_image.get() {
-            action.set_enabled(self.here.borrow().attach && crate::clipboard::holds_image());
+            action.set_enabled(self.here().attach && crate::clipboard::holds_image());
         }
     }
 
@@ -3327,7 +3311,7 @@ impl ConversationView {
     /// connection is kept, to go once the server answers again (`ConversationEvent::ProblemOver`).
     fn problem(&self, text: String) {
         // The line in the composer's place already says it (the lobby holding the history back).
-        if self.here.borrow().silence.is_some_and(|silence| silence.line() == text) {
+        if self.here().silence.is_some_and(|silence| silence.line() == text) {
             return;
         }
         let toast = adw::Toast::builder().title(&text).timeout(8).build();
@@ -3353,7 +3337,7 @@ impl ConversationView {
     /// The description is the details panel's.
     fn show_subtitle(&self) {
         let in_call = self.window.upgrade().is_some_and(|window| window.in_call(&self.token));
-        let conversation = self.conversation.borrow();
+        let conversation = self.conversation();
         let one_to_one = conversation.kind == ConversationType::OneToOne;
         let line = if one_to_one {
             vox_core::user_status::presence_line(
@@ -3435,87 +3419,12 @@ impl ConversationView {
         }
     }
 
-    /// Takes what the conversation says of pins: the one the account hid, and a pin the view has not heard of (made
-    /// while the view was closed, or before the list) has the list fetched. A conversation from before a pin or unpin
-    /// seen here changes nothing: the chat's notices are newer.
-    fn pins_from(self: &Rc<Self>, conversation: &Conversation) {
-        if conversation.hidden_pinned_id != 0 {
-            self.pin_hidden.set(conversation.hidden_pinned_id);
-        }
-        let known = match &*self.pins.borrow() {
-            None => false,
-            Some(pins) => conversation.last_pinned_id == 0 || pins.contains(conversation.last_pinned_id),
-        };
-        if !known {
-            self.load_pins(conversation.last_pinned_id == 0);
-        }
-        self.show_pin();
-    }
-
-    /// Fetches the pins (or, with `none`, knows there are none without asking), then follows the notices that came
-    /// meanwhile.
-    fn load_pins(self: &Rc<Self>, none: bool) {
-        if self.pins_loading.get() {
-            return;
-        }
-        let since = self.newest_pin_notice().max(self.pins_seen.get());
-        if none {
-            *self.pins.borrow_mut() = Some(vox_core::pins::Pins::default());
-            self.pins_seen.set(since);
-            return;
-        }
-        self.pins_loading.set(true);
-        let client = self.session.client.clone();
-        let token = self.token.clone();
-        tasks::run(async move { client.pinned_messages(&token, 10).await }, glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |result| {
-                this.pins_loading.set(false);
-                // Not answered: the next refresh asks again.
-                let Ok(messages) = result else { return };
-                *this.pins.borrow_mut() = Some(vox_core::pins::Pins::new(messages));
-                this.pins_seen.set(since);
-                this.follow_pins();
-                this.show_pin();
-            }
-        ));
-    }
-
-    /// The newest pin or unpin notice in the timeline.
-    fn newest_pin_notice(&self) -> i64 {
-        pin_notices(&self.state.borrow().items).into_iter().map(|message| message.id).max().unwrap_or(0)
-    }
-
-    /// Follows the pin and unpin notices newer than those followed, oldest first.
-    fn follow_pins(self: &Rc<Self>) {
-        let changed = {
-            let mut pins = self.pins.borrow_mut();
-            let Some(pins) = pins.as_mut() else { return };
-            let state = self.state.borrow();
-            let mut notices: Vec<&Message> = pin_notices(&state.items).into_iter().filter(|message| message.id > self.pins_seen.get()).collect();
-            notices.sort_by_key(|message| message.id);
-            let mut changed = false;
-            for message in notices {
-                changed |= pins.apply(message);
-                self.pins_seen.set(message.id);
-            }
-            changed
-        };
-        if changed {
-            self.show_pin();
-        }
-    }
-
-    /// The bar for the newest pin that holds, unless the account hid it (`vox_core::pins::Pins::banner`).
-    fn show_pin(self: &Rc<Self>) {
-        let banner = self.pins.borrow().as_ref().and_then(|pins| pins.banner(self.pin_hidden.get(), vox_core::now_seconds()).cloned());
-        let Some(message) = banner else {
-            // Before the list is in, the bar stays as it is.
-            if self.pins.borrow().is_some() {
-                self.pin_banner.set_reveal_child(false);
-                self.pinned_shown.set(0);
-            }
+    /// The bar for the store's pin (`AccountDriver::open_view`: the newest that holds, unless the account hid it);
+    /// none hides it.
+    fn show_pin(self: &Rc<Self>, pin: Option<Message>) {
+        let Some(message) = pin else {
+            self.pin_banner.set_reveal_child(false);
+            self.pinned_shown.set(0);
             return;
         };
         self.pinned_shown.set(message.id);
@@ -3554,24 +3463,13 @@ impl ConversationView {
         self.pin_banner.set_child(Some(&bar));
     }
 
-    /// Hides the pin for this account: at once, put back with why if the server refuses.
+    /// Hides the pin for this account: an intent, gone from every view at once (the store's pending field), put
+    /// back with why if the server refuses.
     fn hide_pin(self: &Rc<Self>) {
-        let id = self.pinned_shown.get();
-        let before = self.pin_hidden.replace(id);
-        self.show_pin();
-        let client = self.session.client.clone();
-        let token = self.token.clone();
-        tasks::run(async move { client.hide_pinned_message(&IntentTicket::person(), &token, id).await }, glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |result| {
-                if let Err(error) = result {
-                    this.pin_hidden.set(before);
-                    this.show_pin();
-                    this.toast(&vox_core::failure::say(vox_core::failure::Action::HidePin, &error));
-                }
-            }
-        ));
+        let message = self.pinned_shown.get();
+        if let Some(window) = self.window.upgrade() {
+            window.act(&self.token, vox_core::store::Gesture::Click, move |conversation| vox_core::store::Action::HidePin { conversation, message }, vox_core::failure::Action::HidePin, |_, _| {});
+        }
     }
 
     /// The call buttons, from this client's own call first and the conversation as the list last said
@@ -3580,7 +3478,7 @@ impl ConversationView {
     pub fn recount_call(&self) {
         let Some(window) = self.window.upgrade() else { return };
         let (has_call, can_start) = {
-            let conversation = self.conversation.borrow();
+            let conversation = self.conversation();
             (conversation.has_call, conversation.can_start_call)
         };
         self.call_bar.recount(window.call_buttons(&self.token, has_call, can_start));
@@ -3589,7 +3487,7 @@ impl ConversationView {
     pub fn update_call_buttons(&self) {
         let Some(window) = self.window.upgrade() else { return };
         let (has_call, can_start) = {
-            let conversation = self.conversation.borrow();
+            let conversation = self.conversation();
             (conversation.has_call, conversation.can_start_call)
         };
         let own = window.call_buttons(&self.token, has_call, can_start);
@@ -3597,7 +3495,7 @@ impl ConversationView {
         // What the person may do here (`vox_core::allowed`): no call buttons where they can never be in a call (a
         // read-only conversation, the join permission taken), disabled with why while it is only for now (the lobby).
         // Their own call shows whatever the conversation says now.
-        let call = self.here.borrow().call;
+        let call = self.here().call;
         let buttons = match (in_call, call) {
             (true, _) | (false, Offer::Yes) => own,
             (false, _) => Buttons::Start { enabled: false },
@@ -3895,7 +3793,7 @@ impl ConversationView {
 
     pub fn open_poll(&self, poll_id: i64) {
         let root = self.root.root().map(|root| root.upcast::<gtk::Widget>());
-        let moderator = self.conversation.borrow().participant_type.is_moderator();
+        let moderator = self.conversation().participant_type.is_moderator();
         crate::poll_dialog::show(self.session.client.clone(), self.token.clone(), poll_id, moderator, self.session.account.user_id.clone(), root);
     }
 
@@ -3926,7 +3824,7 @@ impl ConversationView {
         if self.handled.get().is_some() {
             return;
         }
-        let read_marker = self.conversation.borrow().last_read_message;
+        let read_marker = self.conversation().last_read_message;
         let opening = {
             let state = self.state.borrow();
             vox_core::reading_place::settle(vox_core::reading_place::Opening::Place(place), read_marker, self.own_user(), message::held_messages(&state.items))
@@ -4020,7 +3918,7 @@ impl ConversationView {
     /// Starts or joins the call (Go To's Start Call and Join Call).
     pub fn start_call(self: &Rc<Self>, video: bool) {
         let Some(window) = self.window.upgrade() else { return };
-        window.start_call(self.session.clone(), self.conversation.borrow().clone(), video, vox_core::call_basics::Entry::Start);
+        window.start_call(self.session.clone(), self.conversation(), video, vox_core::call_basics::Entry::Start);
     }
 }
 
@@ -4264,21 +4162,6 @@ fn close_button(widget: &gtk::Widget) -> Option<gtk::Button> {
 /// Whether the header counts the conversation's participants: a group's, public or not, and a former one-to-one's.
 fn has_participant_line(conversation: &Conversation) -> bool {
     matches!(conversation.kind, ConversationType::Group | ConversationType::Public | ConversationType::FormerOneToOne)
-}
-
-/// The notices in the timeline that a message was pinned or unpinned (whose parent is the message as it is after),
-/// threads' replies held included.
-fn pin_notices(items: &[Item]) -> Vec<&Message> {
-    let is_notice = |message: &&Message| matches!(message.system_message.as_str(), "message_pinned" | "message_unpinned");
-    items
-        .iter()
-        .flat_map(|item| match item {
-            Item::Message(message) | Item::ThreadReply(message) => vec![&**message],
-            Item::Thread(thread) => thread.held.iter().collect(),
-            _ => Vec::new(),
-        })
-        .filter(is_notice)
-        .collect()
 }
 
 /// System messages that change who is in a conversation: the header's count is fetched again after one.

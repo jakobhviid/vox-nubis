@@ -15,7 +15,7 @@ use talk_api::participants::ParticipantSource;
 use talk_api::signaling::{InternalSignal, PeerMessage};
 use talk_api::{Client, Credentials};
 use vox_core::account::Account;
-use vox_core::conversation::{Command, ConversationDriver, ConversationEvent, ConversationPlatform, OpenConversations, Opening};
+use vox_core::conversation::{Command, ConversationEvent, ConversationPlatform, ConversationStore, OpenConversations, Opening, Snapshot};
 use vox_core::driver::Session;
 use vox_core::files::{AccountFiles, Paths};
 use vox_core::rows::{held_messages, Item};
@@ -39,6 +39,18 @@ impl ConversationPlatform for Events {
     fn event(&self, event: ConversationEvent) {
         let _ = self.0.send(event);
     }
+}
+
+/// The account's store as the driver tells it: the read marker writing set.
+#[derive(Default)]
+struct Store(std::sync::Mutex<Option<i64>>);
+
+impl ConversationStore for Store {
+    fn held(&self, _token: &str, _snapshot: &Snapshot) {}
+    fn read_by_writing(&self, _token: &str, marker: i64) {
+        *self.0.lock().unwrap() = Some(marker);
+    }
+    fn stale(&self, _token: &str) {}
 }
 
 /// Waits for the first event `wanted` takes, within `seconds`.
@@ -85,7 +97,10 @@ async fn the_driver_receives_sends_edits_reacts_reads_and_hears_typing() {
     // The cache is written only for the account kept.
     files.save_account(&session.account).unwrap();
     let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
-    let driver = ConversationDriver::open(
+    let store = Arc::new(Store::default());
+    let open = OpenConversations::default();
+    open.attach(store.clone());
+    let driver = open.open(
         tokio::runtime::Handle::current(),
         Arc::new(Events(sender)),
         Arc::new(vox_core::session::PathReferences),
@@ -108,15 +123,10 @@ async fn the_driver_receives_sends_edits_reacts_reads_and_hears_typing() {
         _ => None,
     })
     .await;
-    // Writing reads the conversation: the marker goes as the message is sent, before the snapshot that shows it.
-    let mut read = None;
-    let sent = wait_for("sent", &mut events, 20, |event| {
-        if let ConversationEvent::Read { marker } = event {
-            read = Some(*marker);
-        }
-        message_in(event, |message| message.message == "From the driver" && message.actor_id == bob)
-    })
-    .await;
+    // Writing reads the conversation: the store has the marker as the message is sent, before the snapshot that shows
+    // it.
+    let sent = wait_for("sent", &mut events, 20, |event| message_in(event, |message| message.message == "From the driver" && message.actor_id == bob)).await;
+    let read = *store.0.lock().unwrap();
     assert!(read.is_some_and(|marker| marker >= sent.id), "{read:?}");
 
     // Edited and reacted to, each shown from the server's answer.

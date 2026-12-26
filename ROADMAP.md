@@ -84,9 +84,10 @@ s list poll stays with Client Push too.
     stage 1 fetches each stale conversation alone, one at a time each.
   - *Linux reads the list's view on each change* (`views::rows`) and keeps its widgets per row; the feed's diffs are
     the Mac's. Linux could take them too when its sidebar moves to a `GListModel`.
-  - *`observing_never_writes` covers the account's driver,* not yet the open conversation's (`ConversationDriver`:
-    chat pages, typing and signaling events), whose output moves into the store in stage 4a; add its events there.
-    The HPB's WebSocket messages carry no ticket (signaling, not `talk_api` writes).
+  - *`observing_never_writes` covers the account's driver and, since stage 4a, an open conversation's* (the
+    replay opens and closes views, so the chat's pages, its stale conversation and its marker run under it); the
+    chat's typing and signaling events are not in the world. The HPB's WebSocket messages carry no ticket
+    (signaling, not `talk_api` writes).
   - *A second list counter:* `CallControls::list_requested` counts lists for the call's end beside the request clock;
     it becomes the clock with the call manager (stage 4b).
   - *Seen once in stage 1's Mac lab, not explained:* the first favourite change after the app restarted failed with
@@ -257,8 +258,8 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 - (Linux) **A fast wheel at the top** (40 steps at once) shows the top of the page that landed rather than holding the
   rows that were on screen (the wheel lets go of `edge_hold` at the edge). Look with a real wheel and touchpad before
   changing it.
-- (Linux) **The timeline's pins and read logic** stay in its view; the Mac's come from `ConversationDriver`. Moving
-  Linux's onto it is a change of its own, with its checks.
+- (Linux) **The timeline's read logic** stays in its view; the Mac's comes from `ConversationDriver`. Moving Linux's
+  onto it is a change of its own, with its checks. (The pins are the store's on both since stage 4a.)
 - (Linux) **The video player:** zero copy (dmabuf) for VA-API decoders; the window does not take a portrait video's
   shape; an MP3 without a Xing header shows an estimated length that settles as it plays.
 - (Linux) **The December 2026 UX review's 18 open items** (`docs/ux-review-2026-12.md`, each with its state; all polish

@@ -20,6 +20,7 @@
 
 use crate::account::{Account, CredentialStore};
 use crate::store::account_list::AccountList;
+use crate::store::open::OpenView;
 use crate::store::read::{Held, Kept, Reading};
 use crate::store::Gesture;
 use crate::store::intents::{Lane, Queue, Queued};
@@ -248,6 +249,11 @@ struct State {
     keeping: bool,
     /// The read state as the disk last kept it, so only what changed is written.
     kept_reads: HashMap<String, Kept>,
+    /// The pins of the conversations open in a view (`store::open`).
+    pins: crate::store::open::OpenPins,
+    /// What each open conversation's views were last told of it ([`AccountDriver::open_view`]), to tell them only
+    /// when it changes ([`ConversationEvent::Changed`](crate::conversation::ConversationEvent::Changed)).
+    told_views: HashMap<String, Option<OpenView>>,
 }
 
 /// What waits for an intent's outcome ([`AccountDriver::act_and_wait`]).
@@ -274,6 +280,7 @@ async fn send(client: &Client, intent: &Intent) -> talk_api::Result<Option<Conve
         Action::MarkRead { conversation, up_to } => client.mark_read(&ticket, &conversation.token, *up_to).await,
         Action::MoveReadMarker { conversation, to } | Action::MarkUnreadFrom { conversation, to, .. } => client.mark_read(&ticket, &conversation.token, *to).await,
         Action::MarkUnread { conversation } => client.mark_unread(&ticket, &conversation.token).await,
+        Action::HidePin { conversation, message } => client.hide_pinned_message(&ticket, &conversation.token, *message).await.map(|()| None),
         Action::Leave { conversation } => client.remove_self(&ticket, &conversation.token).await.map(|()| None),
         Action::DeleteConversation { conversation } => client.delete_conversation(&ticket, &conversation.token).await.map(|()| None),
         Action::StartOneToOne { user_id, .. } => {
@@ -323,6 +330,40 @@ struct Inner {
     views: std::sync::OnceLock<crate::conversation::OpenConversations>,
 }
 
+/// The account's store as the open conversations' drivers tell it (`conversation::ConversationStore`), without
+/// keeping the account's driver alive.
+struct StoreLink(std::sync::Weak<Inner>);
+
+impl StoreLink {
+    fn driver(&self) -> Option<AccountDriver> {
+        self.0.upgrade().map(|inner| AccountDriver { inner })
+    }
+}
+
+impl crate::conversation::ConversationStore for StoreLink {
+    fn held(&self, token: &str, snapshot: &crate::conversation::Snapshot) {
+        let Some(driver) = self.driver() else { return };
+        if driver.timeline_held(token, &snapshot.items, snapshot.read_to, snapshot.cached) {
+            driver.list_touched();
+        } else {
+            // A pin or an unpin in the timeline changes what the views draw, not the row.
+            driver.follow_open_views();
+        }
+    }
+
+    fn read_by_writing(&self, token: &str, marker: i64) {
+        if let Some(driver) = self.driver() {
+            driver.read_by_writing(token, marker);
+        }
+    }
+
+    fn stale(&self, token: &str) {
+        if let Some(driver) = self.driver() {
+            driver.stale(token);
+        }
+    }
+}
+
 /// The account while it runs. Cheap to clone: every clone is the same driver.
 #[derive(Clone)]
 pub struct AccountDriver {
@@ -363,6 +404,8 @@ impl AccountDriver {
             kept: HashMap::new(),
             keeping: false,
             kept_reads: HashMap::new(),
+            pins: Default::default(),
+            told_views: HashMap::new(),
         };
         let inner = Inner {
             runtime,
@@ -496,6 +539,7 @@ impl AccountDriver {
         if list_changed {
             self.wake_watchers();
             self.keep_list_soon();
+            self.follow_open_views();
         }
     }
 
@@ -1079,6 +1123,7 @@ impl AccountDriver {
         let showing: Vec<String> = [state.list.open().map(str::to_string), state.beside.clone()].into_iter().flatten().collect();
         if let Some(before) = before.filter(|before| !showing.contains(before) && other.as_ref() != Some(before)) {
             state.list.read_state(&before, |reads| reads.close(&before));
+            state.pins.close(&before);
         }
         for token in showing {
             let Some(marker) = state.list.get(&token).map(|conversation| conversation.last_read_message) else { continue };
@@ -1090,7 +1135,74 @@ impl AccountDriver {
     /// (`ConversationEvent::ReadChanged`): the open conversations of this account. Given once, by the platform that
     /// opens them.
     pub fn watch_views(&self, views: crate::conversation::OpenConversations) {
+        views.attach(Arc::new(StoreLink(Arc::downgrade(&self.inner))));
         let _ = self.inner.views.set(views);
+    }
+
+    /// What a view of the open conversation `token` draws (`store::open`): the conversation as the list shows it,
+    /// what the person may do there and the pinned message for the bar. None while it is not in the list or signed
+    /// out. Every view draws it again when told it changed (`ConversationEvent::Changed`).
+    pub fn open_view(&self, token: &str) -> Option<OpenView> {
+        Self::open_view_of(&self.state(), token)
+    }
+
+    fn open_view_of(state: &State, token: &str) -> Option<OpenView> {
+        let session = state.session.as_ref()?;
+        let conversation = state.list.get(token)?.clone();
+        let here = crate::allowed::Here::of(&conversation, &session.capabilities(&conversation));
+        let pin = state.pins.banner(token, conversation.hidden_pinned_id, crate::now_seconds()).cloned();
+        Some(OpenView { conversation, here, pin })
+    }
+
+    /// The views of each open conversation hear that it changed in the store, where what they draw of it did
+    /// ([`AccountDriver::open_view`]); a pin the store has not heard of has the pins asked for.
+    fn follow_open_views(&self) {
+        let Some(views) = self.inner.views.get() else { return };
+        let tokens = views.tokens();
+        let (changed, asks) = {
+            let mut state = self.state();
+            let state = &mut *state;
+            state.told_views.retain(|token, _| tokens.contains(token));
+            let mut asks = Vec::new();
+            for token in &tokens {
+                let last_pinned = state.list.get(token).map(|conversation| conversation.last_pinned_id);
+                if let (Some(last_pinned), true) = (last_pinned, state.session.is_some()) {
+                    if state.pins.wants_list(token, last_pinned) {
+                        asks.push(token.clone());
+                    }
+                }
+            }
+            let changed: Vec<String> = tokens
+                .into_iter()
+                .filter(|token| {
+                    let now = Self::open_view_of(state, token);
+                    // A view opened draws the store as it opens: told from its first change on.
+                    state.told_views.insert(token.clone(), now.clone()).is_some_and(|before| before != now)
+                })
+                .collect();
+            (changed, asks)
+        };
+        for token in changed {
+            views.changed(&token);
+        }
+        for token in asks {
+            self.ask_pins(&token);
+        }
+    }
+
+    /// Asks for the server's pinned messages of an open conversation; once in, its views follow.
+    fn ask_pins(&self, token: &str) {
+        let Some(client) = self.state().session.as_ref().map(|session| session.client.clone()) else { return };
+        let (driver, signin, token) = (self.clone(), self.signin(), token.to_string());
+        self.spawn(async move {
+            let listed = client.pinned_messages(&token, 10).await.ok();
+            if !driver.current(signin) {
+                return;
+            }
+            if driver.state().pins.listed(&token, listed) {
+                driver.follow_open_views();
+            }
+        });
     }
 
     /// The views of `token` hear that its read state changed, the row follows, and the disk keeps it.
@@ -1732,6 +1844,11 @@ impl AccountDriver {
                     let marked = !cached && state.refresh.arrived(&key, listed.as_ref(), held.iter().copied(), &own_user);
                     let facts = Held::of(items, &own_user, newest);
                     let (read_changed, row_changed) = state.list.read_state(token, |reads| reads.held(token, facts));
+                    // The pin and unpin notices, for the pin the views draw (`open_view`); the cache's are older than
+                    // what the server's list says.
+                    if !cached {
+                        state.pins.held(token, items);
+                    }
                     (marked, read_changed, row_changed)
                 }
                 None => (false, false, false),

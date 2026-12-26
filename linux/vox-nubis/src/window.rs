@@ -2211,16 +2211,14 @@ impl Window {
         crate::breakout_rooms::follow(self);
         self.reopen_kept();
         crate::search_provider::listed();
+        // The open views draw the store again: what follows the window's own state with each list (the call
+        // buttons, the participants' count), beside what the store tells them changed (`ConversationEvent::Changed`).
         let open = self.state.borrow().open.clone();
-        if let Some((token, view)) = open {
-            if let Some(conversation) = self.driver.conversation(&token) {
-                view.update_conversation(conversation);
-            }
+        if let Some((_, view)) = open {
+            view.follow_store();
         }
         if let Some(chat) = self.call_chat() {
-            if let Some(conversation) = self.driver.conversation(&chat.token) {
-                chat.update_conversation(conversation);
-            }
+            chat.follow_store();
         }
     }
 
@@ -3380,22 +3378,13 @@ impl Window {
         about.present(Some(&self.window));
     }
 
-    /// A conversation as a change answered it (a setting): into the list and the open view at once, because a change
-    /// that posts no system message (the lobby's time, a password) leaves its last activity, and so the incremental
-    /// list, as they were.
+    /// A conversation as a change answered it (a setting): into the store, which tells the open views, because a
+    /// change that posts no system message (the lobby's time, a password) leaves its last activity, and so the
+    /// incremental list, as they were.
     pub fn apply_conversation(self: &Rc<Self>, conversation: Conversation) {
-        let token = conversation.token.clone();
-        self.driver.answer(conversation.clone());
-        self.render_list();
-        let open = self.state.borrow().open.clone();
-        if let Some((open_token, view)) = open {
-            if open_token == token {
-                view.update_conversation(conversation.clone());
-            }
-        }
-        if let Some(chat) = self.call_chat().filter(|chat| chat.token == token) {
-            chat.update_conversation(conversation);
-        }
+        // The list and the open views follow as the store tells them (`AccountEvent::ListUpdated`,
+        // `ConversationEvent::Changed`).
+        self.driver.answer(conversation);
     }
 
     /// The desktop's clock format changed: every time shown is drawn again in it.

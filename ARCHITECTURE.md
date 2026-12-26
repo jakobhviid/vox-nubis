@@ -332,7 +332,7 @@ of the core's rules; the account's driver runs it.
   (awaiting the person's confirmation, waiting, on its way, done, failed). Every attendee-level change on a
   conversation is one: favourite, archive, important, sensitive, the notifications, call notifications, tags, Mark
   Read (from a row, a notification, or what the timeline shows, `Gesture::Seen`), Mark Unread, Mark Unread from
-  Here, moving the read marker, Leave, Delete, and a new one-to-one. Each has its lane (the
+  Here, moving the read marker, hiding the pinned message, Leave, Delete, and a new one-to-one. Each has its lane (the
   conversation's state; the account's for a new one-to-one), how a newer one coalesces with an older one not yet sent,
   and the action that undoes each, a new intent of the person's (`Gesture::Undo`) rather than a rollback. An AI
   agent's writes (MCP's Act, "Vox Nubis for AI agents") are intents too, of `Origin::Agent`: a message and a reaction
@@ -391,6 +391,16 @@ of the core's rules; the account's driver runs it.
   order) and changed, per section, with the badge. It wakes its listener once and waits for a take; many changes
   between make one diff. The Mac takes the diffs through the bridge's `ListFeed`; Linux reads `views::rows` on each
   `ListUpdated` and keeps its widgets per row, as before.
+- **The open conversation's view** (`store::open`, stage 4a): what every view of an open conversation draws, the
+  conversation as the list works it out, what the person may do there and the pinned message for the bar
+  (`AccountDriver::open_view`). The account's driver remembers what it last told each open conversation's views and
+  tells them `ConversationEvent::Changed` when that changes (with each change of the list, a pin's notice in the
+  timeline, the pins answered), so the main window's view and the call's chat follow a moderator's change made on
+  another device alike, and keep no copy of their own. The pins are the store's while a view shows the conversation
+  (`OpenPins`): the server's list, asked for once the conversation names a pin the store does not know
+  (`lastPinnedId`), and the chat's pin and unpin notices followed after it; hiding the bar is an intent
+  (`Action::HidePin`, the attendee field `hiddenPinnedId` pending over the server's), so a pin hidden here goes at
+  once from every view and one hidden on another device goes with the next list that says so.
 - **What may be done, per conversation** (`allowed::ConversationCapabilities`): `Here` and the palette's context
   take the capabilities that apply in that conversation (`Session::capabilities`, `AccountDriver::here` by its key),
   the account's today, a federated conversation's own server's once it has its own.
@@ -478,10 +488,17 @@ session's state, looking or not.
 - **Inputs and events.** The platform calls `send(Command)`, `typed(has_text)` (the composer changed), `set_shown`
   (the window shows or not) and `close`; `left()` is done once the signaling session has left, for Quit to wait on.
   The driver tells `ConversationEvent`s from its runtime: a `Snapshot` of the timeline after each change (its entries
-  owned, `rows::Item`, with the newest message the server gave, `read_to`), the typing line, a preview, the marker
-  writing set (`Read`, which the platform gives the store), that the store's read state changed (`ReadChanged`), a
-  message taken back into the composer, an upload's progress, a revealed message, an edit refused, what failed (in
-  words, `failure`), that a failure of the connection is over, and the conversation fetched again after a refusal.
+  owned, `rows::Item`, with the newest message the server gave, `read_to`), the typing line, a preview, that the
+  store's read state changed (`ReadChanged`) or its conversation did (`Changed`: its fields, what may be done there,
+  its pin), a message taken back into the composer, an upload's progress, a revealed message, an edit refused, what
+  failed (in words, `failure`) and that a failure of the connection is over.
+- **It writes into the store** (`conversation::ConversationStore`, given by the account's driver through
+  `OpenConversations::attach` when the platform hands it the open conversations, `AccountDriver::watch_views`):
+  each snapshot before any view hears it (the read state, the row's newest message, the pins, what marks the
+  conversation stale: `AccountDriver::timeline_held`), the read marker writing set, and that the conversation is
+  stale after a refusal for what the person may do there, a 404 from its chat, or the server answering again after a
+  failure of the connection. The store fetches it on its clock and tells every view `Changed`; no platform passes
+  any of it on, and no view applies a conversation of its own (docs/store.md, F6).
 - **Rows in the core.** `rows::layout` makes a snapshot's items the list's rows, each with a key that names it across
   layouts and a fingerprint of what it shows: days apart, "New Messages" before the first unread message from someone
   else, one person's messages within five minutes grouped, three or more system messages folded, pictures sent alone
@@ -526,12 +543,12 @@ follows them as Linux's panel does:
 
 - **One timeline, one outbox, one wait, one signaling session:** a message sent from either view goes once and shows
   in both; a view joining hears the timeline and the typing line as they are at once.
-- **Who hears what:** the timeline, typing, previews, an upload's progress, the store's read state changing
-  (`ReadChanged`), a failure being over and the conversation gone go to every view; the answer to a view's own
-  command (a problem, a toast's text, a message taken back, a message gone to, an edit refused, the page into a gap
-  it scrolled to) to that view, or to the first view left when it closed, so a message taken back is never lost; what
-  the app does once (the conversation fetched again after a refusal, signed out, a problem nobody asked about, as the
-  outbox's retries, the marker writing set) to the first view.
+- **Who hears what:** the timeline, typing, previews, an upload's progress, the store's read state or conversation
+  changing (`ReadChanged`, `Changed`), a failure being over and the conversation gone go to every view; the answer to
+  a view's own command (a problem, a toast's text, a message taken back, a message gone to, an edit refused, the page
+  into a gap it scrolled to) to that view, or to the first view left when it closed, so a message taken back is never
+  lost; what the app does once (signed out, a problem nobody asked about, as the outbox's retries) to the first view.
+  The store hears the timeline before any view, and the marker writing set and a refusal alone.
 - **Shown and typing:** the conversation shows while any view shows (the shorter wait), the person looks while any
   view shows with its window's focus (the session active, `vox_core::attention`), and one's own typing is told while
   any view's composer has text.

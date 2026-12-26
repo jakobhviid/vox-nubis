@@ -266,7 +266,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   cache when its row is first built, for its length, and played from there through GStreamer, on the speakers the
   system chose (`VOX_NUBIS_SPEAKER`, as in a call, for tests). One plays at a time in a conversation; at its end it
   is ready to play again from the start. Recording one is not built (ROADMAP.md).
-- **The newest pinned message** shows as a banner above the timeline, with Hide (for this account only).
+- **The newest pinned message** shows as a banner above the timeline, with Hide (for this account only): hidden at
+  once in every view of the conversation (the main window and the call's chat), put back with why if the server
+  refuses, and kept hidden until a newer pin comes. A pin hidden on another device goes with the next list that says
+  so (within 30 seconds), a pin or unpin by anyone as its notice arrives.
 - **Typing:** while a conversation is open, the window holds a signaling session in it (a Nextcloud session of its
   own) and shows who is typing ("Bob is typing…", cleared after 15 seconds without word) in a line at the
   timeline's foot, there while nobody types too, so it never moves the messages; and tells the others when
@@ -417,8 +420,9 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   left it until a list asked for later (`Window::apply_conversation`). A setting changed elsewhere shows in the open
   conversation as soon as its notice arrives in the timeline (read-only, the lobby, the name, the description,
   guests, the password, message expiration, the picture, a moderator promoted or demoted, a call started or ended):
-  the conversation is fetched then, so a conversation made read-only hides its composer at once (its draft kept),
-  and the call bar goes as the call ends. Where the server forces passwords (`force-passwords`), allowing guests asks
+  the conversation is fetched then, so a conversation made read-only hides its composer at once (its draft kept), in
+  the main window and the call's chat alike, and the call bar goes as the call ends. One the timeline brings no
+  notice of follows the next list. Where the server forces passwords (`force-passwords`), allowing guests asks
   for one first, and it cannot be removed; where an admin turned that on since sign-in (Talk's hash does not change
   with it, so the capabilities read then do not say so), the server's refusal asks for it. A refused password shows
   the server's password policy's own words. The link is the server's `index.php/call/<token>`, which every server

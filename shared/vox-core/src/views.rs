@@ -19,7 +19,7 @@
 //! one's own typing is told while any view's composer has text, and the draft (its text and the reply being written)
 //! and the "New Messages" line are the conversation's, kept here for a view that joins.
 
-use crate::conversation::{ConversationEvent, ConversationPlatform, PreparedFile, Snapshot};
+use crate::conversation::{ConversationEvent, ConversationPlatform, ConversationStore, PreparedFile, Snapshot};
 use crate::drafts::Draft;
 use crate::session::FileReferences;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -44,6 +44,7 @@ fn audience(event: &ConversationEvent) -> Audience {
         | ConversationEvent::Preview { .. }
         | ConversationEvent::Progress { .. }
         | ConversationEvent::ReadChanged
+        | ConversationEvent::Changed
         | ConversationEvent::ProblemOver(_)
         | ConversationEvent::Gone => Audience::All,
         ConversationEvent::Problem(_)
@@ -53,8 +54,7 @@ fn audience(event: &ConversationEvent) -> Audience {
         | ConversationEvent::EditFailed { .. } => Audience::Asker,
         // Told by the views themselves, to the others (`Views::set_draft`, `Views::move_line`).
         ConversationEvent::Draft(_) | ConversationEvent::Line(_) => Audience::All,
-        // Writing read it: one view tells the store (`AccountDriver::read_by_writing`), which tells them all.
-        ConversationEvent::Changed(_) | ConversationEvent::SignedOut | ConversationEvent::Read { .. } => Audience::First,
+        ConversationEvent::SignedOut => Audience::First,
     }
 }
 
@@ -83,13 +83,33 @@ struct State {
 /// The conversation's views, and what they share.
 pub(crate) struct Views {
     state: Mutex<State>,
+    /// The account's store, told what the conversation's driver learns before any view hears it
+    /// ([`ConversationStore`]); none where the driver runs alone (the contract tests).
+    store: Option<Arc<dyn ConversationStore>>,
+    token: String,
 }
 
 impl Views {
     /// The views with their first, which is `0`.
-    pub(crate) fn new(first: Arc<dyn ConversationPlatform>, shown: bool) -> Self {
+    pub(crate) fn new(first: Arc<dyn ConversationPlatform>, shown: bool, token: &str, store: Option<Arc<dyn ConversationStore>>) -> Self {
         let view = View { id: 0, platform: first, shown, focused: shown, has_text: false };
-        Self { state: Mutex::new(State { views: vec![view], next: 1, timeline: None, typing: String::new(), draft: None, line: None }) }
+        let state = State { views: vec![view], next: 1, timeline: None, typing: String::new(), draft: None, line: None };
+        Self { state: Mutex::new(state), store, token: token.to_string() }
+    }
+
+    /// Writing read the conversation up to `marker`: the store takes it, and tells every view
+    /// ([`ConversationEvent::ReadChanged`]).
+    pub(crate) fn read_by_writing(&self, marker: i64) {
+        if let Some(store) = &self.store {
+            store.read_by_writing(&self.token, marker);
+        }
+    }
+
+    /// The conversation is stale: the store fetches it, and every view follows ([`ConversationEvent::Changed`]).
+    pub(crate) fn stale(&self) {
+        if let Some(store) = &self.store {
+            store.stale(&self.token);
+        }
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -201,6 +221,10 @@ impl Views {
     /// Tells `event` to those who hear it, `asker` being the view whose command it answers, if any. Never under the
     /// lock, so a view may call back in.
     pub(crate) fn tell(&self, event: ConversationEvent, asker: Option<ViewId>) {
+        // The store takes the timeline first, so a view laying it out draws the read state and the row from it.
+        if let (ConversationEvent::Timeline(snapshot), Some(store)) = (&event, &self.store) {
+            store.held(&self.token, snapshot);
+        }
         let told: Vec<(Arc<dyn ConversationPlatform>, ConversationEvent)> = {
             let mut state = self.state();
             match &event {
@@ -294,9 +318,8 @@ mod tests {
                 ConversationEvent::Typing(line) => format!("typing {line}"),
                 ConversationEvent::Problem(text) => format!("problem {text}"),
                 ConversationEvent::TakenBack { text, .. } => format!("taken back {text}"),
-                ConversationEvent::Read { marker } => format!("read {marker}"),
                 ConversationEvent::ReadChanged => "read changed".into(),
-                ConversationEvent::Changed(_) => "changed".into(),
+                ConversationEvent::Changed => "changed".into(),
                 ConversationEvent::SignedOut => "signed out".into(),
                 ConversationEvent::Draft(draft) => format!("draft {}", draft.text),
                 ConversationEvent::Line(after) => format!("line {after}"),
@@ -310,9 +333,25 @@ mod tests {
         Snapshot { items: Vec::new(), has_older: false, last_common_read: None, read_to: None, filled_gap, cached }
     }
 
+    /// The account's store as the views tell it, keeping what it hears.
+    #[derive(Default)]
+    struct Store(Mutex<Vec<String>>);
+
+    impl ConversationStore for Store {
+        fn held(&self, token: &str, snapshot: &Snapshot) {
+            self.0.lock().unwrap().push(format!("held {token}{}", if snapshot.cached { " cached" } else { "" }));
+        }
+        fn read_by_writing(&self, token: &str, marker: i64) {
+            self.0.lock().unwrap().push(format!("read {token} {marker}"));
+        }
+        fn stale(&self, token: &str) {
+            self.0.lock().unwrap().push(format!("stale {token}"));
+        }
+    }
+
     fn two() -> (Views, Arc<Heard>, Arc<Heard>, ViewId) {
         let (main, panel) = (Arc::new(Heard::default()), Arc::new(Heard::default()));
-        let views = Views::new(main.clone(), true);
+        let views = Views::new(main.clone(), true, "t", None);
         let id = views.add(panel.clone(), false);
         (views, main, panel, id)
     }
@@ -320,7 +359,7 @@ mod tests {
     #[test]
     fn a_view_joining_hears_the_timeline_and_typing_as_they_are() {
         let main = Arc::new(Heard::default());
-        let views = Views::new(main.clone(), true);
+        let views = Views::new(main.clone(), true, "t", None);
         views.tell(ConversationEvent::Timeline(snapshot(true, false)), None);
         views.tell(ConversationEvent::Typing("Bob is typing…".into()), None);
         let panel = Arc::new(Heard::default());
@@ -371,13 +410,23 @@ mod tests {
     }
 
     #[test]
-    fn writing_reads_through_one_view_and_the_stores_read_state_reaches_every_view() {
-        let (views, main, panel, panel_id) = two();
-        // One view tells the store the marker writing set; the store's change then reaches both.
-        views.tell(ConversationEvent::Read { marker: 12 }, Some(panel_id));
+    fn the_driver_tells_the_store_and_the_stores_changes_reach_every_view() {
+        let store = Arc::new(Store::default());
+        let main = Arc::new(Heard::default());
+        let views = Views::new(main.clone(), true, "t", Some(store.clone()));
+        let panel = Arc::new(Heard::default());
+        views.add(panel.clone(), false);
+        // The store takes the timeline before any view hears it; the marker writing set and a refusal go to it alone.
+        views.tell(ConversationEvent::Timeline(snapshot(true, false)), None);
+        views.read_by_writing(12);
+        views.stale();
+        assert_eq!(*store.0.lock().unwrap(), ["held t cached", "read t 12", "stale t"]);
+        assert_eq!(main.take(), ["timeline cached"], "no view passes the marker or the refusal on");
+        // What the store says changed reaches both, as the core tells it (`OpenConversations`).
         views.tell(ConversationEvent::ReadChanged, None);
-        assert_eq!(main.take(), ["read 12", "read changed"]);
-        assert_eq!(panel.take(), ["read changed"]);
+        views.tell(ConversationEvent::Changed, None);
+        assert_eq!(main.take(), ["read changed", "changed"]);
+        assert_eq!(panel.take(), ["timeline cached", "read changed", "changed"]);
     }
 
     #[test]
@@ -396,7 +445,7 @@ mod tests {
     #[test]
     fn the_draft_follows_to_the_other_views_and_waits_for_one_that_joins() {
         let main = Arc::new(Heard::default());
-        let views = Views::new(main.clone(), true);
+        let views = Views::new(main.clone(), true, "t", None);
         assert_eq!(views.draft(), None, "the platform's kept draft stands");
         let draft = Draft { text: "on my way".into(), reply_to: Some(7), ..Draft::default() };
         views.set_draft(0, draft.clone());

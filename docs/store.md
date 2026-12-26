@@ -1139,6 +1139,39 @@ user, as the analysis did.
     message has"): the row shows the change as if made; and the person's edits, deletions and reactions, which are
     the conversation's commands and not intents yet. A start without the server has no session, so an intent then
     fails at once as signed out.
+  - *`ConversationDriver` writes into the store through a trait* (`conversation::ConversationStore`), which the
+    account's driver attaches to the open conversations (`OpenConversations::attach`, from `watch_views`) and holds
+    weakly: the views' shared state (`crate::views`) gives the store each snapshot before any view hears it, so the
+    read state and the row are the store's when a view lays it out; the marker writing set; and the conversation
+    stale (a refusal, a 404 from the chat, the server answering again after a failure of the connection). So
+    `ConversationEvent::Read` and the conversation `Changed` carried are gone, and neither app calls `timeline_held`,
+    `read_by_writing` or `stale` for the conversation's driver any more. A driver opened alone (the contract tests)
+    tells no store.
+  - *`ConversationEvent::Changed` is the store's:* the account's driver remembers what it last told each open
+    conversation's views (`open_view`) and tells them when that changes, after each change of the list, a pin's
+    notice in a timeline and the pins answered; a view opened draws the store as it opens and is told from the first
+    change on. Linux's window still has its open views draw the store with each list (for what follows the window's
+    own state: the call buttons, the participants' count), now from the store rather than with a conversation passed.
+  - *The open conversation's view* is `store::open::OpenView` (the conversation as the list works it out, `Here`, the
+    pin), not a feed with diffs: a view draws three values, and a change notice with a read is enough for them. The
+    timeline's rows stay the conversation's driver's snapshots, laid out by each app.
+  - *Pins* (`store::open::OpenPins`) move into the store with Linux's rule, the richer of the two apps' (the Mac's
+    took `hiddenPinnedId` once, as it opened, so a pin hidden on another device stayed until it opened again): the
+    list asked for when the conversation names a pin the store does not know, notices followed after it, a pin
+    hidden here an intent (`Action::HidePin`, pending `AttendeeField::HiddenPin`, no Undo as Talk has no unhide).
+    They are kept per conversation while a view shows it, and forgotten as the last view closes.
+  - *The typing line stays the conversation's driver's:* one per conversation already, shared by its views
+    (`crate::views` keeps it for a view that joins); it is the chat's signaling session's, not the account's state.
+  - *Unread below* (the jump button's count) is the store's since stage 3 (`Reading::unread_below`).
+  - *Linux's view copies:* `ConversationView` keeps the conversation it opened with only for while the store does
+    not have it, and draws `AccountDriver::open_view` (`follow_store`); its `here`, pins, the pin hidden and the
+    details panel's conversation are read from the store. The participants' count in the header (`participants`)
+    and `settings_seen` (the newest membership notice) stay the view's: participants are fetched, not the store's
+    (below, what is left).
+  - *The Mac's `TimelineModel.here`* is told by the bridge from the store (`TimelineEvent.here`, as the conversation
+    opens and as it changes), so the call's chat follows without its list row; the conversation pane draws it, the
+    list row's before the conversation is open. `ConversationPane` still takes the row's `here` for that moment, so
+    the call window's code is unchanged.
 
 ### Stage 4b: rings, notifications and the call manager
 

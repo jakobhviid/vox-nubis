@@ -4,7 +4,7 @@
 //! Stage 1 has every attendee-level change on a conversation (favourite, archive, important, sensitive, the
 //! notifications, call notifications, tags, Mark Read, Mark Unread, moving the read marker), leaving or deleting a
 //! conversation, and starting a one-to-one. Stage 3 adds the read marker following what the person has seen (Mark
-//! Read of `Gesture::Seen`) and Mark Unread from Here. The account's driver runs them (`AccountDriver::act`): the fields each
+//! Read of `Gesture::Seen`) and Mark Unread from Here. Stage 4a adds hiding the pinned message. The account's driver runs them (`AccountDriver::act`): the fields each
 //! one changes show at once as pending ([`Action::pending`]), and its request carries the ticket the intent gives
 //! ([`Intent::ticket`]). The rest of the design's table comes with the stages that move each write into the store.
 //!
@@ -136,6 +136,8 @@ pub enum Action {
     MoveReadMarker { conversation: ConversationKey, to: i64 },
     /// The whole conversation unread (the row's Mark as Unread).
     MarkUnread { conversation: ConversationKey },
+    /// The pinned message's bar hidden for the account (`hiddenPinnedId`), until a newer pin comes.
+    HidePin { conversation: ConversationKey, message: i64 },
     /// Leave the conversation for good.
     Leave { conversation: ConversationKey },
     /// Delete the conversation for everyone (a moderator's).
@@ -180,6 +182,8 @@ pub enum AttendeeField {
     /// The read marker a Mark Read set: the conversation read up to it, while the server has not taken it. Shown by
     /// the read rules (`AccountList`), which count what the timeline has left after it.
     ReadMarker,
+    /// The pinned message the account hid.
+    HiddenPin,
 }
 
 /// A pending field's value.
@@ -203,6 +207,7 @@ impl AttendeeField {
             Self::CallNotifications => FieldValue::Level(conversation.notification_calls),
             Self::Tags => FieldValue::Tags(conversation.tag_ids.clone()),
             Self::ReadMarker => FieldValue::Marker(conversation.last_read_message),
+            Self::HiddenPin => FieldValue::Marker(conversation.hidden_pinned_id),
         }
     }
 
@@ -217,6 +222,7 @@ impl AttendeeField {
             (Self::NotificationLevel, FieldValue::Level(level)) => conversation.notification_level = *level,
             (Self::CallNotifications, FieldValue::Level(on)) => conversation.notification_calls = *on,
             (Self::Tags, FieldValue::Tags(tags)) => conversation.tag_ids = tags.clone(),
+            (Self::HiddenPin, FieldValue::Marker(message)) => conversation.hidden_pinned_id = *message,
             _ => {}
         }
     }
@@ -237,6 +243,7 @@ impl Action {
             | Action::MarkUnreadFrom { conversation, .. }
             | Action::MoveReadMarker { conversation, .. }
             | Action::MarkUnread { conversation }
+            | Action::HidePin { conversation, .. }
             | Action::Leave { conversation }
             | Action::DeleteConversation { conversation }
             | Action::Send { conversation, .. }
@@ -282,6 +289,7 @@ impl Action {
             Action::MarkUnreadFrom { .. } => "marking unread from a message",
             Action::MoveReadMarker { .. } => "moving the read marker",
             Action::MarkUnread { .. } => "marking unread",
+            Action::HidePin { .. } => "hiding the pinned message",
             Action::Leave { .. } => "leaving",
             Action::DeleteConversation { .. } => "deleting the conversation",
             Action::StartOneToOne { .. } => "starting a conversation",
@@ -318,6 +326,7 @@ impl Action {
             Action::SetCallNotifications { on, .. } => vec![(F::CallNotifications, V::Level(u8::from(*on)))],
             Action::SetTags { tag_ids, .. } => vec![(F::Tags, V::Tags(tag_ids.clone()))],
             Action::MarkRead { up_to, .. } => vec![(F::ReadMarker, V::Marker(*up_to))],
+            Action::HidePin { message, .. } => vec![(F::HiddenPin, V::Marker(*message))],
             Action::MoveReadMarker { .. }
             | Action::MarkUnreadFrom { .. }
             | Action::MarkUnread { .. }
@@ -344,7 +353,8 @@ impl Action {
             | (Action::SetSensitive { .. }, Action::SetSensitive { .. })
             | (Action::SetNotificationLevel { .. }, Action::SetNotificationLevel { .. })
             | (Action::SetCallNotifications { .. }, Action::SetCallNotifications { .. })
-            | (Action::SetTags { .. }, Action::SetTags { .. }) => Some(self.clone()),
+            | (Action::SetTags { .. }, Action::SetTags { .. })
+            | (Action::HidePin { .. }, Action::HidePin { .. }) => Some(self.clone()),
             (Action::MarkRead { conversation, up_to }, Action::MarkRead { up_to: before, .. }) => {
                 Some(Action::MarkRead { conversation: conversation.clone(), up_to: (*up_to).max(*before) })
             }
@@ -369,7 +379,9 @@ impl Action {
             Action::MarkRead { .. } | Action::MoveReadMarker { .. } | Action::MarkUnread { .. } | Action::MarkUnreadFrom { .. } => {
                 Some(Action::MoveReadMarker { conversation, to: before.last_read_message })
             }
-            Action::Leave { .. }
+            // Talk has no way to show a hidden pin again but a newer pin.
+            Action::HidePin { .. }
+            | Action::Leave { .. }
             | Action::DeleteConversation { .. }
             | Action::StartOneToOne { .. }
             | Action::Send { .. }

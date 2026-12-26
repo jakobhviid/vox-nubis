@@ -118,7 +118,9 @@ pub struct Details {
     window: Weak<Window>,
     session: Session,
     token: String,
-    conversation: RefCell<Conversation>,
+    /// The conversation as the panel opened, drawn only while the view is gone: the store's, through the view
+    /// (`ConversationView::conversation`), is what the panel draws (docs/store.md, F6).
+    opened: Conversation,
     bin: adw::BreakpointBin,
     split: adw::OverlaySplitView,
     navigation: adw::NavigationView,
@@ -170,7 +172,7 @@ impl Details {
             window,
             session: view.session.clone(),
             token: view.token.clone(),
-            conversation: RefCell::new(conversation.clone()),
+            opened: conversation.clone(),
             bin,
             split,
             navigation,
@@ -298,7 +300,7 @@ impl Details {
     /// Delete Conversation… from Go To: the panel's own confirmation, naming the conversation, as Go To may have
     /// been opened far from it.
     pub fn delete(self: &Rc<Self>) {
-        let name = self.conversation.borrow().display_name.clone();
+        let name = self.conversation().display_name.clone();
         // Translators: the question before deleting a conversation from Go To. {name} is the conversation's name.
         let heading = fill(tr("Delete “{name}”?"), &[("name", &name)]);
         self.confirm(&heading, tr("It is deleted for everyone, with its messages."), tr("Delete"), Self::delete_now);
@@ -323,7 +325,6 @@ impl Details {
 
     /// The conversation as it is now: the rows show it, and the pages are built again when what they offer changed.
     pub fn update(self: &Rc<Self>, conversation: &Conversation) {
-        *self.conversation.borrow_mut() = conversation.clone();
         if self.shape.borrow().as_ref() != Some(&Shape::of(conversation)) {
             self.rebuild();
         } else {
@@ -392,15 +393,20 @@ impl Details {
         self.session.client.clone()
     }
 
+    /// The conversation as the store has it now, through the view.
+    fn conversation(&self) -> Conversation {
+        self.view.upgrade().map_or_else(|| self.opened.clone(), |view| view.conversation())
+    }
+
     /// What the panel offers in the conversation as it is now (`vox_core::details::Offers`).
     fn offers(&self) -> Offers {
-        Offers::of(&self.conversation.borrow(), &self.session.talk())
+        Offers::of(&self.conversation(), &self.session.talk())
     }
 
     // The first page.
 
     fn rebuild(self: &Rc<Self>) {
-        let conversation = self.conversation.borrow().clone();
+        let conversation = self.conversation();
         let shape = Shape::of(&conversation);
         *self.rows.borrow_mut() = Rows::default();
         *self.shape.borrow_mut() = Some(shape.clone());
@@ -584,7 +590,7 @@ impl Details {
                     #[weak(rename_to = this)]
                     self,
                     move |_| {
-                        let archived = this.conversation.borrow().is_archived;
+                        let archived = this.conversation().is_archived;
                         if let Some(window) = this.window.upgrade() {
                             window.set_archived(&this.token, !archived, false);
                         }
@@ -619,7 +625,7 @@ impl Details {
 
     /// Puts the conversation's state into the rows that show it.
     fn fill(self: &Rc<Self>) {
-        let conversation = self.conversation.borrow().clone();
+        let conversation = self.conversation();
         self.filling.set(true);
         let rows = self.rows.borrow();
         if let Some(avatar) = &rows.avatar {
@@ -1037,7 +1043,7 @@ impl Details {
     /// ellipsis asks in a dialog), changed only by Save. The dialog stays open, with what was typed, where the server
     /// refuses, and says why there.
     fn edit_dialog(self: &Rc<Self>) {
-        let conversation = self.conversation.borrow().clone();
+        let conversation = self.conversation();
         let page = adw::PreferencesPage::new();
         let group = adw::PreferencesGroup::new();
         let name = adw::EntryRow::builder().title(tr("Name")).text(&conversation.name).build();
@@ -1087,7 +1093,7 @@ impl Details {
                 let buffer = description.buffer();
                 let new_description = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false).trim().to_string();
                 let client = this.client();
-                let old = this.conversation.borrow().clone();
+                let old = this.conversation();
                 save.set_sensitive(false);
                 tasks::run(
                     async move { vox_core::details::edit(&client, &old, &new_name, &new_description).await },
@@ -1166,7 +1172,7 @@ impl Details {
     }
 
     fn participants_content(self: &Rc<Self>, toolbar: &adw::ToolbarView, participants: &[Participant], bans: Option<&[Ban]>) -> adw::PreferencesPage {
-        let conversation = self.conversation.borrow().clone();
+        let conversation = self.conversation();
         let page = adw::PreferencesPage::new();
         let add_now = self.add_when_loaded.take();
         if self.offers().add_people {
@@ -1864,7 +1870,7 @@ impl Details {
                 self,
                 move |_| {
                     // The server's default lets everyone do everything.
-                    let current = vox_core::details::shown_defaults(this.conversation.borrow().default_permissions);
+                    let current = vox_core::details::shown_defaults(this.conversation().default_permissions);
                     let set = {
                         let this = Rc::downgrade(&this);
                         move |bits: Option<u32>| {
@@ -1940,7 +1946,7 @@ impl Details {
             picker,
             move |_| {
                 let next_hour = glib::DateTime::now_local().ok().and_then(|now| now.add_hours(1).ok()).and_then(|later| later.add_minutes(-later.minute()).ok()).map(|time| time.to_unix());
-                if let Some(shown) = this.conversation.borrow().lobby_opens_at().or(next_hour) {
+                if let Some(shown) = this.conversation().lobby_opens_at().or(next_hour) {
                     picker.set(shown);
                 }
             }
@@ -2076,7 +2082,7 @@ impl Details {
     /// Asks for a password for guests, never showing the one set: to set or change it, or with `opening`, to allow
     /// guests with it. Talk's words say why a password is refused.
     fn ask_password(self: &Rc<Self>, opening: bool) {
-        let has = self.conversation.borrow().has_password;
+        let has = self.conversation().has_password;
         // Translators: a dialog that asks for the password guests type to join.
         let heading = if opening { tr("Allow Guests") } else if has { tr("Change Password") } else { tr("Set Password") };
         let body = if opening { tr("This server asks for a password: guests type it to join.") } else { tr("Guests type it to join.") };

@@ -23,7 +23,6 @@ use talk_api::rich::{FileRef, MentionKind, Segment};
 use vox_core::conversation::{Command, ConversationDriver, ConversationEvent, ConversationPlatform, Opening, Snapshot};
 use vox_core::driver::{AccountDriver, Session};
 use vox_core::links::PreviewState;
-use vox_core::pins::Pins;
 use vox_core::rows::{self, held_messages, Item, Row, RowKind};
 use vox_core::timeline::{Gap, GapEdge, Outgoing, OutgoingContent, OutgoingState};
 
@@ -421,6 +420,9 @@ pub enum TimelineEvent {
     Preview { id: i64, card: Option<LinkCard> },
     /// The pin bar's message changed; none hides the bar.
     Pin { pin: Option<PinView> },
+    /// What the person may do here changed (the store's conversation, from any device): the composer gives way to
+    /// its line, the rows' actions and the menus follow.
+    Here { here: crate::allowed::Here },
     /// Something asked for failed: the words to show (`vox_core::failure`).
     Problem { text: String },
     /// A problem told before, a failure of the connection, is over: the server answers again. Its words go where
@@ -469,11 +471,9 @@ pub(crate) struct Shown {
     last_common_read: Option<i64>,
     /// "New Messages" goes after this message (0: no line).
     unread_from: i64,
-    pins: Option<Pins>,
-    /// The newest pin or unpin notice the pins have followed, and the pin the account hid.
-    pins_seen: i64,
-    pin_hidden: i64,
+    /// The pin and what may be done here as this view last told Swift (the store's, `AccountDriver::open_view`).
     pin_shown: Option<i64>,
+    here_shown: Option<crate::allowed::Here>,
     who_reacted: vox_core::reactions::WhoReacted,
     /// The thread pane's messages as fetched, by id: a reply older than the timeline holds is acted on from there
     /// (Forward…), as it is not among `items`.
@@ -709,23 +709,14 @@ impl Inner {
 
     /// Takes a snapshot from the driver.
     fn snapshot(self: &Arc<Self>, snapshot: Snapshot) {
-        // The list's row shows what this timeline already has, a pin's notice too, not what the last list fetch had;
-        // a message that changes the conversation (made read-only, the lobby, a moderator's role, a call), or someone
-        // else's while it is archived, has the store fetch it at once (`AccountDriver::timeline_held`), and the row's
-        // `here` brings the composer, the menus and the call buttons along. The store's read state takes what the
-        // timeline holds first, so the layout draws it.
-        if self.account.timeline_held(&self.token, &snapshot.items, snapshot.read_to, snapshot.cached) {
-            self.account.list_touched();
-        }
+        // The store took the snapshot before this view heard it (`ConversationStore::held`): its read state, the row's
+        // newest message, the pins, and what fetches the conversation at once, after which `follow_store` draws it.
         let mut shown = locked(&self.shown);
         shown.items = snapshot.items;
         shown.has_older = snapshot.has_older;
         shown.last_common_read = snapshot.last_common_read;
         self.relayout(&mut shown, snapshot.cached, snapshot.filled_gap);
         self.hold_arrivals(&shown, snapshot.cached);
-        if !snapshot.cached {
-            self.follow_pins(&mut shown);
-        }
         drop(shown);
         self.name_reply();
     }
@@ -758,33 +749,32 @@ impl Inner {
         }
     }
 
-    /// The pins follow the chat's notices newer than those followed, once they are loaded.
-    fn follow_pins(&self, shown: &mut Shown) {
-        let notices: Vec<Message> = held_messages(&shown.items)
-            .filter(|message| matches!(message.system_message.as_str(), "message_pinned" | "message_unpinned") && message.id > shown.pins_seen)
-            .cloned()
-            .collect();
-        if let Some(pins) = shown.pins.as_mut() {
-            for notice in &notices {
-                pins.apply(notice);
+    /// The conversation as the store has it (`AccountDriver::open_view`, after `ConversationEvent::Changed` and as the
+    /// view opens): the pin bar and what may be done here, told where they changed. The view keeps no copy of its
+    /// own (docs/store.md, F6).
+    fn follow_store(&self) {
+        let Some(view) = self.account.open_view(&self.token) else { return };
+        let mut told = Vec::new();
+        {
+            let mut shown = locked(&self.shown);
+            let id = view.pin.as_ref().map(|pin| pin.id);
+            if id != shown.pin_shown {
+                shown.pin_shown = id;
+                let pin = view.pin.as_ref().map(|message| PinView {
+                    id: message.id,
+                    author: rows::author_name(message),
+                    text: one_line(&talk_api::rich::names_text(&message.message, &message.message_parameters)),
+                });
+                told.push(TimelineEvent::Pin { pin });
+            }
+            let here = crate::allowed::Here::from(view.here);
+            if shown.here_shown.as_ref() != Some(&here) {
+                shown.here_shown = Some(here.clone());
+                told.push(TimelineEvent::Here { here });
             }
         }
-        if let Some(newest) = notices.iter().map(|notice| notice.id).max() {
-            shown.pins_seen = newest;
-        }
-        self.show_pin(shown);
-    }
-
-    fn show_pin(&self, shown: &mut Shown) {
-        let pin = shown.pins.as_ref().and_then(|pins| pins.banner(shown.pin_hidden, vox_core::now_seconds())).map(|message| PinView {
-            id: message.id,
-            author: rows::author_name(message),
-            text: one_line(&talk_api::rich::names_text(&message.message, &message.message_parameters)),
-        });
-        let id = pin.as_ref().map(|pin| pin.id);
-        if id != shown.pin_shown {
-            shown.pin_shown = id;
-            self.tell(TimelineEvent::Pin { pin });
+        for event in told {
+            self.tell(event);
         }
     }
 
@@ -903,22 +893,18 @@ impl ConversationPlatform for Platform {
         let event = match event {
             ConversationEvent::Timeline(snapshot) => return inner.snapshot(snapshot),
             // Writing read the conversation: the store takes the marker (one view tells it).
-            ConversationEvent::Read { marker } => return inner.account.read_by_writing(&inner.token, marker),
             ConversationEvent::ReadChanged => return inner.read_changed(),
             ConversationEvent::Typing(line) => TimelineEvent::Typing { line },
             ConversationEvent::Preview { id, state } => TimelineEvent::Preview { id, card: link_card(state) },
             ConversationEvent::Problem(text) => TimelineEvent::Problem { text },
             ConversationEvent::ProblemOver(text) => TimelineEvent::ProblemOver { text },
-            // The server refused something for what the person may do here, or said the conversation changed: the
-            // store fetches it alone, and the app follows it (its composer, its menus through `Conversation::actions`).
-            ConversationEvent::Changed(_) => {
-                inner.account.stale(&inner.token);
-                return;
-            }
+            // The store's conversation changed (a list, a fetch after a refusal, an intent, another device): the pin and
+            // what may be done here follow it (its composer, its menus through `Conversation::actions`).
+            ConversationEvent::Changed => return inner.follow_store(),
             ConversationEvent::Done(text) => TimelineEvent::Done { text: text.to_string() },
             ConversationEvent::SignedOut => TimelineEvent::SignedOut,
+            // The store fetches it (the driver marked it stale), whose 404 takes it out of the list.
             ConversationEvent::Gone => {
-                inner.account.stale(&inner.token);
                 locked(&inner.reading_places).forget(&inner.token);
                 TimelineEvent::Gone
             }
@@ -1045,8 +1031,6 @@ impl Account {
                 crate::reading::ReadingOpening::from(places.open(&token, has_unread))
             }
         };
-        let last_pinned = conversation.as_ref().map_or(0, |conversation| conversation.last_pinned_id);
-        let pin_hidden = conversation.as_ref().map_or(0, |conversation| conversation.hidden_pinned_id);
         let shown_rows = Shown {
             rows: Vec::new(),
             members: Vec::new(),
@@ -1055,11 +1039,8 @@ impl Account {
             has_older: true,
             last_common_read: None,
             unread_from,
-            // With no pin, none is asked for; the chat's notices bring the first.
-            pins: (last_pinned == 0).then(Pins::default),
-            pins_seen: conversation.as_ref().and_then(|conversation| conversation.last_message.as_ref()).map_or(0, |message| message.id),
-            pin_hidden,
             pin_shown: None,
+            here_shown: None,
             who_reacted: vox_core::reactions::WhoReacted::new(),
             // What the list has already follows the last message it knows; only newer changes fetch it again.
             thread_pages: Default::default(),
@@ -1098,17 +1079,9 @@ impl Account {
             }
         }
         *locked(&inner.line_mover) = Some(driver.clone());
-        if last_pinned != 0 {
-            let (client, pins_inner) = (session.client.clone(), inner.clone());
-            runtime().spawn(async move {
-                // Not answered: the bar stays hidden, and the chat's notices bring the next pin.
-                if let Ok(messages) = client.pinned_messages(&pins_inner.token, 10).await {
-                    let mut shown = locked(&pins_inner.shown);
-                    shown.pins = Some(Pins::new(messages));
-                    pins_inner.show_pin(&mut shown);
-                }
-            });
-        }
+        // What the store has of it now (its pin, what may be done here), as a view opening beside another hears no
+        // change for it; the store asks for the pins once the timeline comes, and tells every view.
+        inner.follow_store();
         let conversation = Arc::new(Conversation { driver, inner });
         self.conversation_opened(&token, &conversation);
         Ok(conversation)
@@ -1234,17 +1207,12 @@ impl Conversation {
         self.driver.send(Command::Pin { id, pinned });
     }
 
-    /// Hides the pin bar's message for this account.
+    /// Hides the pin bar's message for this account: an intent of the person's, gone from every view at once and put
+    /// back if the server refuses (the store's pending field, `Action::HidePin`).
     pub fn hide_pin(&self, id: i64) {
-        {
-            let mut shown = locked(&self.inner.shown);
-            shown.pin_hidden = id;
-            self.inner.show_pin(&mut shown);
-        }
-        let (client, token) = (self.inner.session.client.clone(), self.inner.token.clone());
-        runtime().spawn(async move {
-            let _ = client.hide_pinned_message(&IntentTicket::person(), &token, id).await;
-        });
+        let Some(conversation) = self.inner.account.key(&self.inner.token) else { return };
+        let action = vox_core::store::Action::HidePin { conversation, message: id };
+        self.inner.account.act(vox_core::store::Origin::Person(vox_core::store::Gesture::Click), action);
     }
 
     pub fn retry(&self, reference_id: String) {

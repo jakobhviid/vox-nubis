@@ -5,8 +5,9 @@
 //! What the driver observes, as steps: lists (incremental and full), a conversation marked stale and fetched alone,
 //! the notifications, Client Push's events (which name nothing, so they are a fetch of the notifications or of the
 //! list), the open conversation's timeline (whose new messages mark it stale where they change it: stage 1's targeted
-//! refresh), the conversation opened, shown beside a call or left, the window in use or not, the network, the threads'
-//! unseen replies, a list feed taken, and the heartbeat's timer. Between steps the server's state moves on
+//! refresh), the conversation opened, shown beside a call or left, a view of it opened through the account's open
+//! conversations (its driver loading and waiting, and telling the store its timeline and pins, stage 4a) or closed,
+//! the window in use or not, the network, the threads' unseen replies, a list feed taken, and the heartbeat's timer. Between steps the server's state moves on
 //! as another device and other people would move it: messages, archives, favourites, reads, calls, notifications,
 //! conversations made and gone.
 
@@ -24,6 +25,8 @@ struct World {
     refuses: bool,
     /// The server cannot be reached: each request is heard and the connection closed with no answer.
     unreachable: bool,
+    /// The pinned messages, as the shared items' list of pins answers them.
+    pinned: Vec<serde_json::Value>,
 }
 
 impl World {
@@ -47,7 +50,8 @@ impl World {
         let last = self.message(token, "ben");
         let conversation = serde_json::json!({ "id": self.next_id, "token": token, "type": 2, "displayName": token, "participantType": 3,
             "lastActivity": last["timestamp"], "unreadMessages": 1, "lastReadMessage": 0, "isArchived": false, "isFavorite": false,
-            "hasCall": false, "callStartTime": 0, "notificationLevel": 1, "notificationCalls": 1, "lastMessage": last });
+            "hasCall": false, "callStartTime": 0, "notificationLevel": 1, "notificationCalls": 1, "lastMessage": last,
+            "permissions": 254 });
         self.conversations.insert(token.to_string(), conversation);
     }
 
@@ -138,6 +142,24 @@ impl World {
                 return (200, answer);
             }
         }
+        let chat = "/ocs/v2.php/apps/spreed/api/v1/chat/";
+        if let Some(path) = line.strip_prefix("GET ").and_then(|path| path.strip_prefix(chat)) {
+            return match path.split_once('/') {
+                Some((_, "share")) => (200, serde_json::Value::Array(self.pinned.clone())),
+                Some(_) => (404, serde_json::json!({})),
+                // A conversation's newest messages: its last one.
+                None => (200, serde_json::Value::Array(self.conversations.get(path).map(|conversation| conversation["lastMessage"].clone()).into_iter().collect())),
+            };
+        }
+        if line.starts_with("PUT ") && line.contains(chat) && self.refuses {
+            return (403, serde_json::json!({}));
+        }
+        // A pin hidden for the account.
+        if let Some((token, message)) = line.strip_prefix("DELETE ").and_then(|path| path.strip_prefix(chat)?.strip_suffix("/pin/self")?.split_once('/')) {
+            let (token, message) = (token.to_string(), message.parse::<i64>().unwrap_or(0));
+            self.set(&token, "hiddenPinnedId", message.into());
+            return (200, serde_json::json!({}));
+        }
         match line {
             _ if line == room => (200, serde_json::Value::Array(self.conversations.values().cloned().collect())),
             _ if line.starts_with(&format!("{room}/")) => {
@@ -195,6 +217,9 @@ enum Step {
     Network(bool),
     /// A thread's own view showed it up to a reply: seen, which writes nothing by itself.
     SawThread(String, i64),
+    /// A view of the conversation opened through the account's open conversations (its driver loading, waiting and
+    /// telling the store its timeline and pins), or closed (`None`).
+    View(Option<String>),
     /// The heartbeat's timer.
     Beat,
 }
@@ -220,6 +245,9 @@ impl AccountPlatform for Platform {
 
 struct Replay {
     driver: AccountDriver,
+    /// The account's open conversations, and the view a `Step::View` opened.
+    open: crate::conversation::OpenConversations,
+    view: Mutex<Option<crate::conversation::ConversationDriver>>,
     feed: Arc<crate::store::feed::ListFeed<crate::store::views::Row>>,
     _watcher: Arc<dyn Fn() + Send + Sync>,
     world: Arc<Mutex<World>>,
@@ -261,7 +289,9 @@ impl Replay {
         let woken = feed.clone();
         let watcher: Arc<dyn Fn() + Send + Sync> = Arc::new(move || woken.wake());
         driver.watch_list(Arc::downgrade(&watcher));
-        Self { driver, feed, _watcher: watcher, world, requests, tickets }
+        let open = crate::conversation::OpenConversations::default();
+        driver.watch_views(open.clone());
+        Self { driver, open, view: Mutex::new(None), feed, _watcher: watcher, world, requests, tickets }
     }
 
     fn message(&self, token: &str) -> Option<Message> {
@@ -293,6 +323,10 @@ impl Replay {
             Step::InUse(in_use) => driver.set_in_use(*in_use),
             Step::Network(up) => driver.network_changed(*up),
             Step::SawThread(token, reply) => drop(driver.saw_thread(token, 1, *reply)),
+            Step::View(token) => {
+                let opened = token.as_ref().map(|token| self.open_view(&self.open, token).0);
+                *self.view.lock().unwrap() = opened;
+            }
             Step::Beat => driver.beat(),
         }
         self.quiet().await;
@@ -343,6 +377,12 @@ async fn serve(world: Arc<Mutex<World>>, requests: Arc<Mutex<Vec<String>>>) -> S
                 let read = socket.read(&mut request).await.unwrap_or(0);
                 let head = String::from_utf8_lossy(&request[..read]);
                 let line = head.lines().next().unwrap_or_default().split(' ').take(2).collect::<Vec<_>>().join(" ");
+                if line.contains("lookIntoFuture=1") {
+                    // The chat's wait for new messages: nothing new, after a while, as Talk's long poll answers.
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                    let _ = socket.write_all(b"HTTP/1.1 304 Not Modified\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+                    return;
+                }
                 let line = line.split('?').next().unwrap_or_default().to_string();
                 requests.lock().unwrap().push(line.clone());
                 if world.lock().unwrap().unreachable {
@@ -366,6 +406,7 @@ fn fixed_trace() -> Vec<Step> {
         Step::List,
         Step::Notifications,
         Step::Open(Some(token("a"))),
+        Step::View(Some(token("a"))),
         Step::InUse(true),
         Step::Server(Message { token: token("a"), actor: "ben" }),
         Step::Newest(token("a")),
@@ -377,6 +418,7 @@ fn fixed_trace() -> Vec<Step> {
         Step::Server(Message { token: token("b"), actor: "ann" }),
         Step::Fetched(token("b")),
         Step::Open(Some(token("b"))),
+        Step::View(Some(token("b"))),
         Step::Newest(token("b")),
         Step::Server(Archive { token: token("b"), archived: true }),
         Step::List,
@@ -411,6 +453,7 @@ fn fixed_trace() -> Vec<Step> {
         Step::Beat,
         Step::InUse(true),
         Step::Open(None),
+        Step::View(None),
         Step::List,
     ]
 }
@@ -438,7 +481,8 @@ fn random_trace(seed: u64, length: usize) -> Vec<Step> {
         .map(|_| {
             let token = tokens[random.below(tokens.len())].to_string();
             let yes = random.below(2) == 0;
-            match random.below(22) {
+            match random.below(23) {
+                22 => Step::View(yes.then_some(token)),
                 20 => Step::Server(Change::ReadOnly { token }),
                 21 => Step::Feed,
                 0 => Step::Server(Change::Message { token, actor: if yes { "ann" } else { "ben" } }),
@@ -677,5 +721,130 @@ async fn what_waits_for_the_answer_fails_at_once_offline() {
     replay.world.lock().unwrap().unreachable = false;
     replay.run(&Step::List).await;
     assert_eq!(replay.writes(), ["DELETE /ocs/v2.php/apps/spreed/api/v4/room/a/participants/self"], "not sent again");
+    replay.driver.sign_out();
+}
+
+// The open conversation's views draw the store (stage 4a): the conversation, what may be done there, its pin.
+
+/// A view of an open conversation, keeping what it hears.
+#[derive(Default)]
+struct Heard(Mutex<Vec<String>>);
+
+impl crate::conversation::ConversationPlatform for Heard {
+    fn event(&self, event: crate::conversation::ConversationEvent) {
+        use crate::conversation::ConversationEvent;
+        let name = match event {
+            ConversationEvent::Timeline(_) => "timeline".to_string(),
+            ConversationEvent::Changed => "changed".into(),
+            ConversationEvent::EditFailed { .. } => "edit failed".into(),
+            other => format!("{other:?}"),
+        };
+        self.0.lock().unwrap().push(name);
+    }
+}
+
+impl Heard {
+    fn heard(&self, name: &str) -> bool {
+        self.0.lock().unwrap().iter().any(|heard| heard == name)
+    }
+}
+
+impl Replay {
+    /// A view of `token` opened as an app opens it, through the account's open conversations.
+    fn open_view(&self, open: &crate::conversation::OpenConversations, token: &str) -> (crate::conversation::ConversationDriver, Arc<Heard>) {
+        let heard = Arc::new(Heard::default());
+        let folder = std::env::temp_dir().join(format!("vox-replay-{}-{}", std::process::id(), self.world.lock().unwrap().id()));
+        let files = crate::files::AccountFiles::new(crate::files::Paths::under(&folder));
+        let session = self.driver.session().unwrap();
+        let opening = crate::conversation::Opening { local_previews: false, shown: true };
+        let view = open.open(Handle::current(), heard.clone(), Arc::new(crate::session::PathReferences), files, &session, token, opening);
+        (view, heard)
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_refused_action_updates_here_in_every_view() {
+    let replay = Replay::new(&["a"]).await;
+    replay.run(&Step::List).await;
+    let open = replay.open.clone();
+    replay.run(&Step::Open(Some("a".into()))).await;
+    // The main window's timeline and the call's chat: two views of one conversation.
+    let (main, main_heard) = replay.open_view(&open, "a");
+    let (panel, panel_heard) = replay.open_view(&open, "a");
+    replay.quiet().await;
+    assert!(main_heard.heard("timeline") && panel_heard.heard("timeline"));
+    assert_eq!(replay.driver.open_view("a").unwrap().here.silence, None, "the account may write");
+    // A moderator makes it read-only on another device; an edit here is refused for it.
+    let edited = replay.message("a").unwrap().id;
+    {
+        let mut world = replay.world.lock().unwrap();
+        world.apply(&Change::ReadOnly { token: "a".into() });
+        world.refuses = true;
+    }
+    main.send(crate::conversation::Command::Edit { id: edited, text: "Changed".into() });
+    replay.quiet().await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(main_heard.heard("edit failed") && !panel_heard.heard("edit failed"), "the refusal to the view that asked");
+    assert_eq!(replay.asked(&format!("{LIST}/a")), 1, "the store fetched the conversation alone");
+    assert_eq!(replay.driver.open_view("a").unwrap().here.silence, Some(crate::allowed::Silence::ReadOnly), "what may be done follows");
+    assert!(main_heard.heard("changed") && panel_heard.heard("changed"), "every view heard it changed, to draw it again");
+    drop((main, panel));
+    replay.driver.sign_out();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_pin_hidden_on_another_device_goes_at_the_next_list() {
+    let replay = Replay::new(&["a"]).await;
+    {
+        let mut world = replay.world.lock().unwrap();
+        let pinned = serde_json::json!({ "id": 5, "token": "a", "actorType": "users", "actorId": "ben", "actorDisplayName": "ben",
+            "timestamp": 1001, "message": "Pinned", "messageType": "comment",
+            "metaData": { "pinnedActorType": "users", "pinnedActorId": "ben", "pinnedAt": 1001 } });
+        world.pinned = vec![pinned];
+        world.set("a", "lastPinnedId", 5.into());
+        world.set("a", "hiddenPinnedId", 0.into());
+    }
+    replay.run(&Step::List).await;
+    let open = replay.open.clone();
+    replay.run(&Step::Open(Some("a".into()))).await;
+    let (view, heard) = replay.open_view(&open, "a");
+    replay.quiet().await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(replay.driver.open_view("a").unwrap().pin.map(|pin| pin.id), Some(5), "the pins asked for once the conversation had one");
+    assert!(heard.heard("changed"), "the view heard its pin came");
+    heard.0.lock().unwrap().clear();
+    // Hidden on another device: the next list says so, and the bar goes.
+    replay.world.lock().unwrap().set("a", "hiddenPinnedId", 5.into());
+    replay.run(&Step::List).await;
+    assert_eq!(replay.driver.open_view("a").unwrap().pin, None);
+    assert!(heard.heard("changed"));
+    replay.check("a pin hidden elsewhere");
+    drop(view);
+    replay.driver.sign_out();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn hiding_the_pin_here_shows_at_once_and_is_the_persons_intent() {
+    let replay = Replay::new(&["a"]).await;
+    {
+        let mut world = replay.world.lock().unwrap();
+        world.pinned = vec![serde_json::json!({ "id": 5, "token": "a", "actorType": "users", "actorId": "ben", "timestamp": 1001,
+            "message": "Pinned", "messageType": "comment", "metaData": { "pinnedActorType": "users", "pinnedActorId": "ben", "pinnedAt": 1001 } })];
+        world.set("a", "lastPinnedId", 5.into());
+    }
+    replay.run(&Step::List).await;
+    let open = replay.open.clone();
+    let (view, _heard) = replay.open_view(&open, "a");
+    replay.quiet().await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(replay.driver.open_view("a").unwrap().pin.is_some());
+    replay.driver.act(Origin::Person(crate::store::Gesture::Click), Action::HidePin { conversation: replay.key("a"), message: 5 });
+    assert_eq!(replay.driver.open_view("a").unwrap().pin, None, "gone at once");
+    replay.quiet().await;
+    assert_eq!(replay.writes(), ["DELETE /ocs/v2.php/apps/spreed/api/v1/chat/a/5/pin/self"]);
+    // A list from before the server took it does not bring the bar back.
+    replay.run(&Step::List).await;
+    assert_eq!(replay.driver.open_view("a").unwrap().pin, None, "the pending hide holds");
+    drop(view);
     replay.driver.sign_out();
 }
