@@ -171,7 +171,7 @@ final class VoicePlayback: NSObject, AVAudioPlayerDelegate {
             if recordings[file.id] == nil { await load(file, table: table) }
             guard let recording = recordings[file.id] else { return }
             do {
-                let player = try AVAudioPlayer(contentsOf: recording.url)
+                let player = try AVAudioPlayer(contentsOf: Self.readable(recording.url))
                 player.delegate = self
                 player.prepareToPlay()
                 self.player = player
@@ -236,9 +236,25 @@ final class VoicePlayback: NSObject, AVAudioPlayerDelegate {
         if let player { position = player.currentTime }
     }
 
+    /// The file AVFoundation reads for the recording at `url`: AAC in MPEG-4 named `.mp3` (the Mac's own voice
+    /// messages, and Talk's iOS and Android apps') through a link named `.m4a` beside it, as AVFoundation goes by the
+    /// extension and refuses such a file as an MP3. Anything else is read as it is. The link is in the file's own folder
+    /// in the cache, so it goes with it.
+    nonisolated static func readable(_ url: URL) -> URL {
+        guard url.pathExtension.lowercased() == "mp3",
+              let handle = try? FileHandle(forReadingFrom: url) else { return url }
+        defer { try? handle.close() }
+        guard let head = try? handle.read(upToCount: 8), head.count == 8, head.suffix(4) == Data("ftyp".utf8) else { return url }
+        let linked = url.deletingPathExtension().appendingPathExtension("m4a")
+        if (try? linked.checkResourceIsReachable()) != true {
+            try? FileManager.default.createSymbolicLink(at: linked, withDestinationURL: url)
+        }
+        return (try? linked.checkResourceIsReachable()) == true ? linked : url
+    }
+
     /// The recording's length and loudness in `bars` parts, each the part's root mean square against the loudest.
     nonisolated static func read(_ url: URL, bars: Int) -> (duration: TimeInterval, levels: [Float])? {
-        guard let file = try? AVAudioFile(forReading: url) else { return nil }
+        guard let file = try? AVAudioFile(forReading: readable(url)) else { return nil }
         let format = file.processingFormat
         let frames = AVAudioFrameCount(file.length)
         guard frames > 0, format.sampleRate > 0,

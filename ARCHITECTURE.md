@@ -695,7 +695,7 @@ turns it into what the apps show, as state machines with no network in them, so 
 | `vox_core::conversations` | The list kept by token, its order, full and incremental refreshes, what a refresh removed, unread totals |
 | `vox_core::timeline` | One conversation's messages and outbox, merged: the rules below; the runs it holds and the gaps between, threads folded under their first message, its pinned messages and a thread's messages among those loaded |
 | `vox_core::session` | A timeline driven against the server: loading, waiting, the outbox sent in order, attachments and voice messages, edits, reactions, pins, clearing, read marker, previews |
-| `vox_core::voice_recording` | Recording a voice message: the format and the limits, the file's name, the recorder's states and its words ("Voice messages") |
+| `vox_core::voice_recording` | Recording a voice message: the file's type and name, the limits, the recorder's states and its words ("Voice messages"); the format is each platform's |
 | `vox_core::conversation`, `rows`, `typing`, `labels` | The open conversation while it shows ("The conversation's driver"), its timeline as a list's keyed rows and the changes between two layouts, who is typing, and what a screen reader says for a message or a system line |
 | `vox_core::participants` | The participants in the apps' order, and what the account may do to each |
 | `vox_core::shared_items` | A conversation's shared items in sections by kind, in the apps' order, each item read off its message (a file, a link, a poll, a named object) |
@@ -846,36 +846,73 @@ leave it to the server's clean-up job. Downloads stream into the app's writer a 
 after 60 s without bytes, never for its total length, so a large file on a slow line is not cut off.
 
 **Voice messages** are attachments with `messageType` `voice-message` in `talkMetaData`. Talk takes the type only for
-`audio/mpeg` and `audio/wav` files (by name: `.mp3`, `.wav`); anything else is posted as an ordinary file without a
-word (*verified*, on both attachment paths), so the apps record into one of those.
+`audio/mpeg` and `audio/wav` files, which Nextcloud decides by the name (`.mp3`, `.wav`); anything else is posted as an
+ordinary file without a word (*verified*, on both attachment paths), so the apps name their recordings `.mp3`
+(`vox_core::voice_recording::FileType`). What is inside is each platform's own:
 
-**Recorded as WAV: 16-bit PCM, mono, 24 kHz** (`vox_core::voice_recording`). macOS has no MP3 encoder, so MP3 on the
-Mac would mean carrying LAME (LGPL) into an MIT app; WAV is written by both platforms' own APIs (GStreamer's `wavenc`,
-`AVAudioRecorder`), needs no codec to play in any Talk client or browser, and costs nothing to make. 24 kHz keeps a
-voice whole (to 12 kHz) at 48 KB a second: a minute is 2.9 MB, and the longest recording, ten minutes, 29 MB, which
-the outbox sends in its 10 MiB chunks. Not chosen: MP3 at, say, 64 kbit/s, an eighth of the size, which only Linux
-could make; Opus or AAC, which Talk posts as plain files. The recorder's rules are the core's, the same on both apps:
+- **Talk's own clients:** its Android app records AAC in an MPEG-4 container and names the file `.mp3`
+  (talk-android's `MediaRecorderManager.kt`: `OutputFormat.MPEG_4`, `AudioEncoder.AAC`, the suffix ".mp3"), and so
+  does its iOS app (`BaseChatViewController.swift`: `kAudioFormatMPEG4AAC` at 44.1 kHz, the name ending ".mp3"). So
+  every Talk client plays AAC in a file named `.mp3`. Its web client and Talk Desktop record WAV (through
+  `extendable-media-recorder-wav-encoder`).
+- **The Mac records as Talk's iOS app does: AAC-LC, mono, 44.1 kHz, 64 kbit/s, in MPEG-4, posted as `.mp3`**, with
+  `AVAudioRecorder` and macOS's own encoder. macOS has no MP3 encoder, and none is bundled (LAME is LGPL; Vox Nubis
+  is MIT). The file in the app's container keeps `.m4a`, by which `AVAudioRecorder` chooses its container and
+  AVFoundation reads it back; only the name it is posted under is `.mp3`. 44.1 kHz is the iOS app's rate.
+  AVFoundation goes by the extension and refuses AAC named `.mp3` as an MP3 (`AVAudioFile` fails on it), so the Mac
+  reads and plays a voice message holding MPEG-4 (its `ftyp` box) through a link named `.m4a` beside it in the
+  cache (`VoiceMessagePlayer.readable`), for its own and for Talk's mobile apps' alike. `AVAudioRecorder` reserves
+  about 54 KB at the file's start (a `free` box), so a Mac recording is that much larger than its sound.
+- **Linux records MP3: mono, 44.1 kHz, 64 kbit/s constant** (`vox_linux::recording`), with GStreamer's
+  `lamemp3enc` and a Xing header from `xingmux` (both in the good plugins, on every distribution checked, below).
+  GStreamer reads a bare MP3's length only while it plays, so without the header Linux's own players would show no
+  length; with it they know it at once and seek by its table. Constant rather than variable: the size is known
+  ahead, and a player that ignores the header still reckons the length right from the bitrate; a voice at 64 kbit/s
+  gains little from a variable rate. AAC is not an option there: its encoders (`fdkaacenc`, `avenc_aac`) are not on
+  every distribution's default install.
+- **Where GStreamer lacks `lamemp3enc` or `xingmux`,** Linux records WAV (16-bit PCM, mono, 24 kHz, `wavenc`) and
+  names it `.wav`, and logs why once (`recording::file_type` asks GStreamer at the first recording). The person is not
+  told: a WAV is a voice message in every Talk client, and only the upload is larger.
+- **The size:** both are about 480 KB a minute (15 seconds: Linux's 121 KB, the Mac's 177 KB with its reserved
+  box), and the longest recording, ten minutes, about 4.8 MB, one upload below the outbox's 10 MiB chunks.
+  Linux's WAV is 2.9 MB a minute (15 seconds: 737 KB), 29 MB at ten minutes, which goes up in chunks.
+- **Not chosen:** WAV on both, six times the size; Opus, or an `.m4a` name, which Talk posts as plain files; LAME
+  bundled into the Mac app.
+
+The recorder's rules are the core's, the same on both apps:
 held, the button records until let go; a press shorter than 400 ms is a click, and recording goes on until Stop;
 then review (played back from the file), Send or Delete. A recording under a second is deleted with words on how to
 record, and one reaching ten minutes stops into review. The states (idle, recording held or hands-free, finishing
 while the file closes, review, sending, failed) and each event's step are `Recorder`'s, tested there; the apps do the
 step and show the state. **Not during a call:** the call has the microphone, so the core refuses to start while this
 client is in a call or joining one, and a call joined meanwhile stops the recording into review, keeping what was
-said. The file is named by the local time, "Voice message 2026-12-26 14-05-09.wav" (translated, without a slash or a
+said. The file is named by the local time, "Voice message 2026-12-26 14-05-09.mp3" (translated, without a slash or a
 colon), and written into the app's outgoing folder, a folder of its own each, where the outbox finds it
 (`Command::SendVoiceMessage`, queued as it is, never made smaller) and from where it is deleted once posted, as a
 pasted picture is; one deleted or never sent goes at once. Linux records with GStreamer from the microphone chosen
 for calls (the sound server, `autoaudiosrc` for the default; `vox_linux::recording`), with `level` for the meter, and
-closes the file by ending its stream on a thread of its own, as `wavenc` writes the sizes at the end; the Mac records
-with `AVAudioRecorder` from the system's input, which has no choice of device, after asking for the microphone the
-first time (the same permission and Info.plist text as calls). Nothing new is asked in a Flatpak: the sound server's
+closes the file by ending its stream on a thread of its own, as `xingmux` (or `wavenc`) writes its header at the end;
+the Mac records with `AVAudioRecorder` from the system's input, which has no choice of device, after asking for the
+microphone the first time (the same permission and Info.plist text as calls). Nothing new is asked in a Flatpak: the sound server's
 socket, as for calls. Nothing ticks while nothing records or plays: the time and the meter are drawn ten times a
 second while recording, and the review's progress while it plays.
 Linux plays them with GStreamer's `playbin` (`vox_linux::playback`), from the file fetched into the cache: the same
 framework as the call's devices, so no player of its own. MP3 and WAV take GStreamer's good plugins
-(`mpg123audiodec`, `wavparse`), which the GNOME runtime has; a recording it cannot play says so in a toast. The length
-is read from the file (`playbin` paused, its duration asked), since Talk gives none. In a Flatpak nothing new is
-asked: the sound goes out as the call's does.
+(`mpg123audiodec`, `wavparse`); AAC in MPEG-4 named `.mp3` (the Mac's, and Talk's mobile apps') takes `qtdemux`, also
+good, and an AAC decoder (`avdec_aac` from libav, or `fdkaacdec` or `faad` from the bad plugins), which `playbin`
+finds by the content, whatever the name. A recording it cannot play says so in a toast ("Cannot play the voice
+message."). What each desktop has, as installed (the packages a GNOME desktop pulls in):
+
+| | `lamemp3enc`, `xingmux`, `qtdemux` | An AAC decoder |
+|---|---|---|
+| Fedora 44 Workstation | yes (`gstreamer1-plugins-good`) | yes: `avdec_aac` (`gstreamer1-plugin-libav`), `fdkaacdec` and `faad` (`gstreamer1-plugins-bad-free`) |
+| Ubuntu 26.04 (`ubuntu-desktop-minimal`, `ubuntu-desktop`) | yes (`gstreamer1.0-plugins-good`) | none: `gstreamer1.0-libav` (`avdec_aac`) or `gstreamer1.0-plugins-bad` (`faad`), both in universe, which README.md says to install |
+| Arch (the `gnome` group) | yes (`gst-plugins-good`) | yes: `fdkaacdec` and `faad` (`gst-plugins-bad`) |
+| The Flatpak (GNOME 51's runtime) | yes | yes: `avdec_aac` |
+
+The length is read from the file (`playbin` paused, its duration asked), since Talk gives none; a bare MP3 tells
+GStreamer none until it plays, which is why Linux's own carry a Xing header. In a Flatpak nothing new is asked: the
+sound goes out as the call's does.
 The message sound and the ring play the same way (`vox_linux::playback::Sound`). Every pipeline's state changes and
 seeks run on a thread of its own, which the app only sends commands to: a sink waiting on a sound server that does not
 answer blocks them, and the window must never wait on that. Not chosen: GTK's media files for the sounds, as the last
@@ -2801,10 +2838,11 @@ them too, so a reply, an edit, a draft, Return and Escape behave the same in bot
 - **The outbox's states** come with each pending row (`PendingView`: `state_text`, `can_discard`, its label for
   VoiceOver), in the core's words (`labels::pending_state`), and uploads tell their progress.
 - **Voice messages.** The bridge's `VoiceRecorder` is the core's `voice_recording::Recorder` (each event answers a
-  `RecorderStep` for Swift to do, and `take_notice` the words to show or only say), with its format, the file's name,
-  the meter and the words beside it; `send_voice_message` posts the recording, an `own:` file in the container, as
-  Talk's voice message, taking the reply as chosen files do ("Voice messages"). Swift's `VoiceRecorderModel` records
-  with `AVAudioRecorder` and plays the review with `AVAudioPlayer`.
+  `RecorderStep` for Swift to do, and `take_notice` the words to show or only say), with its limits, the file's name
+  (`.mp3`), the meter and the words beside it; `send_voice_message` posts the recording, an `own:` file in the
+  container, as Talk's voice message, taking the reply as chosen files do ("Voice messages"). Swift's
+  `VoiceRecorderModel` records AAC with `AVAudioRecorder` (its format is Swift's own) and plays the review with
+  `AVAudioPlayer`.
 
 On the Swift side (`ComposerModel.swift`, `ComposerText.swift`, `OutgoingFiles.swift`, `Views/Composer*.swift`):
 

@@ -1,5 +1,6 @@
 //! Recordings and sounds played on the speakers, through GStreamer's `playbin` (any format the system's GStreamer
-//! plays: Talk's voice messages are WAV or MP3, the desktop's sounds Ogg). A voice message in the timeline is a
+//! plays: Talk's voice messages are WAV, MP3, or AAC in MPEG-4 named `.mp3` from the Mac and Talk's mobile apps, which
+//! takes `qtdemux` and an AAC decoder; the desktop's sounds Ogg). A voice message in the timeline is a
 //! [`Playback`]; a new message's sound and a call's ring are a [`Sound`]. The speakers are the system's default, or
 //! `sink` in their place (`VOX_NUBIS_SPEAKER` in the lab), as for a call.
 //!
@@ -409,5 +410,23 @@ mod tests {
         }
         assert!(ended, "played to its end");
         assert_eq!(playback.progress().position, Duration::ZERO, "back at the start");
+    }
+
+    #[test]
+    fn an_aac_named_mp3_plays_where_gstreamer_has_an_aac_decoder() {
+        // What the Mac and Talk's iOS and Android apps send as a voice message: AAC in an MPEG-4 container, named
+        // .mp3, here a second of a tone.
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/aac-in-mpeg4.mp3");
+        if init().is_err() {
+            eprintln!("no GStreamer here: skipped");
+            return;
+        }
+        let decoder = ["avdec_aac", "fdkaacdec", "faad"].into_iter().find(|name| gst::ElementFactory::find(name).is_some());
+        let duration = Playback::sound_duration_of(&path);
+        match decoder {
+            Some(_) => assert!(duration.is_some_and(|duration| duration.abs_diff(Duration::from_secs(1)) < Duration::from_millis(100)), "{duration:?}"),
+            // The voice message's toast then says it cannot play.
+            None => assert_eq!(duration, None),
+        }
     }
 }

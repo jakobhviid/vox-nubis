@@ -227,7 +227,8 @@ impl VoiceRecorder {
         use std::os::unix::fs::DirBuilderExt;
         let Some(view) = self.view.upgrade() else { return };
         let offset = glib::DateTime::now_local().map(|now| now.utc_offset().as_seconds()).unwrap_or(0);
-        let name = voice_recording::file_name(vox_core::now_seconds(), offset);
+        let file_type = vox_linux::recording::file_type();
+        let name = voice_recording::file_name(vox_core::now_seconds(), offset, file_type);
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|since| since.as_nanos()).unwrap_or_default();
         let folder = view.store.outgoing_folder().join(format!("voice-{stamp:x}"));
         if let Err(error) = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&folder) {
@@ -239,7 +240,7 @@ impl VoiceRecorder {
         let source = std::env::var("VOX_NUBIS_MICROPHONE").ok();
         let chosen = Some(view.store.settings().microphone).filter(|name| !name.is_empty());
         *self.file.borrow_mut() = Some((path.clone(), name));
-        match vox_linux::recording::Recording::start(&path, source.as_deref(), chosen.as_deref()) {
+        match vox_linux::recording::Recording::start(&path, file_type, source.as_deref(), chosen.as_deref()) {
             Ok(recording) => {
                 log::info!("voice message: recording");
                 *self.recording.borrow_mut() = Some(recording);

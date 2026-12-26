@@ -1,8 +1,8 @@
 //! Recording a voice message on the Mac (docs/mac-design.md, "The composer"): `vox_core::voice_recording`'s rules as
-//! Swift calls them. The recorder's states and steps ([`VoiceRecorder`]), its format and limits
-//! ([`voice_recording_format`]), the file's name ([`voice_message_name`]), the meter ([`voice_recording_meter`]) and
-//! its words ([`voice_recorder_words`]), so the Mac says what Linux says. Swift records with AVFoundation and sends
-//! the file with `Conversation::send_voice_message`.
+//! Swift calls them. The recorder's states and steps ([`VoiceRecorder`]), its limits ([`voice_recording_limits`]), the
+//! file's name ([`voice_message_name`]), the meter ([`voice_recording_meter`]) and its words ([`voice_recorder_words`]),
+//! so the Mac says what Linux says. Swift records with AVFoundation in its own format (AAC in MPEG-4, named `.mp3`)
+//! and sends the file with `Conversation::send_voice_message`.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -157,31 +157,23 @@ impl VoiceRecorder {
     }
 }
 
-/// The format to record in, and the limits.
+/// The recorder's limits. The format is the Mac's own (`VoiceRecorderModel`: AAC in MPEG-4, named `.mp3`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
-pub struct RecordingFormat {
-    pub sample_rate: u32,
-    pub channels: u16,
-    pub bits: u16,
+pub struct RecordingLimits {
     pub longest_ms: u64,
     pub tick_ms: u64,
 }
 
 #[uniffi::export]
-pub fn voice_recording_format() -> RecordingFormat {
-    RecordingFormat {
-        sample_rate: voice_recording::SAMPLE_RATE,
-        channels: voice_recording::CHANNELS,
-        bits: voice_recording::BITS,
-        longest_ms: voice_recording::LONGEST.as_millis() as u64,
-        tick_ms: voice_recording::TICK.as_millis() as u64,
-    }
+pub fn voice_recording_limits() -> RecordingLimits {
+    RecordingLimits { longest_ms: voice_recording::LONGEST.as_millis() as u64, tick_ms: voice_recording::TICK.as_millis() as u64 }
 }
 
-/// The recording's file name at `now` (seconds since 1970), `offset` seconds from UTC (Foundation's `TimeZone`).
+/// The recording's file name at `now` (seconds since 1970), `offset` seconds from UTC (Foundation's `TimeZone`):
+/// "Voice message 2026-12-26 14-05-09.mp3".
 #[uniffi::export]
 pub fn voice_message_name(now: i64, offset: i64) -> String {
-    voice_recording::file_name(now, offset)
+    voice_recording::file_name(now, offset, voice_recording::FileType::Mp3)
 }
 
 /// The meter's fill, 0 to 1, for a level in dBFS.
@@ -233,7 +225,7 @@ mod tests {
         assert_eq!(recorder.state(), RecorderState::Idle);
         assert_eq!(recorder.press(0, true), RecorderStep::Nothing);
         assert_eq!(recorder.take_notice(), Some(RecorderNotice { text: voice_recording_refusal(), shown: true }));
-        assert!(voice_message_name(0, 0).ends_with(".wav"));
-        assert_eq!(voice_recording_format().sample_rate, 24_000);
+        assert!(voice_message_name(0, 0).ends_with(".mp3"));
+        assert_eq!(voice_recording_limits().longest_ms, 600_000);
     }
 }

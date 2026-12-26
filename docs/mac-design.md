@@ -462,8 +462,9 @@ the same, natively (`PlayerWindow.swift`, `FileLoader.swift`, the bridge's `play
 - **A voice message plays in its bubble,** as Messages' do (`VoiceMessage.swift`): a play button (pause while it
   plays), the recording's waveform in 36 bars of its loudness, filled in the bubble's text colour as far as it has
   played and fainter after (a click or a drag's end moves it there, also while paused), and its length, then the
-  time left ("-0:03"). The recording is fetched into the files cache as its row first shows (Talk takes only MP3 and
-  WAV as voice messages, so it is small), read once for its length and waveform off the main thread, and played with
+  time left ("-0:03"). The recording is fetched into the files cache as its row first shows (Talk takes only files
+  named `.mp3` and `.wav` as voice messages: an MP3, a WAV, or AAC in MPEG-4 from the Mac and Talk's mobile apps, the last
+  read through a link named `.m4a`, as AVFoundation goes by the extension), read once for its length and waveform off the main thread, and played with
   `AVAudioPlayer`; one plays at a time in the app, the position read ten times a second only while one plays, and it
   stops when its conversation closes. A click on the button, Play in the message menu and Space play or pause it;
   VoiceOver hears "Voice message, 0:05" with Play or Pause as its action. Which files are voice messages is the

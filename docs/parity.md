@@ -35,8 +35,8 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 10 |
 
-Of the 312 rows, 188 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-19 are **not yet** (a step brings it), 102 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
+Of the 312 rows, 187 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+19 are **not yet** (a step brings it), 103 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 2 gap rows make the 2 items below.
 
 ### The gaps, with a recommendation
@@ -228,7 +228,7 @@ The rows behind each are marked **gap** in the tables below.
 | Share a file (system's share menu) | N/A | Built | on purpose |
 | Videos play | Built [4] | Built [4] | |
 | Voice messages play | Built | Built [5] | on purpose (Messages' look) |
-| Recording a voice message | Built [8] | Built [8] | |
+| Recording a voice message | Built [8] | Built [8] | on purpose (each platform's encoder) |
 
 1. Linux fetches the file as the drag starts (a link above 20 MB); the Mac gives the downloaded file, not yet a file
    promise (M3 step 5's open list).
@@ -243,8 +243,10 @@ The rows behind each are marked **gap** in the tables below.
 5. Both play a voice message in its bubble, one at a time, fetched as its row shows for its length
    (`vox_core::playing::voice_message` decides which files): Linux with Play, a progress bar and "0:03 / 0:07"; the
    Mac as Messages, a play button, the recording's waveform filling as it plays (a click or drag moves it) and the
-   length, then the time left. A kind the Mac does not play (Ogg, WebM) stays a card saying so; Talk takes only MP3
-   and WAV as voice messages (an M4A or Ogg sent so arrives as a plain file).
+   length, then the time left. A kind the Mac does not play (Ogg, WebM) stays a card saying so; Talk takes only files
+   named `.mp3` and `.wav` as voice messages (an `.m4a` or Ogg sent so arrives as a plain file), and both play the
+   three kinds sent so: MP3, WAV, and AAC in MPEG-4 named `.mp3` (the Mac's and Talk's mobile apps'), which Linux
+   plays where GStreamer has an AAC decoder (README.md).
 6. Both apps' composer + menu and the conversation's picture menu offer Paste from Clipboard while the clipboard
    holds an image (a picture, or an image file copied in Finder or Files): the composer's waits on the shelf as ⌘V
    or Ctrl+V puts it, the picture is set as a dropped one. Linux watches the clipboard (`clipboard.rs`) and hides the
@@ -259,11 +261,14 @@ The rows behind each are marked **gap** in the tables below.
 8. Both record from the composer's microphone button (2.1): a click records until Stop, a press held past 0.4 s
    records until let go; the level and the time show, then it is played back, sent or deleted (Escape, the bin).
    The rules are the core's (`vox_core::voice_recording`: 1 s to 10 min, the file's name, the words, refused during
-   a call); the file is WAV, 16-bit mono at 24 kHz (GStreamer on Linux, `AVAudioRecorder` on the Mac, which asks for
-   the microphone the first time). Linux records from the call's chosen microphone, the Mac from the system's input.
+   a call), the file named `.mp3` on both; what is in it is each platform's (ARCHITECTURE.md, "Voice messages"): Linux
+   MP3 at 64 kbit/s with GStreamer (WAV where it has no MP3 encoder), the Mac AAC in MPEG-4 at 64 kbit/s with
+   `AVAudioRecorder`, as Talk's iOS app records (macOS has no MP3 encoder), which asks for the microphone the first
+   time. Linux records from the call's chosen microphone, the Mac from the system's input.
    Checked in the GNOME VM (a synthesized voice as the microphone) and on the macOS test VM (whose input is silent):
    click and hold, review and play, Send, Delete and Escape sending nothing, the refusal in a call, each app showing
-   and playing the other's as a voice message; on the Mac the first press's prompt, allowed and refused.
+   and playing the other's as a voice message (with the formats named `.mp3`: Linux's MP3 and its WAV fallback, the
+   Mac's AAC, each also in Talk's web client); on the Mac the first press's prompt, allowed and refused.
 
 ## Conversations
 

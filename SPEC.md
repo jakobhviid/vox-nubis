@@ -266,15 +266,17 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   are kept in the cache up to 1 GB and three days, trimmed at the next start. On the Mac (docs/mac-design.md,
   "Videos") the player is AVKit's, which opens no WebM, Matroska or Ogg: their cards say "Opens in another app", and
   the player says why with Open With… and Save As….
-- **Voice messages** (an MP3 or WAV recording posted as a voice message) play in the timeline: Play and Pause, a
+- **Voice messages** (a recording named `.mp3` or `.wav` posted as a voice message: an MP3, a WAV, or AAC in MPEG-4
+  from the Mac and Talk's mobile apps) play in the timeline: Play and Pause, a
   progress bar that seeks where it is clicked, and the length, then where it is. The recording is fetched into the
   cache when its row is first built, for its length, and played from there through GStreamer, on the speakers the
   system chose (`VOX_NUBIS_SPEAKER`, as in a call, for tests). One plays at a time in a conversation; at its end it
   is ready to play again from the start.
 - **Recording a voice message** (DESIGN.md, "The composer"): the composer's microphone button, where files may be
   sent, records from the microphone chosen for calls (`VOX_NUBIS_MICROPHONE` stands in for it in tests, as in a call)
-  while held, or from a click until Stop; the recording (WAV, 16-bit, mono, 24 kHz; "Voice message <date> <time>.wav")
-  is then played back, sent as a voice message (with the reply being written) or deleted, and nothing is sent until
+  while held, or from a click until Stop; the recording ("Voice message <date> <time>.mp3": on Linux an MP3, mono,
+  64 kbit/s, or a WAV where GStreamer has no MP3 encoder; on the Mac AAC in MPEG-4, as Talk's iOS app records) is
+  then played back, sent as a voice message (with the reply being written) or deleted, and nothing is sent until
   Send. At most ten minutes, where it stops by itself; under a second is not kept. Refused during a call, and stopped
   into review by a call joined while recording. The file waits in the app's outgoing folder until posted, and is
   deleted then, or at once when deleted or never sent.
@@ -700,8 +702,9 @@ What every app does with a conversation, as `vox-core` decides it. The apps' own
 - A file larger than 10 MiB goes up in 10 MiB chunks, with progress after each; on the classic path a taken name is
   tried again without uploading again.
   A failed chunked upload leaves nothing behind on the server.
-- A voice message is a file posted with the voice message type; only MP3 and WAV recordings are taken as voice
-  messages, so the apps record WAV (`vox_core::voice_recording`), sent as it is.
+- A voice message is a file posted with the voice message type; only files named `.mp3` or `.wav` are taken as voice
+  messages, so the apps name their recordings `.mp3` (`vox_core::voice_recording`), whatever their platform encoded
+  (Linux MP3, the Mac AAC in MPEG-4, as Talk's mobile apps do), sent as they are.
 - Downloads go to the app a chunk at a time, with progress; a download that receives nothing for 60 s fails.
 - Large pictures are made smaller before they are sent, unless the person turned it off (`vox_core::pictures`): a
   JPEG, PNG, WebP or BMP wider or taller than 1600 pixels, or larger than 500 KiB, is scaled to fit 1600 pixels,

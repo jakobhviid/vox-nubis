@@ -307,6 +307,12 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
   no paused state yet). Built in 2.1 without it.
 - (Mac) **A voice message records from the system's input,** not the call's chosen microphone (`AVAudioRecorder` takes
   the default input; Linux uses the chosen one). An `AVAudioEngine` on the chosen device would follow it.
+- (Linux) **A voice message GStreamer cannot play for a missing AAC decoder** (Ubuntu's desktop has none; the Mac's
+  and Talk's mobile apps' are AAC) only says "Cannot play the voice message." The video player offers GStreamer's
+  codec installer for the same (`vox_linux::player::install_codecs`); the voice message's toast could offer it too.
+- (Mac) **A voice message carries about 54 KB more than its sound:** `AVAudioRecorder` reserves a `free` box at the
+  file's start (177 KB for 15 seconds, Linux's MP3 121 KB). Rewriting the file without it before it is sent (an
+  `AVAssetExportSession` passthrough) would save that; small enough to leave until it matters.
 - (Mac) **The soft edge** Messages draws where the timeline runs under the toolbar: macOS 27's scroll edge effect does
   not reach the `NSScrollView` inside SwiftUI, and a mask with a gradient showed nothing.
 
@@ -807,7 +813,7 @@ Built, not yet seen where it matters.
 - A window shared through the HPB: its picture in Talk's web client (frames decoded, not looked at); and the web client
   in a mesh.
 - Talk's own clients: a larger file from Talk to Vox Nubis, Vox's screen to the web client after the fixes, Talk's
-  mobile apps, the hand toast and voice messages with Talk Desktop, a voice message in MP3, who reacted with a guest
+  mobile apps (and Vox's voice messages played there), the hand toast and voice messages with Talk Desktop, who reacted with a guest
   among them; editing or cancelling a scheduled message from the web client; a guest's permissions; H.264 playback;
   Talk Desktop's rename and private quote against Vox Nubis; a one-to-one made by Reply Privately; a private reply
   with a file, through Send Later (Talk's schedule takes no `replyToToken`, so the quote is lost), and in a federated

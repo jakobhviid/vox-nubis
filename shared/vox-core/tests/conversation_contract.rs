@@ -19,6 +19,7 @@ use vox_core::conversation::{Command, ConversationEvent, ConversationPlatform, C
 use vox_core::driver::Session;
 use vox_core::files::{AccountFiles, Paths};
 use vox_core::rows::{held_messages, Item};
+use vox_core::voice_recording::FileType;
 
 fn env(key: &str) -> String {
     std::env::var(key).unwrap_or_else(|_| panic!("{key} is not set: source lab/nextcloud-server/.env.local"))
@@ -240,22 +241,31 @@ async fn two_views_of_one_conversation_share_its_driver() {
     let _ = std::fs::remove_dir_all(folder);
 }
 
-/// A WAV of `seconds` of silence in the recorder's format (`vox_core::voice_recording`).
+/// An MP3 of `seconds` of silence as Linux records one (`vox_linux::recording`): MPEG-1 Layer III frames, 64 kbit/s,
+/// 44.1 kHz, mono, their side information all zero (no sound).
+fn silent_mp3(seconds: u32) -> Vec<u8> {
+    const FRAME: usize = 144 * 64_000 / 44_100;
+    let frames = (seconds * 44_100).div_ceil(1152) as usize;
+    let mut frame = vec![0u8; FRAME];
+    frame[..4].copy_from_slice(&[0xFF, 0xFB, 0x50, 0xC0]);
+    frame.repeat(frames)
+}
+
+/// A WAV of `seconds` of silence as Linux's fallback records one: 16-bit PCM, mono, 24 kHz.
 fn silent_wav(seconds: u32) -> Vec<u8> {
-    use vox_core::voice_recording::{BITS, CHANNELS, SAMPLE_RATE};
-    let block = u32::from(CHANNELS) * u32::from(BITS) / 8;
-    let data = SAMPLE_RATE * block * seconds;
+    const RATE: u32 = 24_000;
+    let data = RATE * 2 * seconds;
     let mut wav = Vec::new();
     wav.extend_from_slice(b"RIFF");
     wav.extend_from_slice(&(36 + data).to_le_bytes());
     wav.extend_from_slice(b"WAVEfmt ");
     wav.extend_from_slice(&16u32.to_le_bytes());
     wav.extend_from_slice(&1u16.to_le_bytes());
-    wav.extend_from_slice(&CHANNELS.to_le_bytes());
-    wav.extend_from_slice(&SAMPLE_RATE.to_le_bytes());
-    wav.extend_from_slice(&(SAMPLE_RATE * block).to_le_bytes());
-    wav.extend_from_slice(&(block as u16).to_le_bytes());
-    wav.extend_from_slice(&BITS.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&RATE.to_le_bytes());
+    wav.extend_from_slice(&(RATE * 2).to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
     wav.extend_from_slice(b"data");
     wav.extend_from_slice(&data.to_le_bytes());
     wav.resize(wav.len() + data as usize, 0);
@@ -284,9 +294,6 @@ async fn the_driver_sends_a_recorded_voice_message() {
 
     let folder = std::env::temp_dir().join(format!("vox-voice-contract-{}", vox_core::now_seconds()));
     std::fs::create_dir_all(&folder).unwrap();
-    let name = vox_core::voice_recording::file_name(vox_core::now_seconds(), 0);
-    let recording = folder.join(&name);
-    std::fs::write(&recording, silent_wav(2)).unwrap();
     let files = AccountFiles::new(Paths::under(&folder));
     let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
     let open = OpenConversations::default();
@@ -302,15 +309,20 @@ async fn the_driver_sends_a_recorded_voice_message() {
     );
     wait_for("opened", &mut events, 20, |event| message_in(event, |message| message.message == "Before the recording")).await;
 
-    driver.send(Command::SendVoiceMessage { source: recording.to_string_lossy().to_string(), name: name.clone(), reply_to: None, reply_from: None });
-    let sent = wait_for("sent", &mut events, 40, |event| message_in(event, |message| message.actor_id == bob && message.message_type == talk_api::chat::MessageType::VoiceMessage)).await;
-    let file = sent.files().into_iter().next().expect("its file");
-    assert_eq!(file.name, name);
-    assert_eq!(file.mimetype, vox_core::voice_recording::CONTENT_TYPE);
+    // What both apps record (an MP3, or the Mac's AAC so named), and Linux's fallback.
+    for (file_type, bytes) in [(FileType::Mp3, silent_mp3(2)), (FileType::Wav, silent_wav(2))] {
+        let name = vox_core::voice_recording::file_name(vox_core::now_seconds(), 0, file_type);
+        let recording = folder.join(&name);
+        std::fs::write(&recording, bytes).unwrap();
+        driver.send(Command::SendVoiceMessage { source: recording.to_string_lossy().to_string(), name: name.clone(), reply_to: None, reply_from: None });
+        let sent = wait_for("sent", &mut events, 40, |event| message_in(event, |message| message.actor_id == bob && message.message_type == talk_api::chat::MessageType::VoiceMessage && message.files().iter().any(|file| file.name == name))).await;
+        let file = sent.files().into_iter().next().expect("its file");
+        assert_eq!(file.mimetype, file_type.content_type(), "{name}");
 
-    // Alice sees it as a voice message too.
-    let theirs = alice.messages_after(&token, sent.id - 1, 5).await.unwrap();
-    assert!(theirs.messages.iter().any(|message| message.id == sent.id && message.message_type == talk_api::chat::MessageType::VoiceMessage));
+        // Alice sees it as a voice message too.
+        let theirs = alice.messages_after(&token, sent.id - 1, 5).await.unwrap();
+        assert!(theirs.messages.iter().any(|message| message.id == sent.id && message.message_type == talk_api::chat::MessageType::VoiceMessage), "{name}");
+    }
 
     alice.delete_conversation(&IntentTicket::person(), &token).await.unwrap();
     let _ = std::fs::remove_dir_all(folder);

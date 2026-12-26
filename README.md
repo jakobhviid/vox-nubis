@@ -87,6 +87,9 @@ the system's libspelling and dictionaries where they are installed (Fedora and A
 `libspelling-1-2`, with a hunspell dictionary for each language, such as `hunspell-da`); GNOME Text Editor needs
 the same, so GNOME desktops usually have them. Fedora Kinoite has neither, so there the message field has no spell
 checking: layer them (`rpm-ostree install libspelling hunspell-da`), or use the Flatpak, which brings its own.
+Voice messages from the Mac, iPhones and Android phones are AAC, which GStreamer plays with an AAC decoder: Fedora's
+and Arch's GNOME have one, Ubuntu's does not, so there install `gstreamer1.0-libav`; without one, such a voice
+message says it cannot play. Recording takes GStreamer's good plugins (`lamemp3enc`), which every GNOME desktop has.
 
 **The Flatpak** runs on older systems too, on any Linux with Flatpak. Each release after 0.1.0-beta.5 has it beside
 the tarball, named alike (`vox-nubis-2.0.0-202612251530-x86_64.flatpak`); install it with GNOME's runtime from Flathub,

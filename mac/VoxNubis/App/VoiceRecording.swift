@@ -6,9 +6,14 @@ import VoxCore
 /// Recording a voice message from the composer (docs/mac-design.md, "The composer"; ARCHITECTURE.md, "Voice
 /// messages"). The rules are the core's (`vox_core::voice_recording`, through the bridge's `VoiceRecorder`): held, the
 /// button records until let go; clicked, until Stop; then the recording is played back, sent or deleted; refused during
-/// a call. This model does what only the Mac has: the microphone's permission, `AVAudioRecorder` writing the core's
-/// WAV (16-bit, mono, 24 kHz) into the app's container, its meter, `AVAudioPlayer` for the review, and the file handed
-/// to the outbox as the app's own (`own:`), deleted once sent (`OutgoingFiles`).
+/// a call. This model does what only the Mac has: the microphone's permission, `AVAudioRecorder` writing the
+/// recording into the app's container, its meter, `AVAudioPlayer` for the review, and the file handed to the outbox as
+/// the app's own (`own:`), deleted once sent (`OutgoingFiles`).
+///
+/// **AAC-LC, mono, 44.1 kHz, 64 kbit/s, in an MPEG-4 container,** posted under the core's `.mp3` name, as Talk's own
+/// iOS and Android apps post theirs (ARCHITECTURE.md, "Voice messages"): Talk takes a voice message only by an `.mp3`
+/// or `.wav` name, and macOS has no MP3 encoder. About 480 KB a minute. The file in the container keeps `.m4a`, by
+/// which `AVAudioRecorder` chooses its container and the players read it; only the name it is posted under is `.mp3`.
 ///
 /// `AVAudioRecorder` records from the system's input, which is the microphone chosen in System Settings, Sound, not the
 /// one chosen for calls (it has no choice of device). Nothing ticks while nothing records or plays.
@@ -31,7 +36,7 @@ final class VoiceRecorderModel: NSObject, AVAudioRecorderDelegate, AVAudioPlayer
 
     @ObservationIgnored weak var composer: ComposerModel?
     @ObservationIgnored private let recorder = VoiceRecorder()
-    @ObservationIgnored private let format = voiceRecordingFormat()
+    @ObservationIgnored private let limits = voiceRecordingLimits()
     @ObservationIgnored private var audioRecorder: AVAudioRecorder?
     @ObservationIgnored private var player: AVAudioPlayer?
     @ObservationIgnored private var file: (url: URL, name: String)?
@@ -147,16 +152,14 @@ final class VoiceRecorderModel: NSObject, AVAudioRecorderDelegate, AVAudioPlayer
         let offset = Int64(TimeZone.current.secondsFromGMT())
         let name = voiceMessageName(now: Int64(Date().timeIntervalSince1970), offset: offset)
         let folder = OutgoingFiles.folder.appending(path: UUID().uuidString)
-        let url = folder.appending(path: name)
+        let url = folder.appending(path: (name as NSString).deletingPathExtension).appendingPathExtension("m4a")
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let settings: [String: Any] = [
-                AVFormatIDKey: kAudioFormatLinearPCM,
-                AVSampleRateKey: Double(format.sampleRate),
-                AVNumberOfChannelsKey: Int(format.channels),
-                AVLinearPCMBitDepthKey: Int(format.bits),
-                AVLinearPCMIsFloatKey: false,
-                AVLinearPCMIsBigEndianKey: false,
+                AVFormatIDKey: kAudioFormatMPEG4AAC,
+                AVSampleRateKey: 44_100.0,
+                AVNumberOfChannelsKey: 1,
+                AVEncoderBitRateKey: 64_000,
             ]
             let audioRecorder = try AVAudioRecorder(url: url, settings: settings)
             audioRecorder.delegate = self
@@ -185,7 +188,7 @@ final class VoiceRecorderModel: NSObject, AVAudioRecorderDelegate, AVAudioPlayer
     /// While recording: the meter, the time, the longest, a call.
     private func startTicking() {
         ticking?.invalidate()
-        let timer = Timer(timeInterval: Double(format.tickMs) / 1000, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: Double(limits.tickMs) / 1000, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
         timer.tolerance = 0.02

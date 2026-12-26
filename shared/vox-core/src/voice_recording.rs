@@ -1,14 +1,15 @@
 //! Recording a voice message from the composer, the same on every app (SPEC.md, "Voice messages"; DESIGN.md, "The
-//! composer"; docs/mac-design.md, "The composer"): the format, the limits, the file's name, the words, and the
-//! recorder's states. The apps record with their platform's API (GStreamer on Linux, AVFoundation on the Mac) into the
-//! format here, play the recording back with their players, and post it through the outbox as a voice message
-//! (`conversation::Command::SendVoiceMessage`), which Talk shows as a player (`talk_api::files::VOICE_MESSAGE`).
+//! composer"; docs/mac-design.md, "The composer"): the file's type and name, the limits, the words, and the recorder's
+//! states. The apps record with their platform's API (GStreamer on Linux, AVFoundation on the Mac), each in its own
+//! format (`vox_linux::recording`, the Mac's `VoiceRecorderModel`), play the recording back with their players, and post
+//! it through the outbox as a voice message (`conversation::Command::SendVoiceMessage`), which Talk shows as a player
+//! (`talk_api::files::VOICE_MESSAGE`).
 //!
-//! **WAV, 16-bit, mono, 24 kHz** ([`SAMPLE_RATE`]; ARCHITECTURE.md, "Voice messages"): Talk takes only MP3 and WAV as a
-//! voice message, and macOS has no MP3 encoder, so the Mac could only send MP3 by carrying one (LAME, LGPL). WAV is
-//! written by both platforms' own APIs, plays in every Talk client and browser, and needs no codec. 24 kHz keeps a
-//! voice whole (it reaches 12 kHz) at 48 KB a second: a minute is 2.9 MB, the longest ([`LONGEST`]) 29 MB, which goes
-//! up in the outbox's chunks.
+//! **Named `.mp3`** ([`FileType::Mp3`]; ARCHITECTURE.md, "Voice messages"): Talk takes a file as a voice message only
+//! by its name, `.mp3` or `.wav`. Linux records MP3 (`lamemp3enc`, 64 kbit/s); the Mac records AAC in an MPEG-4
+//! container named `.mp3`, as Talk's own iOS and Android apps do, since macOS has no MP3 encoder. Both are about 480 KB
+//! a minute, 4.8 MB at the longest ([`LONGEST`]). Linux falls back to WAV ([`FileType::Wav`]) where GStreamer has no
+//! MP3 encoder.
 //!
 //! **The states** ([`State`]): idle; recording, either held (the button is held down, and letting go stops) or
 //! started by a click (Stop, the button again, stops it); finishing (the file being closed); review (played back, then
@@ -24,16 +25,34 @@
 use crate::i18n::{fill, tr, tr_n};
 use std::time::Duration;
 
-/// The recording's samples a second.
-pub const SAMPLE_RATE: u32 = 24_000;
-/// One channel: a voice.
-pub const CHANNELS: u16 = 1;
-/// Bits a sample, signed little-endian PCM.
-pub const BITS: u16 = 16;
-/// The file's extension, by which Nextcloud gives it the type Talk takes as a voice message.
-pub const EXTENSION: &str = "wav";
-/// Its type, one of `talk_api::files::VOICE_MESSAGE_TYPES`.
-pub const CONTENT_TYPE: &str = "audio/wav";
+/// What a recording's file is to Talk: its extension, by which Nextcloud gives it a type Talk takes as a voice message
+/// (`talk_api::files::VOICE_MESSAGE_TYPES`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FileType {
+    /// What both apps record: MP3 on Linux, AAC in MPEG-4 on the Mac, as Talk's mobile apps name theirs.
+    #[default]
+    Mp3,
+    /// Linux's fallback, where GStreamer has no MP3 encoder.
+    Wav,
+}
+
+impl FileType {
+    pub fn extension(self) -> &'static str {
+        match self {
+            FileType::Mp3 => "mp3",
+            FileType::Wav => "wav",
+        }
+    }
+
+    /// The type Nextcloud gives a file of that name.
+    pub fn content_type(self) -> &'static str {
+        match self {
+            FileType::Mp3 => "audio/mpeg",
+            FileType::Wav => "audio/wav",
+        }
+    }
+}
+
 /// The longest recording: it stops by itself there, into review.
 pub const LONGEST: Duration = Duration::from_secs(10 * 60);
 /// A recording shorter than this is a slip, not a message: it is deleted with a word on how to record.
@@ -323,10 +342,10 @@ pub fn meter(dbfs: f32) -> f64 {
     f64::from(((dbfs - METER_FLOOR_DBFS) / -METER_FLOOR_DBFS).clamp(0.0, 1.0))
 }
 
-/// The recording's file name, as it shows in the person's Talk folder: "Voice message 2026-12-26 14-05-09.wav", at
-/// `now` (seconds since 1970) on the clock of the system's time zone, `offset` seconds from UTC then. No character a
-/// file name may not hold (a slash, a colon) is left in a translation.
-pub fn file_name(now: i64, offset: i64) -> String {
+/// The recording's file name, as it shows in the person's Talk folder: "Voice message 2026-12-26 14-05-09.mp3", at
+/// `now` (seconds since 1970) on the clock of the system's time zone, `offset` seconds from UTC then, with the
+/// extension of `file_type`. No character a file name may not hold (a slash, a colon) is left in a translation.
+pub fn file_name(now: i64, offset: i64, file_type: FileType) -> String {
     let local = now + offset;
     let (year, month, day) = civil_date(local.div_euclid(86_400));
     let seconds = local.rem_euclid(86_400);
@@ -336,7 +355,7 @@ pub fn file_name(now: i64, offset: i64) -> String {
     // Keep out slashes and colons.
     let name = fill(tr("Voice message {date} {time}"), &[("date", &date), ("time", &time)]);
     let name: String = name.chars().map(|character| if matches!(character, '/' | '\\' | ':' | '\0') || character.is_control() { '-' } else { character }).collect();
-    format!("{}.{EXTENSION}", name.trim())
+    format!("{}.{}", name.trim(), file_type.extension())
 }
 
 /// The date of a day counted from 1970-01-01 (Howard Hinnant's `civil_from_days`).
@@ -514,13 +533,18 @@ mod tests {
     }
 
     #[test]
-    fn the_file_is_named_by_the_local_time_as_a_wav() {
+    fn the_file_is_named_by_the_local_time_as_an_mp3() {
         // 2026-12-26 13:05:09 UTC, an hour east.
-        assert_eq!(file_name(1_798_290_309, 3600), "Voice message 2026-12-26 14-05-09.wav");
-        assert_eq!(file_name(0, 0), "Voice message 1970-01-01 00-00-00.wav");
-        assert_eq!(file_name(951_782_400, 0), "Voice message 2000-02-29 00-00-00.wav");
-        assert_eq!(file_name(-1, 0), "Voice message 1969-12-31 23-59-59.wav");
-        assert!(talk_api::files::VOICE_MESSAGE_TYPES.contains(&CONTENT_TYPE));
+        assert_eq!(file_name(1_798_290_309, 3600, FileType::default()), "Voice message 2026-12-26 14-05-09.mp3");
+        assert_eq!(file_name(0, 0, FileType::Mp3), "Voice message 1970-01-01 00-00-00.mp3");
+        assert_eq!(file_name(951_782_400, 0, FileType::Mp3), "Voice message 2000-02-29 00-00-00.mp3");
+        assert_eq!(file_name(-1, 0, FileType::Mp3), "Voice message 1969-12-31 23-59-59.mp3");
+        // Linux's fallback.
+        assert_eq!(file_name(0, 0, FileType::Wav), "Voice message 1970-01-01 00-00-00.wav");
+        // Each is a type Talk takes as a voice message.
+        for file_type in [FileType::Mp3, FileType::Wav] {
+            assert!(talk_api::files::VOICE_MESSAGE_TYPES.contains(&file_type.content_type()), "{file_type:?}");
+        }
     }
 
     #[test]
