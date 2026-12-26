@@ -59,7 +59,11 @@ final class ComposerModel {
 
     private var conversation: Conversation? { timeline?.conversation }
 
-    var placeholder: String { tr("Message {name}", ["name": name], comment: "The message field's placeholder, empty. {name} is the conversation's name.") }
+    /// "Message Design review", with more than one account "Message Design review as Work" (the core's words).
+    var placeholder: String {
+        let label = timeline.map { AppModel.shared.label(ofNamed: $0.token)?.text ?? "" } ?? ""
+        return composerPlaceholder(name: name, label: label)
+    }
     /// The field is there with its draft back: a reply started now is not replaced by the draft's.
     var ready: Bool { restored }
     var mentionsOpen: Bool { !mentions.isEmpty }

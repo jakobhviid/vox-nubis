@@ -23,6 +23,7 @@ use std::time::Duration;
 use vox_core::product;
 
 pub mod account;
+pub mod app;
 pub mod allowed;
 pub mod background;
 pub mod breakout;

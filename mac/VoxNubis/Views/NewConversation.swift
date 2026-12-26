@@ -38,9 +38,14 @@ struct NewConversationSheet: View {
 
     enum Field: Hashable { case people, name }
 
-    init(list: ConversationList, account: Account, mode: StartMode) {
+    /// With more than one account, the small "As: Work" choice of whom to start it as (SPEC.md, "More than one
+    /// account"): the account chosen, and the way to choose another.
+    var startingAs: (label: String, choose: AnyView)?
+
+    init(list: ConversationList, account: Account, mode: StartMode, startingAs: (label: String, choose: AnyView)? = nil) {
         self.list = list
         self.account = account
+        self.startingAs = startingAs
         opened = mode
         _mode = State(initialValue: mode)
     }
@@ -69,6 +74,9 @@ struct NewConversationSheet: View {
     private var picker: some View {
         VStack(alignment: .leading, spacing: 10) {
             SheetTitle(text: naming ? tr("New Group", comment: "The title of the sheet that starts a group conversation.") : tr("New Conversation", comment: "The title of the sheet that starts a conversation.")).padding(.top, 16)
+            if let startingAs {
+                startingAs.choose.padding(.horizontal, 16)
+            }
             if naming {
                 TextField(tr("Name", comment: "New Group: the name of the field for the group's name."), text: Binding(get: { name }, set: { name = $0; nameTyped = true }), prompt: Text(tr("Group name", comment: "New Group: the placeholder of the field for the group's name.")))
                     .textFieldStyle(.roundedBorder)
@@ -520,5 +528,36 @@ private struct OpenConversationPicture: View {
             .task(id: "\(open.token):\(open.avatarVersion):\(colorScheme == .dark)") {
                 drawn = await Pictures.shared.conversation(token: open.token, version: open.avatarVersion, dark: colorScheme == .dark, points: 28, account: account)
             }
+    }
+}
+
+/// New Conversation as one of several accounts: the filter's account where one is chosen, else the one last started
+/// from, with "As: Work" to choose another (`VoxApp.startingAccount`); choosing another opens the sheet anew for it, its
+/// people and its open conversations.
+struct NewConversationAs: View {
+    let list: ConversationList
+    let mode: StartMode
+    @State private var key: String?
+
+    var body: some View {
+        let model = AppModel.shared
+        let chosen = model.model(forKey: key ?? model.app.startingAccount()) ?? model.account
+        let others = model.accounts.compactMap(\.details)
+        let label = model.label(forKey: chosen.details?.key)?.text ?? ""
+        let starting: (label: String, choose: AnyView)? = others.count > 1 ? (label, AnyView(
+            Menu(accountAs(label: label, name: chosen.details?.displayName ?? "")) {
+                ForEach(others, id: \.key) { details in
+                    Button(model.label(forKey: details.key)?.text ?? details.displayName) {
+                        key = details.key
+                        model.app.rememberAccount(key: details.key)
+                    }
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help(tr("Start It As", comment: "The tooltip of New Conversation's choice of account."))
+        )) : nil
+        NewConversationSheet(list: list, account: chosen.account, mode: mode, startingAs: starting)
+            .id(chosen.details?.key ?? "")
     }
 }

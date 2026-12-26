@@ -1045,6 +1045,10 @@ impl Account {
         files: Arc<dyn crate::composer::FileKeeper>,
         shown: bool,
     ) -> Result<Arc<Conversation>, BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return account.open_conversation(token, listener, files, shown),
+        };
         self.open_view(token, listener, files, shown, false)
     }
 
@@ -1060,6 +1064,10 @@ impl Account {
         files: Arc<dyn crate::composer::FileKeeper>,
         shown: bool,
     ) -> Result<Arc<Conversation>, BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return account.open_conversation_beside_call(token, listener, files, shown),
+        };
         self.open_view(token, listener, files, shown, true)
     }
 
@@ -1067,6 +1075,10 @@ impl Account {
     /// those refused): the Mac's share opens the conversation without a window and keeps it open until its messages
     /// are on their way.
     pub fn outbox_waiting(&self, token: String) -> u32 {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return account.outbox_waiting(token),
+        };
         let (outbox, _) = self.driver.pending_in(&token);
         outbox.iter().filter(|outgoing| !matches!(outgoing.state, OutgoingState::Failed { .. })).count() as u32
     }
@@ -1075,7 +1087,20 @@ impl Account {
     /// shows (none: none does): no notification alerts about it, as about the conversation open in the main window,
     /// and showing it takes its notifications off the screen (`AccountDriver::set_beside`).
     pub fn set_beside(&self, token: Option<String>) {
-        self.withdraw(self.driver.set_beside(token.as_deref()));
+        // Each account hears: its own conversation, or none (`crate::app`).
+        let routed = token.map(|named| self.route(named));
+        for (key, driver) in self.app.store.drivers() {
+            let own = match &routed {
+                Some(crate::app::Routed::Here(token)) if self.account_key().as_ref() == Some(&key) => Some(token.clone()),
+                Some(crate::app::Routed::There(account, token)) if account.account_key().as_ref() == Some(&key) => Some(token.clone()),
+                _ => None,
+            };
+            let withdrawn = driver.set_beside(own.as_deref());
+            match self.app.account(&key) {
+                Some(account) => account.withdraw(withdrawn),
+                None => self.withdraw(withdrawn),
+            }
+        }
     }
 }
 

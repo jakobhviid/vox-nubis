@@ -41,16 +41,23 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     // MARK: Posting
 
     /// Posts the core's notifications, each a communication notification where macOS allows it.
-    func post(_ notifications: [PostedNotification]) {
+    /// `account`: the key of the account they are of where it is not the primary, so two servers' ids stay apart.
+    func post(_ notifications: [PostedNotification], account key: String? = nil) {
         Log.app.info("notifications: \(notifications.count, privacy: .public) to post")
         for posted in notifications {
-            Task { await self.post(posted) }
+            Task { await self.post(posted, account: key) }
         }
     }
 
-    private func post(_ posted: PostedNotification) async {
-        var content: UNNotificationContent = NotificationContent.message(posted)
-        if let intent = NotificationContent.intent(posted, picture: await picture(posted.senderUser), me: account.details) {
+    private func post(_ posted: PostedNotification, account key: String?) async {
+        let message = NotificationContent.message(posted)
+        // With more than one account, the account's label is the notification's subtitle (SPEC.md, "More than one
+        // account"), set again after the communication notification's update, which keeps its own.
+        let label = (AppModel.shared.label(ofNamed: posted.token ?? "") ?? AppModel.shared.label(forKey: key ?? AppModel.shared.account.details?.key))?.text
+        if let label { message.subtitle = label }
+        var content: UNNotificationContent = message
+        let me = AppModel.shared.model(forKey: key)?.details ?? account.details
+        if let intent = NotificationContent.intent(posted, picture: await picture(posted.senderUser), me: me, label: label) {
             let interaction = INInteraction(intent: intent, response: nil)
             interaction.direction = .incoming
             do {
@@ -71,7 +78,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                 Log.app.info("notifications: not a communication notification: \(error.localizedDescription, privacy: .public)")
             }
         }
-        await add(NotificationContent.identifier(notification: posted.id), content, what: "a message's")
+        if let label, content.subtitle != label, let labelled = content.mutableCopy() as? UNMutableNotificationContent {
+            labelled.subtitle = label
+            content = labelled
+        }
+        await add(NotificationContent.identifier(notification: posted.id, account: key), content, what: "a message's")
     }
 
     /// The sender's picture as PNG, fetched once per run; none for a guest, or where it does not come in a few seconds.
@@ -103,8 +114,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Takes notifications off the screen, by the server's ids.
-    func withdraw(_ ids: [Int64]) {
-        let identifiers = ids.map(NotificationContent.identifier(notification:))
+    func withdraw(_ ids: [Int64], account key: String? = nil) {
+        let identifiers = ids.map { NotificationContent.identifier(notification: $0, account: key) }
         center.removeDeliveredNotifications(withIdentifiers: identifiers)
         center.removePendingNotificationRequests(withIdentifiers: identifiers)
         Log.app.info("notifications: withdrew \(ids.count, privacy: .public)")

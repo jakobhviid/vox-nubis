@@ -231,8 +231,19 @@ s list poll stays with Client Push too.
     a second account.
 - **Left open by the accounts UI round** (`docs/store.md`, 9, "As built in the accounts UI round"; SPEC.md, "More
   than one account"):
-  - *The Mac* (Settings, Accounts; its bridge's one app store; rows keyed by account; labels; the filter and the Focus
-    filter) is the round's second half, on its way.
+  - *The Mac's Focus filters* (`SetFocusFilterIntent`): the design is an App Intents filter, "Vox Nubis Accounts",
+    with one parameter, the accounts to show (an `AppEntity` over `VoxApp.keptAccounts`, its label and server); set by
+    a Focus, it sets the list's account filter for as long as the Focus is on (kept apart from the filter chosen by
+    hand, which comes back after), and the Dock's badge and the banners of the accounts it hides go quiet, as Mail's
+    and Calendar's filters do (docs/store.md, D27). It needs the app's intents in the main bundle and a check on the
+    test VM with a Focus set in System Settings.
+  - *The Mac, one account's still:* Spotlight's items and Go To's places are the first account's (the system's names
+    already carry the account, `ConversationRef`); a notification's sender picture from another account's server is
+    fetched through the first; Settings' Trusted Certificates and Talk's settings are the first account's; another
+    account's Unarchive on New Messages note is not shown.
+  - *Untried in the lab:* removing the first account while others stay (the next becomes the primary,
+    `AppModel.remove`), and a call in another account's conversation on the Mac (routed, `begin_call`), and a ring from
+    one.
   - *One account's still:* Go To's message search, the people the server finds and a found message's actions, the
     MCP tools (`mcp/`), and the account menu's picture and status line (D25, D26). Linux's Preferences pages other
     than Account (Talk's settings, Privacy, Trusted Certificates) show the first account's server's.
@@ -343,7 +354,7 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
   (whose message is one's own); status and Talk's settings as app-wide intents that reach each account and answer for
   each; one call manager above the accounts; capabilities per conversation. Not built: the pairs of one conversation
   seen from two accounts (the probe's findings are in `docs/store.md`, 9). What a person sees of it is built on
-  Linux (SPEC.md, "More than one account"); above, "Left open by the accounts UI round".
+  both apps (SPEC.md, "More than one account"); above, "Left open by the accounts UI round".
 
 ## To build
 

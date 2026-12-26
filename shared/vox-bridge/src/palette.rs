@@ -495,6 +495,10 @@ impl Account {
 
     /// A conversation was opened, from anywhere (the list, a notification, Go To): its use counts, as on Linux.
     pub fn palette_used(&self, token: String) {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return account.palette_used(token),
+        };
         let Some(session) = self.driver.session() else { return };
         let id = conversation_id(&session.account.key(), &token);
         self.palette.change(|store| store.used(&id, SystemTime::now()));

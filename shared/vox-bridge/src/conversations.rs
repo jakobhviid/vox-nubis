@@ -147,7 +147,15 @@ impl From<Notifications> for NotificationLevel {
 /// A conversation's row, as the sidebar shows it (docs/mac-design.md, "The sidebar").
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ConversationRow {
+    /// The conversation as Swift names it: its token, with its account's key after a space where that is not the
+    /// app's primary account (`crate::app`).
     pub token: String,
+    /// Its account's key.
+    pub account: String,
+    /// Its account's label, empty with one account (`vox_core::accounts::labels`).
+    pub account_label: String,
+    /// The label's colour's key, where it has one: a tinted pill.
+    pub account_colour: Option<String>,
     pub name: String,
     pub kind: ConversationKind,
     /// The last activity, in seconds since the epoch: the row's time, which the app words in the Mac's format.
@@ -259,6 +267,9 @@ impl ConversationRow {
             link,
             thread_replies,
             waiting: false,
+            account: String::new(),
+            account_label: String::new(),
+            account_colour: None,
         }
     }
 }
@@ -425,31 +436,62 @@ pub fn pointer_rest_millis() -> u64 {
 }
 
 /// Rows as the sidebar draws them, from the core's (`vox_core::store::views::Row`): with the drafts typed, the links,
-/// and what may be done in each (its own capabilities, `AccountDriver::capabilities_for`).
-fn make_rows(driver: &vox_core::driver::AccountDriver, files: &vox_core::files::AccountFiles, rows: ListRows<Row>) -> ListRows<KeyedRow> {
-    let session = driver.session();
-    // The kept account before the first connection, so the cached list has its drafts and "You:".
-    let account = session.as_ref().map(|session| session.account.clone()).or_else(|| files.account());
-    let mut own = driver.own();
-    if own.user_id.is_empty() {
-        own = account.as_ref().map(|account| vox_core::store::identities::Own::user(&account.user_id)).unwrap_or_default();
-    }
-    let drafts = account.as_ref().map(|account| files.drafts(&account.key())).unwrap_or_default();
-    let link = |token: &str| session.as_ref().map(|session| session.client.conversation_link(token)).unwrap_or_default();
-    let talk = session.as_ref().map(Session::talk);
-    let threads = driver.threads_replies();
-    let waiting = driver.waiting_for_server();
+/// what may be done in each (its own capabilities, `AccountDriver::capabilities_for`), and its account's label, each
+/// row by its own account's driver (`crate::app`).
+fn make_rows(app: &crate::app::VoxApp, rows: ListRows<Row>) -> ListRows<KeyedRow> {
+    let labels = app.labels();
+    let mut made: std::collections::HashMap<vox_core::store::AccountKey, RowMaker> = std::collections::HashMap::new();
     rows.map(|row| {
-        let capabilities = match &talk {
-            Some(talk) => vox_core::allowed::ConversationCapabilities::of(talk, &row.conversation),
+        let maker = made.entry(row.key.account.clone()).or_insert_with(|| RowMaker::of(app, &row.key.account));
+        let mut row_made = maker.make(&row);
+        row_made.token = app.named(&row.key);
+        row_made.account = row.key.account.to_string();
+        if let Some(label) = labels.iter().find(|label| label.key == row_made.account) {
+            row_made.account_label = label.text.clone();
+            row_made.account_colour = label.colour.clone();
+        }
+        KeyedRow { key: row.key, row: row_made }
+    })
+}
+
+/// What one account's rows are made with.
+struct RowMaker {
+    own: vox_core::store::identities::Own,
+    drafts: std::collections::HashMap<String, vox_core::drafts::Draft>,
+    session: Option<Session>,
+    threads: std::collections::HashMap<String, u32>,
+    waiting: std::collections::HashSet<String>,
+}
+
+impl RowMaker {
+    fn of(app: &crate::app::VoxApp, key: &vox_core::store::AccountKey) -> Self {
+        let files = &app.files;
+        let driver = app.store.account(key);
+        let session = driver.as_ref().and_then(|driver| driver.session());
+        // The kept account before the first connection, so the cached list has its drafts and "You:".
+        let account = session.as_ref().map(|session| session.account.clone()).or_else(|| files.accounts().into_iter().find(|account| account.key() == key.as_str()));
+        let mut own = driver.as_ref().map(|driver| driver.own()).unwrap_or_default();
+        if own.user_id.is_empty() {
+            own = account.as_ref().map(|account| vox_core::store::identities::Own::user(&account.user_id)).unwrap_or_default();
+        }
+        let drafts = account.as_ref().map(|account| files.drafts(&account.key())).unwrap_or_default();
+        let threads = driver.as_ref().map(|driver| driver.threads_replies()).unwrap_or_default();
+        let waiting = driver.as_ref().map(|driver| driver.waiting_for_server()).unwrap_or_default();
+        Self { own, drafts, session, threads, waiting }
+    }
+
+    fn make(&self, row: &Row) -> ConversationRow {
+        let token = row.conversation.token.clone();
+        let capabilities = match self.session.as_ref().map(Session::talk) {
+            Some(talk) => vox_core::allowed::ConversationCapabilities::of(&talk, &row.conversation),
             None => vox_core::allowed::ConversationCapabilities::of(&crate::allowed::nothing_known(), &row.conversation),
         };
-        let token = row.conversation.token.clone();
-        let replies = threads.get(&token).copied().unwrap_or(0);
-        let mut made = ConversationRow::with_threads(&row.conversation, row.unread, &own, drafts.get(&token), link(&token), &capabilities, replies);
-        made.waiting = waiting.contains(&token);
-        KeyedRow { key: row.key, row: made }
-    })
+        let link = self.session.as_ref().map(|session| session.client.conversation_link(&token)).unwrap_or_default();
+        let replies = self.threads.get(&token).copied().unwrap_or(0);
+        let mut made = ConversationRow::with_threads(&row.conversation, row.unread, &self.own, self.drafts.get(&token), link, &capabilities, replies);
+        made.waiting = self.waiting.contains(&token);
+        made
+    }
 }
 
 /// A row with its conversation's key, which the list's diff keys rows by (`vox_core::store::views::Keyed`). Swift
@@ -478,7 +520,7 @@ impl Account {
             .into_iter()
             .map(|conversation| Row { key: account.conversation(&conversation.token), conversation: conversation.clone(), unread: sidebar::row_unread(&list, conversation) })
             .collect();
-        make_rows(&self.driver, &self.files, ListRows { conversations: core, ..ListRows::default() }).conversations.into_iter().map(|keyed| keyed.row).collect()
+        make_rows(&self.app, ListRows { conversations: core, ..ListRows::default() }).conversations.into_iter().map(|keyed| keyed.row).collect()
     }
 
     /// The conversation's key on the signed-in account; none while signed out.
@@ -577,12 +619,13 @@ pub struct SectionChanges {
     pub order: Vec<String>,
 }
 
-impl From<SectionDiff<KeyedRow>> for SectionChanges {
-    fn from(diff: SectionDiff<KeyedRow>) -> Self {
+impl SectionChanges {
+    /// A section's diff, its rows named as Swift names them (`crate::app`).
+    fn of(diff: SectionDiff<KeyedRow>, app: &crate::app::VoxApp) -> Self {
         let mut rows: Vec<ConversationRow> = diff.inserted.into_iter().map(|(_, keyed)| keyed.row).collect();
         rows.extend(diff.changed.into_iter().map(|keyed| keyed.row));
-        let tokens = |keys: Vec<vox_core::store::ConversationKey>| keys.into_iter().map(|key| key.token).collect();
-        SectionChanges { removed: tokens(diff.removed), rows, moved: diff.moved.into_iter().map(|(key, _)| key.token).collect(), order: tokens(diff.order) }
+        let tokens = |keys: Vec<vox_core::store::ConversationKey>| keys.iter().map(|key| app.named(key)).collect();
+        SectionChanges { removed: tokens(diff.removed), rows, moved: diff.moved.iter().map(|(key, _)| app.named(key)).collect(), order: tokens(diff.order) }
     }
 }
 
@@ -613,7 +656,7 @@ pub struct ListChanges {
 #[derive(uniffi::Object)]
 pub struct ListFeed {
     driver: vox_core::driver::AccountDriver,
-    files: vox_core::files::AccountFiles,
+    app: Arc<crate::app::VoxApp>,
     feed: Arc<CoreFeed<KeyedRow>>,
     _watcher: Arc<dyn Fn() + Send + Sync>,
 }
@@ -622,15 +665,21 @@ pub struct ListFeed {
 impl ListFeed {
     /// The view's options now; take afterwards.
     pub fn set_view(&self, options: ListViewOptions) {
+        // Swift's names to the core's tokens (`crate::app`); the core places each token in each account's order.
+        let token = |named: &str| vox_core::store::ConversationKey::token_of(named).to_string();
+        let accounts = match self.app.account_filter() {
+            Some(key) if self.app.kept_accounts().len() > 1 => vox_core::list_filter::Accounts::One(vox_core::store::AccountKey::from_kept(key)),
+            _ => vox_core::list_filter::Accounts::All,
+        };
         self.feed.set_view(ListView {
             order: options.order.into(),
-            manual: options.manual,
+            manual: options.manual.iter().map(|named| token(named)).collect(),
             search: options.search,
             show: options.show.into(),
             tag: None,
-            selected: options.selected,
+            selected: options.selected.as_deref().map(token),
             count_all: options.archived_badge_all,
-            accounts: vox_core::list_filter::Accounts::All,
+            accounts,
         });
     }
 
@@ -639,14 +688,14 @@ impl ListFeed {
         let mut counts_all = false;
         let diff = self.feed.take(|view, shown| {
             counts_all = view.count_all;
-            make_rows(&self.driver, &self.files, self.driver.app().rows(view, shown))
+            make_rows(&self.app, self.app.store.rows(view, shown))
         });
         let can_archive = self.driver.session().is_some_and(|session| session.talk().has("archived-conversations-v2"));
         ListChanges {
             reset: diff.reset,
-            favorites: diff.favorites.into(),
-            conversations: diff.conversations.into(),
-            shown: diff.shown.into(),
+            favorites: SectionChanges::of(diff.favorites, &self.app),
+            conversations: SectionChanges::of(diff.conversations, &self.app),
+            shown: SectionChanges::of(diff.shown, &self.app),
             archived_badge: u32::try_from(diff.archived_badge).unwrap_or(u32::MAX),
             archived_attention: diff.archived_attention,
             archived_counts_all: counts_all,
@@ -671,14 +720,19 @@ impl Account {
                 feed.wake();
             }
         });
-        self.driver.watch_list(Arc::downgrade(&watcher));
-        let feed = Arc::new(ListFeed { driver: self.driver.clone(), files: self.files.clone(), feed, _watcher: watcher });
+        // Every account's list, and an account joining or leaving (`AppStore::watch_list`).
+        self.app.store.watch_list(Arc::downgrade(&watcher));
+        let feed = Arc::new(ListFeed { driver: self.driver.clone(), app: self.app.clone(), feed, _watcher: watcher });
         feed.set_view(options);
         feed
     }
 
     /// One conversation's row, as the list has it now.
     pub fn conversation(&self, token: String) -> Option<ConversationRow> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return account.conversation(token),
+        };
         let conversation = self.driver.conversation(&token)?;
         self.rows([&conversation]).pop()
     }
@@ -699,8 +753,21 @@ impl Account {
     /// The conversation open in the main window or a window of its own (none: none is): the list follows its read
     /// marks and newest message, and its notifications are not posted while the app is in use.
     pub fn set_open(&self, token: Option<String>) {
-        // Opening one takes its notifications off the screen (SPEC.md, "Notifications").
-        self.withdraw(self.driver.set_open(token.as_deref()));
+        // Opening one takes its notifications off the screen (SPEC.md, "Notifications"). Each account hears: its
+        // own conversation, or none.
+        let routed = token.map(|named| self.route(named));
+        for (key, driver) in self.app.store.drivers() {
+            let own = match &routed {
+                Some(crate::app::Routed::Here(token)) if self.account_key().as_ref() == Some(&key) => Some(token.clone()),
+                Some(crate::app::Routed::There(account, token)) if account.account_key().as_ref() == Some(&key) => Some(token.clone()),
+                _ => None,
+            };
+            let withdrawn = driver.set_open(own.as_deref());
+            match self.app.account(&key) {
+                Some(account) => account.withdraw(withdrawn),
+                None => self.withdraw(withdrawn),
+            }
+        }
     }
 
     /// Fetches the list now (Try Again's kin, and coming back from a sleep).
@@ -714,6 +781,10 @@ impl Account {
     /// Archive (whose Undo follows the server's answer), Leave and Delete are waited for, their refusal returned.
     /// Mark as Read takes its notifications off the screen; Leave forgets where the conversation was left.
     pub async fn act(&self, token: String, action: ListAction, gesture: ListGesture) -> Result<(), BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.act(token, action, gesture)).await,
+        };
         let conversation = self.conversation_key(&token)?;
         let action = match action {
             ListAction::Favorite { favorite } => Action::SetFavorite { conversation, favorite },
@@ -751,7 +822,7 @@ impl Account {
         let driver = self.driver.clone();
         let action = Action::StartOneToOne { account, user_id };
         let acted = cancellable(None, async move { Ok(driver.act_and_wait(Origin::Person(Gesture::Click), action).await?) }).await?;
-        acted.conversation.map(|conversation| conversation.token).ok_or_else(crate::details::not_connected)
+        acted.conversation.map(|conversation| self.named_token(&conversation.token)).ok_or_else(crate::details::not_connected)
     }
 
     /// People whose names match `term`, for Go to Conversation and the search's From: token: users only, at most
@@ -814,6 +885,10 @@ impl Account {
 
     /// A conversation's picture (`dark`: the dark appearance's), as the server has it.
     pub async fn picture(&self, token: String, dark: bool) -> Result<PictureData, BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.picture(token, dark)).await,
+        };
         let session = ready_session(&self.driver).await?;
         let bytes = cancellable(None, async move { Ok(session.client.conversation_avatar(&token, dark).await?) }).await?;
         Ok(PictureData::of(bytes))

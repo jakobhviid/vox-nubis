@@ -55,12 +55,19 @@ final class ShareInbox {
 
     /// The conversations that may be written in, in Forward…'s order, for the extension's list.
     private func writeTargets() {
-        let model = AppModel.shared.account
-        guard let account, model.phase == .signedIn, let root else { return }
-        let conversations = model.account.forwardTargets(from: "", filter: "").filter { $0.here.write == .yes }.map { row in
-            ShareTargets.Conversation(token: row.token, name: row.name, kind: Self.kind(row.kind), files: row.here.attach)
+        guard account != nil, AppModel.shared.account.phase == .signedIn, let root else { return }
+        // Every signed-in account's, each by its key, its conversations by their own tokens (SPEC.md, "More than one
+        // account"); the account's label names it where there is one.
+        let accounts: [ShareTargets.Account] = AppModel.shared.accounts.compactMap { model in
+            guard model.phase == .signedIn, let details = model.details else { return nil }
+            let conversations = model.account.forwardTargets(from: "", filter: "").filter { $0.here.write == .yes }.map { row in
+                ShareTargets.Conversation(token: conversationToken(named: row.token), name: row.name, kind: Self.kind(row.kind), files: row.here.attach)
+            }
+            let name = AppModel.shared.label(forKey: details.key)?.text ?? details.displayName
+            return ShareTargets.Account(account: details.key, name: name, conversations: conversations)
         }
-        let targets = ShareTargets(accounts: [ShareTargets.Account(account: account, name: model.details?.displayName ?? account, conversations: conversations)])
+        let conversations = accounts.flatMap(\.conversations)
+        let targets = ShareTargets(accounts: accounts)
         guard targets != written else { return }
         do {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -111,7 +118,9 @@ final class ShareInbox {
             Task {
                 // At a launch the share comes before the list and the connection do: they are waited for, 20 s at
                 // most (a share not sent then waits in the inbox for the next connection).
-                for _ in 0..<80 where item.account == model.details?.key && (model.list.row(item.token) == nil || !model.connected) {
+                let named = AppModel.shared.named(token: item.token, account: item.account)
+                let owner = AppModel.shared.model(forKey: item.account)
+                for _ in 0..<80 where owner != nil && (model.list.row(named) == nil || owner?.connected != true) {
                     try? await Task.sleep(for: .milliseconds(250))
                 }
                 send(item, from: folder)
@@ -129,7 +138,9 @@ final class ShareInbox {
     /// inbox for the next connection; one for a conversation not in the account is dropped, and said.
     private func send(_ item: ShareItem, from folder: URL) {
         let model = AppModel.shared.account
-        guard item.account == model.details?.key, let row = model.list.row(item.token) else {
+        // The conversation as the bridge names it: its token, with its account's key where that is not the primary.
+        let token = AppModel.shared.named(token: item.token, account: item.account)
+        guard AppModel.shared.model(forKey: item.account) != nil, let row = model.list.row(token) else {
             Log.app.info("share: a share for a conversation not here, dropped")
             model.list.failure = tr("A share could not be sent: its conversation is not in this account.", comment: "The line at the sidebar's top when something shared from another app was for a conversation this account does not have.")
             try? FileManager.default.removeItem(at: folder)
@@ -138,20 +149,20 @@ final class ShareInbox {
         // What the conversation allows is not asked again here: the extension offered it as one to write in (and to
         // send files to, for files). The outbox keeps what the server refuses, failed, as for a message typed.
         let conversation: Conversation
-        if let open = TimelineModel.find(item.token)?.conversation {
+        if let open = TimelineModel.find(token)?.conversation {
             conversation = open
-        } else if let held = sending[item.token] {
+        } else if let held = sending[token] {
             conversation = held
         } else {
             do {
                 let (_, continuation) = AsyncStream<TimelineEvent>.makeStream(bufferingPolicy: .bufferingNewest(1))
-                conversation = try model.account.openConversation(token: item.token, listener: TimelineListenerBox(continuation), files: OutgoingFiles.shared, shown: false)
+                conversation = try model.account.openConversation(token: token, listener: TimelineListenerBox(continuation), files: OutgoingFiles.shared, shown: false)
             } catch {
                 Log.app.info("share: the conversation cannot be opened yet, the share waits: \(error.localizedDescription, privacy: .public)")
                 return
             }
-            sending[item.token] = conversation
-            closeWhenOnTheirWay(item.token)
+            sending[token] = conversation
+            closeWhenOnTheirWay(token)
         }
         var files: [OutgoingFile] = []
         for name in item.files where !name.contains("/") {

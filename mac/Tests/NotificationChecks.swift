@@ -53,6 +53,8 @@ struct NotificationChecks {
                                                                    senderUser: nil, said: nil, group: nil, important: false, sound: false))
         expect(quiet.sound == nil && quiet.interruptionLevel == .active && quiet.body.isEmpty, "a quiet one: no sound, active")
         expect(NotificationContent.identifier(notification: 7) == "notification-7", "withdrawn by the server's id")
+        expect(NotificationContent.identifier(notification: 7, account: "ann@home.example") == "notification-7-ann@home.example",
+               "another account's ids stay apart from the primary's")
 
         // The sender as an intent: a group's with its name and the account among the recipients.
         let me = AccountDetails(server: "https://cloud.example.com/", loginName: "alice", userId: "alice", displayName: "Alice", key: "alice@cloud.example.com")

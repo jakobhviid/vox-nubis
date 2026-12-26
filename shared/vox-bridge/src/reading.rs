@@ -49,6 +49,10 @@ impl Account {
     /// messages, which forgets its place; else `on_screen`'s rows from the view's top down, the first message among
     /// them kept.
     pub fn leave_reading_place(&self, token: String, at_newest: bool, on_screen: Vec<OnScreen>) {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return account.leave_reading_place(token, at_newest, on_screen),
+        };
         let place: Option<ReadingPlace> = reading_place::left_at(at_newest, on_screen.iter().map(|row| (row.message_id, row.offset)));
         log::info!("reading place: left {}", if place.is_some() { "part-way up" } else { "at the newest" });
         locked(&self.reading_places).leave(&token, place);

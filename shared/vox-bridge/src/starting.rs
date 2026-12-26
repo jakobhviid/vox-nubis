@@ -67,7 +67,7 @@ impl JoinableConversation {
 impl Account {
     /// A conversation started or joined: into the list at once, as the server answered it, the listener told.
     fn settle_started(&self, conversation: Conversation) -> String {
-        let token = conversation.token.clone();
+        let token = self.named_token(&conversation.token);
         self.driver.answer(conversation);
         token
     }
@@ -101,6 +101,10 @@ impl Account {
 
     /// Joins an open conversation for good (`vox_core::people::join_open`): its token, to open.
     pub async fn join_open(&self, token: String) -> Result<String, BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.join_open(token)).await,
+        };
         let session = ready_session(&self.driver).await?;
         let conversation = cancellable(None, async move {
             people::join_open(&session.client, &token).await.map_err(|error| worded(Action::OpenConversation, error))
@@ -205,7 +209,7 @@ impl ConversationStarter {
             .iter()
             .map(|(person, error)| vox_core::failure::say_on(Action::AddPeople, &person.name, error))
             .collect();
-        let token = started.conversation.token.clone();
+        let token = self.account.named(&started.conversation.token);
         self.account.driver.answer(started.conversation);
         Ok(Started { token, problems })
     }

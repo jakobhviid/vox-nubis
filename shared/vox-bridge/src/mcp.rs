@@ -374,12 +374,20 @@ impl Account {
 
     /// Why `open_conversation` cannot open `token` (a sensitive one answers as one not listed); none where it may.
     pub fn mcp_refuses_opening(&self, token: String) -> Option<String> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return account.mcp_refuses_opening(token),
+        };
         views::openable(&self.driver.list(), &token).err()
     }
 
     /// Whether `token` is a sensitive conversation: no picture is taken while one is open or in the call, and its row
     /// is covered in one.
     pub fn mcp_is_sensitive(&self, token: String) -> bool {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return account.mcp_is_sensitive(token),
+        };
         views::is_sensitive(&self.driver.list(), Some(&token))
     }
 

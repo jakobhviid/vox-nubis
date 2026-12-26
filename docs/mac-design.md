@@ -285,8 +285,8 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   puts a small `clock` before the time, secondary, as a pending message's clock in the timeline; a favourite's tile
   has it before its name. Its help tag and VoiceOver say "Waiting for the server". Messages has no such state; the
   clock is the app's own sign for "not yet on the server", one look for rows and messages.
-- **With more than one account** (below, "More than one account"), a row carries a small mark in its account's colour
-  at its leading edge; with one account nothing shows.
+- **With more than one account** (below, "More than one account"), a row carries its account's label before its time,
+  plain or as a tinted capsule; with one account nothing shows.
 - **Selection:** the open conversation's row is selected, in the accent's fill. The arrow keys move the selection at
   once, as Mac source lists choose, and the conversation opens once the selection has rested for about 300 ms, as Mail
   shows a message in a long mailbox. A click opens at once. A conversation opened from elsewhere (Go To, a
@@ -1087,17 +1087,33 @@ for its own.
 
 ## More than one account
 
-Whether Vox Nubis holds more than one account, and how the list merges them, is decided once for both apps (ROADMAP.md,
-M2; open question 1). The Mac's places for it are set here, so the merged design can take them as given:
-- **Settings, Accounts** is a list with + and − from the start (above).
-- **Where the person speaks, the account is named:** the composer's placeholder ("Message Design review as Jakob,
-  Acme"), New Conversation's From pop-up, the ring panel's second line ("Acme · Video call") and a notification's
-  subtitle.
-- **Each row carries a small mark in its account's colour** (`main-window-dark.png`), chosen in Accounts, and named by
-  VoiceOver at the end of the row ("Acme").
-- **View > Show Accounts** shows all or one, and a **Focus filter** (App Intents' `SetFocusFilterIntent`) shows one
-  account's conversations in a chosen Focus, as Mail and Calendar filter theirs.
-- The account at the sidebar's foot becomes the one whose conversation is open, with the others in its menu.
+Decided with Linux (SPEC.md, "More than one account"; ROADMAP.md, "More than one account"); as built in the accounts
+UI round:
+- **Settings, Accounts** lists every account, its label beside it (plain, or its pill), with + and − under the list,
+  as Mail's. + opens a sheet, "Add an Account", with the server's address and Sign In…, which goes through Login Flow
+  v2 in the default browser as the first sign-in does, the sheet saying "Finish signing in in your browser." until it
+  is done; the account's conversations then join the list. − removes the chosen account after an alert every time
+  ("Remove Dana Berg?", the other accounts stay; Cancel and Remove, no default), or is Sign Out… with one account.
+- **The chosen account's page** gains, with more than one account, a Label section: the label as a field whose prompt
+  is the automatic label (an empty field goes back to it), Colour, a switch that offers the first colour no other
+  account has, and the colour as a pop-up of the system's colours with a swatch each; and Status for This Account
+  (Same as Other Accounts, Away, Busy, Do Not Disturb, Invisible). An account the server signed out shows "Sign in to
+  Acme Cloud again" with Sign In….
+- **The label** goes before a row's time in the secondary colour ("Acme Cloud · 8:02", cut at its start in a narrow
+  sidebar so the time stays whole), or as a small capsule in its colour at 16% with the colour's text; under a
+  favourite's name; first in the toolbar title's line ("Acme Cloud · In a call"); at the end of the composer's
+  placeholder ("Message Alice as Acme Cloud"); after the call window's title; and after a notification's sender or
+  group name ("Alice · Acme Cloud"), as a communication notification shows no subtitle. VoiceOver says it with the
+  row's time ("Acme Cloud, 8:02").
+- **The filter at the sidebar's top** gains an Accounts section between Show and Sort By (All Accounts, then each
+  account by its label), as radio items. One account chosen, the button fills, the list is titled with the account's
+  label (and the Show filter's name after it) with Show All, and the Dock's badge counts that account's.
+- **New Conversation** has "As: Acme Cloud ▾" under its title with more than one account: the filter's account, else
+  the one last started from; choosing another opens the sheet anew with that account's people.
+- **Focus filters** (App Intents' `SetFocusFilterIntent`, one account's conversations, the Dock's badge and the banners
+  in a chosen Focus, as Mail and Calendar filter theirs) are not built: ROADMAP.md, "Left open by the accounts UI
+  round", has their design.
+- The account at the sidebar's foot stays the first account's, its status set for all (docs/store.md, D25).
 
 With one account nothing of this shows.
 

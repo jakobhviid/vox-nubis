@@ -110,7 +110,8 @@ struct CallWindowView: View {
     private var stageAndControls: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             stage
-                .navigationTitle(model.plan?.name ?? tr("Call", context: "window", comment: "The call window's title in the Window menu."))
+                // With more than one account, the account's label after the name ("Design review · Work").
+                .navigationTitle(model.plan.map { plan in accountTitled(title: plan.name, label: model.token.flatMap { AppModel.shared.label(ofNamed: $0)?.text } ?? "") } ?? tr("Call", context: "window", comment: "The call window's title in the Window menu."))
                 .navigationSubtitle(model.subtitle(now: context.date))
         }
         .frame(minWidth: 480, minHeight: 360)

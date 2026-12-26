@@ -23,6 +23,7 @@ cases = {
     'account': ['Tests/AccountChecks.swift'],
     'statuses': ['Tests/StatusChecks.swift'],
     'list': ['Tests/ListChecks.swift'],
+    'accounts': ['Tests/AccountsChecks.swift'],
     'launch-arguments': [app('LaunchArguments'), 'Tests/LaunchArgumentChecks.swift'],
     'version': [app('AppVersion'), 'Tests/VersionChecks.swift'],
     'timeline': [app('BubbleColors'), app('TextSize'), app('MessageText'), app('Gallery'), 'Tests/TimelineChecks.swift'],
@@ -49,7 +50,7 @@ cases = {
 runs = {'translations': [['-AppleLanguages', '(da)'], ['-AppleLanguages', '(en)']], 'version': [['-AppleLanguages', '(en)']]}
 
 # The checks that link the shared core.
-with_core = {'version', 'bridge', 'account', 'statuses', 'list', 'timeline', 'composer', 'palette', 'playing', 'details', 'sheets', 'threads-polls', 'settings', 'app-icon', 'background', 'notifications', 'calls', 'video', 'translations', 'agents'}
+with_core = {'version', 'bridge', 'account', 'accounts', 'statuses', 'list', 'timeline', 'composer', 'palette', 'playing', 'details', 'sheets', 'threads-polls', 'settings', 'app-icon', 'background', 'notifications', 'calls', 'video', 'translations', 'agents'}
 bridge = repo / 'build'
 core = out / 'core'
 # VoxCore loaded whole: an object file only a conformance needs (BridgeError's LocalizedError) is otherwise left out.

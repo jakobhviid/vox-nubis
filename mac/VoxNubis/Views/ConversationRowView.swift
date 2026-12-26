@@ -32,6 +32,8 @@ struct ConversationRowView: View {
                     Text(row.name)
                         .font(.system(size: Self.nameSize, weight: .bold))
                         .lineLimit(1)
+                        // Before the account's label: a long label is cut before the name is.
+                        .layoutPriority(1)
                     if row.notifications == .off {
                         // As Messages marks a conversation whose alerts are hidden.
                         Image(systemName: "bell.slash.fill").font(.caption2).foregroundStyle(.secondary)
@@ -47,7 +49,18 @@ struct ConversationRowView: View {
                         Image(systemName: "clock").font(.caption2).foregroundStyle(.secondary)
                             .help(Self.waitingWords)
                     }
-                    Text(time).font(.system(size: Self.timeSize)).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
+                    // With more than one account, its label before the time: plain text ("Work · 12:57"), or a pill
+                    // in its colour (SPEC.md, "More than one account").
+                    if !row.accountLabel.isEmpty, let colour = row.accountColour {
+                        AccountPill(text: row.accountLabel, colour: colour, selected: selected)
+                        Text(time).font(.system(size: Self.timeSize)).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
+                    } else if !row.accountLabel.isEmpty {
+                        // Cut at its start where the row is narrow, so the time stays whole.
+                        Text(accountLabelAnd(label: row.accountLabel, line: time)).font(.system(size: Self.timeSize)).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.head)
+                    } else {
+                        Text(time).font(.system(size: Self.timeSize)).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
+                    }
                 }
                 preview
                     .font(.system(size: Self.previewSize))
@@ -63,7 +76,7 @@ struct ConversationRowView: View {
         }
         .help(UnreadMark.help(row))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(rowLabel(row: row, time: time)
+        .accessibilityLabel(rowLabel(row: row, time: row.accountLabel.isEmpty ? time : accountSpokenTime(label: row.accountLabel, time: time))
             + (row.notifications == .off ? ". " + tr("Notifications off", comment: "What VoiceOver says at the end of a conversation's row when its notifications are off.") : "")
             + (showArchived ? ". " + tr("Archived", comment: "What VoiceOver says at the end of an archived conversation's row.") : "")
             + (row.waiting ? ". " + Self.waitingWords : ""))
@@ -97,5 +110,41 @@ struct ConversationRowView: View {
             return date.formatted(.dateTime.weekday(.wide))
         }
         return date.formatted(date: .numeric, time: .omitted)
+    }
+}
+
+/// An account's label with a colour (SPEC.md, "More than one account"): a small pill tinted in the system colour of
+/// the same name as GNOME's accent (`vox_core::accounts::LabelColour`), its text in that colour. On a chosen row, the
+/// text in the row's own colour.
+struct AccountPill: View {
+    let text: String
+    let colour: String
+    var selected = false
+
+    var body: some View {
+        let tint = AccountPill.color(colour)
+        Text(text)
+            .font(.system(size: 11, weight: .semibold))
+            .lineLimit(1)
+            .foregroundStyle(selected ? Color.primary : tint)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1)
+            .background(tint.opacity(selected ? 0.3 : 0.16), in: Capsule())
+            .fixedSize()
+    }
+
+    /// The system colour of a label colour's key.
+    static func color(_ key: String) -> Color {
+        switch key {
+        case "blue": .blue
+        case "orange": .orange
+        case "green": .green
+        case "purple": .purple
+        case "red": .red
+        case "teal": .teal
+        case "yellow": .yellow
+        case "pink": .pink
+        default: .gray
+        }
     }
 }

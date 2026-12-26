@@ -148,6 +148,10 @@ impl Account {
 impl Account {
     /// The messages this account scheduled in the conversation, the soonest first.
     pub async fn scheduled_messages(&self, token: String) -> Result<Vec<ScheduledItem>, BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.scheduled_messages(token)).await,
+        };
         let session = ready_session(&self.driver).await?;
         let mut messages = cancellable(None, async move {
             session.client.scheduled_messages(&token).await.map_err(|error| worded(Action::ShowScheduled, error))
@@ -160,6 +164,10 @@ impl Account {
     /// Changes a scheduled message's text and time: Talk takes it whole again, keeping what it replies to. Refused
     /// before asking where the core refuses it ([`scheduled_change_refusal`]).
     pub async fn edit_scheduled(&self, token: String, item: ScheduledItem, text: String, send_at: i64) -> Result<ScheduledItem, BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.edit_scheduled(token, item, text, send_at)).await,
+        };
         let text = text.trim().to_string();
         if let Some(why) = send_later::change_refusal(&text, send_at, vox_core::now_seconds()) {
             return Err(refused(why));
@@ -177,6 +185,10 @@ impl Account {
 
     /// Cancels a scheduled message: it is never sent.
     pub async fn cancel_scheduled(&self, token: String, id: String) -> Result<(), BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.cancel_scheduled(token, id)).await,
+        };
         let session = ready_session(&self.driver).await?;
         let asked = token.clone();
         cancellable(None, async move {

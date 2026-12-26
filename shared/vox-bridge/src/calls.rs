@@ -1370,6 +1370,10 @@ impl Account {
     /// ring's Answer): one call at a time, so a call this client has elsewhere is hung up. Its ring stops here, and a
     /// missed call that goes on is done with. None when the conversation is not in the list or not connected.
     pub fn begin_call(&self, token: String, entry: CallEntry) -> Option<CallPlan> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return account.begin_call(token, entry),
+        };
         let (Some(session), Some(conversation)) = (self.driver.session(), self.driver.conversation(&token)) else { return None };
         let consent = core_calls::needs_consent(&session.talk(), &conversation);
         let sheet = call_basics::shows_sheet(entry.into(), consent);
@@ -1415,6 +1419,10 @@ impl Account {
     /// Joins the call of `generation` (from [`Account::begin_call`]). Its updates go to `listener` until it ends. A
     /// join that comes through after the person hung up is left at once, and answers `Cancelled`.
     pub async fn join_call(&self, generation: u64, token: String, request: JoinRequest, listener: Arc<dyn CallListener>, video_sink: Arc<dyn CallVideoSink>) -> Result<Arc<CallSession>, BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.join_call(generation, token, request, listener, video_sink)).await,
+        };
         let session = ready_session(&self.driver).await?;
         let chosen = processing(Noise::parse(&self.settings.get().noise_suppression), request.voice_processing);
         // The layout the conversation's calls had last, and Settings' People Strip, as on Linux.
@@ -1560,6 +1568,10 @@ impl Account {
     /// Whether the account may end the conversation's call for everyone: a moderator's
     /// (`vox_core::calls::can_end_for_everyone`).
     pub fn call_can_end_for_everyone(&self, token: String) -> bool {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return account.call_can_end_for_everyone(token),
+        };
         self.driver.conversation(&token).is_some_and(|conversation| core_calls::can_end_for_everyone(&conversation))
     }
 
@@ -1625,6 +1637,10 @@ impl Account {
     /// What the conversation's call buttons and call bar show. `can_start`: the account may start a call here (the
     /// conversation's `Here.call`).
     pub fn call_buttons(&self, token: String, can_start: bool) -> CallButtons {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return account.call_buttons(token, can_start),
+        };
         let has_call = self.driver.conversation(&token).is_some_and(|conversation| conversation.has_call);
         self.driver.calls(|controls| controls.buttons(&token, has_call, can_start)).into()
     }
@@ -1658,6 +1674,10 @@ impl Account {
     /// Who ended the conversation's call for everyone, where its newest message tells it (`call_ended_everyone`), for
     /// the mini window's "Bob ended the call".
     pub fn call_ender(&self, token: String) -> Option<String> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return account.call_ender(token),
+        };
         let list = self.driver.list();
         vox_core::mini_call::ender(list.get(&token).and_then(|conversation| conversation.last_message.as_ref()))
     }
@@ -1666,6 +1686,10 @@ impl Account {
     /// sessions this client left behind, and whether the account is in it on another device
     /// (`vox_core::calls::call_count`).
     pub async fn call_count(&self, token: String) -> Result<CallCount, BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.call_count(token)).await,
+        };
         let session = ready_session(&self.driver).await?;
         let left_behind = self.driver.calls(|controls| controls.sessions_left_behind(&token));
         cancellable(None, async move {

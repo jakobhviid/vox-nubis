@@ -242,6 +242,11 @@ impl AppStore {
         locked(&self.watchers).push(watcher);
     }
 
+    /// Wakes every list's watchers: something the rows show changed outside the store (an account's label).
+    pub fn wake_lists(&self) {
+        self.wake_watchers();
+    }
+
     pub(crate) fn wake_watchers(&self) {
         let watchers: Vec<Arc<dyn Fn() + Send + Sync>> = {
             let mut watchers = locked(&self.watchers);

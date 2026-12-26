@@ -220,6 +220,10 @@ impl Account {
     /// picking a room freely has no room in the list to tell when the rooms open, and the list's update does not
     /// bring the main room again when they do, so for them the conversation is fetched first (as Linux's bar does).
     pub async fn breakout_banner(&self, token: String) -> Result<Option<BreakoutBanner>, BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.breakout_banner(token)).await,
+        };
         let Some(mut conversation) = self.driver.conversation(&token) else { return Ok(None) };
         let free = conversation.breakout_room_mode == BreakoutRoomMode::Free && !conversation.participant_type.is_moderator();
         if free {
@@ -234,6 +238,10 @@ impl Account {
 
     /// Asks a moderator to come to the breakout room, or takes the request back.
     pub async fn set_asking_for_help(&self, token: String, asking: bool) -> Result<(), BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.set_asking_for_help(token, asking)).await,
+        };
         let session = ready_session(&self.driver).await?;
         let room = cancellable(None, async move {
             let answer = if asking { session.client.request_assistance(&IntentTicket::person(), &token).await } else { session.client.reset_assistance(&IntentTicket::person(), &token).await };
@@ -272,6 +280,10 @@ impl Account {
     /// Makes sure the list has a conversation the account is in (a breakout room it was just put in), fetching it
     /// where the list does not have it yet, so it can be opened.
     pub async fn hold_conversation(&self, token: String) -> Result<(), BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.hold_conversation(token)).await,
+        };
         if self.driver.conversation(&token).is_some() {
             return Ok(());
         }

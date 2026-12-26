@@ -99,24 +99,39 @@ impl Account {
     /// here (the core's ringer, the first in the list if several ring) and the call this client is in or joining
     /// (`CallControls`).
     pub fn background(&self) -> BackgroundView {
-        let list = self.driver.list();
-        let ringing_tokens = self.driver.ringing();
-        let ringing = list.all().find(|conversation| ringing_tokens.contains(&conversation.token)).map(|conversation| {
-            let announcement = vox_core::calls::announce(conversation);
-            let (answer, answer_with_video, decline) = announcement.buttons();
-            BackgroundRing {
-                token: conversation.token.clone(),
-                title: announcement.notification_title(),
-                answer: answer.to_string(),
-                answer_with_video: answer_with_video.to_string(),
-                decline: decline.to_string(),
+        // Every account's ringing and call, named as Swift names them (`crate::app`).
+        let mut ringing = None;
+        for (key, driver) in self.app.store.drivers() {
+            let list = driver.list();
+            let ringing_tokens = driver.ringing();
+            ringing = list.all().find(|conversation| ringing_tokens.contains(&conversation.token)).map(|conversation| {
+                let announcement = vox_core::calls::announce(conversation);
+                let (answer, answer_with_video, decline) = announcement.buttons();
+                BackgroundRing {
+                    token: self.app.named(&key.conversation(&conversation.token)),
+                    title: announcement.notification_title(),
+                    answer: answer.to_string(),
+                    answer_with_video: answer_with_video.to_string(),
+                    decline: decline.to_string(),
+                }
+            });
+            if ringing.is_some() {
+                break;
             }
+        }
+        let call = self.app.store.calls().current_call().and_then(|key| {
+            let conversation = self.app.store.conversation(&key)?;
+            Some(BackgroundCall { name: conversation.display_name.clone(), token: self.app.named(&key) })
         });
-        let call = self
-            .driver
-            .calls(|controls| controls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string()))
-            .and_then(|token| list.get(&token).map(|conversation| BackgroundCall { name: conversation.display_name.clone(), token }));
-        let mut view = BackgroundView::from(self.driver.app().summary(&vox_core::list_filter::Accounts::All));
+        // The count follows the filter's account, as the list does (docs/store.md, D27).
+        let accounts = match self.app.account_filter() {
+            Some(key) if self.app.kept_accounts().len() > 1 => vox_core::list_filter::Accounts::One(vox_core::store::AccountKey::from_kept(key)),
+            _ => vox_core::list_filter::Accounts::All,
+        };
+        let summary = self.app.store.summary(&accounts);
+        let first_unread = summary.first_unread.as_ref().map(|key| self.app.named(key));
+        let mut view = BackgroundView::from(summary);
+        view.first_unread = first_unread;
         view.ringing = ringing;
         view.call = call;
         view

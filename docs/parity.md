@@ -27,17 +27,17 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 270 | 278 |
+| Built | 270 | 283 |
 | Partly | 1 | 7 |
-| Not built | 12 | 11 |
+| Not built | 12 | 12 |
 | N/A | 37 | 18 |
-| In work | 0 | 6 |
+| In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 4 | 10 |
+| Of the built, unchecked | 4 | 11 |
 
-Of the 320 rows, 187 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-16 are **not yet** (a step brings it), 109 **on purpose**, 5 **in work**, 2 **gaps** and 1 **unclear**, counted from
-the rows' first words and last column. The 2 gap rows make the 2 items below.
+Of the 320 rows, 189 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+16 are **not yet** (a step brings it), 112 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
+words and last column. The 2 gap rows make the 2 items below.
 
 ### The gaps, with a recommendation
 
@@ -735,12 +735,12 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Status message | Built | Built [2] | |
 | Presence heartbeat | Built | Built | |
 | The account at the sidebar's foot | Built | Built [6] | not yet |
-| More than one account: add and remove | Built | In work | in work (the accounts UI round) |
-| Account labels (row, header, composer, notifications, Go To, call window) | Built (unchecked) | In work | in work (the accounts UI round) |
-| The account filter | Built | In work | in work (the accounts UI round) |
-| An account's settings (label, colour, lasting status, Remove) | Built | In work | in work (the accounts UI round) |
-| New Conversation "As" an account | Built | In work | in work (the accounts UI round) |
-| Focus filter per account | N/A | In work | on purpose: GNOME has no Focus; the filter by hand |
+| More than one account: add and remove | Built | Built | on purpose: GNOME adds from the account menu and Preferences, the Mac from Settings, Accounts, + |
+| Account labels (row, header, composer, notifications, Go To, call window) | Built (unchecked) | Built (unchecked) | on purpose: the Mac puts the label after a notification's sender, as macOS shows no subtitle there; Go To's places and Spotlight are the first account's on the Mac (ROADMAP.md) |
+| The account filter | Built | Built | |
+| An account's settings (label, colour, lasting status, Remove) | Built | Built | on purpose: a dialog from Preferences on GNOME, the account's page in Settings, Accounts on the Mac |
+| New Conversation "As" an account | Built | Built | |
+| Focus filter per account | N/A | Not built | on purpose: GNOME has no Focus; not yet on the Mac (ROADMAP.md, "Left open by the accounts UI round") |
 
 1. The Mac adds Show Certificate… (the system's panel). Its browser half is unchecked: the lab has no HTTPS.
 2. Both: an emoji, the text, the server's suggested messages and Clear After (Don't Clear, 15 Minutes to This Week),

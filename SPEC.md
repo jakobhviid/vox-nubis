@@ -1085,7 +1085,7 @@ as the new version on its own (`vox_core::update_restart`; ARCHITECTURE.md, "Res
 Several accounts signed in at once, their conversations in one list (ROADMAP.md, "More than one account", the design;
 `docs/store.md`, 9, the store). The first account is the one signed in first; the others are added beside it.
 - **Adding:** Add Account… (Linux: the account menu at the sidebar's foot and Preferences, Account; the Mac: Settings,
-  Accounts, +) signs in with Login Flow v2 as the first sign-in does, the main window staying as it is. Each account's
+  Accounts, +, a sheet) signs in with Login Flow v2 as the first sign-in does, the main window staying as it is. Each account's
   app password is kept on its own, found by its key (SECURITY.md). Signing in again to an account already there
   keeps one.
 - **Removing:** from the account's settings, after a confirmation every time (it cannot be undone, and it is rare):
@@ -1096,7 +1096,8 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
 - **Labels** (`vox_core::accounts`): nothing while there is one account. With two or more, each has a short label,
   shown before a row's time ("Work · 12:57"), in the conversation's header line, the composer's placeholder ("Message
   Design review as Work"), notifications (after their title on Linux, "Design review · Work", which has no subtitle;
-  their subtitle on the Mac), Go To's rows and the desktop's search, and the call window's title, and said by screen
+  after the sender's or group's name on the Mac, whose communication notifications show no subtitle), Go To's rows and
+  the desktop's search (Linux), and the call window's title, and said by screen
   readers ("Work, 12:57"). The first text is the server's own name from its theming, shortened to 12 characters at a
   word; where that is Nextcloud's default or another server has it, the server's host without its generic parts
   (`cloud.acme.example` is "Acme"); where two accounts share one server, the user's first name. The person may change
@@ -1105,7 +1106,8 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   key (`accounts`), with the server's name as last seen.
 - **The list** holds every account's conversations in one order (docs/store.md, D18); the filter's Accounts section
   (All Accounts, or one) narrows it, and the unread count in the top bar (the Mac: on the Dock) follows what is shown;
-  notifications come from every account, as the filter is a view of the list. The choice is kept (`accountFilter`).
+  notifications come from every account, as the filter is a view of the list. The share extension (the Mac) lists
+  every signed-in account's conversations. The choice is kept (`accountFilter`).
   Manual order is each account's own.
 - **Starting something:** New Conversation starts as the filter's account where one is chosen, else the account last
   started from or opened (`lastAccount`), else the first; with more than one account the dialog has an "As: Work"
@@ -1115,8 +1117,8 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   Disturb, Invisible: a status set for all leaves an account with its own alone, D16), and Remove Account…. The status
   the account menu sets goes to every account (docs/store.md, 9).
 - **What stays one account's** for now (ROADMAP.md, "Left open by the accounts UI round"): message search and the
-  people the server finds in Go To, the MCP tools, and the account menu's picture and status line, which are the first
-  account's.
+  people the server finds in Go To, the MCP tools, the account menu's picture and status line, and on the Mac
+  Spotlight's items and Go To's places, which are the first account's.
 
 ### Notifications
 

@@ -22,7 +22,7 @@ use talk_api::{Credentials, PresentedCertificate};
 use vox_core::account::{self as core_account, CredentialStore, PendingSignIn, SignInError};
 use vox_core::connection::Banner as CoreBanner;
 use vox_core::driver::{AccountDriver, AccountEvent as CoreEvent, AccountPlatform};
-use vox_core::files::{AccountFiles, Paths};
+use vox_core::files::AccountFiles;
 use vox_core::notifications::Alerting;
 use vox_core::product;
 use vox_core::sounds::SoundChoice;
@@ -458,12 +458,34 @@ impl Shared {
 /// The driver's platform: its events, as the bridge's, to Swift's listener, and the person's choices about alerts.
 struct Platform {
     listener: Arc<dyn AccountListener>,
+    /// The app it is in, which names its conversations for Swift (`crate::app`).
+    app: std::sync::Weak<crate::app::VoxApp>,
+    /// The account's key once known (kept, or signed in): its own line in `accounts.json`.
+    kept_key: Arc<Mutex<Option<String>>>,
     shared: Arc<Shared>,
     settings: Arc<crate::settings::SettingsKeeper>,
     focused: Arc<AtomicBool>,
     calls: Arc<crate::calls::CallsShared>,
     files: AccountFiles,
     reading_places: Arc<Mutex<vox_core::reading_place::ReadingPlaces>>,
+}
+
+impl Platform {
+    /// The server's own name (its theming's), kept with the account's settings for its label (`vox_core::accounts`).
+    fn keep_server_name(&self, key: &str) {
+        let Some(app) = self.app.upgrade() else { return };
+        let Some(name) = app.store.account(&vox_core::store::AccountKey::from_kept(key)).and_then(|driver| driver.server_name()) else { return };
+        if self.settings.get().account(key).server_name.as_deref() != Some(name.as_str()) {
+            self.settings.change(|settings| settings.change_account(key, |account| account.server_name = Some(name)));
+            app.store.wake_lists();
+        }
+    }
+
+    /// How Swift names this account's conversation `token` (`crate::app`).
+    fn named(&self, token: &str) -> String {
+        let (Some(app), Some(key)) = (self.app.upgrade(), locked(&self.kept_key).clone()) else { return token.to_string() };
+        app.named(&vox_core::store::AccountKey::from_kept(key).conversation(token))
+    }
 }
 
 impl AccountPlatform for Platform {
@@ -477,8 +499,9 @@ impl AccountPlatform for Platform {
             CoreEvent::Connected => {
                 // Places conversations were left at outlive the app, kept with the account's cache, as on Linux
                 // (`vox_core::reading_place`). Connected means the account is kept.
-                if let Some(account) = self.files.account() {
-                    locked(&self.reading_places).keep_in(self.files.clone(), &account.key());
+                if let Some(key) = locked(&self.kept_key).clone() {
+                    locked(&self.reading_places).keep_in(self.files.clone(), &key);
+                    self.keep_server_name(&key);
                 }
                 AccountEvent::Connected
             }
@@ -501,11 +524,17 @@ impl AccountPlatform for Platform {
                 if let Some(generation) = call_over {
                     self.calls.over(generation);
                 }
-                AccountEvent::ListUpdated { removed }
+                AccountEvent::ListUpdated { removed: removed.iter().map(|token| self.named(token)).collect() }
             }
             CoreEvent::SignedOutByServer => AccountEvent::SignedOutByServer,
             CoreEvent::OwnStatus { status, message, icon, offered } => AccountEvent::OwnStatus { status: status.map(Status::from), message, icon, offered },
             CoreEvent::Post(posting) => match AccountEvent::notify(posting) {
+                Some(AccountEvent::Notify { mut notifications }) => {
+                    for notification in &mut notifications {
+                        notification.token = notification.token.as_deref().map(|token| self.named(token));
+                    }
+                    AccountEvent::Notify { notifications }
+                }
                 Some(event) => event,
                 None => return,
             },
@@ -556,6 +585,10 @@ impl AccountPlatform for Platform {
 /// The account: signing in, the account while it runs, and signing out. One for the app, made once and kept.
 #[derive(uniffi::Object)]
 pub struct Account {
+    /// The app it is in (`crate::app`): the other accounts, routed to, and what they share.
+    pub(crate) app: Arc<crate::app::VoxApp>,
+    /// Its key once known: kept, or signed in.
+    kept_key: Arc<Mutex<Option<String>>>,
     pub(crate) driver: AccountDriver,
     pub(crate) files: AccountFiles,
     /// Swift's listener, told by the list's own calls too ([`Account::conversations`]'s module).
@@ -603,20 +636,27 @@ fn sign_in_error(error: SignInError, shared: &Shared) -> BridgeError {
 #[uniffi::export]
 impl Account {
     /// The account, its files under `paths`, telling `listener` what changes and keeping the credential with
-    /// `keeper`. Not started: [`Account::start`] connects with what was kept.
+    /// `keeper`, in an app of its own (one account). Not started: [`Account::start`] connects with what was kept.
     #[uniffi::constructor]
     pub fn new(paths: AccountPaths, listener: Arc<dyn AccountListener>, keeper: Arc<dyn CredentialKeeper>) -> Arc<Self> {
+        Self::in_app(crate::app::VoxApp::new(paths), listener, keeper)
+    }
+
+    /// An account in `app`, beside the others made in it (`crate::app`): the first for the primary, then one for each
+    /// account kept after it, and one for each added. Not started.
+    #[uniffi::constructor]
+    pub fn in_app(app: Arc<crate::app::VoxApp>, listener: Arc<dyn AccountListener>, keeper: Arc<dyn CredentialKeeper>) -> Arc<Self> {
         let shared = Arc::new(Shared::default());
-        let paths = Paths { config: paths.config.into(), data: paths.data.into(), cache: paths.cache.into() };
-        // The account's state in its database, in the app's container (`vox_disk`), the files only where that cannot be
-        // used (`vox_core::files`).
-        let files = AccountFiles::with_disk(paths.clone(), Arc::new(vox_disk::SqliteDisk::new(paths)));
-        let settings = crate::settings::SettingsKeeper::open(&files.paths().config);
-        let focused = Arc::new(AtomicBool::new(false));
-        let calls = Arc::new(crate::calls::CallsShared::default());
+        let files = app.files.clone();
+        let settings = app.settings.clone();
+        let focused = app.focused.clone();
+        let calls = app.calls.clone();
         let reading_places: Arc<Mutex<vox_core::reading_place::ReadingPlaces>> = Arc::default();
+        let kept_key: Arc<Mutex<Option<String>>> = Arc::default();
         let platform = Arc::new(Platform {
             listener: listener.clone(),
+            app: Arc::downgrade(&app),
+            kept_key: kept_key.clone(),
             shared: shared.clone(),
             settings: settings.clone(),
             focused: focused.clone(),
@@ -625,14 +665,16 @@ impl Account {
             reading_places: reading_places.clone(),
         });
         let store = Arc::new(Keeper(keeper.clone()));
-        let driver = AccountDriver::new(runtime().handle().clone(), platform, store, &product::user_agent(PLATFORM));
+        let driver = AccountDriver::in_app(app.store.clone(), runtime().handle().clone(), platform, store, &product::user_agent(PLATFORM));
         // The open conversations' views hear the store's read state as it changes (`ConversationEvent::ReadChanged`).
         let views = vox_core::conversation::OpenConversations::default();
         driver.watch_views(views.clone());
         // The cached list and the messages scheduled here, kept with the account's files (docs/store.md, 6).
         driver.keep_with(files.clone());
-        let palette = crate::palette::PaletteShared::open(&files.paths().data);
-        Arc::new(Self {
+        let palette = app.palette.clone();
+        let account = Arc::new(Self {
+            app: app.clone(),
+            kept_key,
             driver,
             files,
             listener,
@@ -646,17 +688,62 @@ impl Account {
             shared,
             pending: Mutex::new(None),
             trusted_signing_in: Mutex::new(Vec::new()),
-        })
+        });
+        app.join(&account);
+        account
     }
 
     /// Starts with the account kept from an earlier sign-in, if there is one: it connects with the credential the
     /// Keychain keeps, or says [`AccountEvent::SignInNeeded`]. None when no account is kept: the person signs in.
     pub fn start(&self) -> Option<AccountDetails> {
         let account = self.files.account()?;
+        *locked(&self.kept_key) = Some(account.key());
+        self.apply_status_override(&account.key());
         let details = AccountDetails::from(&account);
         log::info!("starting with the account kept for {}", account.server);
         self.driver.start(account);
         Some(details)
+    }
+
+    /// Starts with the account kept under `key`, one kept after the first (`VoxApp::kept_accounts`), as [`Account::start`]
+    /// does for the first. None when no such account is kept.
+    pub fn start_kept(&self, key: String) -> Option<AccountDetails> {
+        let account = self.files.accounts().into_iter().find(|account| account.key() == key)?;
+        *locked(&self.kept_key) = Some(key.clone());
+        self.apply_status_override(&key);
+        let details = AccountDetails::from(&account);
+        log::info!("starting with another account kept, on {}", account.server);
+        self.driver.start(account);
+        Some(details)
+    }
+
+    /// The account's key: kept or signed in; none before.
+    pub fn key(&self) -> Option<String> {
+        self.account_key().map(|key| key.to_string())
+    }
+
+    /// Removes the account, one of several (Settings, Accounts, −): out of the app, signed out (its app password
+    /// revoked on the server and its Keychain item deleted, or the item alone while not connected), and its files
+    /// deleted; the others stay. Removing the last account is signing out ([`Account::sign_out`]).
+    pub fn remove(&self) -> bool {
+        let Some(key) = self.key() else { return false };
+        self.palette.forget_account(&key);
+        let told_server = self.driver.remove(&self.files, &[vox_core::palette::STORE_FILE, vox_core::ringtones::IMPORTED_FOLDER]);
+        if !told_server {
+            let keeper = self.keeper.clone();
+            let forgotten = key.clone();
+            runtime().spawn_blocking(move || {
+                if let Err(error) = keeper.delete(forgotten) {
+                    log::error!("the credential could not be forgotten: {error}");
+                }
+            });
+        }
+        self.settings.change(|settings| settings.forget_account(&key));
+        self.app.store.wake_lists();
+        self.shared.refused().clear();
+        locked(&self.reading_places).clear();
+        log::info!("removed an account (the server told: {told_server})");
+        told_server
     }
 
     /// Intents sent without waiting that ended since the last take, after [`AccountEvent::Intents`].
@@ -664,7 +751,7 @@ impl Account {
         self.driver
             .take_outcomes()
             .into_iter()
-            .map(|outcome| IntentOutcome { intent: outcome.intent.0, token: outcome.token, failed: outcome.failed })
+            .map(|outcome| IntentOutcome { intent: outcome.intent.0, token: outcome.token.map(|token| self.named_token(&token)), failed: outcome.failed })
             .collect()
     }
 
@@ -678,7 +765,7 @@ impl Account {
     pub fn details(&self) -> Option<AccountDetails> {
         match self.driver.session() {
             Some(session) => Some(AccountDetails::from(&session.account)),
-            None => self.files.account().as_ref().map(AccountDetails::from),
+            None => self.kept().as_ref().map(AccountDetails::from),
         }
     }
 
@@ -738,6 +825,8 @@ impl Account {
         if let Err(error) = self.files.save_account(&account) {
             log::error!("the account could not be kept: {error}");
         }
+        *locked(&self.kept_key) = Some(account.key());
+        self.apply_status_override(&account.key());
         locked(&self.trusted_signing_in).clear();
         log::info!("signed in to {}", account.server);
         let details = AccountDetails::from(&account);
@@ -766,7 +855,7 @@ impl Account {
             Refused::SignedIn | Refused::Push => {
                 let Some(session) = self.driver.session() else { return false };
                 session.client.trust().trust(trusted);
-                if let Some(mut account) = self.files.account() {
+                if let Some(mut account) = self.kept() {
                     account.trusted_certificates = session.client.trust().certificates();
                     self.keep(&account);
                 }
@@ -801,22 +890,44 @@ impl Account {
     /// defaults are left as they are, for a version before the database to find.
     pub fn manual_order(&self, handed_over: Vec<String>) -> Vec<String> {
         let Some(key) = self.details().map(|details| details.key) else { return Vec::new() };
-        if let Some(order) = self.files.manual_order(&key) {
-            return order;
-        }
-        if !handed_over.is_empty() {
-            if let Err(error) = self.files.set_manual_order(&key, &handed_over) {
-                log::warn!("the manual order was not kept: {error}");
+        let mut order = match self.files.manual_order(&key) {
+            Some(order) => order,
+            None => {
+                if !handed_over.is_empty() {
+                    if let Err(error) = self.files.set_manual_order(&key, &handed_over) {
+                        log::warn!("the manual order was not kept: {error}");
+                    }
+                }
+                handed_over
             }
+        };
+        // The other accounts' own orders after it, their conversations named as Swift names them (`crate::app`).
+        for other in self.files.accounts().into_iter().filter(|other| other.key() != key) {
+            let account = vox_core::store::AccountKey::of(&other);
+            let theirs = self.files.manual_order(account.as_str()).unwrap_or_default();
+            order.extend(theirs.iter().map(|token| self.app.named(&account.conversation(token))));
         }
-        handed_over
+        order
     }
 
-    /// Keeps the account's own order for Manual.
+    /// Keeps the order for Manual, each account's part with its account.
     pub fn set_manual_order(&self, order: Vec<String>) {
         let Some(key) = self.details().map(|details| details.key) else { return };
-        if let Err(error) = self.files.set_manual_order(&key, &order) {
-            log::warn!("the manual order was not kept: {error}");
+        let mut parts: Vec<(String, Vec<String>)> = vec![(key.clone(), Vec::new())];
+        for named in order {
+            let (account, token) = match vox_core::store::ConversationKey::from_id(&named) {
+                Some(found) => (found.account.to_string(), found.token),
+                None => (key.clone(), named),
+            };
+            match parts.iter_mut().find(|(known, _)| *known == account) {
+                Some((_, tokens)) => tokens.push(token),
+                None => parts.push((account, vec![token])),
+            }
+        }
+        for (account, tokens) in parts {
+            if let Err(error) = self.files.set_manual_order(&account, &tokens) {
+                log::warn!("the manual order was not kept: {error}");
+            }
         }
     }
 
@@ -851,6 +962,44 @@ impl Account {
 }
 
 impl Account {
+    /// The account's key in the app store: its session's, else the one kept.
+    pub(crate) fn account_key(&self) -> Option<vox_core::store::AccountKey> {
+        self.driver.account_key().or_else(|| locked(&self.kept_key).clone().map(vox_core::store::AccountKey::from_kept))
+    }
+
+    /// The account as kept in `accounts.json`: its own line.
+    pub(crate) fn kept(&self) -> Option<core_account::Account> {
+        // Not started yet: the first kept, as with one account.
+        let Some(key) = locked(&self.kept_key).clone() else { return self.files.account() };
+        self.files.accounts().into_iter().find(|account| account.key() == key)
+    }
+
+    /// Its lasting status, held by the app store's fan-out (docs/store.md, D16).
+    fn apply_status_override(&self, key: &str) {
+        let status = self.settings.get().account(key).status_override();
+        self.app.store.set_status_override(&vox_core::store::AccountKey::from_kept(key), status);
+    }
+
+    /// Where a call naming conversation `named` goes (`crate::app`): here with its token, or to its account.
+    pub(crate) fn route(&self, named: String) -> crate::app::Routed {
+        let Some(key) = vox_core::store::ConversationKey::from_id(&named) else { return crate::app::Routed::Here(named) };
+        if self.account_key().as_ref() == Some(&key.account) {
+            return crate::app::Routed::Here(key.token);
+        }
+        match self.app.account(&key.account) {
+            Some(account) => crate::app::Routed::There(account, key.token),
+            None => crate::app::Routed::Here(key.token),
+        }
+    }
+
+    /// How Swift names this account's conversation `token` (`crate::app`).
+    pub(crate) fn named_token(&self, token: &str) -> String {
+        match self.account_key() {
+            Some(key) => self.app.named(&key.conversation(token)),
+            None => token.to_string(),
+        }
+    }
+
     /// The core's file references over Swift's keeper, with the bridge's own smaller copies.
     pub(crate) fn foreign_references(&self, keeper: Arc<dyn crate::composer::FileKeeper>) -> crate::composer::ForeignReferences {
         crate::composer::ForeignReferences { keeper, outgoing: crate::settings::outgoing_folder(&self.files.paths().data) }
@@ -885,6 +1034,7 @@ mod tests {
         assert_eq!(super::own_status_line(true, true, Some(Status::Away), Some("Lunch".into())), "Away · Lunch");
     }
     use super::*;
+    use vox_core::files::Paths;
 
     #[derive(Default)]
     struct Recorder(Mutex<Vec<AccountEvent>>);
@@ -938,6 +1088,50 @@ mod tests {
         assert_eq!(account.start(), None);
         assert_eq!(account.details(), None);
         assert!(!account.connected() && !account.sign_out());
+    }
+
+    #[tokio::test]
+    async fn two_kept_accounts_in_one_app_name_route_label_and_remove_apart() {
+        let root = folder("two-accounts");
+        let work = core_account::Account { server: "http://127.0.0.1:9/".into(), login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), ..Default::default() };
+        let home = core_account::Account { server: "http://127.0.0.2:9/".into(), login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), ..Default::default() };
+        let files = AccountFiles::new(Paths::under(&root));
+        files.save_account(&work).unwrap();
+        files.save_account(&home).unwrap();
+        let app = crate::app::VoxApp::new(paths(&root));
+        let keeper = Arc::new(MemoryKeeper::default());
+        let (first_heard, second_heard) = (Arc::new(Recorder::default()), Arc::new(Recorder::default()));
+        let first = Account::in_app(app.clone(), first_heard.clone(), keeper.clone());
+        let second = Account::in_app(app.clone(), second_heard.clone(), keeper.clone());
+        assert_eq!(first.start().map(|details| details.key), Some(work.key()));
+        assert_eq!(second.start_kept(home.key()).map(|details| details.key), Some(home.key()));
+        wait_for(&first_heard, 1).await;
+        wait_for(&second_heard, 1).await;
+        assert_eq!(*second_heard.0.lock().unwrap(), [AccountEvent::SignInNeeded], "each account hears its own");
+        // The primary's conversations by their token, the other's with its key after it; a call naming the other's
+        // goes to it.
+        let key = vox_core::store::AccountKey::of(&home);
+        assert_eq!(second.named_token("abc"), format!("abc {}", home.key()));
+        assert_eq!(first.named_token("abc"), "abc");
+        assert!(matches!(first.route(format!("abc {}", home.key())), crate::app::Routed::There(account, token) if account.account_key() == Some(key.clone()) && token == "abc"));
+        assert!(matches!(first.route("abc".into()), crate::app::Routed::Here(token) if token == "abc"));
+        // Two servers, both theming as Nextcloud: labelled by their hosts, both shown; a colour chosen shows.
+        let labels = app.labels();
+        assert_eq!(labels.len(), 2);
+        assert!(labels.iter().all(|label| !label.text.is_empty()), "{labels:?}");
+        app.set_account_label(home.key(), Some("Home".into()));
+        app.set_account_colour(home.key(), Some(app.offered_colour(home.key())));
+        let home_label = app.labels().into_iter().find(|label| label.key == home.key()).unwrap();
+        assert_eq!((home_label.text.as_str(), home_label.colour.as_deref()), ("Home", Some("blue")));
+        app.set_account_filter(Some(home.key()));
+        assert_eq!(app.account_filter(), Some(home.key()));
+        assert_eq!(app.starting_account(), Some(home.key()), "New Conversation takes the filter's account");
+        // Removing the second leaves the first, its label gone with one account left.
+        second.remove();
+        assert_eq!(app.kept_accounts().iter().map(|details| details.key.clone()).collect::<Vec<_>>(), [work.key()]);
+        assert!(app.labels().iter().all(|label| label.text.is_empty()));
+        assert_eq!(app.account_filter(), None, "the filter on a removed account is let go");
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[tokio::test]

@@ -54,7 +54,7 @@ struct ListChecks {
         let hits = try? await account.searchMessages(term: "notes", conversation: nil, person: nil, cursor: nil)
         expect(hits?.hits.isEmpty == true, "no session, no messages found")
 
-        let row = ConversationRow(token: "t", name: "Release planning", kind: .group, lastActivity: 10, preview: "Leon: can you check",
+        let row = ConversationRow(token: "t", account: "ann@cloud.example", accountLabel: "", accountColour: nil, name: "Release planning", kind: .group, lastActivity: 10, preview: "Leon: can you check",
                                   draft: false, lastIsCall: false, unread: 3, mentioned: true, capsule: "@", badgeAccent: true, hasCall: true,
                                   favorite: false, archived: false, sensitive: false, notifications: .mentionsOnly, canLeave: true,
                                   here: Here(write: .yes, silence: nil, react: true, call: .yes, moderate: false, pin: false,

@@ -930,7 +930,14 @@ What the store holds for it, so stage 1 does not paint it into a corner:
 - **As built in the accounts UI round** (2026-12-26; SPEC.md, "More than one account"):
   - *One app store per run:* Linux's window makes the `AppStore` once and each account's driver with
     `AccountDriver::in_app`; its accounts are a list of entries (driver and open conversations), the first made before
-    any sign-in. The Mac's bridge does the same (below, when built).
+    any sign-in. The Mac's bridge has one `VoxApp` per run holding the app store, the files, the settings, Go To's
+    learning and the call, and each `Account` is made in it (`Account::in_app`, `start_kept` for the accounts kept
+    after the first).
+  - *How the Mac names a conversation:* Swift keeps calling the first account's `Account`; a conversation of another
+    account is named by its token, a space and its account's key (`ConversationKey::id`), and the first account routes
+    a call naming one to its account (`crate::app::Routed`); every account names what it hands Swift so (rows, outcomes,
+    notifications, rings, conversations started). Spotlight and Handoff name conversations by `ConversationRef`,
+    account and token apart.
   - *Rows keyed by `ConversationKey`:* Linux names its rows, tiles, notifications' targets and the open conversation by
     `ConversationKey::id` (`"{token} {account}"`, read back by `from_id`); a bare token still names the open
     conversation's or the first account having it, as a view names its own.
@@ -1697,3 +1704,5 @@ reasoning.
 | D25 | The account menu's picture and status line | (a) the first account's, the status set there going to all; (b) one line per account | (a): one status for all (the design); each account's own is its settings' lasting override |
 | D26 | Go To's message search, the people the server finds, and the MCP tools | (a) the first account's for now; (b) every account's this round | (a): Go To's places are every account's, which is what it is used for most; the rest is recorded in ROADMAP.md |
 | D27 | The account filter and the counts | (a) the top bar's or Dock's count follows the filter, notifications come from every account (Linux), Focus takes the banners too (the Mac); (b) all follow the filter | (a): a filter chosen by hand is a view of the list; a Focus is a choice to be left alone, as Apple's filters work |
+| D28 | How the Mac's Swift names another account's conversation | (a) its token with its account's key after it, routed by the bridge; (b) every Swift call site given its account's `Account` | (a): Swift's 200 uses of a row's token stay as they are, the routing is Rust's and tested on Linux, and one account names nothing new; the system's names are `ConversationRef` |
+| D29 | A label in a Mac notification | (a) after the sender's or the group's name ("Alice · Work"); (b) the subtitle | (a): a communication notification shows no subtitle on macOS 27, as the lab showed; it is the GNOME form too |

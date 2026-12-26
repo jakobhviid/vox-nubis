@@ -81,7 +81,7 @@ final class Spotlight {
         guard let account, AppModel.shared.account.phase == .signedIn else { return }
         var wanted: [String: (row: ConversationRow, written: String)] = [:]
         for row in AppModel.shared.account.account.systemIndexed() {
-            let ref = ConversationRef(account: account, token: row.token)
+            let ref = ConversationRef(account: row.account.isEmpty ? account : row.account, token: conversationToken(named: row.token))
             wanted[ref.identifier] = (row, Self.written(row))
         }
         let gone = indexed.keys.filter { wanted[$0] == nil }

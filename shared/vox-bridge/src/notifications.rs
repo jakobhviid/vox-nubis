@@ -237,6 +237,10 @@ impl Account {
     /// the conversation is (shown there at once where it is open), never lost. Sent, the conversation is read up to it
     /// on every device (the store's Mark Read, as a consequence of the reply), and its notifications go.
     pub async fn reply(&self, token: String, text: String) -> Result<ReplyOutcome, BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.reply(token, text)).await,
+        };
         let text = text.trim().to_string();
         if text.is_empty() {
             return Ok(ReplyOutcome::Queued);
@@ -270,17 +274,39 @@ impl Account {
 
     /// What changed of the calls ringing here and their missed calls since the last take, after `AccountEvent::Calls`.
     pub fn take_calls(&self) -> CallsTake {
-        CallsTake::of(self.driver.take_calls())
+        // Named as Swift names conversations (`crate::app`).
+        let mut take = CallsTake::of(self.driver.take_calls());
+        for token in &mut take.stopped {
+            *token = self.named_token(token);
+        }
+        for effect in &mut take.missed {
+            match effect {
+                MissedEffect::Post { call } => call.token = self.named_token(&call.token),
+                MissedEffect::Joined { token } => *token = self.named_token(token),
+            }
+        }
+        for ring in &mut take.started {
+            ring.token = self.named_token(&ring.token);
+        }
+        take
     }
 
     /// Decline (a person's call) or Dismiss (a group's) on the ring: it stops ringing here, and what shows it goes at
     /// the next take. True when it rang.
     pub fn decline_call(&self, token: String) -> bool {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return account.decline_call(token),
+        };
         self.driver.decline_call(&token)
     }
 
     /// A missed call's notification was opened, or its Call Back chosen: its call's end says nothing more of it.
     pub fn forget_missed(&self, token: String) {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return account.forget_missed(token),
+        };
         self.driver.forget_missed(&token);
     }
 

@@ -137,6 +137,10 @@ impl Account {
     /// then follows the rename (`thread_renamed`). Refused before asking where the core refuses the title
     /// ([`thread_rename_refusal`]).
     pub async fn rename_thread(&self, token: String, thread_id: i64, title: String) -> Result<ThreadItem, BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.rename_thread(token, thread_id, title)).await,
+        };
         if let Some(why) = threads::rename_refusal(&title) {
             return Err(refused(why));
         }
@@ -152,6 +156,10 @@ impl Account {
     /// intent, shown at once and waiting for the server while it cannot be reached. The thread as the server answers
     /// it.
     pub async fn set_thread_level(&self, token: String, thread_id: i64, level: u32) -> Result<ThreadItem, BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.set_thread_level(token, thread_id, level)).await,
+        };
         let Some((_, level)) = threads::THREAD_LEVELS.get(level as usize).copied() else { return Err(refused("no such level")) };
         ready_session(&self.driver).await?;
         let (here, own_user) = self.here_and_user(&token);
@@ -164,6 +172,10 @@ impl Account {
     /// Starts a thread: `text` sent as its first message under `title`. Refused before asking where the core refuses
     /// it ([`thread_start_refusal`]). The new thread's id.
     pub async fn start_thread(&self, token: String, title: String, text: String) -> Result<i64, BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.start_thread(token, title, text)).await,
+        };
         let first = threads::first_message(&title, &text).map_err(refused)?;
         let session = ready_session(&self.driver).await?;
         let sent = cancellable(None, async move {
@@ -176,6 +188,10 @@ impl Account {
 
     /// Replies in a thread from the thread pane. Nothing is sent for empty text.
     pub async fn reply_in_thread(&self, token: String, thread_id: i64, text: String) -> Result<(), BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.reply_in_thread(token, thread_id, text)).await,
+        };
         let Some(message) = threads::reply(thread_id, &text) else { return Ok(()) };
         ready_session(&self.driver).await?;
         let conversation = self.driver.key(&token).ok_or_else(crate::details::not_connected)?;

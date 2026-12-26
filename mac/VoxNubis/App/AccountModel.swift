@@ -77,9 +77,20 @@ final class AccountModel {
     private let network = NetworkWatch()
     private var cancel: Cancel?
 
-    init() {
+    /// The key of the account kept after the first that this one starts with; none for the primary and one being
+    /// added.
+    let keptKey: String?
+
+    /// Whether it is the app's primary account (the sidebar's, the sign-in page's).
+    var isPrimary: Bool { AppModel.shared.account === self }
+
+    /// An account kept after the first, or one being added, needs signing in again: Settings, Accounts says so.
+    private(set) var needsSignIn = false
+
+    init(app: VoxApp, kept: String? = nil) {
         let (events, continuation) = AsyncStream<AccountEvent>.makeStream()
-        account = Account(paths: Self.paths(), listener: Listener(continuation), keeper: Keychain())
+        keptKey = kept
+        account = Account.inApp(app: app, listener: Listener(continuation), keeper: Keychain())
         list = ConversationList(account: account)
         Task { [weak self] in
             for await event in events {
@@ -92,9 +103,13 @@ final class AccountModel {
     func start() {
         // The outbox's files, read whether their conversation is open or not (a file kept from the last run).
         account.keepFiles(keeper: OutgoingFiles.shared)
-        details = account.start()
+        if let keptKey {
+            details = account.startKept(key: keptKey)
+        } else {
+            details = account.start()
+        }
         phase = details == nil ? .signIn : .signedIn
-        if let details { list.signedIn(key: details.key) }
+        if keptKey == nil, let details { list.signedIn(key: details.key) }
         Log.app.info("account: \(self.details == nil ? "none kept" : "kept, connecting", privacy: .public)")
         let account = account
         network.start { available in account.networkChanged(available: available) }
@@ -133,10 +148,17 @@ final class AccountModel {
             guard self.cancel === cancel else { return }
             self.details = details
             signIn = .idle
-            signedInThisRun = true
             phase = .signedIn
-            list.signedIn(key: details.key)
+            needsSignIn = false
             Log.app.info("sign-in: signed in to \(details.server, privacy: .public)")
+            // One more account, beside the primary: into the list, no first-run questions.
+            guard isPrimary else {
+                AppModel.shared.added(self)
+                NSApp.activate()
+                return
+            }
+            signedInThisRun = true
+            list.signedIn(key: details.key)
             // Back from the browser, in front, where the Open at Login sheet can be answered.
             NSApp.activate()
             if !UserDefaults.standard.bool(forKey: Self.offeredKey) && LoginItem.helper.status != .enabled {
@@ -304,10 +326,17 @@ final class AccountModel {
             details = account.details()
             phase = .signedIn
             notice = nil
-            if let details { list.signedIn(key: details.key) }
+            needsSignIn = false
+            if isPrimary, let details { list.signedIn(key: details.key) }
+            // The server's name came with it: the labels follow.
+            AppModel.shared.relabel()
             Log.app.info("account: connected")
             // The Dock's badge and the notifications need leave to notify, asked once signed in.
             Background.shared.askToNotify()
+        case .signInNeeded where !isPrimary:
+            connected = false
+            needsSignIn = true
+            Log.app.info("account: another account needs signing in")
         case .signInNeeded:
             connected = false
             phase = .signIn
@@ -327,12 +356,17 @@ final class AccountModel {
             self.banner = banner
             Log.app.info("account: banner \(banner.map { "\($0)" } ?? "none", privacy: .public)")
         case .listUpdated(let removed):
-            list.listUpdated(removed: removed)
+            // Every account's conversations are in the primary's list.
+            AppModel.shared.account.list.listUpdated(removed: removed)
             Background.shared.refresh()
             // A call follows breakout rooms opening and closing, as the list shows them.
             CallModel.shared.listUpdated()
             // The Focus as it is now, for the next list's rings.
             Notifier.shared.readFocus()
+        case .signedOutByServer where !isPrimary:
+            connected = false
+            needsSignIn = true
+            Log.app.info("account: another account signed out by the server")
         case .signedOutByServer:
             afterSignOut()
             connected = false
@@ -347,15 +381,17 @@ final class AccountModel {
             statusesOffered = offered
             Log.app.info("account: status \(status.map { "\($0)" } ?? "none", privacy: .public)")
         case .notify(let notifications):
-            Notifier.shared.post(notifications)
+            Notifier.shared.post(notifications, account: isPrimary ? nil : details?.key)
         case .withdraw(let ids):
-            Notifier.shared.withdraw(ids)
+            Notifier.shared.withdraw(ids, account: isPrimary ? nil : details?.key)
         case .calls:
             Notifier.shared.draw(account.takeCalls())
             Background.shared.refresh()
         case .callNotice(let text):
             notice = text
             Log.app.info("account: a call's notice")
+        case .unarchiveDefaultGiven where !isPrimary, .unarchiveDefaultAsk where !isPrimary:
+            Log.app.info("account: Unarchive on New Messages for another account, not asked in the sidebar")
         case .unarchiveDefaultGiven:
             unarchiveNote = .given
             Log.app.info("account: the default for Unarchive on New Messages was given; the sidebar says so")
@@ -367,14 +403,14 @@ final class AccountModel {
             // actions say theirs; what went shows already.
             for outcome in account.takeOutcomes() {
                 guard let failed = outcome.failed else { continue }
-                list.failure = failed
+                AppModel.shared.account.list.failure = failed
                 Log.app.info("account: intent \(outcome.intent, privacy: .public) failed")
             }
         }
     }
 
     /// The account's folders, in the app's container: `Application Support/config` and `data`, `Caches/account`.
-    private static func paths() -> AccountPaths {
+    static func paths() -> AccountPaths {
         let files = FileManager.default
         let support = files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let caches = files.urls(for: .cachesDirectory, in: .userDomainMask)[0]

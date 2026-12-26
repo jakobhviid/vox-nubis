@@ -102,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Mac"); VP8 stays libvpx's.
         setPlatformVideo(video: MacVideo())
         AppModel.shared.account.start()
+        AppModel.shared.startOthers()
         Background.shared.start()
         AppIconChoice.applyAtLaunch()
         TextSize.followCommandEquals()

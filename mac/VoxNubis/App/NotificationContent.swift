@@ -37,7 +37,10 @@ enum NotificationContent {
         static let kind = "kind"
     }
 
-    static func identifier(notification id: Int64) -> String { "notification-\(id)" }
+    /// A message's notification by the server's id, with the account's key where it is not the primary's.
+    static func identifier(notification id: Int64, account: String? = nil) -> String {
+        account.map { "notification-\(id)-\($0)" } ?? "notification-\(id)"
+    }
     static func identifier(ringing token: String) -> String { "ringing-\(token)" }
     static func identifier(missed token: String) -> String { "missed-\(token)" }
     static func identifier(reply token: String) -> String { "reply-\(token)" }
@@ -92,8 +95,12 @@ enum NotificationContent {
     /// The sender as an `INSendMessageIntent`, which makes a message's notification a communication notification: the
     /// sender's picture with the app's icon at its corner, and a Focus that lets chosen people through. `me` is the
     /// account, a group's other recipient, so macOS shows it as a group's (`speakableGroupName`).
-    static func intent(_ posted: PostedNotification, picture: Data?, me: AccountDetails?) -> INSendMessageIntent? {
-        guard let name = posted.senderName, let token = posted.token else { return nil }
+    /// `label`: the account's label with more than one account. A communication notification shows no subtitle, so the
+    /// label goes after the group's name, or after the sender's in a one-to-one ("Alice · Work"), as on GNOME.
+    static func intent(_ posted: PostedNotification, picture: Data?, me: AccountDetails?, label: String? = nil) -> INSendMessageIntent? {
+        guard let senderName = posted.senderName, let token = posted.token else { return nil }
+        let group = posted.group.map { accountTitled(title: $0, label: label ?? "") }
+        let name = posted.group == nil ? accountTitled(title: senderName, label: label ?? "") : senderName
         let handle = INPersonHandle(value: posted.senderUser ?? name, type: .unknown)
         let sender = INPerson(personHandle: handle, nameComponents: nil, displayName: name,
                               image: picture.map { INImage(imageData: $0) }, contactIdentifier: nil,
@@ -109,7 +116,7 @@ enum NotificationContent {
         // donation keeps who wrote and where in the system's store, never what they said (SECURITY.md); the
         // notification's own body says it.
         return INSendMessageIntent(recipients: recipients, outgoingMessageType: .outgoingMessageText, content: nil,
-                                   speakableGroupName: posted.group.map { INSpeakableString(spokenPhrase: $0) },
+                                   speakableGroupName: group.map { INSpeakableString(spokenPhrase: $0) },
                                    conversationIdentifier: token, serviceName: nil, sender: sender, attachments: nil)
     }
 

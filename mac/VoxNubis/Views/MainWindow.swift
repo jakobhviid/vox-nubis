@@ -128,7 +128,7 @@ struct MainWindow: View {
         .background { MessageFieldKey { commands.run("go-to-message-field") } }
         .modifier(LeaveQuestion(leaving: $leaving, list: list))
         .sheet(item: $list.starting) { mode in
-            NewConversationSheet(list: list, account: account.account, mode: mode)
+            NewConversationAs(list: list, mode: mode)
         }
         .sheet(isPresented: Binding(get: { account.editingStatusMessage }, set: { account.editingStatusMessage = $0 })) {
             StatusMessageSheet(account: account) { account.editingStatusMessage = false }
@@ -340,9 +340,11 @@ struct ConversationTitle: View {
     /// picture, sits in its middle, so the pill's top 8 points are in it and the rest hangs below (`TitleHang`).
     static let pillInToolbar: CGFloat = 8
 
-    /// The header's line: a one-to-one's status message or status; a call that is on.
+    /// The header's line: the account's label with more than one account; a one-to-one's status message or status; a
+    /// call that is on.
     static func line(_ row: ConversationRow) -> String {
         var parts: [String] = []
+        if !row.accountLabel.isEmpty { parts.append(row.accountLabel) }
         if row.hasCall { parts.append(tr("A call is on", comment: "Under the conversation's name in its toolbar, while its call runs.")) }
         if row.kind == .oneToOne {
             if let message = row.statusMessage { parts.append(message) } else if let status = row.otherStatus { parts.append(status.words) }

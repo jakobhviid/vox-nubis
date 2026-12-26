@@ -79,6 +79,10 @@ struct Sidebar: View {
                     FilterTitle(list: list)
                 }
             } else {
+                // One account's conversations alone: its name over them, with Show All.
+                if list.accountFilter != nil {
+                    Section {} header: { FilterTitle(list: list) }
+                }
                 if !sections.favorites.isEmpty {
                     Section {
                         FavoritesGrid(favorites: sections.favorites, list: list, canArchive: sections.canArchive,
@@ -349,6 +353,14 @@ struct FavoritesGrid: View {
                 .truncationMode(.tail)
                 .padding(.horizontal, 4)
                 .help(row.waiting ? ConversationRowView.waitingWords : "")
+            // With more than one account, its label under the name, as the row has it before its time.
+            if !row.accountLabel.isEmpty {
+                if let colour = row.accountColour {
+                    AccountPill(text: row.accountLabel, colour: colour, selected: emphasized)
+                } else {
+                    Text(row.accountLabel).font(.system(size: 10)).foregroundStyle(emphasized ? Color.white : Color.secondary).lineLimit(1)
+                }
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, Self.tileInset).padding(.bottom, Self.tileInset - 1)
@@ -391,12 +403,12 @@ struct FilterTitle: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(list.show.title)
+            Text(list.narrowedTitle)
                 .font(.headline)
                 .foregroundStyle(.primary)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
-            Button(tr("Show All", comment: "Over the filter's conversations in the sidebar (Unread, Mentions, Favorites, Archived): back to every conversation.")) { list.show = .all }
+            Button(tr("Show All", comment: "Over the filter's conversations in the sidebar (Unread, Mentions, Favorites, Archived): back to every conversation.")) { list.showAll() }
                 .buttonStyle(.link)
                 .controlSize(.small)
                 .help(ListShow.all.title)
@@ -472,6 +484,19 @@ struct SidebarFilter: View {
                 .pickerStyle(.inline)
                 .labelsHidden()
             }
+            // With more than one account, which account's conversations show (SPEC.md, "More than one account").
+            if AppModel.shared.others.count > 0 {
+                Section(tr("Accounts", comment: "The sidebar filter's section over which account's conversations show, with more than one account.")) {
+                    Picker(tr("Accounts", comment: "The sidebar filter's section over which account's conversations show, with more than one account."), selection: $list.accountFilter) {
+                        Text(tr("All Accounts", comment: "The filter menu's choice of every account's conversations.")).tag(String?.none)
+                        ForEach(AppModel.shared.accounts.compactMap(\.details), id: \.key) { details in
+                            Text(AppModel.shared.label(forKey: details.key)?.text ?? details.displayName).tag(String?.some(details.key))
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                }
+            }
             Section(tr("Sort By", comment: "The sidebar filter's section over the orders of the conversations.")) {
                 Picker(tr("Sort By", comment: "The sidebar filter's section over the orders of the conversations."), selection: $list.order) {
                     ForEach(ListOrder.all, id: \.self) { order in
@@ -483,7 +508,7 @@ struct SidebarFilter: View {
             }
         } label: {
             Label(tr("Filter", comment: "The sidebar's filter button: what the list shows; its tooltip and name for VoiceOver."),
-                  systemImage: list.show == .all ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+                  systemImage: !list.narrowed ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
         }
         .menuIndicator(.hidden)
         .overlay(alignment: .topTrailing) {

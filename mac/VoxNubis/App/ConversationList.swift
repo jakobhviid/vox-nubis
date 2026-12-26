@@ -140,9 +140,38 @@ final class ConversationList {
 
     var openRow: ConversationRow? { openToken.flatMap(row) }
 
+    /// The account the list shows alone (the filter's Accounts section; SPEC.md, "More than one account"); none:
+    /// every account. Kept in the app's settings by the bridge (`VoxApp.accountFilter`).
+    var accountFilter: String? {
+        didSet {
+            guard accountFilter != oldValue else { return }
+            AppModel.shared.app.setAccountFilter(key: accountFilter)
+            Log.app.info("list: shows \(self.accountFilter == nil ? "every account" : "one account", privacy: .public)")
+            reload()
+            Background.shared.refresh()
+        }
+    }
+
+    /// The list narrows by what it shows or by its account: the title over it, with Show All.
+    var narrowed: Bool { show != .all || accountFilter != nil }
+
+    /// The title over a narrowed list: the account's label and the filter's name ("Work · Unread").
+    var narrowedTitle: String {
+        guard let key = accountFilter else { return show.title }
+        let label = AppModel.shared.label(forKey: key)?.text ?? AppModel.shared.model(forKey: key)?.details?.displayName ?? ""
+        return show == .all ? label : accountLabelAnd(label: label, line: show.title)
+    }
+
+    /// Show All: every conversation of every account.
+    func showAll() {
+        show = .all
+        accountFilter = nil
+    }
+
     /// Signed in, connected or not: the account's key names its Manual order.
     func signedIn(key: String) {
         accountKey = key
+        accountFilter = AppModel.shared.app.accountFilter()
         Spotlight.shared.signedIn(key: key)
         ShareInbox.shared.signedIn(key: key)
         if openToken == nil, let kept = UserDefaults.standard.string(forKey: Self.openKey) {

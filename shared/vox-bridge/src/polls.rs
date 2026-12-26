@@ -107,6 +107,10 @@ impl Account {
 impl Account {
     /// A poll as the account may see it now.
     pub async fn poll(&self, token: String, poll_id: i64) -> Result<PollDetails, BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.poll(token, poll_id)).await,
+        };
         let session = ready_session(&self.driver).await?;
         let asked = token.clone();
         let poll = cancellable(None, async move { session.client.poll(&asked, poll_id).await.map_err(|error| worded(Action::ShowPoll, error)) }).await?;
@@ -116,6 +120,10 @@ impl Account {
     /// Votes for `choice` (options by index), replacing an earlier vote. Checked as the server would first, against
     /// the poll as it is now (`vox_core::polls::check_choice`): a refusal comes back in the core's words, unsent.
     pub async fn vote(&self, token: String, poll_id: i64, choice: Vec<u32>) -> Result<PollDetails, BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.vote(token, poll_id, choice)).await,
+        };
         let session = ready_session(&self.driver).await?;
         let asked = token.clone();
         let poll = cancellable(None, async move {
@@ -130,6 +138,10 @@ impl Account {
 
     /// Ends a poll (its author or a moderator): nobody votes any more, and its results show to everyone.
     pub async fn end_poll(&self, token: String, poll_id: i64) -> Result<PollDetails, BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.end_poll(token, poll_id)).await,
+        };
         let session = ready_session(&self.driver).await?;
         let asked = token.clone();
         let poll = cancellable(None, async move {
@@ -147,6 +159,10 @@ impl Account {
     /// `max_votes` 0 for any number of choices. Refused before asking where the core refuses it
     /// ([`new_poll_refusal`]).
     pub async fn create_poll(&self, token: String, question: String, options: Vec<String>, anonymous: bool, max_votes: u32) -> Result<(), BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.create_poll(token, question, options, anonymous, max_votes)).await,
+        };
         let poll = polls::new_poll(&question, &options, anonymous, max_votes).map_err(|error| refused(error.words()))?;
         let session = ready_session(&self.driver).await?;
         cancellable(None, async move { session.client.create_poll(&IntentTicket::person(), &token, &poll).await.map_err(|error| worded(Action::CreatePoll, error)) }).await?;

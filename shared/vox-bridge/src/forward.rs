@@ -46,6 +46,11 @@ impl Account {
     /// The conversations a message from `from` may be forwarded to, for what is typed (`filter`; empty for all), in
     /// the core's order.
     pub fn forward_targets(&self, from: String, filter: String) -> Vec<ConversationRow> {
+        // The message's account's conversations: Talk forwards within one server (`crate::app`).
+        let from = match self.route(from) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return account.forward_targets(token, filter),
+        };
         let list = self.driver.list();
         let account = self.driver.session().map(|session| session.account.key()).unwrap_or_default();
         let targets = self.palette.with_learned(|learned| forward::targets(list.all(), &from, &filter, learned, &account).into_iter().cloned().collect::<Vec<_>>());
@@ -71,7 +76,7 @@ impl Conversation {
     /// A message dragged onto another conversation's row: all of it as Forward… sends it, or with `file` (its id)
     /// that one file alone, dragged from its card (DESIGN.md, "Drag and drop": a bubble that is only a file).
     pub async fn pass_on(&self, id: i64, file: Option<String>, target: String) -> Result<ForwardOutcome, BridgeError> {
-        if target == self.inner.token {
+        if vox_core::store::ConversationKey::token_of(&target) == self.inner.token {
             return Ok(ForwardOutcome { said: None, problems: Vec::new(), reached: 0 });
         }
         self.forward_part(id, file, vec![target], String::new()).await
@@ -91,8 +96,10 @@ impl Conversation {
             return Ok(ForwardOutcome { said: None, problems: forwarded.withheld_words().into_iter().collect(), reached: 0 });
         }
         let inner = Arc::clone(&self.inner);
+        // Swift's names to this account's tokens: the targets are the message's account's (`crate::app`).
         let named: Vec<(String, String)> = targets
             .into_iter()
+            .map(|named| vox_core::store::ConversationKey::token_of(&named).to_string())
             .map(|token| {
                 let name = inner.account.conversation(&token).map(|conversation| conversation.display_name).unwrap_or_default();
                 (token, name)

@@ -637,6 +637,10 @@ impl Account {
 impl Account {
     /// Makes a change to the conversation; the list follows ([module docs](self)).
     pub async fn change_details(&self, token: String, change: DetailsChange) -> Result<ChangeOutcome, BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.change_details(token, change)).await,
+        };
         let (session, old) = self.session_and_conversation(&token).await?;
         let key = self.driver.key(&token).ok_or_else(not_connected)?;
         let own = match &change {
@@ -691,6 +695,10 @@ impl Account {
     /// picture, its middle square, upright, at most 512 pixels wide, uploaded as a PNG
     /// (`vox_core::pictures::square_avatar`, as on Linux).
     pub async fn set_picture(&self, token: String, image: Vec<u8>) -> Result<(), BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.set_picture(token, image)).await,
+        };
         let (session, _) = self.session_and_conversation(&token).await?;
         let asked = token.clone();
         let answer = cancellable(None, async move {
@@ -706,6 +714,10 @@ impl Account {
     /// Choose Emoji…: one emoji as the conversation's picture, on `colour` (six hex digits, no `#`) or Talk's default
     /// behind it. The server draws it, as Linux's picker sets it; anything but one emoji is refused in Talk's words.
     pub async fn set_emoji_picture(&self, token: String, emoji: String, colour: Option<String>) -> Result<(), BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.set_emoji_picture(token, emoji, colour)).await,
+        };
         let (session, _) = self.session_and_conversation(&token).await?;
         let asked = token.clone();
         let colour = colour.map(|colour| colour.trim_start_matches('#').to_ascii_lowercase()).filter(|colour| colour.len() == 6 && colour.bytes().all(|byte| byte.is_ascii_hexdigit()));
@@ -715,6 +727,10 @@ impl Account {
 
     /// Remove Picture: back to the generated picture.
     pub async fn remove_picture(&self, token: String) -> Result<(), BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.remove_picture(token)).await,
+        };
         let (session, _) = self.session_and_conversation(&token).await?;
         let asked = token.clone();
         let answer = cancellable(None, async move { session.client.delete_conversation_avatar(&IntentTicket::person(), &asked).await.map_err(|error| worded(Action::ChangeSetting, error)) }).await;
@@ -723,6 +739,10 @@ impl Account {
 
     /// Clear History…, once the person said so: every message deleted for everyone.
     pub async fn clear_history(&self, token: String) -> Result<(), BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.clear_history(token)).await,
+        };
         let (session, _) = self.session_and_conversation(&token).await?;
         let asked = token.clone();
         cancellable(None, async move { session.client.clear_history(&IntentTicket::person(), &asked).await.map(|_| ()).map_err(|error| worded(Action::ChangeSetting, error)) }).await?;
@@ -733,6 +753,10 @@ impl Account {
 
     /// Delete Conversation…, once the person said so: gone for everyone, out of the list once the server has said so.
     pub async fn delete_conversation(&self, token: String) -> Result<(), BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.delete_conversation(token)).await,
+        };
         let conversation = self.driver.key(&token).ok_or_else(not_connected)?;
         self.act_on(StoreAction::DeleteConversation { conversation }, Gesture::Confirm, Action::DeleteConversation).await?;
         crate::timeline::locked(&self.reading_places).forget(&token);
@@ -743,6 +767,10 @@ impl Account {
     /// with the banned where the account may see them, and follows them from then on; they come to the open
     /// conversation's views as `TimelineEvent::People` (`AccountDriver::want_participants`).
     pub fn want_participants(&self, token: String) {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return account.want_participants(token),
+        };
         let Some(conversation) = self.driver.conversation(&token) else { return };
         let talk = self.driver.session().as_ref().map_or_else(crate::allowed::nothing_known, vox_core::driver::Session::talk);
         self.driver.want_participants(&token, Offers::of(&conversation, &talk).bans);
@@ -750,6 +778,10 @@ impl Account {
 
     /// Does something to a participant; the list follows.
     pub async fn change_person(&self, token: String, person: Person, change: PersonChange) -> Result<(), BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.change_person(token, person, change)).await,
+        };
         let (session, _) = self.session_and_conversation(&token).await?;
         let asked = token.clone();
         let answer = cancellable(None, async move {
@@ -777,6 +809,10 @@ impl Account {
 
     /// Lifts a ban.
     pub async fn unban(&self, token: String, ban_id: i64) -> Result<(), BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.unban(token, ban_id)).await,
+        };
         let (session, _) = self.session_and_conversation(&token).await?;
         let asked = token.clone();
         let answer = cancellable(None, async move { session.client.unban(&IntentTicket::person(), &asked, ban_id).await.map_err(|error| worded(Action::ChangeParticipant, error)) }).await;
@@ -786,6 +822,10 @@ impl Account {
 
     /// Add People's search, for a conversation: the account and those already in are not offered.
     pub async fn people_picker(&self, token: String) -> Result<Arc<PeoplePicker>, BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.people_picker(token)).await,
+        };
         let session = ready_session(&self.driver).await?;
         let own_user = session.account.user_id.clone();
         let sources = vox_core::people::sources(&session.talk());
@@ -811,6 +851,10 @@ impl Account {
 
     /// The Shared tab: the pins that hold now, then each kind's newest items.
     pub async fn shared_overview(&self, token: String) -> Result<SharedOverview, BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.shared_overview(token)).await,
+        };
         let (session, _) = self.session_and_conversation(&token).await?;
         let pins = session.talk().has("pinned-messages");
         let (overview, pinned) = cancellable(None, async move {
@@ -843,6 +887,10 @@ impl Account {
 
     /// A page of one kind's items, older than `before` (none: the newest).
     pub async fn shared_page(&self, token: String, kind: SharedItemKind, before: Option<i64>) -> Result<SharedPage, BridgeError> {
+        let token = match self.route(token) {
+            crate::app::Routed::Here(token) => token,
+            crate::app::Routed::There(account, token) => return Box::pin(account.shared_page(token, kind, before)).await,
+        };
         let (session, _) = self.session_and_conversation(&token).await?;
         let page = cancellable(None, async move {
             session.client.shared_items(&token, kind.talks(), before, PAGE_LIMIT).await.map_err(|error| worded(Action::ShowSharedItems, error))
@@ -893,11 +941,23 @@ impl Candidate {
 /// The handle Add People keeps on the account: the driver, enough to add and settle.
 pub(crate) struct PickerAccount {
     pub(crate) driver: vox_core::driver::AccountDriver,
+    /// The app, which names the conversations started for Swift (`crate::app`).
+    pub(crate) app: Arc<crate::app::VoxApp>,
+}
+
+impl PickerAccount {
+    /// How Swift names this account's conversation `token`.
+    pub(crate) fn named(&self, token: &str) -> String {
+        match self.driver.account_key() {
+            Some(key) => self.app.named(&key.conversation(token)),
+            None => token.to_string(),
+        }
+    }
 }
 
 impl Account {
     pub(crate) fn clone_for_picker(&self) -> PickerAccount {
-        PickerAccount { driver: self.driver.clone() }
+        PickerAccount { driver: self.driver.clone(), app: self.app.clone() }
     }
 }
 

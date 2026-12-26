@@ -25,7 +25,7 @@ enum Handoff {
     /// (the link comes once the account is connected).
     static func update(_ window: NSWindow, row: ConversationRow?) {
         let current = window.userActivity?.activityType == type ? window.userActivity : nil
-        guard let row, offers(row), let account = AppModel.shared.account.details?.key else {
+        guard let row, offers(row), !row.account.isEmpty || AppModel.shared.account.details != nil else {
             if let current {
                 current.invalidate()
                 window.userActivity = nil
@@ -33,7 +33,7 @@ enum Handoff {
             }
             return
         }
-        let ref = ConversationRef(account: account, token: row.token)
+        let ref = row.ref
         if let current, ConversationRef(userInfo: current.userInfo) == ref {
             let link = webLink(row.link)
             if current.title != row.name || current.webpageURL != link {
@@ -73,9 +73,11 @@ enum Handoff {
             ? (activity.userInfo?[CSSearchableItemActivityIdentifier] as? String).flatMap(ConversationRef.init(identifier:))
             : activity.activityType == type ? ConversationRef(userInfo: activity.userInfo) : nil
         guard let ref else { return false }
+        // Any account's conversation signed in here (SPEC.md, "More than one account").
         let account = AppModel.shared.account
-        guard account.phase == .signedIn, account.details?.key == ref.account,
-              account.list.row(ref.token) != nil else {
+        let named = AppModel.shared.named(token: ref.token, account: ref.account)
+        guard account.phase == .signedIn, AppModel.shared.model(forKey: ref.account) != nil,
+              account.list.row(named) != nil else {
             // Another account's, or one gone: Handoff's link still opens it in Talk's web app, and a Spotlight item
             // left behind goes.
             Log.app.info("continued: \(spotlight ? "a Spotlight item" : "a handoff", privacy: .public) for a conversation not here")
@@ -83,8 +85,16 @@ enum Handoff {
             return true
         }
         Log.app.info("continued: \(spotlight ? "a Spotlight item" : "a handoff", privacy: .public) opens its conversation")
-        Opening.show(ref.token)
+        Opening.show(named)
         return true
+    }
+}
+
+extension ConversationRow {
+    /// The conversation as macOS is told of it: its account and its token apart (`ConversationRef`), whatever the
+    /// bridge's name for it (`crate::app`).
+    @MainActor var ref: ConversationRef {
+        ConversationRef(account: account.isEmpty ? AppModel.shared.account.details?.key ?? "" : account, token: conversationToken(named: token))
     }
 }
 
