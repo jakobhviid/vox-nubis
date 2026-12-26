@@ -189,11 +189,14 @@ struct AccountsSettings: View {
                               line: tr("While you are in a call on one account, your other accounts show In a call too, and get their earlier status back after.", comment: "Settings, Accounts, under In a Call on Every Account."),
                               isOn: Binding(get: { settings.app.inCallForAll }, set: { on in settings.change { $0.inCallForAll = on } }))
             }
-            if !settings.certificates.isEmpty {
+            // The chosen account's own: a certificate is trusted for one account's servers.
+            let _ = settings.refreshTick
+            let certificates = account === model.account ? settings.certificates : account.account.trustedCertificates()
+            if !certificates.isEmpty {
                 Section {
-                    ForEach(settings.certificates, id: \.host) { certificate in
+                    ForEach(certificates, id: \.host) { certificate in
                         LabeledContent {
-                            Button(tr("Remove", comment: "Settings, Accounts: the button that removes a trusted certificate.")) { settings.removeCertificate(host: certificate.host) }
+                            Button(tr("Remove", comment: "Settings, Accounts: the button that removes a trusted certificate.")) { settings.removeCertificate(host: certificate.host, account: account) }
                         } label: {
                             Text(certificate.host)
                             Text(certificateLines(certificate)).textSelection(.enabled).monospacedDigit()

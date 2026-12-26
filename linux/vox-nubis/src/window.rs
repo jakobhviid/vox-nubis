@@ -140,6 +140,9 @@ pub struct Window {
     /// Add Account… shows the sign-in page over the list: while it does, a sign-in adds an account beside the first,
     /// and its Cancel (`sign_in_cancel`) goes back. The address field, filled when signing in to an account again.
     adding: Cell<bool>,
+    /// Accounts added in this run that have not connected yet: as each connects it is given the app's values of
+    /// Talk's settings (`vox_core::unified`), with a notice and Undo.
+    just_added: RefCell<Vec<vox_core::store::AccountKey>>,
     sign_in_cancel: gtk::Button,
     sign_in_entry: RefCell<Option<adw::EntryRow>>,
     /// The sign-in page's heading: the welcome, or Add an Account while one is added.
@@ -223,6 +226,7 @@ impl Window {
             accounts_section: gio::Menu::new(),
             leaving_section: gio::Menu::new(),
             adding: Cell::new(false),
+            just_added: RefCell::default(),
             sign_in_cancel: gtk::Button::builder().label(tr("Cancel")).visible(false).build(),
             sign_in_entry: RefCell::new(None),
             sign_in_status: RefCell::new(None),
@@ -2369,6 +2373,10 @@ impl Window {
                 } else {
                     self.relabel();
                     self.render_list();
+                    if let Some(key) = driver.account_key().filter(|key| self.just_added.borrow().contains(key)) {
+                        self.just_added.borrow_mut().retain(|added| *added != key);
+                        self.give_app_values(key);
+                    }
                 }
             }
             AccountEvent::SignInNeeded if !first => self.account_signed_out(driver),
@@ -2627,8 +2635,11 @@ impl Window {
         self.update_tray();
     }
 
+    /// Every account's capabilities fetched again: Talk's settings for all are in them.
     pub fn refresh_capabilities(self: &Rc<Self>) {
-        self.driver().refresh_capabilities();
+        for driver in self.drivers() {
+            driver.refresh_capabilities();
+        }
     }
 
     /// Takes notifications off the desktop, by the server's ids.
@@ -3823,11 +3834,49 @@ impl Window {
         entry.driver.network_changed(gio::NetworkMonitor::default().is_network_available());
         entry.driver.set_in_use(self.window.is_active());
         self.accounts.borrow_mut().push(entry.clone());
+        self.just_added.borrow_mut().push(key.clone());
         // Its lasting status, kept from before should it have been here.
         self.app.set_status_override(&key, self.store.settings().account(key.as_str()).status_override());
         entry.driver.signed_in(account, credentials);
         self.relabel();
         self.show_accounts_menu();
+    }
+
+    /// An account just added has connected: it takes the app's values of Talk's settings where its own differ, and a
+    /// toast lists what changed, with Undo (SPEC.md, "More than one account").
+    fn give_app_values(self: &Rc<Self>, key: vox_core::store::AccountKey) {
+        let (app, kept, asked) = (self.app.clone(), self.store.settings().talk, key.clone());
+        tasks::run(async move { app.give_app_values(&asked, &kept).await }, glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |given| {
+                let label = this.label_of(&key);
+                let name = if label.text.is_empty() { this.entry(&key).and_then(|entry| entry.driver.session()).map(|session| session.account.display_name).unwrap_or_default() } else { label.text };
+                let Some(text) = vox_core::unified::notice(&name, &given) else { return };
+                this.refresh_capabilities();
+                // Translators: the button of the notice that an added account took the other accounts' settings: it
+                // gives the account its own settings back.
+                let toast = adw::Toast::builder().title(text).button_label(tr("Undo")).timeout(10).build();
+                toast.connect_button_clicked(glib::clone!(
+                    #[weak]
+                    this,
+                    move |_| {
+                        let (app, key, given) = (this.app.clone(), key.clone(), given.clone());
+                        tasks::run(async move { app.undo_given(&key, &given).await.result() }, glib::clone!(
+                            #[weak]
+                            this,
+                            move |result| {
+                                this.refresh_capabilities();
+                                if let Err(error) = result {
+                                    this.toast(&vox_core::failure::say(vox_core::failure::Action::ChangePreference, &error));
+                                }
+                            }
+                        ));
+                    }
+                ));
+                this.add_toast(toast);
+            }
+        ));
     }
 
     /// The accounts kept beside the first, at a start: each connects with its credential from the keyring.

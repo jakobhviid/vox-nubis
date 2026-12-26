@@ -88,8 +88,9 @@ pub fn shows(window: &Window, id: SettingId) -> bool {
             Shown::SignedIn => window.session().is_some(),
             Shown::TrustedCertificates => window.session().is_some_and(|session| !session.client.trust().certificates().is_empty()),
             Shown::AppIconChoice => crate::app_icon::offered(),
-            Shown::UnarchiveSetting => window.session().is_some_and(|session| session.talk().unarchive().is_some()),
-            Shown::TalkFeature(feature) => window.session().is_some_and(|session| session.talk().has(feature)),
+            // Any account's server: one value for all (`vox_core::unified`).
+            Shown::UnarchiveSetting => window.drivers().iter().any(|driver| driver.session().is_some_and(|session| session.talk().unarchive().is_some())),
+            Shown::TalkFeature(feature) => window.drivers().iter().any(|driver| driver.session().is_some_and(|session| session.talk().has(feature))),
             Shown::SpellChecker => crate::spelling::available(),
         }
 }
@@ -683,10 +684,13 @@ fn general_page(window: &Rc<Window>) -> adw::PreferencesPage {
 fn archived_group(window: &Rc<Window>) -> adw::PreferencesGroup {
     use vox_core::talk_api::settings::{TalkSetting, Unarchive};
     let group = adw::PreferencesGroup::builder().title(tr("Archived Conversations")).build();
-    let current = window.session().and_then(|session| session.talk().unarchive());
+    // The app's value, for every account whose server has it (`vox_core::unified`).
+    let (values, labelled) = talk_for_all(window);
+    let current = values.unarchive.filter(|_| labelled.iter().any(|(_, each)| each.unarchive.is_some()));
     if let Some(current) = current {
         let labels: Vec<&str> = Unarchive::ALL.iter().map(|choice| unarchive_label(*choice)).collect();
-        let row = searchable(adw::ComboRow::builder().subtitle(tr("Brings one back to the list, on every device")).model(&gtk::StringList::new(&labels)).build(), SettingId::UnarchiveOnNewMessages);
+        let subtitle = with_differs(tr("Brings one back to the list, on every device"), &vox_core::unified::differs(&values, &labelled).unarchive);
+        let row = searchable(adw::ComboRow::builder().subtitle(subtitle).model(&gtk::StringList::new(&labels)).build(), SettingId::UnarchiveOnNewMessages);
         row.set_selected(Unarchive::ALL.iter().position(|choice| *choice == current).unwrap_or(0) as u32);
         let shown = std::rc::Rc::new(std::cell::Cell::new(current));
         row.connect_selected_notify(glib::clone!(
@@ -697,15 +701,20 @@ fn archived_group(window: &Rc<Window>) -> adw::PreferencesGroup {
                 if choice == shown.get() {
                     return;
                 }
-                let Some(session) = window.session() else { return };
-                let before = shown.replace(choice);
-                // Chosen here: the first archive leaves it as it is (`Window::set_archived`).
-                let mut settings = window.store.settings();
-                let account = session.account.key();
-                if !settings.unarchive_chosen.contains(&account) {
-                    settings.unarchive_chosen.push(account);
-                    let _ = window.store.save_settings(&settings);
+                if window.session().is_none() {
+                    return;
                 }
+                let before = shown.replace(choice);
+                // Chosen here, for every account: the first archive leaves it as it is (`Window::set_archived`), and
+                // it is the app's value an added account takes.
+                let mut settings = window.store.settings();
+                for account in window.drivers().iter().filter_map(vox_core::driver::AccountDriver::account_key) {
+                    if !settings.unarchive_chosen.iter().any(|chosen| chosen == account.as_str()) {
+                        settings.unarchive_chosen.push(account.to_string());
+                    }
+                }
+                settings.talk.remember(&TalkSetting::Unarchive(choice));
+                let _ = window.store.save_settings(&settings);
                 let app = window.driver().app();
                 let shown = shown.clone();
                 crate::tasks::run(async move { app.set_talk_setting(person(), TalkSetting::Unarchive(choice), None).await.result() }, glib::clone!(
@@ -1259,23 +1268,54 @@ fn forget_group(window: &Rc<Window>) -> adw::PreferencesGroup {
     group
 }
 
-/// The account's own Talk settings; none where the server has neither, or none is signed in.
+/// Talk's settings for all as Preferences shows them (`vox_core::unified`): the app's values (the ones last set here,
+/// else the first account's), and each signed-in account by its label (else its name) with its own.
+fn talk_for_all(window: &Rc<Window>) -> (vox_core::unified::TalkValues, Vec<(String, vox_core::unified::TalkValues)>) {
+    let values = window.app.talk_values();
+    let app = vox_core::unified::app_values(&window.store.settings().talk, values.first().map(|(_, values)| values));
+    let labelled = values
+        .into_iter()
+        .map(|(key, values)| {
+            let label = window.label_of(&key).text;
+            let name = if label.is_empty() { window.entry(&key).and_then(|entry| entry.driver.session()).map(|session| session.account.display_name).unwrap_or_default() } else { label };
+            (name, values)
+        })
+        .collect();
+    (app, labelled)
+}
+
+/// A row's line, with the accounts whose value differs after it ("Differs on Work") where there are any.
+fn with_differs(line: &str, labels: &[String]) -> String {
+    match vox_core::unified::differs_line(labels) {
+        Some(differs) => format!("{line}\n{differs}"),
+        None => line.to_owned(),
+    }
+}
+
+/// The accounts' own Talk settings, one value for all (`vox_core::unified`); none where no account's server has
+/// either, or none is signed in.
 fn talk_privacy(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
     use vox_core::talk_api::settings::TalkSetting;
-    let talk = window.session()?.talk();
+    window.session()?;
+    let (values, labelled) = talk_for_all(window);
+    let differs = vox_core::unified::differs(&values, &labelled);
     let group = adw::PreferencesGroup::builder().description(tr("Your account's settings in Talk, the same on every device.")).build();
     let mut any = false;
-    for (id, subtitle, private, setting) in [
-        (SettingId::ShareReadStatus, tr("And see when others have read your messages"), talk.chat.read_privacy_private, TalkSetting::ReadPrivacyPrivate as fn(bool) -> TalkSetting),
-        (SettingId::ShareTyping, tr("And see when others are typing"), talk.chat.typing_privacy_private, TalkSetting::TypingPrivacyPrivate),
+    for (id, subtitle, shared, offered, differ, setting) in [
+        (
+            SettingId::ShareReadStatus,
+            tr("And see when others have read your messages"),
+            values.share_read_status,
+            labelled.iter().any(|(_, each)| each.share_read_status.is_some()),
+            &differs.share_read_status,
+            TalkSetting::ReadPrivacyPrivate as fn(bool) -> TalkSetting,
+        ),
+        (SettingId::ShareTyping, tr("And see when others are typing"), values.share_typing, labelled.iter().any(|(_, each)| each.share_typing.is_some()), &differs.share_typing, TalkSetting::TypingPrivacyPrivate),
     ] {
-        // The server's feature for it, as the catalog has it (and `shows`).
-        let Shown::TalkFeature(feature) = SettingRow::of(id).shown else { continue };
-        if !talk.has(feature) {
-            continue;
-        }
+        // Shown where any account's server has it, as the catalog's feature says (and `shows`).
+        let Some(shared) = shared.filter(|_| offered) else { continue };
         any = true;
-        let row = searchable(adw::SwitchRow::builder().subtitle(subtitle).active(!private).build(), id);
+        let row = searchable(adw::SwitchRow::builder().subtitle(with_differs(subtitle, differ)).active(shared).build(), id);
         row.connect_active_notify(glib::clone!(
             #[weak]
             window,
@@ -1284,6 +1324,10 @@ fn talk_privacy(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
                     return;
                 }
                 let (app, shared) = (window.driver().app(), row.is_active());
+                // The app's value from now on, which an added account takes.
+                let mut settings = window.store.settings();
+                settings.talk.remember(&setting(!shared));
+                let _ = window.store.save_settings(&settings);
                 crate::tasks::run(async move { app.set_talk_setting(person(), setting(!shared), None).await.result() }, glib::clone!(
                     #[weak]
                     window,

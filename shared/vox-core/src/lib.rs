@@ -113,6 +113,7 @@ pub mod sidebar;
 pub mod session;
 pub mod settings;
 pub mod settings_rows;
+pub mod unified;
 pub mod shared_items;
 pub mod sounds;
 pub mod statuses;

@@ -221,6 +221,42 @@ impl AppStore {
         super::in_call::ended(app, &self.in_call, key).await;
     }
 
+    /// Every signed-in account's values of Talk's settings for all (`unified::TalkValues`), in the order they joined;
+    /// none for an account not connected.
+    pub fn talk_values(&self) -> Vec<(AccountKey, crate::unified::TalkValues)> {
+        self.drivers().into_iter().filter_map(|(key, driver)| Some((key, crate::unified::TalkValues::of(&driver.session()?.talk())))).collect()
+    }
+
+    /// Account `key`, just added by the person, given the app's values of Talk's settings for all (`kept`, else the
+    /// first other account's), each its server has where its own differs (`unified::to_give`). What it was given,
+    /// for the notice and Undo; each refused one is left out.
+    pub async fn give_app_values(&self, key: &AccountKey, kept: &crate::unified::TalkPreferences) -> Vec<crate::unified::Given> {
+        let Some(driver) = self.account(key) else { return Vec::new() };
+        // The account's own values as its server has them now, after anything given at connecting.
+        let Some(own) = driver.capabilities_now().await.map(|talk| crate::unified::TalkValues::of(&talk)) else { return Vec::new() };
+        let first = self.talk_values().into_iter().find(|(other, _)| other != key).map(|(_, values)| values);
+        let app = crate::unified::app_values(kept, first.as_ref());
+        let origin = Origin::Consequence { of: None, rule: talk_api::ticket::ConsequenceRule::AppValuesForAddedAccount };
+        let mut given = Vec::new();
+        for each in crate::unified::to_give(&app, &own) {
+            if self.set_talk_setting(origin.clone(), each.setting.clone(), Some(key)).await.succeeded() {
+                given.push(each);
+            }
+        }
+        given
+    }
+
+    /// Undo of [`AppStore::give_app_values`]: account `key` gets its own values back.
+    pub async fn undo_given(&self, key: &AccountKey, given: &[crate::unified::Given]) -> FanOut {
+        let mut outcome = FanOut::default();
+        for each in given {
+            let one = self.set_talk_setting(Origin::Person(super::intents::Gesture::Undo), each.before.clone(), Some(key)).await;
+            outcome.sent.extend(one.sent);
+            outcome.failed.extend(one.failed);
+        }
+        outcome
+    }
+
     /// Account `key`'s lasting status (`None`: it takes the status for all again).
     pub fn set_status_override(&self, key: &AccountKey, status: Option<StatusType>) {
         let mut overrides = locked(&self.status_overrides);

@@ -156,7 +156,7 @@ fn refused(window: &Rc<Window>, certificate: &PresentedCertificate, used_for: Op
         over,
         move |window| {
             session.client.trust().trust(trusted);
-            keep(window, &session.client);
+            keep(window, &vox_core::store::AccountKey::of(&session.account), &session.client);
             then(window);
         },
         move |window| {
@@ -166,9 +166,9 @@ fn refused(window: &Rc<Window>, certificate: &PresentedCertificate, used_for: Op
     );
 }
 
-/// Keeps the client's trusted certificates with the account.
-fn keep(window: &Window, client: &Client) {
-    let Some(mut account) = window.store.account() else { return };
+/// Keeps the client's trusted certificates with its account, `key`.
+fn keep(window: &Window, key: &vox_core::store::AccountKey, client: &Client) {
+    let Some(mut account) = window.store.accounts().into_iter().find(|account| account.key() == key.as_str()) else { return };
     account.trusted_certificates = client.trust().certificates();
     if let Err(error) = window.store.save_account(&account) {
         log::warn!("the trusted certificates could not be kept: {error}");
@@ -177,21 +177,34 @@ fn keep(window: &Window, client: &Client) {
     }
 }
 
-/// Preferences' trusted certificates for the account, each with Remove; `None` when there are none.
+/// Preferences' trusted certificates, each account's (a certificate is trusted for one account's servers), each with
+/// its account's label beneath it where there are two or more, and Remove; `None` when there are none.
 pub fn preferences_group(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
-    let session = window.session()?;
-    let certificates = session.client.trust().certificates();
-    if certificates.is_empty() {
+    let several = window.entries().len() > 1;
+    let trusted: Vec<_> = window
+        .drivers()
+        .into_iter()
+        .filter_map(|driver| Some((driver.account_key()?, driver.session()?)))
+        .flat_map(|(key, session)| session.client.trust().certificates().into_iter().map(move |certificate| (key.clone(), session.clone(), certificate)))
+        .collect();
+    if trusted.is_empty() {
         return None;
     }
     let group = adw::PreferencesGroup::builder()
         .description(tr("Certificates this system does not trust, trusted after checking their fingerprint. Once one is removed, Vox Nubis asks again the next time it connects."))
         .build();
     crate::preferences::searchable_group(&group, vox_core::settings_rows::SettingId::TrustedCertificates);
-    for certificate in certificates {
+    for (key, session, certificate) in trusted {
         let fingerprint = vox_core::talk_api::tls::grouped_fingerprint(&certificate.sha256);
         // Translators: under a trusted certificate in Preferences: the date it expires.
-        let subtitle = format!("{}\n{}\n{}", certificate.subject, fill(tr("Until {date}"), &[("date", &date(certificate.not_after))]), two_lines(&fingerprint));
+        let mut subtitle = format!("{}\n{}\n{}", certificate.subject, fill(tr("Until {date}"), &[("date", &date(certificate.not_after))]), two_lines(&fingerprint));
+        if several {
+            let label = window.label_of(&key).text;
+            let name = if label.is_empty() { session.account.display_name.clone() } else { label };
+            // Translators: under a trusted certificate in Preferences, with more than one account: whose it is.
+            // {account} is the account's label or name.
+            subtitle = format!("{}\n{subtitle}", fill(tr("For {account}"), &[("account", &name)]));
+        }
         let row = adw::ActionRow::builder().title(&certificate.host).subtitle(&subtitle).use_markup(false).subtitle_selectable(true).build();
         let remove = gtk::Button::builder().icon_name("user-trash-symbolic").tooltip_text(tr("Remove")).valign(gtk::Align::Center).css_classes(["flat"]).build();
         let client = session.client.clone();
@@ -205,7 +218,7 @@ pub fn preferences_group(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
             row,
             move |_| {
                 client.trust().forget(&host);
-                keep(&window, &client);
+                keep(&window, &key, &client);
                 group.remove(&row);
             }
         ));

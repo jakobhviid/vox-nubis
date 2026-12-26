@@ -44,7 +44,7 @@ struct Sidebar: View {
         List(selection: $list.selection) {
             // The connection's banner and a failure's notice: rows of the source list, not boxes of a colour of
             // their own over it (docs/mac-design.md, "macOS 27's look").
-            if account.banner != nil || list.failure != nil || account.unarchiveNote != nil {
+            if account.banner != nil || list.failure != nil || account.unarchiveNote != nil || AppModel.shared.givenNote != nil {
                 Section {
                     if let banner = account.banner {
                         ConnectionBanner(banner: banner, retry: account.retry)
@@ -52,6 +52,10 @@ struct Sidebar: View {
                     }
                     if let failure = list.failure {
                         NoticeView(text: failure) { list.failure = nil }
+                            .selectionDisabled()
+                    }
+                    if let given = AppModel.shared.givenNote {
+                        GivenNote(text: given.text, undo: { AppModel.shared.undoGiven() }) { AppModel.shared.givenNote = nil }
                             .selectionDisabled()
                     }
                     if let note = account.unarchiveNote {
@@ -457,6 +461,29 @@ struct UnarchiveNote: View {
             }
             .controlSize(.small)
             .padding(.leading, 24)
+        }
+    }
+}
+
+/// Said once after an account was added: it took the settings in Talk the other accounts have (the core's
+/// `unified`), listed, with Undo, which gives it its own back. It stays until answered or closed.
+struct GivenNote: View {
+    let text: String
+    let undo: () -> Void
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "person.2").foregroundStyle(.secondary)
+                Text(text).lineLimit(5).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                Button(tr("Close", comment: "The button that closes a notice in the window."), systemImage: "xmark", action: close)
+                    .labelStyle(.iconOnly).buttonStyle(.borderless)
+                    .help(tr("Close", comment: "The button that closes a notice in the window."))
+            }
+            Button(tr("Undo", comment: "The note after an account was added in the sidebar: gives it its own settings in Talk back."), action: undo)
+                .controlSize(.small)
+                .padding(.leading, 24)
         }
     }
 }

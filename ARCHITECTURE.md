@@ -485,6 +485,17 @@ of the core's rules; the account's driver runs it.
   message of Vox Nubis's own ("In a call on Work"), which would tell work contacts which account the call is on, and
   which Talk's own clients would not render as theirs; and keeping the earlier statuses on disk, as a restart in a
   call is rare and the status set elsewhere afterwards wins anyway.
+- **Settings unified** (`vox_core::unified`): Talk's settings for all (read status, typing, Unarchive on New
+  Messages) have one value in the app, kept as the person last set it here (`Settings::talk`, `TalkPreferences`) and
+  else taken from the first account; Preferences and Settings show it (`AppStore::talk_values`, `unified::app_values`)
+  and each account whose own value differs (`unified::differs`). A change here is remembered and fanned out
+  (`AppStore::set_talk_setting`). An account the person added is given the app's values where its own differ
+  (`AppStore::give_app_values`, intents of the consequence `AppValuesForAddedAccount`) once it connects, and the apps
+  show what changed with Undo (`unified::notice`, `AppStore::undo_given`, the person's `Gesture::Undo`). Nothing is
+  written on seeing another value: a value changed elsewhere stays until the next change made here. **Not chosen:**
+  making the first account's server the source of truth, which would turn a setting changed in Talk Web on one
+  account into a change of all; and giving the app's values at each connection, which would fight changes made
+  elsewhere.
 - **The rings and the call manager** (`store::calls`, stage 4b): each conversation's ring as one state the apps draw
   ("The apps draw the rings from the store"), and in the app's store the `CallManager`, keyed by `ConversationKey`:
   this client's call (`CallControls`, which the apps reach by token through `calls::AccountCalls`) and its
@@ -555,6 +566,7 @@ event never causes a write.
 | The status heartbeat | `protocol(StatusHeartbeat)` | Presence |
 | Leaving a call as the app quits | `protocol(LeaveCallOnQuit)` | Not left in a call nobody hears |
 | The other accounts shown in a call while this client is in one, and each one's earlier status put back after where nothing changed it | `consequence(InCallForAll)` | The person's call, with the setting In a Call on Every Account on (SPEC.md, "More than one account") |
+| An account the person added given the app's values of Talk's settings where its own differ, once it connects | `consequence(AppValuesForAddedAccount)` | Part of the person's adding it, said in a notice with Undo (SPEC.md, "More than one account") |
 | A leave the server has not confirmed, told again | `protocol(LeaveAgain)` | The same leave, until Talk confirms it |
 | Unarchive on New Messages given at connect | `protocol(UnarchiveDefault)` | Decided with the maintainer (the review's B2); told once, with the way to the setting |
 | An AI agent's message, reaction, read marker, status and status message | `Agent(n)`, with its intent's number | Allowed by the person's switch, Allow Acting for You; each message (but to Note to self) and status message confirmed by the person in the app first, Do Not Disturb confirmed first or allowed the agent for good ("Vox Nubis for AI agents", Act) |

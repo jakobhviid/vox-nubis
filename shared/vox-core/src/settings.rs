@@ -181,6 +181,8 @@ pub struct Settings {
     /// In a Call on Every Account: while this client is in a call on one account, the other accounts show "In a call"
     /// too, and get their earlier status back after where nothing changed it (`store::in_call`). On by default.
     pub in_call_for_all: bool,
+    /// Talk's settings for all as last set in Vox Nubis, the app's values (`unified`): an added account takes them.
+    pub talk: crate::unified::TalkPreferences,
     /// Each account's own settings, by account key (`accounts::AccountSettings`): its label and colour, its lasting
     /// status, and its server's name. An account removed takes its entry with it.
     pub accounts: std::collections::HashMap<String, crate::accounts::AccountSettings>,
@@ -350,6 +352,7 @@ impl Default for Settings {
             ai_agents_act: false,
             ai_agents_allowed: Vec::new(),
             in_call_for_all: true,
+            talk: Default::default(),
             accounts: Default::default(),
             account_filter: String::new(),
             last_account: String::new(),

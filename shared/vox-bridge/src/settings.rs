@@ -21,7 +21,7 @@ use vox_core::conversation::PreparedFile;
 use vox_core::pictures::{self, Decoded, PictureDecoder};
 use vox_core::session::FileReferences;
 use vox_core::settings::{NoiseSuppression as CoreNoise, Settings};
-use vox_core::settings_rows::{rows_on, Page, Platform, SettingId, SettingRow, Shown};
+use vox_core::settings_rows::{rows_on, Page, Platform};
 use vox_core::sounds::SoundChoice;
 
 use crate::account::Account;
@@ -429,19 +429,26 @@ pub struct TalkSettings {
     /// Share Read Status: others see when this account has read, and it sees theirs.
     pub share_read_status: Option<bool>,
     pub share_typing: Option<bool>,
+    /// Under each row with more than one account: the accounts whose own value differs ("Differs on Work").
+    pub unarchive_differs: Option<String>,
+    pub share_read_status_differs: Option<String>,
+    pub share_typing_differs: Option<String>,
 }
 
 impl TalkSettings {
-    fn of(talk: &talk_api::capabilities::TalkCapabilities) -> Self {
-        // Each where the server has the catalog's feature for it, as Linux's Preferences shows them.
-        let offered = |id: SettingId| match SettingRow::of(id).shown {
-            Shown::TalkFeature(feature) => talk.has(feature),
-            _ => true,
-        };
+    /// Talk's settings for all (`vox_core::unified`): the app's values, each where any account's server has it, and
+    /// the accounts whose own value differs.
+    fn for_all(values: &vox_core::unified::TalkValues, labelled: &[(String, vox_core::unified::TalkValues)]) -> Self {
+        use vox_core::unified::{differs, differs_line};
+        let differ = differs(values, labelled);
+        let any = |offered: fn(&vox_core::unified::TalkValues) -> bool| labelled.iter().any(|(_, each)| offered(each));
         Self {
-            unarchive: talk.unarchive().map(UnarchiveChoice::from),
-            share_read_status: offered(SettingId::ShareReadStatus).then_some(!talk.chat.read_privacy_private),
-            share_typing: offered(SettingId::ShareTyping).then_some(!talk.chat.typing_privacy_private),
+            unarchive: values.unarchive.filter(|_| any(|each| each.unarchive.is_some())).map(UnarchiveChoice::from),
+            share_read_status: values.share_read_status.filter(|_| any(|each| each.share_read_status.is_some())),
+            share_typing: values.share_typing.filter(|_| any(|each| each.share_typing.is_some())),
+            unarchive_differs: differs_line(&differ.unarchive),
+            share_read_status_differs: differs_line(&differ.share_read_status),
+            share_typing_differs: differs_line(&differ.share_typing),
         }
     }
 }
@@ -481,19 +488,24 @@ impl Account {
         self.settings.change(|kept| settings.apply(kept))
     }
 
-    /// The account's own settings in Talk; none while not connected.
+    /// Talk's settings for all accounts (`vox_core::unified`): the app's values and where an account differs; none
+    /// while no account is connected.
     pub fn talk_settings(&self) -> Option<TalkSettings> {
-        self.driver.session().map(|session| TalkSettings::of(&session.talk()))
+        self.driver.session()?;
+        Some(self.talk_for_all())
     }
 
     /// Sets Unarchive on New Messages; the settings as the server then has them. Chosen here, the first archive leaves
     /// it as it is, as on Linux.
     pub async fn set_unarchive(&self, choice: UnarchiveChoice) -> Result<TalkSettings, BridgeError> {
-        if let Some(details) = self.details() {
-            let key = details.key;
+        // Chosen for every account, as it goes to all.
+        let keys: Vec<String> = self.driver.app().accounts().iter().map(ToString::to_string).collect();
+        if !keys.is_empty() {
             self.settings.change(|settings| {
-                if !settings.unarchive_chosen.contains(&key) {
-                    settings.unarchive_chosen.push(key);
+                for key in keys {
+                    if !settings.unarchive_chosen.contains(&key) {
+                        settings.unarchive_chosen.push(key);
+                    }
                 }
             });
         }
@@ -514,14 +526,14 @@ impl Account {
     pub fn trusted_certificates(&self) -> Vec<TrustedCertificateRow> {
         let certificates = match self.driver.session() {
             Some(session) => session.client.trust().certificates(),
-            None => self.files.account().map(|account| account.trusted_certificates).unwrap_or_default(),
+            None => self.own_kept().map(|account| account.trusted_certificates).unwrap_or_default(),
         };
         certificates.iter().map(TrustedCertificateRow::from).collect()
     }
 
     /// Removes the certificate trusted for `host`: the next connection to it asks again. The certificates left.
     pub fn remove_trusted_certificate(&self, host: String) -> Vec<TrustedCertificateRow> {
-        let Some(mut account) = self.files.account() else { return Vec::new() };
+        let Some(mut account) = self.own_kept() else { return Vec::new() };
         match self.driver.session() {
             Some(session) => {
                 session.client.trust().forget(&host);
@@ -582,18 +594,46 @@ impl Account {
 }
 
 impl Account {
-    /// One of Talk's settings for all accounts, in each one's lane (`vox_core::store::app::AppStore::set_talk_setting`).
+    /// One of Talk's settings for all accounts, in each one's lane (`vox_core::store::app::AppStore::set_talk_setting`),
+    /// and the app's value from now on, which an added account takes (`vox_core::unified`).
     async fn set_talk_setting(&self, setting: TalkSetting) -> Result<TalkSettings, BridgeError> {
-        let session = ready_session(&self.driver).await?;
+        ready_session(&self.driver).await?;
+        self.settings.change(|settings| settings.talk.remember(&setting));
         let driver = self.driver.clone();
         cancellable(None, async move {
             let origin = vox_core::store::Origin::Person(vox_core::store::Gesture::Menu);
             driver.app().set_talk_setting(origin, setting, None).await.result().map_err(|error| worded(vox_core::failure::Action::ChangePreference, error))?;
-            // The capabilities carry the setting: fetched again, so the app follows it.
-            let talk = driver.capabilities_now().await.unwrap_or_else(|| session.talk());
-            Ok(TalkSettings::of(&talk))
+            // The capabilities carry the setting: every account's fetched again, so the rows follow them.
+            for (_, account) in driver.app().drivers() {
+                account.capabilities_now().await;
+            }
+            Ok(())
         })
-        .await
+        .await?;
+        Ok(self.talk_for_all())
+    }
+
+    /// This account as kept in `accounts.json` (each account's own trusted certificates are kept with it).
+    fn own_kept(&self) -> Option<vox_core::account::Account> {
+        let key = self.driver.account_key().map(|key| key.to_string()).or_else(|| self.kept_key.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone())?;
+        self.files.accounts().into_iter().find(|account| account.key() == key)
+    }
+
+    /// Talk's settings for all, with each account by its label (else its name).
+    fn talk_for_all(&self) -> TalkSettings {
+        let values = self.driver.app().talk_values();
+        let app = vox_core::unified::app_values(&self.settings.get().talk, values.first().map(|(_, values)| values));
+        let accounts = self.files.accounts();
+        let labels = vox_core::accounts::labels(&accounts, &self.settings.get().accounts);
+        let labelled: Vec<(String, vox_core::unified::TalkValues)> = values
+            .into_iter()
+            .map(|(key, values)| {
+                let label = labels.of(&key).text;
+                let name = if label.is_empty() { accounts.iter().find(|kept| kept.key() == key.as_str()).map(|kept| kept.display_name.clone()).unwrap_or_default() } else { label };
+                (name, values)
+            })
+            .collect();
+        TalkSettings::for_all(&app, &labelled)
     }
 }
 
@@ -780,12 +820,20 @@ mod tests {
     }
 
     #[test]
-    fn talk_settings_follow_the_servers_features() {
+    fn talk_settings_follow_the_servers_features_and_name_the_accounts_that_differ() {
+        use vox_core::unified::TalkValues;
+        let one = |talk: &talk_api::capabilities::TalkCapabilities| TalkSettings::for_all(&TalkValues::of(talk), &[("Home".to_owned(), TalkValues::of(talk))]);
         let mut talk = crate::allowed::nothing_known();
-        assert_eq!(TalkSettings::of(&talk), TalkSettings { unarchive: None, share_read_status: None, share_typing: None });
+        let none = TalkSettings { unarchive: None, share_read_status: None, share_typing: None, unarchive_differs: None, share_read_status_differs: None, share_typing_differs: None };
+        assert_eq!(one(&talk), none);
         talk.features.insert("chat-read-status".into());
         talk.chat.read_privacy_private = true;
-        let settings = TalkSettings::of(&talk);
+        let settings = one(&talk);
         assert_eq!((settings.share_read_status, settings.share_typing), (Some(false), None));
+        // Another account sharing it: the app's value stays, and the row names it.
+        let mut work = talk.clone();
+        work.chat.read_privacy_private = false;
+        let both = TalkSettings::for_all(&TalkValues::of(&talk), &[("Home".to_owned(), TalkValues::of(&talk)), ("Work".to_owned(), TalkValues::of(&work))]);
+        assert_eq!((both.share_read_status, both.share_read_status_differs.as_deref()), (Some(false), Some("Differs on Work")));
     }
 }

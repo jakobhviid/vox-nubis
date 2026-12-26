@@ -623,7 +623,7 @@ pub struct Account {
     /// The app it is in (`crate::app`): the other accounts, routed to, and what they share.
     pub(crate) app: Arc<crate::app::VoxApp>,
     /// Its key once known: kept, or signed in.
-    kept_key: Arc<Mutex<Option<String>>>,
+    pub(crate) kept_key: Arc<Mutex<Option<String>>>,
     pub(crate) driver: AccountDriver,
     pub(crate) files: AccountFiles,
     /// Swift's listener, told by the list's own calls too ([`Account::conversations`]'s module).

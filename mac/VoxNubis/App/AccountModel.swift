@@ -57,6 +57,9 @@ final class AccountModel {
     /// or closed (`UnarchiveNote`).
     var unarchiveNote: UnarchiveNoteKind?
 
+    /// Added in this run and not yet given the app's values of Talk's settings (`AppModel.giveAppValues`).
+    var justAdded = false
+
     /// A certificate the system does not trust, shown in the certificate sheet until the person answers.
     var certificate: Certificate?
     /// Whether the certificate came from signing in, which starts again once it is trusted.
@@ -330,6 +333,7 @@ final class AccountModel {
             if isPrimary, let details { list.signedIn(key: details.key) }
             // The server's name came with it: the labels follow.
             AppModel.shared.relabel()
+            AppModel.shared.giveAppValues(to: self)
             Log.app.info("account: connected")
             // The Dock's badge and the notifications need leave to notify, asked once signed in.
             Background.shared.askToNotify()

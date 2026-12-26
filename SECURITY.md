@@ -120,6 +120,8 @@ Beyond what you do in it, Vox Nubis writes to your account on the server:
 - **Your other accounts' status during a call,** with more than one account and In a Call on Every Account on (the
   default): busy with Talk's "In a call" on each other account showing online or away, and its earlier status put
   back after where you did not change it meanwhile. It says only that you are in a call, never on which account.
+- **An account you add, its settings in Talk:** Share Read Status, Share When You Are Typing and Unarchive on New
+  Messages are set as your other accounts have them where they differ, once, as you add it, with a notice and Undo.
 
 ## What it changes on your computer
 

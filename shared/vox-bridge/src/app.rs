@@ -38,6 +38,9 @@ pub struct VoxApp {
     pub(crate) calls: Arc<crate::calls::CallsShared>,
     /// The accounts made in it, to route to.
     accounts: Mutex<Vec<Weak<Account>>>,
+    /// What each account just added was given of the app's values of Talk's settings, for its notice's Undo
+    /// (`vox_core::unified`).
+    given: Mutex<std::collections::HashMap<String, Vec<vox_core::unified::Given>>>,
 }
 
 /// An account's label as it shows (`vox_core::accounts::AccountLabel`): empty with one account.
@@ -95,6 +98,7 @@ impl VoxApp {
             focused: Arc::new(AtomicBool::new(false)),
             calls: Arc::new(crate::calls::CallsShared::default()),
             accounts: Mutex::new(Vec::new()),
+            given: Mutex::new(Default::default()),
         })
     }
 
@@ -185,6 +189,28 @@ impl VoxApp {
         let filter = settings.accounts_shown(&signed_in);
         let last = Some(settings.last_account.clone()).filter(|last| !last.is_empty()).map(AccountKey::from_kept);
         core_accounts::starting_account(&signed_in, &filter, last.as_ref()).map(|key| key.to_string())
+    }
+
+    /// The account `key`, just added and connected, takes the app's values of Talk's settings where its own differ
+    /// (`vox_core::unified`): the notice that lists what changed, for the sidebar with Undo; none where nothing did.
+    pub async fn give_app_values(&self, key: String) -> Option<String> {
+        let account = AccountKey::from_kept(key.clone());
+        let (store, kept, asked) = (self.store.clone(), self.settings.get().talk, account.clone());
+        let given = crate::cancellable(None, async move { Ok(store.give_app_values(&asked, &kept).await) }).await.unwrap_or_default();
+        let accounts = self.files.accounts();
+        let label = core_accounts::labels(&accounts, &self.settings.get().accounts).of(&account).text;
+        let name = if label.is_empty() { accounts.iter().find(|kept| kept.key() == key).map(|kept| kept.display_name.clone()).unwrap_or_default() } else { label };
+        let notice = vox_core::unified::notice(&name, &given)?;
+        locked(&self.given).insert(key, given);
+        Some(notice)
+    }
+
+    /// Undo of [`VoxApp::give_app_values`]: the account gets its own values back. The failure's words, if one failed.
+    pub async fn undo_given(&self, key: String) -> Option<String> {
+        let given = locked(&self.given).remove(&key)?;
+        let (store, account) = (self.store.clone(), AccountKey::from_kept(key));
+        let outcome = crate::cancellable(None, async move { Ok(store.undo_given(&account, &given).await.result()) }).await.ok()?;
+        outcome.err().map(|error| vox_core::failure::say(vox_core::failure::Action::ChangePreference, &error))
     }
 
     /// The account a conversation was started from or opened in, for the next New Conversation.

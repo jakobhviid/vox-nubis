@@ -144,6 +144,8 @@ struct GeneralSettings: View {
                     } label: {
                         Text(settings.title("unarchive-on-new-messages"))
                         Text(tr("Your setting in Talk, the same on every device.", comment: "Settings: under a setting the server keeps for the account."))
+                        // With more than one account: those whose own value was changed elsewhere.
+                        if let differs = settings.talk?.unarchiveDiffers { Text(differs) }
                     }
                 }
                 SettingToggle(title: settings.title("count-every-unread"),
@@ -333,14 +335,14 @@ struct PrivacySettings: View {
             if let talk = settings.talk, talk.shareReadStatus != nil || talk.shareTyping != nil {
                 Section {
                     if let share = talk.shareReadStatus {
-                        SettingToggle(title: settings.title("share-read-status"), line: tr("And see when others have read your messages.", comment: "Settings, Privacy, under Share Read Status: what sharing it gives in return."),
+                        SettingToggle(title: settings.title("share-read-status"), line: [tr("And see when others have read your messages.", comment: "Settings, Privacy, under Share Read Status: what sharing it gives in return."), talk.shareReadStatusDiffers].compactMap { $0 }.joined(separator: "\n"),
                                       isOn: Binding(get: { share }, set: { on in
                                           settings.showTalk { $0.shareReadStatus = on }
                                           settings.setShareReadStatus(on)
                                       }))
                     }
                     if let share = talk.shareTyping {
-                        SettingToggle(title: settings.title("share-typing"), line: tr("And see when others are typing.", comment: "Settings, Privacy, under the setting that shares one's typing: what sharing it gives in return."),
+                        SettingToggle(title: settings.title("share-typing"), line: [tr("And see when others are typing.", comment: "Settings, Privacy, under the setting that shares one's typing: what sharing it gives in return."), talk.shareTypingDiffers].compactMap { $0 }.joined(separator: "\n"),
                                       isOn: Binding(get: { share }, set: { on in
                                           settings.showTalk { $0.shareTyping = on }
                                           settings.setShareTyping(on)

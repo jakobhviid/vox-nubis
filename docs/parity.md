@@ -741,6 +741,8 @@ Both take what notifies from the core (`vox_core::notifications`).
 | An account's settings (label, colour, lasting status, Remove) | Built | Built | on purpose: a dialog from Preferences on GNOME, the account's page in Settings, Accounts on the Mac |
 | One status for all: the foot's line names the accounts that differ | Built (unchecked) | Built (unchecked) | |
 | In a Call on Every Account (the setting, on by default) | Built (unchecked) | Built (unchecked) | on purpose: Preferences' Account page on GNOME, each account's details in Settings, Accounts on the Mac (docs/store.md, D36) |
+| Talk's settings one for all: the app's value, "Differs on" an account, an added account taking them with Undo | Built (unchecked) | Built (unchecked) | on purpose: a toast with Undo on GNOME, a note at the sidebar's top on the Mac (no toasts there) |
+| Trusted Certificates per account | Built (unchecked) | Built (unchecked) | on purpose: one list saying whose on GNOME, each account's details on the Mac |
 | New Conversation "As" an account | Built | Built | |
 | Focus filter per account | N/A | Not built | on purpose: GNOME has no Focus; not yet on the Mac (ROADMAP.md, "Left open by the accounts UI round") |
 

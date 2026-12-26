@@ -24,7 +24,7 @@ msgstr "start ved login blev ikke tilladt"
 
 #. why the app asks the system to run with no window open; the system shows it in its question (in a Flatpak).
 #: linux/vox-linux/src/autostart.rs:109
-#: linux/vox-nubis/src/preferences.rs:599
+#: linux/vox-nubis/src/preferences.rs:600
 msgid "Keep notifications and calls coming when the window is closed"
 msgstr "Bliv ved med at vise notifikationer og opkald, når vinduet er lukket"
 
@@ -104,7 +104,7 @@ msgstr "Forlad opkald"
 #: linux/vox-linux/src/tray.rs:191
 #: mac/VoxNubis/Views/SettingsAccounts.swift:89
 #: mac/VoxNubis/Views/SettingsAccounts.swift:162
-#: mac/VoxNubis/Views/SettingsAccounts.swift:351
+#: mac/VoxNubis/Views/SettingsAccounts.swift:354
 #: mac/VoxNubis/Views/SignInView.swift:112
 msgid "Sign In…"
 msgstr "Log ind…"
@@ -372,18 +372,18 @@ msgstr "Tilføjet"
 #: linux/vox-nubis/src/agents_page.rs:359
 #: linux/vox-nubis/src/agents_page.rs:368
 #: linux/vox-nubis/src/breakout_rooms.rs:587
-#: linux/vox-nubis/src/certificates.rs:196
+#: linux/vox-nubis/src/certificates.rs:209
 #: linux/vox-nubis/src/details.rs:1386
-#: linux/vox-nubis/src/window.rs:3866
+#: linux/vox-nubis/src/window.rs:3915
 #: mac/VoxNubis/Views/BreakoutRooms.swift:59
 #: mac/VoxNubis/Views/DetailsInspector.swift:380
 #: mac/VoxNubis/Views/DetailsSheets.swift:21
 #: mac/VoxNubis/Views/NewConversation.swift:278
 #: mac/VoxNubis/Views/SettingsAccounts.swift:109
-#: mac/VoxNubis/Views/SettingsAccounts.swift:196
+#: mac/VoxNubis/Views/SettingsAccounts.swift:199
 #: mac/VoxNubis/Views/SettingsAgents.swift:116
 #: mac/VoxNubis/Views/SettingsAgents.swift:119
-#: mac/VoxNubis/Views/SettingsWindow.swift:238
+#: mac/VoxNubis/Views/SettingsWindow.swift:240
 msgid "Remove"
 msgstr "Fjern"
 
@@ -654,15 +654,15 @@ msgstr "Rummene slettes sammen med deres beskeder."
 #: linux/vox-nubis/src/forward_dialog.rs:21
 #: linux/vox-nubis/src/message.rs:2160
 #: linux/vox-nubis/src/poll_dialog.rs:387
-#: linux/vox-nubis/src/preferences.rs:1241
+#: linux/vox-nubis/src/preferences.rs:1250
 #: linux/vox-nubis/src/send_later_dialog.rs:20
 #: linux/vox-nubis/src/status_dialog.rs:90
 #: linux/vox-nubis/src/threads_panel.rs:415
-#: linux/vox-nubis/src/window.rs:226
-#: linux/vox-nubis/src/window.rs:1986
-#: linux/vox-nubis/src/window.rs:3569
-#: linux/vox-nubis/src/window.rs:3866
-#: linux/vox-nubis/src/window.rs:3978
+#: linux/vox-nubis/src/window.rs:230
+#: linux/vox-nubis/src/window.rs:1990
+#: linux/vox-nubis/src/window.rs:3580
+#: linux/vox-nubis/src/window.rs:3915
+#: linux/vox-nubis/src/window.rs:4027
 #: shared/vox-core/src/mcp/act.rs:384
 #: mac/Share/ShareSheet.swift:68
 #: mac/VoxNubis/App/VoxNubisApp.swift:175
@@ -686,8 +686,8 @@ msgstr "Rummene slettes sammen med deres beskeder."
 #: mac/VoxNubis/Views/PollSheets.swift:278
 #: mac/VoxNubis/Views/ScheduledMessages.swift:195
 #: mac/VoxNubis/Views/SettingsAccounts.swift:107
-#: mac/VoxNubis/Views/SettingsAccounts.swift:345
-#: mac/VoxNubis/Views/SettingsWindow.swift:365
+#: mac/VoxNubis/Views/SettingsAccounts.swift:348
+#: mac/VoxNubis/Views/SettingsWindow.swift:367
 #: mac/VoxNubis/Views/SignInView.swift:130
 #: mac/VoxNubis/Views/ThreadPane.swift:547
 #: mac/VoxNubis/Views/TimelineTable.swift:984
@@ -714,7 +714,7 @@ msgstr "Omdøb"
 #. Open Conversations: the button that joins an open conversation.
 #: linux/vox-nubis/src/breakout_rooms.rs:643
 #: linux/vox-nubis/src/new_conversation.rs:435
-#: linux/vox-nubis/src/window.rs:4143
+#: linux/vox-nubis/src/window.rs:4192
 #: shared/vox-core/src/call_basics.rs:70
 #: shared/vox-core/src/calls.rs:533
 #: shared/vox-core/src/calls.rs:617
@@ -897,10 +897,10 @@ msgstr "Livetransskription"
 #. The button that stops the ringtone playing in Settings.
 #: linux/vox-nubis/src/call_window.rs:600
 #: linux/vox-nubis/src/compact.rs:97
-#: linux/vox-nubis/src/preferences.rs:891
+#: linux/vox-nubis/src/preferences.rs:900
 #: mac/VoxNubis/Views/MiniWindow.swift:463
-#: mac/VoxNubis/Views/SettingsWindow.swift:229
-#: mac/VoxNubis/Views/SettingsWindow.swift:230
+#: mac/VoxNubis/Views/SettingsWindow.swift:231
+#: mac/VoxNubis/Views/SettingsWindow.swift:232
 msgid "Stop"
 msgstr "Stop"
 
@@ -1035,7 +1035,7 @@ msgstr "Venter på, at andre deltager"
 #. how participants are put in breakout rooms, with a line under each: at random, by the moderator, or each picks one.
 #. Settings, Audio and Video: where the call's people strip goes beside a shared screen; the window's shape decides.
 #: linux/vox-nubis/src/call_window.rs:1161
-#: linux/vox-nubis/src/preferences.rs:1065
+#: linux/vox-nubis/src/preferences.rs:1074
 #: shared/vox-core/src/breakout.rs:38
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:88
 msgid "Automatic"
@@ -1044,7 +1044,7 @@ msgstr "Automatisk"
 #. where the row of participants' tiles goes while a shared screen fills the call.
 #. Settings, Audio and Video: the call's people strip beside a shared screen.
 #: linux/vox-nubis/src/call_window.rs:1161
-#: linux/vox-nubis/src/preferences.rs:1065
+#: linux/vox-nubis/src/preferences.rs:1074
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:89
 msgid "At the Side"
 msgstr "I siden"
@@ -1052,7 +1052,7 @@ msgstr "I siden"
 #. where the row of participants' tiles goes while a shared screen fills the call.
 #. Settings, Audio and Video: the call's people strip under a shared screen.
 #: linux/vox-nubis/src/call_window.rs:1161
-#: linux/vox-nubis/src/preferences.rs:1065
+#: linux/vox-nubis/src/preferences.rs:1074
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:90
 msgid "Below"
 msgstr "Nederst"
@@ -1087,7 +1087,7 @@ msgstr "Talervisning (L)"
 #. the first choice of a microphone, speakers or camera: whichever the system uses.
 #. Settings, Audio and Video: a device choice that follows the system's.
 #: linux/vox-nubis/src/call_window.rs:1587
-#: linux/vox-nubis/src/preferences.rs:1031
+#: linux/vox-nubis/src/preferences.rs:1040
 #: linux/vox-nubis/src/prejoin.rs:251
 #: mac/VoxNubis/Views/CallWindow.swift:755
 #: mac/VoxNubis/Views/CallWindow.swift:761
@@ -1241,7 +1241,7 @@ msgstr "Venter på andre"
 #. while the window connects to the server as it starts.
 #. The call window's subtitle while the call connects.
 #: linux/vox-nubis/src/call_window.rs:3428
-#: linux/vox-nubis/src/window.rs:667
+#: linux/vox-nubis/src/window.rs:671
 #: mac/VoxNubis/App/CallModel.swift:523
 msgid "Connecting"
 msgstr "Opretter forbindelse"
@@ -1391,7 +1391,7 @@ msgstr "en ukendt dato"
 
 #. a toast after one did not trust a server's certificate. {host} is the server's name.
 #: linux/vox-nubis/src/certificates.rs:147
-#: linux/vox-nubis/src/window.rs:2404
+#: linux/vox-nubis/src/window.rs:2412
 msgid "Not connected: the certificate of {host} is not trusted"
 msgstr "Ikke forbundet: certifikatet for {host} er ikke betroet"
 
@@ -1405,16 +1405,21 @@ msgstr "{host} bruges ikke: dens certifikat er ikke betroet"
 msgid "The trusted certificates could not be kept on this computer."
 msgstr "De betroede certifikater kunne ikke gemmes på denne computer."
 
-#: linux/vox-nubis/src/certificates.rs:188
+#: linux/vox-nubis/src/certificates.rs:194
 msgid "Certificates this system does not trust, trusted after checking their fingerprint. Once one is removed, Vox Nubis asks again the next time it connects."
 msgstr "Certifikater, som systemet ikke stoler på, men som du har godkendt efter at have tjekket fingeraftrykket. Når et fjernes, spørger Vox Nubis igen, næste gang den forbinder."
 
 #. under a trusted certificate in Preferences: the date it expires.
 #. Settings, Accounts: when a trusted certificate runs out. {date} is a date (5 March 2027).
-#: linux/vox-nubis/src/certificates.rs:194
-#: mac/VoxNubis/Views/SettingsAccounts.swift:224
+#: linux/vox-nubis/src/certificates.rs:200
+#: mac/VoxNubis/Views/SettingsAccounts.swift:227
 msgid "Until {date}"
 msgstr "Til {date}"
+
+#. under a trusted certificate in Preferences, with more than one account: whose it is. {account} is the account's label or name.
+#: linux/vox-nubis/src/certificates.rs:206
+msgid "For {account}"
+msgstr "For {account}"
 
 #. the button of a call's Compact View that brings back the call window's full size and controls.
 #: linux/vox-nubis/src/compact.rs:99
@@ -1493,7 +1498,7 @@ msgstr "Samtalen findes ikke længere: den er slettet, eller du er fjernet fra d
 #: linux/vox-nubis/src/conversation.rs:1013
 #: linux/vox-nubis/src/details.rs:523
 #: linux/vox-nubis/src/palette.rs:582
-#: linux/vox-nubis/src/preferences.rs:644
+#: linux/vox-nubis/src/preferences.rs:645
 #: mac/VoxNubis/Views/DetailsInspector.swift:212
 #: mac/VoxNubis/Views/GoToCard.swift:63
 #: mac/VoxNubis/Views/SettingsWindow.swift:126
@@ -1592,29 +1597,29 @@ msgstr "Planlagte beskeder"
 #. the menu of a conversation in the list.
 #. A conversation's menu item.
 #: linux/vox-nubis/src/conversation.rs:1500
-#: linux/vox-nubis/src/window.rs:3306
+#: linux/vox-nubis/src/window.rs:3317
 #: shared/vox-core/src/palette/commands.rs:207
-#: mac/VoxNubis/Views/Sidebar.swift:573
+#: mac/VoxNubis/Views/Sidebar.swift:600
 msgid "Mark as Unread"
 msgstr "Marker som ulæst"
 
 #. a check in a conversation's menu: the conversation is a favourite, at the top of the list.
 #. A conversation's menu item, ticked while it is a favourite.
 #: linux/vox-nubis/src/conversation.rs:1501
-#: linux/vox-nubis/src/window.rs:3318
-#: linux/vox-nubis/src/window.rs:4252
-#: mac/VoxNubis/Views/Sidebar.swift:574
+#: linux/vox-nubis/src/window.rs:3329
+#: linux/vox-nubis/src/window.rs:4301
+#: mac/VoxNubis/Views/Sidebar.swift:601
 msgid "Favorite"
 msgstr "Favorit"
 
 #. the action that archives a conversation, or brings it back.
 #. A conversation's action: moves it out of the list, into Archived.
 #: linux/vox-nubis/src/conversation.rs:1505
-#: linux/vox-nubis/src/window.rs:3354
+#: linux/vox-nubis/src/window.rs:3365
 #: shared/vox-core/src/palette/commands.rs:213
 #: mac/VoxNubis/App/ConversationList.swift:482
-#: mac/VoxNubis/Views/Sidebar.swift:212
-#: mac/VoxNubis/Views/Sidebar.swift:585
+#: mac/VoxNubis/Views/Sidebar.swift:216
+#: mac/VoxNubis/Views/Sidebar.swift:612
 msgctxt "verb"
 msgid "Archive"
 msgstr "Arkiver"
@@ -1622,11 +1627,11 @@ msgstr "Arkiver"
 #. the action that archives a conversation, or brings it back.
 #. An archived conversation's action: brings it back to the list.
 #: linux/vox-nubis/src/conversation.rs:1505
-#: linux/vox-nubis/src/window.rs:3354
+#: linux/vox-nubis/src/window.rs:3365
 #: shared/vox-core/src/palette/commands.rs:214
 #: mac/VoxNubis/Views/CallBar.swift:151
-#: mac/VoxNubis/Views/Sidebar.swift:212
-#: mac/VoxNubis/Views/Sidebar.swift:585
+#: mac/VoxNubis/Views/Sidebar.swift:216
+#: mac/VoxNubis/Views/Sidebar.swift:612
 msgid "Unarchive"
 msgstr "Fjern fra arkiv"
 
@@ -1921,11 +1926,11 @@ msgstr "Samtaleindstillinger"
 #. A Conversation menu submenu: which of the conversation's messages notify (All Messages, Mentions Only, Off).
 #. The details inspector: the heading over the conversation's notifications.
 #: linux/vox-nubis/src/details.rs:520
-#: linux/vox-nubis/src/window.rs:3349
+#: linux/vox-nubis/src/window.rs:3360
 #: shared/vox-core/src/settings_rows.rs:61
 #: mac/VoxNubis/App/Commands.swift:312
 #: mac/VoxNubis/Views/DetailsInspector.swift:210
-#: mac/VoxNubis/Views/Sidebar.swift:575
+#: mac/VoxNubis/Views/Sidebar.swift:602
 msgid "Notifications"
 msgstr "Notifikationer"
 
@@ -2014,9 +2019,9 @@ msgstr "Ikke angivet"
 #. The details inspector, Guests: changes the password.
 #. The note about Unarchive on New Messages in the sidebar: opens Settings where the setting is.
 #: linux/vox-nubis/src/details.rs:713
-#: linux/vox-nubis/src/window.rs:1823
+#: linux/vox-nubis/src/window.rs:1827
 #: mac/VoxNubis/Views/DetailsInspector.swift:382
-#: mac/VoxNubis/Views/Sidebar.swift:455
+#: mac/VoxNubis/Views/Sidebar.swift:459
 msgid "Change…"
 msgstr "Skift…"
 
@@ -2093,7 +2098,7 @@ msgstr "Vælg en emoji og derefter farven bag den."
 #. Choose Emoji: the colour behind the emoji.
 #. Settings, General: the heading over what the app does while no window is open.
 #: linux/vox-nubis/src/details.rs:995
-#: linux/vox-nubis/src/preferences.rs:598
+#: linux/vox-nubis/src/preferences.rs:599
 #: mac/VoxNubis/Views/DetailsSheets.swift:151
 #: mac/VoxNubis/Views/SettingsWindow.swift:106
 msgid "Background"
@@ -2134,7 +2139,7 @@ msgstr "Emoji"
 #. New Group: the name of the field for the group's name.
 #: linux/vox-nubis/src/details.rs:1070
 #: linux/vox-nubis/src/new_conversation.rs:247
-#: linux/vox-nubis/src/window.rs:2036
+#: linux/vox-nubis/src/window.rs:2040
 #: mac/VoxNubis/App/ConversationList.swift:846
 #: mac/VoxNubis/Views/BreakoutRooms.swift:53
 #: mac/VoxNubis/Views/DetailsSheets.swift:201
@@ -2271,7 +2276,7 @@ msgstr "Hvad {name} må gøre her."
 #. The question before a participant is removed. {name} is the person's name.
 #. The question before removing one of several accounts. {name} is its label or name.
 #: linux/vox-nubis/src/details.rs:1385
-#: linux/vox-nubis/src/window.rs:3861
+#: linux/vox-nubis/src/window.rs:3910
 #: mac/VoxNubis/Views/DetailsSheets.swift:70
 #: mac/VoxNubis/Views/SettingsAccounts.swift:106
 msgid "Remove {name}?"
@@ -2343,9 +2348,9 @@ msgstr "Fastgjort"
 #. The details inspector, Shared: shows all of a kind of item.
 #. Over the filter's conversations in the sidebar (Unread, Mentions, Favorites, Archived): back to every conversation.
 #: linux/vox-nubis/src/details.rs:1496
-#: linux/vox-nubis/src/window.rs:563
+#: linux/vox-nubis/src/window.rs:567
 #: mac/VoxNubis/Views/DetailsInspector.swift:632
-#: mac/VoxNubis/Views/Sidebar.swift:411
+#: mac/VoxNubis/Views/Sidebar.swift:415
 msgid "Show All"
 msgstr "Vis alle"
 
@@ -2393,12 +2398,12 @@ msgstr "Gem som…"
 #: linux/vox-nubis/src/message.rs:1470
 #: linux/vox-nubis/src/player.rs:90
 #: linux/vox-nubis/src/player.rs:345
-#: linux/vox-nubis/src/preferences.rs:798
-#: linux/vox-nubis/src/preferences.rs:820
+#: linux/vox-nubis/src/preferences.rs:807
+#: linux/vox-nubis/src/preferences.rs:829
 #: mac/VoxNubis/Views/DetailsInspector.swift:754
 #: mac/VoxNubis/Views/DetailsInspector.swift:758
-#: mac/VoxNubis/Views/SettingsWindow.swift:229
-#: mac/VoxNubis/Views/SettingsWindow.swift:230
+#: mac/VoxNubis/Views/SettingsWindow.swift:231
+#: mac/VoxNubis/Views/SettingsWindow.swift:232
 #: mac/VoxNubis/Views/TimelineTable.swift:880
 #: mac/VoxNubis/Views/VoiceMessage.swift:32
 #: mac/VoxNubis/Views/VoiceMessage.swift:33
@@ -2415,7 +2420,7 @@ msgstr "Afspil"
 #: shared/vox-core/src/palette/commands.rs:216
 #: mac/VoxNubis/Views/DetailsInspector.swift:765
 #: mac/VoxNubis/Views/DetailsInspector.swift:780
-#: mac/VoxNubis/Views/Sidebar.swift:582
+#: mac/VoxNubis/Views/Sidebar.swift:609
 #: mac/VoxNubis/Views/TimelineTable.swift:897
 msgid "Open in Browser"
 msgstr "Åbn i browser"
@@ -2608,17 +2613,17 @@ msgstr "Adgangskoden er fjernet"
 #. The details inspector, Guests: copies the conversation's link.
 #. A conversation's menu item: copies its link.
 #: linux/vox-nubis/src/details.rs:2032
-#: linux/vox-nubis/src/window.rs:3568
+#: linux/vox-nubis/src/window.rs:3579
 #: shared/vox-core/src/palette/commands.rs:215
 #: mac/VoxNubis/Views/DetailsInspector.swift:392
-#: mac/VoxNubis/Views/Sidebar.swift:581
+#: mac/VoxNubis/Views/Sidebar.swift:608
 msgid "Copy Link"
 msgstr "Kopier link"
 
 #. shown when Go To's Copy Link has put the conversation's link on the clipboard.
 #: linux/vox-nubis/src/details.rs:2039
 #: linux/vox-nubis/src/palette.rs:2198
-#: linux/vox-nubis/src/window.rs:3742
+#: linux/vox-nubis/src/window.rs:3753
 msgid "Link copied"
 msgstr "Linket er kopieret"
 
@@ -2701,13 +2706,13 @@ msgstr "Søg i samtaler"
 #. What VoiceOver calls the list of conversations to forward to.
 #. The sidebar's search: the heading over the conversations found.
 #: linux/vox-nubis/src/forward_dialog.rs:39
-#: linux/vox-nubis/src/preferences.rs:1098
+#: linux/vox-nubis/src/preferences.rs:1107
 #: linux/vox-nubis/src/shortcuts.rs:61
-#: linux/vox-nubis/src/window.rs:277
-#: linux/vox-nubis/src/window.rs:614
+#: linux/vox-nubis/src/window.rs:281
+#: linux/vox-nubis/src/window.rs:618
 #: mac/Share/ShareSheet.swift:55
 #: mac/VoxNubis/Views/ForwardSheet.swift:63
-#: mac/VoxNubis/Views/Sidebar.swift:174
+#: mac/VoxNubis/Views/Sidebar.swift:178
 msgid "Conversations"
 msgstr "Samtaler"
 
@@ -2998,8 +3003,8 @@ msgstr "Ikke sendt"
 #. A message not sent yet, its menu: sends it again.
 #: linux/vox-nubis/src/message.rs:1756
 #: linux/vox-nubis/src/message.rs:1821
-#: linux/vox-nubis/src/window.rs:273
-#: linux/vox-nubis/src/window.rs:3478
+#: linux/vox-nubis/src/window.rs:277
+#: linux/vox-nubis/src/window.rs:3489
 #: mac/VoxNubis/App/Commands.swift:503
 #: mac/VoxNubis/Views/TimelineRows.swift:784
 #: mac/VoxNubis/Views/TimelineRows.swift:796
@@ -3184,8 +3189,8 @@ msgstr "Mere"
 #. The title of the sheet that starts a conversation.
 #: linux/vox-nubis/src/new_conversation.rs:75
 #: linux/vox-nubis/src/new_conversation.rs:197
-#: linux/vox-nubis/src/window.rs:465
-#: linux/vox-nubis/src/window.rs:4094
+#: linux/vox-nubis/src/window.rs:469
+#: linux/vox-nubis/src/window.rs:4143
 #: mac/VoxNubis/Views/MainWindow.swift:61
 #: mac/VoxNubis/Views/NewConversation.swift:76
 msgid "New Conversation"
@@ -3307,7 +3312,7 @@ msgstr "Fra: {name}"
 #. What VoiceOver calls Go To's card, the search for conversations, people and commands.
 #: linux/vox-nubis/src/palette.rs:576
 #: linux/vox-nubis/src/shortcuts.rs:35
-#: linux/vox-nubis/src/window.rs:468
+#: linux/vox-nubis/src/window.rs:472
 #: mac/VoxNubis/Views/GoToCard.swift:46
 msgid "Go To"
 msgstr "Gå til"
@@ -3396,8 +3401,8 @@ msgstr "Ingen beskeder fundet"
 #. What VoiceOver says at the end of an archived conversation's row.
 #. The tooltip of the box on an archived conversation's row in Go To.
 #: linux/vox-nubis/src/palette.rs:1719
-#: linux/vox-nubis/src/window.rs:1967
-#: linux/vox-nubis/src/window.rs:4253
+#: linux/vox-nubis/src/window.rs:1971
+#: linux/vox-nubis/src/window.rs:4302
 #: shared/vox-bridge/src/palette.rs:611
 #: shared/vox-core/src/conversations.rs:174
 #: mac/VoxNubis/Views/ConversationRowView.swift:81
@@ -3562,7 +3567,7 @@ msgstr "Søg"
 #. The sidebar's search: the heading over the people found.
 #: linux/vox-nubis/src/people_picker.rs:117
 #: mac/VoxNubis/Views/DetailsInspector.swift:29
-#: mac/VoxNubis/Views/Sidebar.swift:179
+#: mac/VoxNubis/Views/Sidebar.swift:183
 msgid "People"
 msgstr "Personer"
 
@@ -3759,7 +3764,7 @@ msgstr "Svarmulighed {number}"
 #. when a sound plays for new messages or incoming calls, in Preferences: always, unless one's status is Do Not Disturb, or never.
 #. Settings, Notifications, Ring: whether a call rings aloud.
 #: linux/vox-nubis/src/preferences.rs:26
-#: mac/VoxNubis/Views/SettingsWindow.swift:197
+#: mac/VoxNubis/Views/SettingsWindow.swift:199
 msgid "Always"
 msgstr "Altid"
 
@@ -3769,43 +3774,43 @@ msgstr "Undtagen ved Forstyr ikke"
 
 #. Settings, Notifications, Ring: whether a call rings aloud.
 #: linux/vox-nubis/src/preferences.rs:28
-#: mac/VoxNubis/Views/SettingsWindow.swift:199
+#: mac/VoxNubis/Views/SettingsWindow.swift:201
 msgid "Never"
 msgstr "Aldrig"
 
-#: linux/vox-nubis/src/preferences.rs:134
-#: linux/vox-nubis/src/preferences.rs:143
-#: linux/vox-nubis/src/window.rs:1713
+#: linux/vox-nubis/src/preferences.rs:135
+#: linux/vox-nubis/src/preferences.rs:144
+#: linux/vox-nubis/src/window.rs:1717
 #: shared/vox-core/src/palette/commands.rs:250
 msgid "Preferences"
 msgstr "Indstillinger"
 
-#: linux/vox-nubis/src/preferences.rs:361
-#: linux/vox-nubis/src/window.rs:3951
+#: linux/vox-nubis/src/preferences.rs:362
+#: linux/vox-nubis/src/window.rs:4000
 #: shared/vox-core/src/settings_rows.rs:290
 msgid "Sign Out…"
 msgstr "Log ud…"
 
 #. Settings, Accounts, while no account is signed in.
-#: linux/vox-nubis/src/preferences.rs:387
+#: linux/vox-nubis/src/preferences.rs:388
 #: mac/VoxNubis/Views/SettingsAccounts.swift:85
 msgid "Not Signed In"
 msgstr "Ikke logget ind"
 
 #. the row in Preferences that signs in to one more account beside those signed in.
 #. the item that signs in to one more account beside those signed in.
-#: linux/vox-nubis/src/preferences.rs:391
-#: linux/vox-nubis/src/window.rs:3948
+#: linux/vox-nubis/src/preferences.rs:392
+#: linux/vox-nubis/src/window.rs:3997
 msgid "Add Account…"
 msgstr "Tilføj konto…"
 
 #. a group in Preferences, Account, over how one's status goes to every account.
 #. the line under the statuses in Go To (Online, Away, Busy…): what they set.
 #. The app menu's submenu, and its list, that set one's status (Online, Away and the rest).
-#: linux/vox-nubis/src/preferences.rs:397
-#: linux/vox-nubis/src/preferences.rs:518
-#: linux/vox-nubis/src/preferences.rs:524
-#: linux/vox-nubis/src/window.rs:1709
+#: linux/vox-nubis/src/preferences.rs:398
+#: linux/vox-nubis/src/preferences.rs:519
+#: linux/vox-nubis/src/preferences.rs:525
+#: linux/vox-nubis/src/window.rs:1713
 #: shared/vox-core/src/palette/commands.rs:187
 #: mac/VoxNubis/App/Commands.swift:30
 #: mac/VoxNubis/App/Commands.swift:31
@@ -3816,76 +3821,76 @@ msgstr "Status"
 
 #. the line under In a Call on Every Account in Preferences, Account.
 #. Settings, Accounts, under In a Call on Every Account.
-#: linux/vox-nubis/src/preferences.rs:401
+#: linux/vox-nubis/src/preferences.rs:402
 #: mac/VoxNubis/Views/SettingsAccounts.swift:189
 msgid "While you are in a call on one account, your other accounts show In a call too, and get their earlier status back after."
 msgstr "Mens du er i et opkald på én konto, viser dine andre konti også I et opkald og får deres tidligere status tilbage bagefter."
 
 #. the field of an account's label.
-#: linux/vox-nubis/src/preferences.rs:445
-#: linux/vox-nubis/src/preferences.rs:450
-#: mac/VoxNubis/Views/SettingsAccounts.swift:251
-#: mac/VoxNubis/Views/SettingsAccounts.swift:271
+#: linux/vox-nubis/src/preferences.rs:446
+#: linux/vox-nubis/src/preferences.rs:451
+#: mac/VoxNubis/Views/SettingsAccounts.swift:254
+#: mac/VoxNubis/Views/SettingsAccounts.swift:274
 msgid "Label"
 msgstr "Mærkat"
 
 #. under an account's label settings.
-#: linux/vox-nubis/src/preferences.rs:447
-#: mac/VoxNubis/Views/SettingsAccounts.swift:273
+#: linux/vox-nubis/src/preferences.rs:448
+#: mac/VoxNubis/Views/SettingsAccounts.swift:276
 msgid "Shown beside its conversations, in notifications and where you write, so you can tell your accounts apart. Leave it empty for the account you use most."
 msgstr "Vises ved kontoens samtaler, i notifikationer og der, hvor du skriver, så du kan skelne dine konti fra hinanden. Lad den være tom for den konto, du bruger mest."
 
 #. a switch: the top bar's icon in its own colour rather than the bar's.
 #. Settings, Accounts: the switch that gives an account's label a colour, which turns it into a tinted pill.
-#: linux/vox-nubis/src/preferences.rs:451
-#: linux/vox-nubis/src/preferences.rs:454
+#: linux/vox-nubis/src/preferences.rs:452
+#: linux/vox-nubis/src/preferences.rs:455
 #: shared/vox-core/src/settings_rows.rs:681
-#: mac/VoxNubis/Views/SettingsAccounts.swift:254
-#: mac/VoxNubis/Views/SettingsAccounts.swift:261
+#: mac/VoxNubis/Views/SettingsAccounts.swift:257
+#: mac/VoxNubis/Views/SettingsAccounts.swift:264
 msgid "Colour"
 msgstr "Farve"
 
 #. under an account's status setting.
-#: linux/vox-nubis/src/preferences.rs:520
-#: mac/VoxNubis/Views/SettingsAccounts.swift:287
+#: linux/vox-nubis/src/preferences.rs:521
+#: mac/VoxNubis/Views/SettingsAccounts.swift:290
 msgid "A status set for all your accounts leaves this one alone while it keeps a status of its own."
 msgstr "En status, der sættes for alle dine konti, lader denne være, så længe den har sin egen status."
 
 #. the button that removes one of several accounts from this computer, asking first.
-#: linux/vox-nubis/src/preferences.rs:558
+#: linux/vox-nubis/src/preferences.rs:559
 #: mac/VoxNubis/Views/SettingsAccounts.swift:67
 #: mac/VoxNubis/Views/SettingsAccounts.swift:68
 msgid "Remove Account…"
 msgstr "Fjern konto…"
 
-#: linux/vox-nubis/src/preferences.rs:611
+#: linux/vox-nubis/src/preferences.rs:612
 msgid "In the background, with the window hidden"
 msgstr "I baggrunden, med vinduet skjult"
 
-#: linux/vox-nubis/src/preferences.rs:648
+#: linux/vox-nubis/src/preferences.rs:649
 msgid "Large photos are resized and sent without their location and other details"
 msgstr "Store fotos gøres mindre og sendes uden deres lokalitet og andre detaljer"
 
-#: linux/vox-nubis/src/preferences.rs:655
+#: linux/vox-nubis/src/preferences.rs:656
 msgid "Where the server has no preview, this computer visits the link to make one, without your account"
 msgstr "Hvor serveren ikke har en forhåndsvisning, besøger denne computer linket for at lave en, uden din konto"
 
 #. under Check Spelling in Preferences; the message field is where a message is typed.
-#: linux/vox-nubis/src/preferences.rs:661
+#: linux/vox-nubis/src/preferences.rs:662
 msgid "Underline misspelt words in the message field, with corrections in its menu"
 msgstr "Understreg fejlstavede ord i beskedfeltet, med rettelser i dets menu"
 
 #. Settings, General: the heading over the settings of archived conversations.
-#: linux/vox-nubis/src/preferences.rs:685
+#: linux/vox-nubis/src/preferences.rs:686
 #: mac/VoxNubis/Views/SettingsWindow.swift:134
 msgid "Archived Conversations"
 msgstr "Arkiverede samtaler"
 
-#: linux/vox-nubis/src/preferences.rs:689
+#: linux/vox-nubis/src/preferences.rs:692
 msgid "Brings one back to the list, on every device"
 msgstr "Henter samtalen tilbage til listen på alle enheder"
 
-#: linux/vox-nubis/src/preferences.rs:732
+#: linux/vox-nubis/src/preferences.rs:741
 msgid "The Archived badge counts them all, not only mentions, direct messages and calls"
 msgstr "Mærket på Arkiveret tæller dem alle, ikke kun omtaler, direkte beskeder og opkald"
 
@@ -3893,28 +3898,33 @@ msgstr "Mærket på Arkiveret tæller dem alle, ikke kun omtaler, direkte besked
 #. a conversation's notifications: for every message, only when one is mentioned, or none.
 #. a conversation's settings, Message Expiration: how long until messages disappear.
 #. a conversation's notifications: which messages notify.
+#. a switch's value in the notice that lists the settings an added account took: on or off.
 #. Settings, Audio and Video, Noise Suppression: none.
 #. A conversation's notifications: for every message, only when one is mentioned, or none.
-#: linux/vox-nubis/src/preferences.rs:749
-#: linux/vox-nubis/src/window.rs:3296
+#: linux/vox-nubis/src/preferences.rs:758
+#: linux/vox-nubis/src/window.rs:3307
 #: shared/vox-core/src/details.rs:25
 #: shared/vox-core/src/details.rs:29
 #: shared/vox-core/src/threads.rs:110
+#: shared/vox-core/src/unified.rs:129
+#: shared/vox-core/src/unified.rs:138
+#: shared/vox-core/src/unified.rs:139
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:41
 #: mac/VoxNubis/Views/SettingsWindow.swift:141
-#: mac/VoxNubis/Views/Sidebar.swift:578
+#: mac/VoxNubis/Views/Sidebar.swift:605
 msgid "Off"
 msgstr "Fra"
 
 #. a conversation's notifications: for every message, only when one is mentioned, or none.
 #. a conversation's notifications: which messages notify.
 #. A conversation's notifications: for every message, only when one is mentioned, or none.
-#: linux/vox-nubis/src/preferences.rs:750
-#: linux/vox-nubis/src/window.rs:3296
+#: linux/vox-nubis/src/preferences.rs:759
+#: linux/vox-nubis/src/window.rs:3307
 #: shared/vox-core/src/details.rs:29
 #: shared/vox-core/src/threads.rs:109
+#: shared/vox-core/src/unified.rs:130
 #: mac/VoxNubis/Views/SettingsWindow.swift:142
-#: mac/VoxNubis/Views/Sidebar.swift:577
+#: mac/VoxNubis/Views/Sidebar.swift:604
 msgid "Mentions Only"
 msgstr "Kun omtaler"
 
@@ -3923,80 +3933,81 @@ msgstr "Kun omtaler"
 #. a conversation's notifications: which messages notify.
 #. A conversation's notifications: for every message, only when one is mentioned, or none.
 #. The note about Unarchive on New Messages in the sidebar: sets it to All Messages.
-#: linux/vox-nubis/src/preferences.rs:751
-#: linux/vox-nubis/src/window.rs:1850
-#: linux/vox-nubis/src/window.rs:3296
+#: linux/vox-nubis/src/preferences.rs:760
+#: linux/vox-nubis/src/window.rs:1854
+#: linux/vox-nubis/src/window.rs:3307
 #: shared/vox-core/src/details.rs:29
 #: shared/vox-core/src/threads.rs:108
+#: shared/vox-core/src/unified.rs:131
 #: mac/VoxNubis/Views/SettingsWindow.swift:143
-#: mac/VoxNubis/Views/Sidebar.swift:452
-#: mac/VoxNubis/Views/Sidebar.swift:576
+#: mac/VoxNubis/Views/Sidebar.swift:456
+#: mac/VoxNubis/Views/Sidebar.swift:603
 msgid "All Messages"
 msgstr "Alle beskeder"
 
-#: linux/vox-nubis/src/preferences.rs:760
+#: linux/vox-nubis/src/preferences.rs:769
 msgid "For new messages in conversations you are not reading"
 msgstr "For nye beskeder i samtaler, du ikke læser"
 
-#: linux/vox-nubis/src/preferences.rs:770
+#: linux/vox-nubis/src/preferences.rs:779
 msgid "From the desktop's sound theme"
 msgstr "Fra skrivebordets lydtema"
 
 #. the row in Preferences, Notifications, for a sound file of one's own as the ringtone.
 #. Settings, Notifications: the row of one's own ringtone.
-#: linux/vox-nubis/src/preferences.rs:801
-#: mac/VoxNubis/Views/SettingsWindow.swift:250
+#: linux/vox-nubis/src/preferences.rs:810
+#: mac/VoxNubis/Views/SettingsWindow.swift:252
 msgid "Sound File"
 msgstr "Lydfil"
 
 #. the button that opens the file chooser for a ringtone of one's own.
 #. Settings, Notifications: chooses a sound file as one's own ringtone.
-#: linux/vox-nubis/src/preferences.rs:803
-#: mac/VoxNubis/Views/SettingsWindow.swift:244
+#: linux/vox-nubis/src/preferences.rs:812
+#: mac/VoxNubis/Views/SettingsWindow.swift:246
 msgid "Choose a Sound…"
 msgstr "Vælg en lyd…"
 
 #. the tooltip of the button that removes the sound file chosen as a ringtone.
-#: linux/vox-nubis/src/preferences.rs:805
+#: linux/vox-nubis/src/preferences.rs:814
 msgid "Remove Sound File"
 msgstr "Fjern lydfil"
 
 #. the first choice of Ringtone in Preferences: the ring of the desktop's sound theme.
-#: linux/vox-nubis/src/preferences.rs:831
+#: linux/vox-nubis/src/preferences.rs:840
 msgid "From the Sound Theme"
 msgstr "Fra lydtemaet"
 
 #. under Sound File in Preferences when none is chosen: what may be chosen.
-#: linux/vox-nubis/src/preferences.rs:838
+#: linux/vox-nubis/src/preferences.rs:847
 msgid "A sound of your own, at most 30 seconds long"
 msgstr "En lyd du selv vælger, højst 30 sekunder lang"
 
-#: linux/vox-nubis/src/preferences.rs:887
+#: linux/vox-nubis/src/preferences.rs:896
 msgid "This ringtone cannot be played"
 msgstr "Ringetonen kan ikke afspilles"
 
 #. the file chooser's filter for sound files, choosing a ringtone.
-#: linux/vox-nubis/src/preferences.rs:951
+#: linux/vox-nubis/src/preferences.rs:960
 msgid "Sound Files"
 msgstr "Lydfiler"
 
 #. the file chooser's title, choosing a sound file as the ringtone.
-#: linux/vox-nubis/src/preferences.rs:956
+#: linux/vox-nubis/src/preferences.rs:965
 msgid "Choose a Sound"
 msgstr "Vælg en lyd"
 
-#: linux/vox-nubis/src/preferences.rs:963
+#: linux/vox-nubis/src/preferences.rs:972
 msgid "Choose a sound file on this computer"
 msgstr "Vælg en lydfil på denne computer"
 
 #. shown when a sound file chosen as the ringtone could not be copied; {name} is the file's name, {error} the system's words.
-#: linux/vox-nubis/src/preferences.rs:973
+#: linux/vox-nubis/src/preferences.rs:982
 msgid "“{name}” could not be copied: {error}"
 msgstr "“{name}” kunne ikke kopieres: {error}"
 
 #. the heading of the dialog saying why a sound file cannot be the ringtone.
 #. The title of the alert when a chosen ringtone is refused.
-#: linux/vox-nubis/src/preferences.rs:990
+#: linux/vox-nubis/src/preferences.rs:999
 #: mac/VoxNubis/App/Ringtones.swift:105
 #: mac/VoxNubis/App/Ringtones.swift:112
 msgid "Cannot Use This Sound"
@@ -4004,156 +4015,158 @@ msgstr "Lyden kan ikke bruges"
 
 #. The button that closes a notice in the window.
 #. What VoiceOver calls the button that closes a line over the timeline.
-#: linux/vox-nubis/src/preferences.rs:991
+#: linux/vox-nubis/src/preferences.rs:1000
 #: mac/VoxNubis/Views/ContentView.swift:54
 #: mac/VoxNubis/Views/ContentView.swift:56
 #: mac/VoxNubis/Views/ConversationPane.swift:150
 #: mac/VoxNubis/Views/ConversationPane.swift:217
-#: mac/VoxNubis/Views/Sidebar.swift:446
-#: mac/VoxNubis/Views/Sidebar.swift:448
+#: mac/VoxNubis/Views/Sidebar.swift:450
+#: mac/VoxNubis/Views/Sidebar.swift:452
+#: mac/VoxNubis/Views/Sidebar.swift:480
+#: mac/VoxNubis/Views/Sidebar.swift:482
 msgid "Close"
 msgstr "Luk"
 
 #. under the first group of Preferences' Calls page: Echo Cancellation and Noise Suppression are read as a call starts.
-#: linux/vox-nubis/src/preferences.rs:1007
+#: linux/vox-nubis/src/preferences.rs:1016
 msgid "Echo cancellation and noise suppression change from the next call"
 msgstr "Ekkodæmpning og støjdæmpning ændres fra næste opkald"
 
-#: linux/vox-nubis/src/preferences.rs:1010
+#: linux/vox-nubis/src/preferences.rs:1019
 msgid "Removes your speakers' sound from the microphone"
 msgstr "Fjerner højttalernes lyd fra mikrofonen"
 
-#: linux/vox-nubis/src/preferences.rs:1012
+#: linux/vox-nubis/src/preferences.rs:1021
 msgid "Cleans the microphone before it is sent"
 msgstr "Renser mikrofonens lyd, før den sendes"
 
-#: linux/vox-nubis/src/preferences.rs:1025
+#: linux/vox-nubis/src/preferences.rs:1034
 msgid "Hold Space in the call's window to talk while muted"
 msgstr "Hold mellemrumstasten nede i opkaldets vindue for at tale, mens lyden er slået fra"
 
-#: linux/vox-nubis/src/preferences.rs:1028
+#: linux/vox-nubis/src/preferences.rs:1037
 msgid "Devices"
 msgstr "Enheder"
 
 #. a group in Preferences, Calls: how a call's tiles are laid out.
 #. The call window's choice between Grid and Speaker View.
-#: linux/vox-nubis/src/preferences.rs:1060
+#: linux/vox-nubis/src/preferences.rs:1069
 #: mac/VoxNubis/Views/CallWindow.swift:193
 msgid "Layout"
 msgstr "Layout"
 
-#: linux/vox-nubis/src/preferences.rs:1064
+#: linux/vox-nubis/src/preferences.rs:1073
 msgid "Beside or under a shared screen, on a wide window or a narrow one"
 msgstr "Ved siden af eller under en delt skærm, i et bredt eller et smalt vindue"
 
 #. the line under Show Favorites as a Grid in Preferences.
-#: linux/vox-nubis/src/preferences.rs:1103
+#: linux/vox-nubis/src/preferences.rs:1112
 msgid "Favorite conversations as pictures at the top of the list"
 msgstr "Favoritsamtaler som billeder øverst i listen"
 
 #. the description of App Icon in Preferences, on KDE Plasma.
-#: linux/vox-nubis/src/preferences.rs:1137
+#: linux/vox-nubis/src/preferences.rs:1146
 msgid "Vox Nubis's icon in the application launcher, the task manager and its windows, one for a light colour scheme and one for a dark one. A new one shows at once."
 msgstr "Ikonet for Vox Nubis i programstarteren, opgavelinjen og dens vinduer, ét til et lyst farveskema og ét til et mørkt. Et nyt vises med det samme."
 
 #. the description of App Icon in Preferences, on GNOME.
-#: linux/vox-nubis/src/preferences.rs:1140
+#: linux/vox-nubis/src/preferences.rs:1149
 msgid "Vox Nubis's icon in the dash, the window switcher, the app grid and its windows, one for the desktop's light style and one for its dark style. A new one shows in the dash and the window switcher once Vox Nubis starts again, and in the app grid from the next login."
 msgstr "Ikonet for Vox Nubis i favoritområdet, vinduesskifteren, programgitteret og dens vinduer, ét til skrivebordets lyse stil og ét til dens mørke stil. Et nyt vises i favoritområdet og vinduesskifteren, når Vox Nubis starter igen, og i programgitteret fra næste login."
 
 #. the app icons in Preferences: one for the desktop's light style, one for its dark style.
-#: linux/vox-nubis/src/preferences.rs:1146
+#: linux/vox-nubis/src/preferences.rs:1155
 msgid "Light Style"
 msgstr "Lys stil"
 
 #. the app icons in Preferences: one for the desktop's light style, one for its dark style.
-#: linux/vox-nubis/src/preferences.rs:1146
+#: linux/vox-nubis/src/preferences.rs:1155
 msgid "Dark Style"
 msgstr "Mørk stil"
 
 #. what a screen reader says for an app icon's button in Preferences: Light Style: On a Tile, By Day.
-#: linux/vox-nubis/src/preferences.rs:1169
+#: linux/vox-nubis/src/preferences.rs:1178
 msgid "{style}: {name}, {time}"
 msgstr "{style}: {name}, {time}"
 
 #. a toast when the chosen app icon could not be written on this computer.
-#: linux/vox-nubis/src/preferences.rs:1184
+#: linux/vox-nubis/src/preferences.rs:1193
 msgid "Cannot keep the app icon on this computer."
 msgstr "Kan ikke gemme appikonet på denne computer."
 
 #. the app icons in Preferences: the cloud on a rounded square (a tile) or alone, drawn by day or by night.
-#: linux/vox-nubis/src/preferences.rs:1208
-#: linux/vox-nubis/src/preferences.rs:1210
+#: linux/vox-nubis/src/preferences.rs:1217
+#: linux/vox-nubis/src/preferences.rs:1219
 msgid "On a Tile"
 msgstr "På en flise"
 
 #. the app icons in Preferences: the cloud on a rounded square (a tile) or alone, drawn by day or by night.
 #. Settings, Appearance, App Icon: one of two choices under a mode's icons, the icon drawn by day (light), the other By Night (dark).
-#: linux/vox-nubis/src/preferences.rs:1208
-#: linux/vox-nubis/src/preferences.rs:1209
+#: linux/vox-nubis/src/preferences.rs:1217
+#: linux/vox-nubis/src/preferences.rs:1218
 #: mac/VoxNubis/App/AppIconChoice.swift:32
 msgid "By Day"
 msgstr "Om dagen"
 
-#: linux/vox-nubis/src/preferences.rs:1209
-#: linux/vox-nubis/src/preferences.rs:1211
+#: linux/vox-nubis/src/preferences.rs:1218
+#: linux/vox-nubis/src/preferences.rs:1220
 msgid "Without a Tile"
 msgstr "Uden flise"
 
 #. Settings, Appearance, App Icon: one of two choices under a mode's icons, the icon drawn by night (dark), the other By Day (light).
-#: linux/vox-nubis/src/preferences.rs:1210
-#: linux/vox-nubis/src/preferences.rs:1211
+#: linux/vox-nubis/src/preferences.rs:1219
+#: linux/vox-nubis/src/preferences.rs:1220
 #: mac/VoxNubis/App/AppIconChoice.swift:33
 msgid "By Night"
 msgstr "Om natten"
 
 #. the button on the row Forget What Go To Has Learned, in Preferences, Privacy.
 #. Settings, Privacy: forgets the order Go To learned, after asking.
-#: linux/vox-nubis/src/preferences.rs:1231
-#: mac/VoxNubis/Views/SettingsWindow.swift:356
+#: linux/vox-nubis/src/preferences.rs:1240
+#: mac/VoxNubis/Views/SettingsWindow.swift:358
 msgid "Forget…"
 msgstr "Glem…"
 
-#: linux/vox-nubis/src/preferences.rs:1232
+#: linux/vox-nubis/src/preferences.rs:1241
 msgid "The order Go To learned from what you picked. Kept only on this device."
 msgstr "Den rækkefølge, Gå til har lært af dine valg. Gemmes kun på denne enhed."
 
 #. asked before Go To forgets what it learned (Preferences, Privacy).
 #. The question before Go To's learned order is forgotten.
-#: linux/vox-nubis/src/preferences.rs:1240
-#: mac/VoxNubis/Views/SettingsWindow.swift:364
+#: linux/vox-nubis/src/preferences.rs:1249
+#: mac/VoxNubis/Views/SettingsWindow.swift:366
 msgid "Forget What Go To Has Learned?"
 msgstr "Glem, hvad Gå til har lært?"
 
 #. asked before Go To forgets what it learned (Preferences, Privacy).
 #. Below the question before Go To's learned order is forgotten.
-#: linux/vox-nubis/src/preferences.rs:1240
-#: mac/VoxNubis/Views/SettingsWindow.swift:368
+#: linux/vox-nubis/src/preferences.rs:1249
+#: mac/VoxNubis/Views/SettingsWindow.swift:370
 msgid "Go To shows the conversations as on its first run again. Nothing else is removed."
 msgstr "Gå til viser igen samtalerne som første gang. Intet andet fjernes."
 
 #. The button that forgets Go To's learned order, in its question.
-#: linux/vox-nubis/src/preferences.rs:1241
-#: mac/VoxNubis/Views/SettingsWindow.swift:366
+#: linux/vox-nubis/src/preferences.rs:1250
+#: mac/VoxNubis/Views/SettingsWindow.swift:368
 msgid "Forget"
 msgstr "Glem"
 
 #. a toast in Preferences once Go To has forgotten what it learned.
-#: linux/vox-nubis/src/preferences.rs:1251
+#: linux/vox-nubis/src/preferences.rs:1260
 msgid "Go To has forgotten what it learned"
 msgstr "Gå til har glemt, hvad den har lært"
 
 #. Settings, Privacy: under the settings the server keeps for the account.
-#: linux/vox-nubis/src/preferences.rs:1266
-#: mac/VoxNubis/Views/SettingsWindow.swift:350
+#: linux/vox-nubis/src/preferences.rs:1302
+#: mac/VoxNubis/Views/SettingsWindow.swift:352
 msgid "Your account's settings in Talk, the same on every device."
 msgstr "Din kontos indstillinger i Talk, de samme på alle enheder."
 
-#: linux/vox-nubis/src/preferences.rs:1269
+#: linux/vox-nubis/src/preferences.rs:1307
 msgid "And see when others have read your messages"
 msgstr "Og se, når andre har læst dine beskeder"
 
-#: linux/vox-nubis/src/preferences.rs:1270
+#: linux/vox-nubis/src/preferences.rs:1313
 msgid "And see when others are typing"
 msgstr "Og se, når andre skriver"
 
@@ -4296,8 +4309,8 @@ msgstr "Luk vindue"
 
 #. The button that quits the app, in the question asked during a call.
 #: linux/vox-nubis/src/shortcuts.rs:48
-#: linux/vox-nubis/src/window.rs:1661
-#: linux/vox-nubis/src/window.rs:3954
+#: linux/vox-nubis/src/window.rs:1665
+#: linux/vox-nubis/src/window.rs:4003
 #: mac/VoxNubis/App/VoxNubisApp.swift:174
 msgid "Quit"
 msgstr "Afslut"
@@ -4745,61 +4758,61 @@ msgstr "{name} er gemt"
 
 #. the headings of the conversation list: favourite conversations first, then the rest.
 #. A Conversation menu submenu: the favourite conversations, Command-1 to Command-9.
-#: linux/vox-nubis/src/window.rs:249
-#: linux/vox-nubis/src/window.rs:276
+#: linux/vox-nubis/src/window.rs:253
+#: linux/vox-nubis/src/window.rs:280
 #: mac/VoxNubis/App/Commands.swift:289
 msgid "Favorites"
 msgstr "Favoritter"
 
-#: linux/vox-nubis/src/window.rs:850
-#: linux/vox-nubis/src/window.rs:1267
+#: linux/vox-nubis/src/window.rs:854
+#: linux/vox-nubis/src/window.rs:1271
 #: shared/vox-bridge/src/calls.rs:471
 msgid "The call has ended"
 msgstr "Opkaldet er slut"
 
-#: linux/vox-nubis/src/window.rs:1020
+#: linux/vox-nubis/src/window.rs:1024
 msgid "The call's conversation is not in the list"
 msgstr "Opkaldets samtale er ikke på listen"
 
-#: linux/vox-nubis/src/window.rs:1136
+#: linux/vox-nubis/src/window.rs:1140
 #: shared/vox-bridge/src/calls.rs:1608
 msgid "The call could not be ended for everyone. You left it; it goes on for the others."
 msgstr "Opkaldet kunne ikke afsluttes for alle. Du har forladt det; det fortsætter for de andre."
 
-#: linux/vox-nubis/src/window.rs:1560
+#: linux/vox-nubis/src/window.rs:1564
 msgid "The server no longer accepts this sign-in: sign in again"
 msgstr "Serveren accepterer ikke længere dette login: log ind igen"
 
 #. what GNOME's quick settings say under the app while it runs with no window (in a Flatpak).
-#: linux/vox-nubis/src/window.rs:1638
+#: linux/vox-nubis/src/window.rs:1642
 msgid "Waiting for messages and calls"
 msgstr "Venter på beskeder og opkald"
 
 #. the notification the first time the window closes and the app goes on in the background. {app} is Vox Nubis.
-#: linux/vox-nubis/src/window.rs:1649
+#: linux/vox-nubis/src/window.rs:1653
 msgid "{app} is still running"
 msgstr "{app} kører stadig"
 
 #. the body of the notification after the window closed: where to quit (KDE Plasma's system tray icon, GNOME's top bar icon, or the account menu at the foot of the conversation list).
-#: linux/vox-nubis/src/window.rs:1653
+#: linux/vox-nubis/src/window.rs:1657
 msgid "Messages and calls still reach you. Quit from its system tray icon or with Ctrl+Q."
 msgstr "Beskeder og opkald når dig stadig. Afslut fra ikonet i statusområdet eller med Ctrl+Q."
 
-#: linux/vox-nubis/src/window.rs:1655
+#: linux/vox-nubis/src/window.rs:1659
 msgid "Messages and calls still reach you. Quit from its top bar icon or with Ctrl+Q."
 msgstr "Beskeder og opkald når dig stadig. Afslut fra ikonet i toppanelet eller med Ctrl+Q."
 
-#: linux/vox-nubis/src/window.rs:1657
+#: linux/vox-nubis/src/window.rs:1661
 msgid "Messages and calls still reach you. Quit from the account menu or with Ctrl+Q."
 msgstr "Beskeder og opkald når dig stadig. Afslut fra kontomenuen eller med Ctrl+Q."
 
 #. a toast when the system did not let the app run with its window closed.
-#: linux/vox-nubis/src/window.rs:1687
+#: linux/vox-nubis/src/window.rs:1691
 msgid "Closing the window quits Vox Nubis: the system does not let it run in the background."
 msgstr "Når vinduet lukkes, afsluttes Vox Nubis: systemet lader det ikke køre i baggrunden."
 
 #. the account menu at the foot of the conversation list.
-#: linux/vox-nubis/src/window.rs:1708
+#: linux/vox-nubis/src/window.rs:1712
 #: shared/vox-core/src/palette/commands.rs:248
 msgid "Set Status Message…"
 msgstr "Angiv statusbesked…"
@@ -4808,16 +4821,16 @@ msgstr "Angiv statusbesked…"
 #. the heading of the filter menu's section of accounts.
 #. the Mac's Settings tabs named otherwise than Linux's pages: its list of accounts, and its microphone, speakers and camera.
 #. The sidebar filter's section over which account's conversations show, with more than one account.
-#: linux/vox-nubis/src/window.rs:1711
-#: linux/vox-nubis/src/window.rs:2051
+#: linux/vox-nubis/src/window.rs:1715
+#: linux/vox-nubis/src/window.rs:2055
 #: shared/vox-core/src/settings_rows.rs:76
-#: mac/VoxNubis/Views/Sidebar.swift:489
-#: mac/VoxNubis/Views/Sidebar.swift:490
+#: mac/VoxNubis/Views/Sidebar.swift:516
+#: mac/VoxNubis/Views/Sidebar.swift:517
 msgid "Accounts"
 msgstr "Konti"
 
 #. A Help menu item and the window it opens, which lists the menus' keys.
-#: linux/vox-nubis/src/window.rs:1714
+#: linux/vox-nubis/src/window.rs:1718
 #: shared/vox-core/src/palette/commands.rs:251
 #: mac/VoxNubis/App/Commands.swift:590
 #: mac/VoxNubis/App/VoxNubisApp.swift:61
@@ -4825,14 +4838,14 @@ msgid "Keyboard Shortcuts"
 msgstr "Tastaturgenveje"
 
 #. {app} is Vox Nubis.
-#: linux/vox-nubis/src/window.rs:1716
+#: linux/vox-nubis/src/window.rs:1720
 #: mac/VoxNubis/App/Updates.swift:240
 msgid "About {app}"
 msgstr "Om {app}"
 
 #. the pages of Preferences, in its sidebar.
 #. The tooltip of one's name and status at the sidebar's foot, a menu.
-#: linux/vox-nubis/src/window.rs:1731
+#: linux/vox-nubis/src/window.rs:1735
 #: shared/vox-core/src/settings_rows.rs:59
 #: mac/VoxNubis/Views/AccountFoot.swift:44
 #: mac/VoxNubis/Views/AccountFoot.swift:53
@@ -4840,68 +4853,72 @@ msgid "Account"
 msgstr "Konto"
 
 #. a toast when the system did not let the app start at login.
-#: linux/vox-nubis/src/window.rs:1805
+#: linux/vox-nubis/src/window.rs:1809
 msgid "Cannot start at login: the system did not allow it."
 msgstr "Kan ikke starte ved login: systemet tillod det ikke."
 
 #. a toast once, after signing in, when Vox Nubis turned on the Talk setting that brings an archived conversation back with each new message. "Unarchive on New Messages" and "All Messages" are the setting's name and choice in Preferences.
 #. A note in the sidebar once, after signing in, when Vox Nubis turned on the Talk setting that brings an archived conversation back with each new message. The setting's name and choice as Settings, General shows them.
-#: linux/vox-nubis/src/window.rs:1823
-#: mac/VoxNubis/Views/Sidebar.swift:442
+#: linux/vox-nubis/src/window.rs:1827
+#: mac/VoxNubis/Views/Sidebar.swift:446
 msgid "Unarchive on New Messages is set to All Messages"
 msgstr "Fjern fra arkiv ved nye beskeder er sat til Alle beskeder"
 
-#: linux/vox-nubis/src/window.rs:1843
+#: linux/vox-nubis/src/window.rs:1847
 msgid "Bring Back Archived Conversations on New Messages?"
 msgstr "Skal arkiverede samtaler komme tilbage ved nye beskeder?"
 
-#: linux/vox-nubis/src/window.rs:1844
+#: linux/vox-nubis/src/window.rs:1848
 msgid "Unarchive on New Messages is Off for this account. All Messages brings an archived conversation back to the list when someone writes in it. You can change it later in Preferences."
 msgstr "Fjern fra arkiv ved nye beskeder er Fra for denne konto. Alle beskeder bringer en arkiveret samtale tilbage på listen, når nogen skriver i den. Du kan ændre det senere i Indstillinger."
 
 #. the answers to the question about Unarchive on New Messages: keep the setting at Off, or set it to All Messages.
 #. The note about Unarchive on New Messages in the sidebar: leaves it off.
-#: linux/vox-nubis/src/window.rs:1850
-#: mac/VoxNubis/Views/Sidebar.swift:453
+#: linux/vox-nubis/src/window.rs:1854
+#: mac/VoxNubis/Views/Sidebar.swift:457
 msgid "Keep Off"
 msgstr "Behold Fra"
 
-#: linux/vox-nubis/src/window.rs:1887
+#. the button of the notice that an added account took the other accounts' settings: it gives the account its own settings back.
+#. The note after an account was added in the sidebar: gives it its own settings in Talk back.
+#: linux/vox-nubis/src/window.rs:1891
+#: linux/vox-nubis/src/window.rs:3859
+#: mac/VoxNubis/Views/Sidebar.swift:484
 msgid "Undo"
 msgstr "Fortryd"
 
 #. a toast after a conversation was unarchived: it is back in the list.
-#: linux/vox-nubis/src/window.rs:1963
+#: linux/vox-nubis/src/window.rs:1967
 msgid "Moved to Conversations"
 msgstr "Flyttet til Samtaler"
 
 #. the dialog before leaving a conversation.
 #. Below the question before leaving a conversation.
-#: linux/vox-nubis/src/window.rs:1978
+#: linux/vox-nubis/src/window.rs:1982
 #: mac/VoxNubis/Views/MainWindow.swift:523
 msgid "You can only come back if someone adds you, or it is open to join. Archived instead, it stays yours, out of the list."
 msgstr "Du kan kun komme tilbage, hvis nogen tilføjer dig, eller hvis den er åben for alle. Arkiverer du den i stedet, beholder du den, uden for listen."
 
 #. Below the question before leaving a conversation.
-#: linux/vox-nubis/src/window.rs:1980
+#: linux/vox-nubis/src/window.rs:1984
 #: mac/VoxNubis/Views/MainWindow.swift:524
 msgid "You can only come back if someone adds you, or it is open to join."
 msgstr "Du kan kun komme tilbage, hvis nogen tilføjer dig, eller hvis den er åben for alle."
 
 #. the dialog before leaving a conversation, which may be asked far from it (Go To). {name} is the conversation's.
-#: linux/vox-nubis/src/window.rs:1984
+#: linux/vox-nubis/src/window.rs:1988
 msgid "Leave “{name}”?"
 msgstr "Forlad “{name}”?"
 
 #. The button in the question before leaving that archives the conversation instead.
-#: linux/vox-nubis/src/window.rs:1988
+#: linux/vox-nubis/src/window.rs:1992
 #: mac/VoxNubis/Views/MainWindow.swift:517
 msgid "Archive Instead"
 msgstr "Arkiver i stedet"
 
 #. What VoiceOver calls a call's red button that leaves the call.
 #. The button that leaves the conversation, in its question.
-#: linux/vox-nubis/src/window.rs:1990
+#: linux/vox-nubis/src/window.rs:1994
 #: mac/VoxNubis/Views/CallWindow.swift:414
 #: mac/VoxNubis/Views/MainWindow.swift:515
 #: mac/VoxNubis/Views/MiniWindow.swift:482
@@ -4910,237 +4927,237 @@ msgstr "Forlad"
 
 #. the orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
 #. The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
-#: linux/vox-nubis/src/window.rs:2036
+#: linux/vox-nubis/src/window.rs:2040
 #: mac/VoxNubis/App/ConversationList.swift:844
 msgid "Latest Activity"
 msgstr "Seneste aktivitet"
 
 #. the orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
 #. The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
-#: linux/vox-nubis/src/window.rs:2036
+#: linux/vox-nubis/src/window.rs:2040
 #: mac/VoxNubis/App/ConversationList.swift:845
 msgid "Oldest Activity"
 msgstr "Ældste aktivitet"
 
 #. the orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
 #. The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
-#: linux/vox-nubis/src/window.rs:2036
+#: linux/vox-nubis/src/window.rs:2040
 #: mac/VoxNubis/App/ConversationList.swift:847
 msgid "Unread First"
 msgstr "Ulæste først"
 
 #. the orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
-#: linux/vox-nubis/src/window.rs:2036
+#: linux/vox-nubis/src/window.rs:2040
 msgid "Manual (Drag to Order)"
 msgstr "Manuelt (træk for at ordne)"
 
 #. the headings of the conversation list's filter menu: what the list shows, and its order.
 #. The View menu section and the sidebar filter's section over what the sidebar lists (All Conversations, Unread, Mentions, Favorites, Archived).
-#: linux/vox-nubis/src/window.rs:2041
+#: linux/vox-nubis/src/window.rs:2045
 #: mac/VoxNubis/App/Commands.swift:178
 #: mac/VoxNubis/App/Commands.swift:181
-#: mac/VoxNubis/Views/Sidebar.swift:476
-#: mac/VoxNubis/Views/Sidebar.swift:477
+#: mac/VoxNubis/Views/Sidebar.swift:503
+#: mac/VoxNubis/Views/Sidebar.swift:504
 msgid "Show"
 msgstr "Vis"
 
 #. the filter menu's choice of every account's conversations.
 #. The filter menu's choice of every account's conversations.
-#: linux/vox-nubis/src/window.rs:2046
-#: mac/VoxNubis/Views/Sidebar.swift:491
+#: linux/vox-nubis/src/window.rs:2050
+#: mac/VoxNubis/Views/Sidebar.swift:518
 msgid "All Accounts"
 msgstr "Alle konti"
 
 #. The sidebar filter's section over the orders of the conversations.
-#: linux/vox-nubis/src/window.rs:2053
-#: mac/VoxNubis/Views/Sidebar.swift:500
-#: mac/VoxNubis/Views/Sidebar.swift:501
+#: linux/vox-nubis/src/window.rs:2057
+#: mac/VoxNubis/Views/Sidebar.swift:527
+#: mac/VoxNubis/Views/Sidebar.swift:528
 msgid "Sort By"
 msgstr "Sortér efter"
 
 #. the tooltip of the conversation list's filter button, and its name for a screen reader.
 #. The sidebar's filter button: what the list shows; its tooltip and name for VoiceOver.
-#: linux/vox-nubis/src/window.rs:2098
-#: mac/VoxNubis/Views/Sidebar.swift:510
-#: mac/VoxNubis/Views/Sidebar.swift:521
-#: mac/VoxNubis/Views/Sidebar.swift:530
+#: linux/vox-nubis/src/window.rs:2102
+#: mac/VoxNubis/Views/Sidebar.swift:537
+#: mac/VoxNubis/Views/Sidebar.swift:548
+#: mac/VoxNubis/Views/Sidebar.swift:557
 msgid "Filter"
 msgstr "Filter"
 
-#: linux/vox-nubis/src/window.rs:2107
+#: linux/vox-nubis/src/window.rs:2111
 msgid "Filter: {filter}"
 msgstr "Filter: {filter}"
 
 #. what a screen reader says for the conversation list's filter button with the Archived badge on it: how many archived conversations have unread messages, or need one (a mention, a direct message, a call).
 #. What VoiceOver calls the sidebar's filter with unread archived conversations.
-#: linux/vox-nubis/src/window.rs:2122
-#: mac/VoxNubis/Views/Sidebar.swift:536
+#: linux/vox-nubis/src/window.rs:2126
+#: mac/VoxNubis/Views/Sidebar.swift:563
 msgid "Filter, Archived: {count} unread"
 msgid_plural "Filter, Archived: {count} unread"
 msgstr[0] "Filter, Arkiveret: {count} ulæst"
 msgstr[1] "Filter, Arkiveret: {count} ulæste"
 
 #. What VoiceOver calls the sidebar's filter when archived conversations mention one or ring.
-#: linux/vox-nubis/src/window.rs:2123
-#: mac/VoxNubis/Views/Sidebar.swift:535
+#: linux/vox-nubis/src/window.rs:2127
+#: mac/VoxNubis/Views/Sidebar.swift:562
 msgid "Filter, Archived: {count} needs attention"
 msgid_plural "Filter, Archived: {count} need attention"
 msgstr[0] "Filter, Arkiveret: {count} kræver opmærksomhed"
 msgstr[1] "Filter, Arkiveret: {count} kræver opmærksomhed"
 
 #. a toast when the sign-in could not be stored in the keyring.
-#: linux/vox-nubis/src/window.rs:2382
+#: linux/vox-nubis/src/window.rs:2390
 msgid "The sign-in could not be kept in the keyring. You are asked again at the next start."
 msgstr "Loginoplysningerne kunne ikke gemmes i nøgleringen. Du bliver spurgt igen ved næste start."
 
 #. what a server is used for, in the dialog about its untrusted certificate: Nextcloud's Client Push, by its name.
 #. The certificate sheet's Used For row, for the Client Push server.
-#: linux/vox-nubis/src/window.rs:2413
+#: linux/vox-nubis/src/window.rs:2421
 #: mac/VoxNubis/Views/CertificateSheet.swift:35
 msgid "Client Push (updates as they happen)"
 msgstr "Client Push (opdateringer, når de sker)"
 
 #. a toast when an account added beside the first needs signing in again. {label} is the account's label ("Work").
-#: linux/vox-nubis/src/window.rs:2464
+#: linux/vox-nubis/src/window.rs:2472
 #: mac/VoxNubis/Views/SettingsAccounts.swift:164
 msgid "Sign in to {label} again"
 msgstr "Log ind på {label} igen"
 
 #. Settings, Accounts: the tooltip of the + button while signed out.
-#: linux/vox-nubis/src/window.rs:2466
-#: linux/vox-nubis/src/window.rs:3560
+#: linux/vox-nubis/src/window.rs:2474
+#: linux/vox-nubis/src/window.rs:3571
 #: mac/VoxNubis/Views/SettingsAccounts.swift:62
 msgid "Sign In"
 msgstr "Log ind"
 
 #. the menu of a conversation in the list.
 #. A conversation's menu item.
-#: linux/vox-nubis/src/window.rs:2677
-#: linux/vox-nubis/src/window.rs:3306
+#: linux/vox-nubis/src/window.rs:2688
+#: linux/vox-nubis/src/window.rs:3317
 #: shared/vox-core/src/notifications.rs:247
 #: shared/vox-core/src/palette/commands.rs:206
-#: mac/VoxNubis/Views/Sidebar.swift:573
+#: mac/VoxNubis/Views/Sidebar.swift:600
 msgid "Mark as Read"
 msgstr "Marker som læst"
 
 #. A conversation's menu item: leaves it, after asking.
-#: linux/vox-nubis/src/window.rs:3367
+#: linux/vox-nubis/src/window.rs:3378
 #: shared/vox-core/src/palette/commands.rs:221
 #: mac/VoxNubis/Views/DetailsInspector.swift:202
-#: mac/VoxNubis/Views/Sidebar.swift:589
+#: mac/VoxNubis/Views/Sidebar.swift:616
 msgid "Leave Conversation…"
 msgstr "Forlad samtale…"
 
 #. the sign-in page: the Nextcloud server's address, typed before signing in through the browser.
 #. Add Account: the field for the server's address.
-#: linux/vox-nubis/src/window.rs:3552
-#: mac/VoxNubis/Views/SettingsAccounts.swift:325
+#: linux/vox-nubis/src/window.rs:3563
+#: mac/VoxNubis/Views/SettingsAccounts.swift:328
 msgid "Server address"
 msgstr "Serveradresse"
 
 #. Add Account, while waiting for the browser.
 #. The sign-in page, while the server's page is open in the browser.
-#: linux/vox-nubis/src/window.rs:3563
-#: mac/VoxNubis/Views/SettingsAccounts.swift:333
+#: linux/vox-nubis/src/window.rs:3574
+#: mac/VoxNubis/Views/SettingsAccounts.swift:336
 #: mac/VoxNubis/Views/SignInView.swift:126
 msgid "Finish signing in in your browser."
 msgstr "Gør login færdigt i din browser."
 
 #. under the spinner while signing in: what to do when no browser showed the sign-in page.
-#: linux/vox-nubis/src/window.rs:3565
+#: linux/vox-nubis/src/window.rs:3576
 msgid "If no browser opened, open the page again or copy its link into one."
 msgstr "Åbnede ingen browser, så åbn siden igen, eller kopier dens link ind i en."
 
 #. buttons under the spinner while signing in in the browser.
-#: linux/vox-nubis/src/window.rs:3567
+#: linux/vox-nubis/src/window.rs:3578
 msgid "Open Again"
 msgstr "Åbn igen"
 
 #. the sign-in page's heading. {app} is Vox Nubis.
 #. The sign-in page's heading. {app} is Vox Nubis.
-#: linux/vox-nubis/src/window.rs:3594
-#: linux/vox-nubis/src/window.rs:3798
+#: linux/vox-nubis/src/window.rs:3605
+#: linux/vox-nubis/src/window.rs:3809
 #: mac/VoxNubis/Views/SignInView.swift:20
 msgid "Welcome to {app}"
 msgstr "Velkommen til {app}"
 
 #. Under the sign-in page's heading.
-#: linux/vox-nubis/src/window.rs:3595
-#: linux/vox-nubis/src/window.rs:3799
+#: linux/vox-nubis/src/window.rs:3606
+#: linux/vox-nubis/src/window.rs:3810
 #: mac/VoxNubis/Views/SignInView.swift:22
 msgid "Sign in to your Nextcloud to talk."
 msgstr "Log ind på din Nextcloud for at tale sammen."
 
 #. a second line under the sign-in page's field when an address typed without http:// or https:// could not be signed in to. {app} is Vox Nubis.
-#: linux/vox-nubis/src/window.rs:3714
+#: linux/vox-nubis/src/window.rs:3725
 msgid "{app} tried https://. For a server without a certificate, type http:// before the address."
 msgstr "{app} prøvede https://. Skriv http:// foran adressen til en server uden certifikat."
 
 #. the sign-in page's heading while one more account is added beside those signed in.
-#: linux/vox-nubis/src/window.rs:3794
-#: mac/VoxNubis/Views/SettingsAccounts.swift:322
+#: linux/vox-nubis/src/window.rs:3805
+#: mac/VoxNubis/Views/SettingsAccounts.swift:325
 msgid "Add an Account"
 msgstr "Tilføj en konto"
 
 #. under the heading of the sign-in page while one more account is added.
-#: linux/vox-nubis/src/window.rs:3796
-#: mac/VoxNubis/Views/SettingsAccounts.swift:323
+#: linux/vox-nubis/src/window.rs:3807
+#: mac/VoxNubis/Views/SettingsAccounts.swift:326
 msgid "Sign in to one more Nextcloud account, on another server or the same one."
 msgstr "Log ind på endnu en Nextcloud-konto, på en anden server eller den samme."
 
 #. the dialog before removing one of several accounts. An app password is the password Nextcloud made for this app alone.
-#: linux/vox-nubis/src/window.rs:3864
+#: linux/vox-nubis/src/window.rs:3913
 #: mac/VoxNubis/Views/SettingsAccounts.swift:119
 msgid "Its app password is revoked on the server, and its messages, drafts and unsent messages kept on this computer are removed. The other accounts stay. You can add it again at any time."
 msgstr "Dens appadgangskode tilbagekaldes på serveren, og dens beskeder, kladder og ikke-sendte beskeder på denne computer fjernes. De andre konti bliver. Du kan tilføje den igen når som helst."
 
 #. a toast after one of several accounts was removed. {name} is its label or name.
-#: linux/vox-nubis/src/window.rs:3917
+#: linux/vox-nubis/src/window.rs:3966
 msgid "Removed {name}"
 msgstr "{name} er fjernet"
 
 #. an account in the account menu: {name} is the person's name on it, {server} the server's address, {label} the account's label.
-#: linux/vox-nubis/src/window.rs:3943
+#: linux/vox-nubis/src/window.rs:3992
 msgid "{name} on {server}"
 msgstr "{name} på {server}"
 
 #. an account in the account menu: {name} is the person's name on it, {server} the server's address, {label} the account's label.
-#: linux/vox-nubis/src/window.rs:3943
+#: linux/vox-nubis/src/window.rs:3992
 msgid "{label}: {name} on {server}"
 msgstr "{label}: {name} på {server}"
 
 #. The question before signing out, in Settings, Accounts.
-#: linux/vox-nubis/src/window.rs:3973
+#: linux/vox-nubis/src/window.rs:4022
 #: mac/VoxNubis/Views/SettingsAccounts.swift:106
 msgid "Sign Out?"
 msgstr "Log ud?"
 
 #. the dialog before signing out. An app password is the password Nextcloud made for this app alone.
-#: linux/vox-nubis/src/window.rs:3976
+#: linux/vox-nubis/src/window.rs:4025
 msgid "The app password Vox Nubis signed in with is revoked on the server, and the messages, drafts and unsent messages kept on this computer are removed. You can sign in again at any time."
 msgstr "Den appadgangskode, Vox Nubis loggede ind med, tilbagekaldes på serveren, og de beskeder, kladder og usendte beskeder, der er gemt på denne computer, fjernes. Du kan logge ind igen når som helst."
 
 #. The button that signs out, in Settings, Accounts and its question.
-#: linux/vox-nubis/src/window.rs:3978
+#: linux/vox-nubis/src/window.rs:4027
 #: mac/VoxNubis/Views/SettingsAccounts.swift:115
 msgid "Sign Out"
 msgstr "Log ud"
 
 #. The main window's right side while no conversation is chosen.
-#: linux/vox-nubis/src/window.rs:4097
+#: linux/vox-nubis/src/window.rs:4146
 #: mac/VoxNubis/Views/MainWindow.swift:224
 msgid "No Conversation Open"
 msgstr "Ingen samtale åben"
 
-#: linux/vox-nubis/src/window.rs:4098
+#: linux/vox-nubis/src/window.rs:4147
 msgid "Choose one from the list, or start a new one."
 msgstr "Vælg en fra listen, eller start en ny."
 
 #. tooltips of the marks on a conversation's row: a call, a favourite, archived.
 #. what a screen reader says at the end of a conversation's row while it has a call.
 #. Under the conversation's name in its toolbar, while its call runs.
-#: linux/vox-nubis/src/window.rs:4251
-#: linux/vox-nubis/src/window.rs:4424
+#: linux/vox-nubis/src/window.rs:4300
+#: linux/vox-nubis/src/window.rs:4473
 #: shared/vox-core/src/conversations.rs:285
 #: mac/VoxNubis/Views/MainWindow.swift:348
 msgid "A call is on"
@@ -5148,13 +5165,13 @@ msgstr "Der er et opkald i gang"
 
 #. the mark before a conversation's typed and unsent message, in the list.
 #. The mark before a conversation's typed and unsent message, in the list.
-#: linux/vox-nubis/src/window.rs:4270
+#: linux/vox-nubis/src/window.rs:4319
 #: mac/VoxNubis/Views/ConversationRowView.swift:90
 msgid "Draft:"
 msgstr "Kladde:"
 
 #. what a screen reader says at the end of an archived conversation's row.
-#: linux/vox-nubis/src/window.rs:4374
+#: linux/vox-nubis/src/window.rs:4423
 msgid "archived"
 msgstr "arkiveret"
 
@@ -5218,7 +5235,7 @@ msgstr "Serveren svarede for en anden adresse ({server}) end den, der blev logge
 
 #. an account's status choice in its settings: it takes the status set for every account.
 #: shared/vox-core/src/accounts.rs:76
-#: mac/VoxNubis/Views/SettingsAccounts.swift:280
+#: mac/VoxNubis/Views/SettingsAccounts.swift:283
 msgid "Same as Other Accounts"
 msgstr "Som de andre konti"
 
@@ -5499,9 +5516,9 @@ msgstr "Tilbage til layoutet"
 #. A conversation's menu item and VoiceOver action: the conversation in a window of its own.
 #: shared/vox-core/src/call_layout.rs:554
 #: shared/vox-core/src/palette/commands.rs:217
-#: mac/VoxNubis/Views/Sidebar.swift:220
-#: mac/VoxNubis/Views/Sidebar.swift:395
-#: mac/VoxNubis/Views/Sidebar.swift:571
+#: mac/VoxNubis/Views/Sidebar.swift:224
+#: mac/VoxNubis/Views/Sidebar.swift:399
+#: mac/VoxNubis/Views/Sidebar.swift:598
 msgid "Open in New Window"
 msgstr "Åbn i nyt vindue"
 
@@ -5721,7 +5738,7 @@ msgstr "Arkiveret · {line}"
 #. What VoiceOver says at the end of a conversation's row when its notifications are off.
 #: shared/vox-core/src/conversations.rs:227
 #: mac/VoxNubis/Views/ConversationRowView.swift:80
-#: mac/VoxNubis/Views/Sidebar.swift:390
+#: mac/VoxNubis/Views/Sidebar.swift:394
 msgid "Notifications off"
 msgstr "Notifikationer slået fra"
 
@@ -6815,7 +6832,7 @@ msgstr "fastgør, stjerne"
 
 #. A VoiceOver action on a conversation: makes it a favourite.
 #: shared/vox-core/src/palette/commands.rs:208
-#: mac/VoxNubis/Views/Sidebar.swift:219
+#: mac/VoxNubis/Views/Sidebar.swift:223
 msgid "Add to Favorites"
 msgstr "Føj til favoritter"
 
@@ -6826,8 +6843,8 @@ msgstr "frigør, fjern stjerne"
 
 #. A VoiceOver action on a favourite conversation.
 #: shared/vox-core/src/palette/commands.rs:209
-#: mac/VoxNubis/Views/Sidebar.swift:219
-#: mac/VoxNubis/Views/Sidebar.swift:394
+#: mac/VoxNubis/Views/Sidebar.swift:223
+#: mac/VoxNubis/Views/Sidebar.swift:398
 msgid "Remove from Favorites"
 msgstr "Fjern fra favoritter"
 
@@ -7833,6 +7850,27 @@ msgstr[1] "{one} og {count} andre skriver…"
 msgid "A guest"
 msgstr "En gæst"
 
+#. a switch's value in the notice that lists the settings an added account took: on or off.
+#: shared/vox-core/src/unified.rs:138
+#: shared/vox-core/src/unified.rs:139
+msgid "On"
+msgstr "Til"
+
+#. one setting in the notice that lists the settings an added account took: {setting} is its name ("Share Read Status"), {value} its value ("Off").
+#: shared/vox-core/src/unified.rs:145
+msgid "{setting}: {value}"
+msgstr "{setting}: {value}"
+
+#. a notice after an account was added, with Undo: it took the settings the other accounts have. {account} is its label or name ("Work"), {changes} the settings with their values, comma separated.
+#: shared/vox-core/src/unified.rs:157
+msgid "{account} now has your settings: {changes}"
+msgstr "{account} har nu dine indstillinger: {changes}"
+
+#. under one of Talk's settings in Preferences, where the setting was changed elsewhere on some accounts: {accounts} is their labels, comma separated ("Work, Home").
+#: shared/vox-core/src/unified.rs:189
+msgid "Differs on {accounts}"
+msgstr "Anderledes på {accounts}"
+
 #. when one's status message clears by itself: never, after a while, or at the end of the day or week.
 #: shared/vox-core/src/user_status.rs:116
 msgid "Don't Clear"
@@ -7987,22 +8025,22 @@ msgid "The share could not be kept for Vox Nubis."
 msgstr "Det delte kunne ikke gemmes til Vox Nubis."
 
 #. A notice in the sidebar when the server's certificate was not trusted. {host} is the server's name.
-#: mac/VoxNubis/App/AccountModel.swift:223
+#: mac/VoxNubis/App/AccountModel.swift:226
 msgid "Not connected: the certificate of {host} is not trusted."
 msgstr "Ikke forbundet: certifikatet for {host} er ikke betroet."
 
 #. A notice after signing out while not connected. Security is the name of a page in Nextcloud's personal settings.
-#: mac/VoxNubis/App/AccountModel.swift:250
+#: mac/VoxNubis/App/AccountModel.swift:253
 msgid "Signed out on this Mac. The app password could not be revoked while not connected: remove it in your Nextcloud's settings, Security."
 msgstr "Logget ud på denne Mac. Appadgangskoden kunne ikke tilbagekaldes uden forbindelse: fjern den i indstillingerne på din Nextcloud under Sikkerhed."
 
 #. A notice when the sign-in could not be stored. {reason} is the system's words for why, in English.
-#: mac/VoxNubis/App/AccountModel.swift:345
+#: mac/VoxNubis/App/AccountModel.swift:349
 msgid "The credential could not be kept in the Keychain ({reason}). You will be asked to sign in again at the next start."
 msgstr "Loginoplysningerne kunne ikke gemmes i nøgleringen ({reason}). Du bliver bedt om at logge ind igen ved næste start."
 
 #. A notice on the sign-in page after the server revoked the app password.
-#: mac/VoxNubis/App/AccountModel.swift:374
+#: mac/VoxNubis/App/AccountModel.swift:378
 msgid "The server no longer accepts this sign-in: sign in again."
 msgstr "Serveren godtager ikke længere dette login: log ind igen."
 
@@ -8112,7 +8150,7 @@ msgstr "Skjul detaljer"
 
 #. A View menu submenu: the order of the sidebar's conversations.
 #: mac/VoxNubis/App/Commands.swift:170
-#: mac/VoxNubis/Views/Sidebar.swift:599
+#: mac/VoxNubis/Views/Sidebar.swift:626
 msgid "Sort Conversations By"
 msgstr "Sorter samtaler efter"
 
@@ -9238,17 +9276,17 @@ msgid "Login"
 msgstr "Login"
 
 #. Settings, Accounts: under Trusted Certificates. {app} is Vox Nubis.
-#: mac/VoxNubis/Views/SettingsAccounts.swift:205
+#: mac/VoxNubis/Views/SettingsAccounts.swift:208
 msgid "Certificates this system does not trust, trusted after checking their fingerprint. Once one is removed, {app} asks again the next time it connects."
 msgstr "Certifikater, som systemet ikke stoler på, men som er betroet efter kontrol af fingeraftrykket. Når et er fjernet, spørger {app} igen næste gang, den forbinder."
 
 #. Settings, Accounts: opens one's personal settings on the server in the browser.
-#: mac/VoxNubis/Views/SettingsAccounts.swift:212
+#: mac/VoxNubis/Views/SettingsAccounts.swift:215
 msgid "Open Account Settings in Browser"
 msgstr "Åbn kontoindstillinger i browser"
 
 #. Settings, Accounts, with more than one account: the account's own lasting status, kept whatever status is set for all.
-#: mac/VoxNubis/Views/SettingsAccounts.swift:277
+#: mac/VoxNubis/Views/SettingsAccounts.swift:280
 msgid "Status for This Account"
 msgstr "Status for denne konto"
 
@@ -9383,107 +9421,107 @@ msgid "Your setting in Talk, the same on every device."
 msgstr "Din indstilling i Talk, den samme på alle enheder."
 
 #. Settings, General, under the setting that counts every unread archived conversation.
-#: mac/VoxNubis/Views/SettingsWindow.swift:150
+#: mac/VoxNubis/Views/SettingsWindow.swift:152
 msgid "The Archived badge counts them all, not only mentions, direct messages and calls."
 msgstr "Mærket på Arkiveret tæller dem alle, ikke kun omtaler, direkte beskeder og opkald."
 
 #. Settings, General: the heading over how the app updates itself.
-#: mac/VoxNubis/Views/SettingsWindow.swift:159
+#: mac/VoxNubis/Views/SettingsWindow.swift:161
 msgid "Updates"
 msgstr "Opdateringer"
 
 #. Settings, General, Updates: whether the app updates to betas too, as macOS apps name it.
-#: mac/VoxNubis/Views/SettingsWindow.swift:160
+#: mac/VoxNubis/Views/SettingsWindow.swift:162
 msgid "Get Beta Versions"
 msgstr "Hent betaversioner"
 
 #. Settings, General, under Get Beta Versions.
-#: mac/VoxNubis/Views/SettingsWindow.swift:161
+#: mac/VoxNubis/Views/SettingsWindow.swift:163
 msgid "Betas come before each release, to try what is coming. Turned off, the next release replaces a beta."
 msgstr "Betaversioner kommer før hver udgivelse, så du kan prøve det, der kommer. Slået fra erstatter den næste udgivelse en beta."
 
 #. Settings, Notifications: opens macOS's notification settings for the app.
-#: mac/VoxNubis/Views/SettingsWindow.swift:189
+#: mac/VoxNubis/Views/SettingsWindow.swift:191
 msgid "Open Notification Settings…"
 msgstr "Åbn indstillinger for notifikationer…"
 
 #. Settings, Notifications, Ring: rings unless a Focus is on, as macOS names Focus.
-#: mac/VoxNubis/Views/SettingsWindow.swift:198
+#: mac/VoxNubis/Views/SettingsWindow.swift:200
 msgid "Unless a Focus or Do Not Disturb"
 msgstr "Medmindre Fokus eller Forstyr ikke"
 
 #. Settings, Notifications, under Ring.
-#: mac/VoxNubis/Views/SettingsWindow.swift:202
+#: mac/VoxNubis/Views/SettingsWindow.swift:204
 msgid "When someone calls you."
 msgstr "Når nogen ringer til dig."
 
 #. Settings, Notifications: the heading over macOS's own ringtones. A name, usually kept.
-#: mac/VoxNubis/Views/SettingsWindow.swift:208
+#: mac/VoxNubis/Views/SettingsWindow.swift:210
 msgid "macOS"
 msgstr "macOS"
 
 #. Settings, Notifications: the heading over one's own ringtone.
-#: mac/VoxNubis/Views/SettingsWindow.swift:216
+#: mac/VoxNubis/Views/SettingsWindow.swift:218
 msgid "Your Sound"
 msgstr "Din lyd"
 
 #. Settings, Notifications: under Sound File, while there is none.
-#: mac/VoxNubis/Views/SettingsWindow.swift:251
+#: mac/VoxNubis/Views/SettingsWindow.swift:253
 msgid "A sound of your own, at most 30 seconds long."
 msgstr "En lyd, du selv vælger, på højst 30 sekunder."
 
 #. Settings, Notifications, under the setting that rings in a panel.
-#: mac/VoxNubis/Views/SettingsWindow.swift:254
+#: mac/VoxNubis/Views/SettingsWindow.swift:256
 msgid "A small window at the top of the screen with Answer and Decline. Off, a ringing call is a time-sensitive notification only."
 msgstr "Et lille vindue øverst på skærmen med Besvar og Afvis. Er den slået fra, vises et opkald, der ringer, kun som en tidsfølsom notifikation."
 
 #. Settings, Notifications: the ringtone a choice of none plays. {name} is its name.
-#: mac/VoxNubis/Views/SettingsWindow.swift:277
+#: mac/VoxNubis/Views/SettingsWindow.swift:279
 msgid "{name} (Default)"
 msgstr "{name} (standard)"
 
 #. Settings, Notifications: whether macOS lets the app notify.
-#: mac/VoxNubis/Views/SettingsWindow.swift:289
+#: mac/VoxNubis/Views/SettingsWindow.swift:291
 msgid "Allowed"
 msgstr "Tilladt"
 
 #. Settings, Notifications: whether macOS lets the app notify.
-#: mac/VoxNubis/Views/SettingsWindow.swift:290
+#: mac/VoxNubis/Views/SettingsWindow.swift:292
 msgid "Turned off in System Settings"
 msgstr "Slået fra i Systemindstillinger"
 
 #. Settings, Notifications: whether macOS lets the app notify.
-#: mac/VoxNubis/Views/SettingsWindow.swift:291
+#: mac/VoxNubis/Views/SettingsWindow.swift:293
 msgid "Not asked yet"
 msgstr "Ikke spurgt endnu"
 
 #. Settings, Notifications: whether macOS lets the app notify.
-#: mac/VoxNubis/Views/SettingsWindow.swift:292
+#: mac/VoxNubis/Views/SettingsWindow.swift:294
 msgid "Not known"
 msgstr "Ukendt"
 
 #. Settings, Appearance, under Show in Menu Bar.
-#: mac/VoxNubis/Views/SettingsWindow.swift:310
+#: mac/VoxNubis/Views/SettingsWindow.swift:312
 msgid "The cloud in the menu bar, with its badges and a menu of calls, status and more."
 msgstr "Skyen i menulinjen med dens mærker og en menu med opkald, status og mere."
 
 #. Settings, Appearance, under the menu bar icon's Show in Color.
-#: mac/VoxNubis/Views/SettingsWindow.swift:313
+#: mac/VoxNubis/Views/SettingsWindow.swift:315
 msgid "The blue cloud, rather than the menu bar's black or white."
 msgstr "Den blå sky i stedet for menulinjens sorte eller hvide."
 
 #. Settings, Privacy, under Share Read Status: what sharing it gives in return.
-#: mac/VoxNubis/Views/SettingsWindow.swift:336
+#: mac/VoxNubis/Views/SettingsWindow.swift:338
 msgid "And see when others have read your messages."
 msgstr "Og se, når andre har læst dine beskeder."
 
 #. Settings, Privacy, under the setting that shares one's typing: what sharing it gives in return.
-#: mac/VoxNubis/Views/SettingsWindow.swift:343
+#: mac/VoxNubis/Views/SettingsWindow.swift:345
 msgid "And see when others are typing."
 msgstr "Og se, når andre skriver."
 
 #. Settings, Privacy, under the setting that forgets what Go To learned.
-#: mac/VoxNubis/Views/SettingsWindow.swift:359
+#: mac/VoxNubis/Views/SettingsWindow.swift:361
 msgid "The order Go To learned from what you picked. Kept only on this Mac."
 msgstr "Den rækkefølge, Gå til har lært af dine valg. Gemmes kun på denne Mac."
 
@@ -9509,40 +9547,40 @@ msgid "Zoom In (⌘+)"
 msgstr "Zoom ind (⌘+)"
 
 #. The sidebar's search: the heading over the commands and settings found.
-#: mac/VoxNubis/Views/Sidebar.swift:186
+#: mac/VoxNubis/Views/Sidebar.swift:190
 msgid "Commands"
 msgstr "Kommandoer"
 
 #. A conversation's swipe action: marks it read.
-#: mac/VoxNubis/Views/Sidebar.swift:204
+#: mac/VoxNubis/Views/Sidebar.swift:208
 msgid "Read"
 msgstr "Læst"
 
 #. A conversation's swipe action: marks it unread.
-#: mac/VoxNubis/Views/Sidebar.swift:204
+#: mac/VoxNubis/Views/Sidebar.swift:208
 msgid "Unread"
 msgstr "Ulæst"
 
 #. The sidebar's search: the heading over the messages found.
 #. What VoiceOver calls the conversation's list of messages.
-#: mac/VoxNubis/Views/Sidebar.swift:230
+#: mac/VoxNubis/Views/Sidebar.swift:234
 #: mac/VoxNubis/Views/TimelineTable.swift:68
 msgctxt "heading"
 msgid "Messages"
 msgstr "Beskeder"
 
 #. The sidebar's search, while the server is searched for messages.
-#: mac/VoxNubis/Views/Sidebar.swift:243
+#: mac/VoxNubis/Views/Sidebar.swift:247
 msgid "Searching messages…"
 msgstr "Søger i beskeder…"
 
 #. A note in the sidebar once, after signing in, where the account has archived conversations and the Talk setting that brings one back with each new message is off. The setting's name and choice as Settings, General shows them.
-#: mac/VoxNubis/Views/Sidebar.swift:441
+#: mac/VoxNubis/Views/Sidebar.swift:445
 msgid "Unarchive on New Messages is Off. Bring an archived conversation back when someone writes in it?"
 msgstr "Fjern fra arkiv ved nye beskeder er Fra. Skal en arkiveret samtale komme tilbage, når nogen skriver i den?"
 
 #. What VoiceOver says of a message found by the sidebar's search. {title} is its conversation, {time} when it was written, {text} its words.
-#: mac/VoxNubis/Views/Sidebar.swift:556
+#: mac/VoxNubis/Views/Sidebar.swift:583
 msgid "{title}, {time}: {text}"
 msgstr "{title}, {time}: {text}"
 

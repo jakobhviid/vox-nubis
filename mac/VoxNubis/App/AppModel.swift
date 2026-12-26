@@ -94,6 +94,40 @@ final class AppModel {
         if !others.contains(where: { $0 === model }) { others.append(model) }
         relabel()
         account.list.reload()
+        // As it connects, it takes the app's values of Talk's settings (`giveAppValues`).
+        model.justAdded = true
+        if model.connected { giveAppValues(to: model) }
+    }
+
+    /// The note after an account added took the app's values of Talk's settings: what changed, with Undo, in the
+    /// sidebar (the Mac has no toasts), until answered or closed (SPEC.md, "More than one account").
+    struct AddedNote: Equatable {
+        let key: String
+        let text: String
+    }
+
+    var givenNote: AddedNote?
+
+    /// An account just added has connected: it takes the app's values where its own differ (the core's `unified`).
+    func giveAppValues(to model: AccountModel) {
+        guard model.justAdded, let key = model.details?.key else { return }
+        model.justAdded = false
+        Task {
+            guard let text = await app.giveAppValues(key: key) else { return }
+            givenNote = AddedNote(key: key, text: text)
+            SettingsModel.shared.refresh()
+            Log.app.info("accounts: an added account took the app's Talk settings")
+        }
+    }
+
+    /// Undo on the note: the account gets its own values back.
+    func undoGiven() {
+        guard let note = givenNote else { return }
+        givenNote = nil
+        Task {
+            if let failure = await app.undoGiven(key: note.key) { account.list.failure = failure }
+            SettingsModel.shared.refresh()
+        }
     }
 
     /// Removes an account, one of several (Settings, Accounts, −), after the person confirmed: its app password

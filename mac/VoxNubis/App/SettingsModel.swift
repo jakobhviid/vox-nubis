@@ -128,10 +128,15 @@ final class SettingsModel {
 
     // MARK: Certificates and the rest
 
-    func removeCertificate(host: String) {
-        certificates = account.removeTrustedCertificate(host: host)
+    /// Removes a certificate trusted for `model`'s servers (the primary's by default); the list shown follows.
+    func removeCertificate(host: String, account model: AccountModel? = nil) {
+        let left = (model?.account ?? account).removeTrustedCertificate(host: host)
+        if model == nil || model === AppModel.shared.account { certificates = left } else { refreshTick += 1 }
         Log.app.info("settings: removed the certificate trusted for \(host, privacy: .public)")
     }
+
+    /// Ticks as another account's certificates change, so Settings, Accounts reads them again.
+    private(set) var refreshTick = 0
 
     func openAccountSettings() {
         guard let page = account.accountSettingsPage(), let url = URL(string: page) else { return }

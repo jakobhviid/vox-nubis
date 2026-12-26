@@ -228,11 +228,12 @@ s list poll stays with Client Push too.
     test VM with a Focus set in System Settings.
   - *The Mac, one account's still:* Spotlight's items and Go To's places are the first account's (the system's names
     already carry the account, `ConversationRef`); a notification's sender picture from another account's server is
-    fetched through the first; Settings' Trusted Certificates and Talk's settings are the first account's; another
-    account's Unarchive on New Messages note is not shown.
+    fetched through the first; another account's Unarchive on New Messages note is not shown.
   - *One account's still:* Go To's message search, the people the server finds and a found message's actions, the
-    MCP tools (`mcp/`), and the account menu's picture (D25, D26). Linux's Preferences pages other
-    than Account (Talk's settings, Privacy, Trusted Certificates) show the first account's server's.
+    MCP tools (`mcp/`), and the account menu's picture (D25, D26).
+  - *A certificate refused on another account* (its server, Client Push or the HPB on another host) is asked about,
+    and trusted, on the first account's session (Linux's `certificates::refused`); Preferences lists and removes
+    each account's own.
   - *Manual order across accounts:* each account keeps its own (D18); a row dragged onto another account's row
     stays where it was, with nothing said.
   - *Forwarding stays in one account* (Talk forwards within a server): the dialog lists the message's account's

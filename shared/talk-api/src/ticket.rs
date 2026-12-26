@@ -39,6 +39,9 @@ pub enum ConsequenceRule {
     /// Talk shows the call's own account; and after it, the earlier status put back where nothing changed it meanwhile
     /// (SPEC.md, "More than one account"; the setting In a Call on Every Account).
     InCallForAll,
+    /// An account the person added given the app's values of Talk's settings for all, where its own differ (SPEC.md,
+    /// "More than one account"), with a notice and Undo.
+    AppValuesForAddedAccount,
 }
 
 /// The protocol's writes: presence and sessions, not state the person changes.
