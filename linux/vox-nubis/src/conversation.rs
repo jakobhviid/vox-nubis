@@ -4112,18 +4112,25 @@ impl ConversationView {
                 self.state.borrow_mut().bound.remove(&old);
                 continue;
             }
-            if let Some(popover) = open_popover(&old) {
+            if let Some(popover) = row_popover(&old) {
                 self.remade.borrow_mut().push((row, old));
                 let weak = Rc::downgrade(self);
-                // Once the menu's own action has run, and its own idle has taken it from the row.
-                popover.connect_closed(move |_| {
-                    let weak = weak.clone();
-                    glib::idle_add_local_once(move || {
-                        if let Some(this) = weak.upgrade() {
-                            this.remake_in_place();
-                        }
+                let again = move || {
+                    if let Some(this) = weak.upgrade() {
+                        this.remake_in_place();
+                    }
+                };
+                if popover.is_visible() {
+                    // Once the menu's own action has run, and its own idle has taken it from the row.
+                    popover.connect_closed(move |_| {
+                        glib::idle_add_local_once(again.clone());
                     });
-                });
+                } else {
+                    // Closed, and still on the row until its own idle takes it off (`menus::popover`): a change told
+                    // meanwhile (the store's read state, after Mark Unread from Here) waits for that, as the old
+                    // widget going with its menu on it would leave the menu a parent that is gone.
+                    glib::idle_add_local_once(again);
+                }
                 continue;
             }
             let focused = old.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN);
@@ -4155,6 +4162,21 @@ fn open_popover(widget: &gtk::Widget) -> Option<gtk::Popover> {
             return Some(popover.clone());
         }
         if let Some(found) = open_popover(&current) {
+            return Some(found);
+        }
+        child = current.next_sibling();
+    }
+    None
+}
+
+/// A popover on a widget or anything in it, open or closed and not yet taken off (`menus::popover`).
+fn row_popover(widget: &gtk::Widget) -> Option<gtk::Popover> {
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        if let Some(popover) = current.downcast_ref::<gtk::Popover>() {
+            return Some(popover.clone());
+        }
+        if let Some(found) = row_popover(&current) {
             return Some(found);
         }
         child = current.next_sibling();
