@@ -852,7 +852,9 @@ for the server and never expires (PRINCIPLES.md, 1); an edit, a deletion or a re
 `TRY_AGAIN_EVERY` (10 s) while a message in it waits so or is unconfirmed, and with every list answered. **A failure
 is said once:** to the open views of its conversation (`ConversationEvent::Problem`, `EditFailed`), otherwise in the
 intents' feed (`AccountDriver::take_outcomes`, after `AccountEvent::Intents`), which Linux shows as a toast and the
-Mac at the sidebar's top. The outbox's files are read with the platform's references the app gives as it starts
+Mac at the sidebar's top; Retry, Discard or Take Back on the failed message takes its words back out of the view's
+problem bar (`ConversationEvent::ProblemOver`). Before the account connects (a start offline), a conversation with a
+message kept from the last run has its row's waiting look (`AccountDriver::waiting_for_server`). The outbox's files are read with the platform's references the app gives as it starts
 (`AccountDriver::read_files_with`: Linux's paths, `platform::SentCopies`; the Mac's `Account::keep_files`).
 
 **Attachments** are Talk's two-step: upload over WebDAV into the account's files, then share into the conversation,

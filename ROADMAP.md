@@ -146,14 +146,22 @@ s list poll stays with Client Push too.
   - *The outcomes' feed is a queue of the account's* (`AccountDriver::take_outcomes`), not yet a field of 7.1's
     `Changes`, as there is no subscription yet. Archive (its Undo follows the answer), Leave, Delete and a new
     one-to-one still wait for their answer on both apps.
+  - *A pending reply shows no quote* (both apps): the row waiting to send has the reply's text alone, and the quote
+    of the message it answers shows once the server has it. The outbox keeps `reply_to`, so the row could draw it.
+  - *Before the account connects, nothing opens* (both apps, as before this change): a start offline lists the
+    conversations from the cache, with the waiting look where messages wait, but a conversation does not open
+    (Linux ignores the click, the Mac says it cannot open it), and an agent's tools answer that no account can reach
+    its server.
+  - *Linux tries to connect again after 10, 20, 40, 80 and 160 s* (as before): back online, the window waited up to
+    that long unless the person pressed Retry.
+  - *Seen in the Mac's lab, not explained:* in the group conversation opened offline, synthetic typing (`vm.sh
+    type`) hid the window or went to the Dock after a letter or two, while the same typing in the one-to-one
+    worked; the refused send was then made by an agent instead. Likely the VM's input, not looked into.
   - *The thread pane does not show its own pending reply:* the reply is in the outbox (the main timeline shows it
     under the open thread), and the pane shows it once the server has it.
   - *Not covered by a unit test:* a failure of the messages lane told to the conversation's open views rather than
-    the feed (the core's tests cover the feed's half; the lab rows cover the views'). An agent's send while the
-    server cannot be reached answers that it waits, checked in the core only.
-  - *The Mac's row clock was not seen in the lab,* only the tile's: the test VM is driven over the network the
-    check cuts, and blind clicks during the cut missed the row's menu. Linux's row and tile and the Mac's tile were
-    seen; the Mac's row draws the same `ConversationRow.waiting`.
+    the feed, and its words taken back on Retry (the core's tests cover the feed's half; the lab rows cover the
+    views').
   - *Seen in the Mac's lab, not explained:* started with a conversation selected, the Mac logs "timeline: opening
     failed: The server cannot be reached" about 80 ms after reading the credential, before the account connects;
     the conversation then opens from its cache and the server, and no banner stays. Likely the opening asked before

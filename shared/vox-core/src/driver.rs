@@ -1924,9 +1924,16 @@ impl AccountDriver {
 
     /// The conversations with a change made here that waits for the server to be reached again (D5): their rows have
     /// the waiting look until it goes, or is dropped after `store::intents::OFFLINE_LIMIT`. The list's feeds hear when
-    /// this changes.
+    /// this changes. Before the account connects (a start offline), every conversation with a message kept from the
+    /// last run waits so.
     pub fn waiting_for_server(&self) -> std::collections::HashSet<String> {
-        self.state().intents.conversations_waiting_for_server().into_iter().collect()
+        let state = self.state();
+        let mut waiting: std::collections::HashSet<String> = state.intents.conversations_waiting_for_server().into_iter().collect();
+        if state.session.is_none() {
+            let messages = state.intents.entries().iter().filter(|queued| queued.intent.action.new_message().is_some());
+            waiting.extend(messages.filter_map(|queued| queued.intent.action.conversation().map(|key| key.token.clone())));
+        }
+        waiting
     }
 
     /// The server answers again: the intents that waited for it go, in their lanes' order.

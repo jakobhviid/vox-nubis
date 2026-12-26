@@ -508,6 +508,19 @@ honest sending"):
 - *A reply from the thread pane* (both apps) is a send with its thread (`threads::reply`, a `NewMessage`), through
   the same lane. *Not moved:* starting a thread, a poll, Send Later and forwarding are direct writes with the
   person's ticket, shown after the answer, as before (ROADMAP.md, "Left open by sends as intents").
+- *From the lab run* (both apps, 2026-12-26): a start offline gave a conversation with kept messages no waiting look
+  until the account connected, as only a lane that had tried and found the server out of reach counted; now every
+  conversation with a kept message waits so before the account connects (`AccountDriver::waiting_for_server`). The
+  Mac's problem bar kept a refusal's sentence after Retry had sent the message; Retry, Discard and Take Back now tell
+  the open views `ProblemOver` with the same sentence (`failure_said`).
+- *The lab run* (vf-ann on the GNOME VM and the macOS test VM, vf-ben's API as the other side; offline by a refused
+  route on GNOME and by stopping the reverse tunnel on the Mac): on each app a message online; two messages, a reply
+  and a file offline, shown at once in order, kept across a quit and start offline, sent in order with the reply's
+  parent once back; an edit, a reaction and a deletion offline, shown at once and sent in that order once back (a
+  quit in between drops them, as D5 has it); a send refused when vf-ben made the conversation read-only, "Not sent"
+  with its words and Retry, which sent it once writable again; each app seeing the other's results; an agent's
+  `send_message` answered with the message's id (and offline, that it waits), and its `set_setting` of `callSound`
+  refused. The Mac's row clock, left unseen by stage 4a's lab, showed on the row of the conversation waiting.
 
 ## 4. Refresh
 

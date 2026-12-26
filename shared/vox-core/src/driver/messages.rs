@@ -57,10 +57,15 @@ impl AccountDriver {
     pub fn retry_send(&self, token: &str, reference_id: &str) -> bool {
         let retried = {
             let mut state = self.state();
-            let Some(id) = state.intents.send_by_reference(token, reference_id).map(|queued| queued.intent.id) else { return false };
+            let Some(queued) = state.intents.send_by_reference(token, reference_id) else { return false };
+            let (id, over) = (queued.intent.id, failure_said(queued));
             state.upload_retries.remove(reference_id);
-            state.intents.retry(id)
+            state.intents.retry(id).then_some(over)
         };
+        let retried = retried.is_some_and(|over| {
+            self.failure_over(token, over);
+            true
+        });
         if retried {
             self.lane_changed(token, Vec::new());
             self.run_messages_of(token);
@@ -88,8 +93,11 @@ impl AccountDriver {
             if !may(&outgoing) {
                 return None;
             }
-            let id = queued.intent.id;
+            let (id, over) = (queued.intent.id, failure_said(queued));
             let removed = state.intents.finish(id);
+            drop(state);
+            self.failure_over(token, over);
+            let mut state = self.state();
             state.upload_retries.remove(reference_id);
             if let Some(waiter) = removed.and_then(|queued| queued.waiter) {
                 let _ = waiter.send(Ok(Acted::default()));
@@ -136,6 +144,16 @@ impl AccountDriver {
             }
         }
         self.feed(IntentOutcome { intent: intent.id, token, what: intent.action.failure_action(), failed: Some(words), kind });
+    }
+
+    /// A failed message retried, discarded or taken back: its words leave the open view's problem bar, if they are
+    /// what it shows (`ConversationEvent::ProblemOver`).
+    fn failure_over(&self, token: &str, over: Option<String>) {
+        if let (Some(views), Some(over)) = (self.inner.views.get(), over) {
+            if views.is_open(token) {
+                views.tell_views(token, ConversationEvent::ProblemOver(over));
+            }
+        }
     }
 
     /// The conversation's lane changed with nothing from the server: on disk, and its timeline told.
@@ -475,8 +493,7 @@ impl AccountDriver {
             Posted::Refused { words, kind, error } => {
                 let waiter = self.state().intents.fail_message(intent.id, words.clone(), kind);
                 self.lane_changed(token, Vec::new());
-                let what = intent.action.failure_action();
-                let sentence = fill(tr("{failed}: {why}."), &[("failed", &what.failed()), ("why", &words)]);
+                let sentence = refused_sentence(intent, &words);
                 self.say_failure(intent, ConversationEvent::Problem(sentence.clone()), sentence, Some(kind));
                 if let Some(waiter) = waiter {
                     let _ = waiter.send(match error {
@@ -546,7 +563,7 @@ impl AccountDriver {
                 let _ = waiter.send(Ok(Acted { not_sent: Some(sending::never_confirmed()), ..Acted::default() }));
             }
             let intent = Intent { id, origin: Origin::Person(Gesture::Key), action: Action::Send { conversation: key.clone(), message: NewMessage::new(crate::timeline::OutgoingContent::Text(String::new()), None, None, None) } };
-            let sentence = fill(tr("{failed}: {why}."), &[("failed", &crate::failure::Action::SendFile.failed()), ("why", &sending::never_confirmed())]);
+            let sentence = refused_sentence(&intent, &sending::never_confirmed());
             self.say_failure(&intent, ConversationEvent::Problem(sentence.clone()), sentence, Some(Kind::Refused));
         }
     }
@@ -691,6 +708,20 @@ async fn change_request(session: &Session, intent: &Intent) -> talk_api::Result<
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// How a refused message is said: the action that failed and why, as the problem bar and the feed say it.
+fn refused_sentence(intent: &Intent, words: &str) -> String {
+    let what = intent.action.failure_action();
+    fill(tr("{failed}: {why}."), &[("failed", &what.failed()), ("why", &words)])
+}
+
+/// What a failed message's refusal said, if it failed.
+fn failure_said<W>(queued: &crate::store::intents::Queued<W>) -> Option<String> {
+    match &queued.state {
+        IntentState::Failed { words, .. } => Some(refused_sentence(&queued.intent, words)),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -1015,6 +1046,12 @@ mod tests {
         before.sign_out();
         files.save_outbox(&account.key(), "t", &kept).unwrap();
 
+        // A start before the account connects (offline): the conversation's row has the waiting look.
+        let starting = AccountDriver::new(Handle::current(), Arc::new(Quiet), Arc::new(crate::account::MemoryCredentials::default()), "test");
+        starting.keep_with(files.clone());
+        starting.restore_outboxes(&account.key());
+        assert!(starting.waiting_for_server().contains("t"));
+
         // This run, the server answering, has the one on its way already: it is found, the other goes once.
         let log = Arc::new(Mutex::new(Vec::new()));
         let posted = Arc::new(Mutex::new(vec![message(9, "on its way", Some(&on_its_way.reference_id))]));
@@ -1034,6 +1071,7 @@ mod tests {
         assert_eq!(posted.lock().unwrap().len(), 2);
         assert!(after.pending_in("t").0.is_empty(), "{:?}", after.pending_in("t").0);
         assert!(files.outboxes(&account.key()).into_iter().all(|(_, outbox)| outbox.is_empty()), "{:?}", files.outboxes(&account.key()));
+        assert!(!after.waiting_for_server().contains("t"));
         after.sign_out();
     }
 
