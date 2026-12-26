@@ -124,7 +124,8 @@ settings file: the file, its backup (`.vox-nubis-backup`) and the new text renam
 The folders around them hold the agents' keys and histories (`~/.codex/auth.json`, `~/.claude/`), which the app has
 no reason to see, so none is named. The core's list and the entitlements file are held to each other by a test
 (`shared/vox-core/tests/mcp_clients.rs`), and a release's signed entitlements are compared with the file
-(`mac/release.sh`).
+(`mac/release.sh`). Reviewed and kept by the maintainer on 2026-12-26: files only, and outside the App Store, where
+the exception is allowed; the other way, picking each agent's file once in an open panel, was judged too clumsy.
 
 ## Where it connects
 

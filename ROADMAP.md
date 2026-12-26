@@ -559,7 +559,10 @@ Remove per client are built on both apps
   thread), which it answers there through Act. To settle: a transcript is a recording in all but name, so it follows
   the recording's consent and shows to everyone in the call (a chat line "Ann's Vox Nubis is transcribing", at least);
   a local transcript's model (Whisper-class, on the device) and its cost; how an agent waits for questions (a tool
-  that waits for the next message, or MCP resources with subscriptions, which few clients support yet).
+  that waits for the next message, or MCP resources with subscriptions, which few clients support yet). **Decided
+  (the maintainer, 2026-12-26): the first step uses Talk's own live transcription only**, which Talk already shows to
+  everyone in the call, so its consent is Talk's; a transcript made on the device waits for a consent design of its
+  own.
 - **Learned from the first part:**
   - **The activity list fills with one-call agents** where a client starts a bridge for each call (the lab's
     `mcp.py` without `+`); real agents keep one. If a client turns out to do that, the page could fold an agent's
