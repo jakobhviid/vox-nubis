@@ -425,6 +425,9 @@ struct MessageCommands: Commands {
             Button(tr("Add Reaction…", comment: "A Message menu item: give the message an emoji.")) { if let either { timeline?.table?.showReactions(for: either.id) } }
                 .keyboardShortcut("t")
                 .disabled(eitherOffers?.react != true)
+            // The system's Translation panel over the focused message, with its text.
+            Button(tr("Translate", comment: "A message's menu item, as macOS names it: the system's translation of the message's text.")) { timeline?.table?.showTranslation() }
+                .disabled(message?.plain.isEmpty != false)
             Divider()
             Button(tr("Edit", comment: "A Message menu item: change the text of one's message.")) { if let message { timeline?.startEdit(message) } }
                 .disabled(offers?.edit != true)

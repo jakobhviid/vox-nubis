@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 265 | 276 |
+| Built | 265 | 277 |
 | Partly | 1 | 7 |
-| Not built | 13 | 14 |
+| Not built | 13 | 13 |
 | N/A | 36 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 10 |
 
 Of the 315 rows, 188 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-18 are **not yet** (a step brings it), 106 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
+17 are **not yet** (a step brings it), 107 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 2 gap rows make the 2 items below.
 
 ### The gaps, with a recommendation
@@ -100,7 +100,7 @@ The rows behind each are marked **gap** in the tables below.
 | Voting, results, ending a poll | Built | Built [7] | |
 | Find in Conversation | Built | Built | |
 | Look Up, Translate, Services on text | N/A | Built | on purpose |
-| Translate a whole message | N/A | Not built | not yet (step 13) |
+| Translate a whole message | N/A | Built [17] | on purpose |
 | Message hits paging in the sidebar | N/A | Built [8] | on purpose |
 
 1. Linux's "New Messages" placement: opened with unread messages the line sometimes ends 250 to 300 points above the
@@ -169,6 +169,8 @@ The rows behind each are marked **gap** in the tables below.
    an accent count inside it, as the call window's Chat button counts (a `.badge` on a toolbar item is cut off by its
    glass), and bold rows with a dot in its popover. Each pill follows its platform: GNOME's OSD pill, a glass capsule
    on the Mac.
+17. The system's Translation panel over the message (SPEC.md, "The Mac's own integration"). GNOME has no system
+   translation for an app to call.
 
 ## Chat: the composer
 

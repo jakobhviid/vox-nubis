@@ -623,7 +623,9 @@ Access, opens a context menu in groups, by meaning (`message-menu.png`):
 2. Add Reaction… (⌘T)
 3. For each file: Save to Downloads, Save "name" As… (⇧⌘S), Quick Look "name" (⌘Y), Open With (a submenu of apps, as
    Finder's, the default first), then Share… (the system's share picker at the message, with the files or the text)
-4. Copy (⌘C: the selection, else the whole text), Copy Link to Message (⌥⌘C), Open in Browser
+4. Copy (⌘C: the selection, else the whole text), Translate (the whole text, in the system's Translation panel over
+   the message, as `translationPresentation` draws it; the Message menu has it too), Copy Link to Message (⌥⌘C),
+   Open in Browser
 5. Edit (one's own), Pin for Everyone or Unpin (⌥⌘P; moderators, and both people in a one-to-one), Mark Unread from
    Here (others' messages), Remind Me (In an Hour, Tomorrow at 9:00, Next Monday at 9:00, the time in the Mac's
    own format)
@@ -631,7 +633,9 @@ Access, opens a context menu in groups, by meaning (`message-menu.png`):
 
 A message not sent yet has its own: Retry (failed), Edit (back into the composer), Copy, Discard. With text selected
 in a bubble, the system's items for text that cannot be edited follow our groups, as in Mail's menu for a message:
-Look Up, Translate, Search With, Speech, Services (no Cut, Paste, Font, Spelling or a second Share).
+Look Up, Translate “…” (the selection alone, beside our Translate of the whole message), Search With, Speech,
+Services (no Cut, Paste, Font, Spelling or a second Share). A right click on text selects the word under it, so these
+show for most right clicks on a bubble.
 
 - **Order:** Mac menus group by meaning, the way the item is seen, what is done with it, then what takes it away
   (Verso's rule). Reply is first because it is the most common act on a message in a chat, and it is "what is done
@@ -1555,7 +1559,7 @@ conversation (SPEC.md, "Archived conversations"), and the bar goes at once; the 
 |---|---|---|
 | Quick Look | **In** (with the timeline) | The Mac's viewer for every file; takes the place of Linux's picture viewer |
 | Share extension | **In** (M3's last steps) | "Share > Vox Nubis" from Finder, Safari, Photos: the way Mac users send a file or a link to a chat. The extension shows a conversation chooser and a text field, and hands the item to the app's outbox in the App Group, sending it itself through the bridge when the app is not running |
-| Translate | **In** (free) | The system's Translate on selected text in a bubble, and a Translate item for a whole message (`translationPresentation`) |
+| Translate | **In** | The system's Translate “…” on selected text in a bubble, and Translate for a whole message in its menu and the Message menu: the system's panel (`translationPresentation`) over the bubble, from a hosting view put there while it shows, as the timeline is AppKit's. The panel closes with a click outside it |
 | Writing Tools, dictation, Services on selected text | **In** (free with `NSTextView`) | The system's, nothing to build |
 | Spotlight | **In, conversations only** | Core Spotlight items for the conversations (names and pictures), so Spotlight opens one. Messages' text is not indexed: the app is a view with a cache, not a store (PRINCIPLES.md, 5). Sensitive conversations are left out, as the index is the system's, on disk (ARCHITECTURE.md, "The Mac's own integration") |
 | App Intents (Shortcuts, Spotlight actions, Siri) | **Later** (after M3's chat) | Send a Message, Start a Call, Set Status, Open Conversation, with conversations as entities. A Focus filter that sets Talk's status to Do Not Disturb while a Focus is on is the most useful of them; with more than one account, the same filter shows one account |

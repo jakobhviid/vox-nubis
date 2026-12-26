@@ -555,7 +555,7 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### What the Mac adds (M3 step 13)
 
-- (Mac) The share extension, Translate; later
+- (Mac) The share extension; later
   App Intents with the Focus filter, and widgets. The share extension has no target or entitlements of its own
   in `mac/project.yml` yet; README.md does not name it until it ships.
 - (Mac) **No Apple Help Book:** Keyboard Shortcuts is a window. Recommended: keep the window until a help book is

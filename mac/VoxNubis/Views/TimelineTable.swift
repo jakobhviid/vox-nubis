@@ -887,6 +887,11 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         fileGroup.append(shareItem(message, files: files))
         var copyGroup: [NSMenuItem] = []
         copyGroup.append(Self.item(tr("Copy", comment: "A message's menu item: copies its text."), key: "c") { Self.copy(selection?.isEmpty == false ? selection! : message.plain) })
+        // The whole message's text, beside the system's own Translate “…” for a selection, among its items below (a
+        // right click on text selects the word under it).
+        if !message.plain.isEmpty {
+            copyGroup.append(Self.item(tr("Translate", comment: "A message's menu item, as macOS names it: the system's translation of the message's text.")) { [weak self] in self?.showTranslation(for: message.id) })
+        }
         if let link = model.messageLink(message.id) {
             copyGroup.append(Self.item(tr("Copy Link to Message", comment: "An Edit menu item: copies the focused message's link."), key: "c", [.command, .option]) { Self.copy(link) })
             copyGroup.append(Self.item(tr("Open in Browser", comment: "A message's menu item: opens the message in Talk's web app.")) { if let url = URL(string: link) { NSWorkspace.shared.open(url) } })
@@ -1007,6 +1012,30 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         model.reactingTo = id
         popover.show(relativeTo: bubbleAnchor(row: index, own: model.rows[index].content.messageAndFiles?.0.own ?? false),
                      of: table, preferredEdge: .minY)
+    }
+
+    // MARK: Translate
+
+    private var translationAnchor: NSView?
+
+    /// Translate (the message's menu, the Message menu): the system's Translation panel over the message, as
+    /// `translationPresentation` draws it, with the message's text, offering to copy the translation. The panel is
+    /// SwiftUI's, so a small hosting view sits over the bubble as its anchor while it shows. With no message given, the
+    /// focused one.
+    func showTranslation(for id: Int64? = nil) {
+        guard let id = id ?? model.focused?.message.id,
+              let index = model.rows.firstIndex(where: { $0.content.holds(id) }),
+              let message = model.rows[index].content.messageAndFiles?.0, !message.plain.isEmpty else { return }
+        translationAnchor?.removeFromSuperview()
+        if !table.rows(in: table.visibleRect).contains(index) { scrollTo(message: id) }
+        let anchor = TranslationAnchorView(rootView: TranslationAnchor(text: message.plain) { [weak self] in
+            self?.translationAnchor?.removeFromSuperview()
+            self?.translationAnchor = nil
+        })
+        anchor.frame = bubbleAnchor(row: index, own: message.own)
+        table.addSubview(anchor)
+        translationAnchor = anchor
+        Log.app.info("translate: the system's panel over a message")
     }
 
     // MARK: Files and the focused message

@@ -1248,6 +1248,10 @@ as the new version on its own (`vox_core::update_restart`; ARCHITECTURE.md, "Res
   unmarked), breakout rooms and Talk's changelog. A conversation left, deleted or gone from the list leaves the index a
   few seconds after the list knows; signing out, by the person or by the server, empties it. A result whose
   conversation is no longer the signed-in account's is removed when it is opened.
+- **Translate,** in a message's menu and the Message menu, shows the system's Translation panel over the message with
+  its whole text, the language detected and the translation in the Mac's language, and Copy Translation. The system
+  asks once whether the text may go to Apple, unless it translates on the Mac (System Settings, Translation
+  Languages). Text selected in a bubble has the system's own Translate for the selection.
 
 ### Statuses
 
