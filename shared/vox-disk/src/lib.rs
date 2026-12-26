@@ -33,7 +33,7 @@ pub const STATE_VERSION: i64 = STATE_STEPS.len() as i64;
 pub const STATE_STEPS: [&str; 1] = [STATE_SCHEMA];
 
 /// The cache file's version: a cache of another is dropped and made again.
-pub const CACHE_VERSION: i64 = 1;
+pub const CACHE_VERSION: i64 = 2;
 
 /// The state file's tables, version 1: each a conversation's (or a name's) rows by number, as the store keeps them.
 const STATE_SCHEMA: &str = "
@@ -55,6 +55,7 @@ CREATE TABLE conversations (token TEXT NOT NULL, item INTEGER NOT NULL, row TEXT
 CREATE TABLE messages (token TEXT NOT NULL, item INTEGER NOT NULL, row TEXT NOT NULL, words TEXT, PRIMARY KEY (token, item));
 CREATE TABLE runs (token TEXT NOT NULL, item INTEGER NOT NULL, row TEXT NOT NULL, PRIMARY KEY (token, item));
 CREATE TABLE threads (token TEXT NOT NULL, item INTEGER NOT NULL, row TEXT NOT NULL, PRIMARY KEY (token, item));
+CREATE TABLE participants (token TEXT NOT NULL, item INTEGER NOT NULL, row TEXT NOT NULL, PRIMARY KEY (token, item));
 CREATE TABLE reading_places (token TEXT NOT NULL, item INTEGER NOT NULL, row TEXT NOT NULL, PRIMARY KEY (token, item));
 CREATE TABLE timelines (token TEXT PRIMARY KEY, opened INTEGER NOT NULL);
 CREATE VIRTUAL TABLE message_text USING fts5(words, tokenize = 'unicode61 remove_diacritics 2');
@@ -295,6 +296,7 @@ fn write_one(transaction: &rusqlite::Transaction<'_>, write: &Write) -> rusqlite
         Write::Unlisted { token } => {
             transaction.execute("DELETE FROM cache.conversations WHERE token = ?1", [token])?;
             transaction.execute("DELETE FROM cache.threads WHERE token = ?1", [token])?;
+            transaction.execute("DELETE FROM cache.participants WHERE token = ?1", [token])?;
         }
     }
     Ok(())

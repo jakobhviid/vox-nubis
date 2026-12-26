@@ -1318,12 +1318,28 @@ impl AccountDriver {
     /// while a view shows the conversation. They are drawn from [`AccountDriver::open_view`] (`people`), and every view
     /// hears when they change (`ConversationEvent::Changed`).
     pub fn want_participants(&self, token: &str, bans: bool) {
-        let fetch = {
+        let (fetch, read, account) = {
             let mut state = self.state();
             let state = &mut *state;
             let newest = state.list.get(token).and_then(|conversation| conversation.last_message.as_ref()).map_or(0, |message| message.id);
-            state.session.is_some() && state.participants.want(token, bans, newest, Instant::now())
+            let fetch = state.participants.want(token, bans, newest, Instant::now());
+            (fetch, state.participants.read_cache(token), Self::account_now(state))
         };
+        // What the disk kept shows until the server answers, and at a start without it.
+        if let (true, Some(files), Some(account)) = (read, self.files(), account) {
+            let (driver, token) = (self.clone(), token.to_string());
+            self.spawn(async move {
+                let read = tokio::task::spawn_blocking({
+                    let token = token.clone();
+                    move || files.cached_participants(&account, &token)
+                })
+                .await;
+                let Ok(people) = read else { return };
+                if driver.state().participants.cached(&token, people) {
+                    driver.follow_open_views();
+                }
+            });
+        }
         if fetch {
             self.fetch_participants(token);
         }
@@ -1355,6 +1371,7 @@ impl AccountDriver {
             (client, state.participants.bans_wanted(token))
         };
         let (driver, signin, token) = (self.clone(), self.signin(), token.to_string());
+        let kept = self.files().zip(Self::account_now(&self.state()));
         self.spawn(async move {
             let answer = match client.participants(&token, true).await {
                 Ok(people) => {
@@ -1368,6 +1385,16 @@ impl AccountDriver {
             };
             if !driver.current(signin) {
                 return;
+            }
+            // Kept for the next start; the bans are asked for again.
+            if let (Ok((people, _)), Some((files, account))) = (&answer, kept) {
+                let (token, people) = (token.clone(), people.clone());
+                // Not waited for: the answer shows meanwhile.
+                drop(tokio::task::spawn_blocking(move || {
+                    if let Err(error) = files.keep_participants(&account, &token, &people) {
+                        log::warn!("the participants were not kept: {error}");
+                    }
+                }));
             }
             let (changed, again) = driver.state().participants.fetched(&token, answer, Instant::now());
             if again {
@@ -3853,6 +3880,39 @@ mod tests {
         tokens.sort();
         assert_eq!(tokens, ["design", "lunch"]);
         assert_eq!(driver.banner(), Some(Banner::Unreachable), "the banner says the server cannot be reached");
+        driver.sign_out();
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
+    async fn a_start_without_the_server_shows_the_participants_as_last_kept() {
+        let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
+        let credentials = Arc::new(MemoryCredentials::default());
+        let driver = AccountDriver::new(Handle::current(), recorder.clone(), credentials.clone(), "test");
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = format!("http://{}/", listener.local_addr().unwrap());
+        drop(listener);
+        let account = Account { server, login_name: "alice".into(), user_id: "alice".into(), display_name: "Alice".into(), trusted_certificates: Vec::new() };
+        credentials.save(&account.key(), &Credentials { login_name: "alice".into(), app_password: "not-a-real-one".into() }).await.unwrap();
+        let (root, files) = files_with_disk(&account);
+        let person = |id: i64, name: &str| -> talk_api::participants::Participant {
+            serde_json::from_value(serde_json::json!({ "attendeeId": id, "actorType": "users", "actorId": name, "displayName": name, "participantType": 3 })).unwrap()
+        };
+        files.keep_list(&account.key(), &[call_conversation("design", false, None)], &[]).unwrap();
+        files.keep_participants(&account.key(), "design", &[person(1, "alice"), person(2, "ben")]).unwrap();
+        driver.keep_with(files);
+        driver.start(account);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while driver.state().pending.is_none() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        driver.want_participants("design", false);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while driver.participants("design").and_then(|people| people.known).is_none() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let known = driver.participants("design").and_then(|people| people.known).expect("the participants as last kept");
+        assert_eq!(known.people.iter().map(|person| person.name()).collect::<Vec<_>>(), ["alice", "ben"]);
         driver.sign_out();
         let _ = std::fs::remove_dir_all(root);
     }

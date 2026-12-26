@@ -126,9 +126,6 @@ s list poll stays with Client Push too.
 - **Left open by stage 4a** (`docs/store.md`, 11, stage 4a's "As built"):
   - *Offline (D5):* only messages wait across a restart (the outbox); a state intent made during a start without the
     server fails as signed out.
-  - *The participants are kept for the run only* (`store::participants`): an open conversation's are fetched again
-    after a restart, and a start without the server shows the header's count and the People page empty until it
-    answers.
   - *A change in the Mac's inspector shows from its answer,* not at once as an intent: the conversation's own
     settings (name, description, the moderators' switches) are direct writes with the answer put into the store,
     as on Linux.

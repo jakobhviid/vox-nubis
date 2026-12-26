@@ -278,7 +278,7 @@ impl PermissionMethod {
 }
 
 /// One attendee of a conversation.
-#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Participant {
     pub attendee_id: i64,

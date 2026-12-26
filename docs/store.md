@@ -1501,6 +1501,12 @@ user, as the analysis did.
     start in it is checked before it rings, and its end stops the ring and tells a missed call, without waiting for
     the next list. Nothing before the first list, which rings nothing. Test:
     `a_conversation_fetched_alone_runs_the_lists_rules`.
+  - *Participants are kept across a restart* (left open by stage 4a): each answer replaces the conversation's rows in
+    the cache's `participants` table (bans are not kept), and a view that wants them before any answer this run is
+    drawn from what was kept (`OpenParticipants::cached`), the server's answer replacing it. The cache's version is
+    2 for the table, so a cache of version 1 is dropped and made again once, as any cache of another version is. Tests:
+    `what_the_disk_kept_shows_until_the_server_answers`,
+    `a_start_without_the_server_shows_the_participants_as_last_kept`.
   - *Left:* see ROADMAP.md, "Left open by the threads stage".
 
 After the store, in ROADMAP.md's order: MCP's Read and Act on the intents (section 10), then more than one account

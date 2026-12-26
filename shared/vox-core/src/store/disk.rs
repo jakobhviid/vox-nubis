@@ -47,6 +47,8 @@ pub enum Table {
     /// The stretches of ids the cached messages hold whole.
     Runs,
     Threads,
+    /// The participants of a conversation as last fetched, by attendee (`store::participants`).
+    Participants,
     ReadingPlaces,
 }
 
@@ -56,12 +58,12 @@ impl Table {
             Table::Meta | Table::Intents | Table::Drafts | Table::ThreadSeen | Table::ScheduledHere | Table::CallLayouts | Table::ManualOrder | Table::AgentLog => {
                 Shelf::Survives
             }
-            Table::Conversations | Table::Messages | Table::Runs | Table::Threads | Table::ReadingPlaces => Shelf::MayGo,
+            Table::Conversations | Table::Messages | Table::Runs | Table::Threads | Table::Participants | Table::ReadingPlaces => Shelf::MayGo,
         }
     }
 
     /// Every table, for a disk that makes them.
-    pub const ALL: [Table; 13] = [
+    pub const ALL: [Table; 14] = [
         Table::Meta,
         Table::Intents,
         Table::Drafts,
@@ -74,6 +76,7 @@ impl Table {
         Table::Messages,
         Table::Runs,
         Table::Threads,
+        Table::Participants,
         Table::ReadingPlaces,
     ];
 
@@ -92,6 +95,7 @@ impl Table {
             Table::Messages => "messages",
             Table::Runs => "runs",
             Table::Threads => "threads",
+            Table::Participants => "participants",
             Table::ReadingPlaces => "reading_places",
         }
     }
@@ -136,7 +140,7 @@ pub enum Write {
     Timeline { token: String, runs: Vec<Row>, messages: Vec<CachedMessage>, opened: i64 },
     /// A conversation as listed, and whether it is sensitive: its messages are then out of the search.
     Listed { row: Row, sensitive: bool },
-    /// A conversation gone from the list, with its threads.
+    /// A conversation gone from the list, with its threads and participants.
     Unlisted { token: String },
 }
 
@@ -283,6 +287,7 @@ impl Disk for MemoryDisk {
                 Write::Unlisted { token } => {
                     Self::remove_conversation(kept, Table::Conversations, token);
                     Self::remove_conversation(kept, Table::Threads, token);
+                    Self::remove_conversation(kept, Table::Participants, token);
                     kept.sensitive.remove(token);
                 }
             }

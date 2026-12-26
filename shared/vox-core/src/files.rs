@@ -603,6 +603,30 @@ impl AccountFiles {
         Self::write(disk, &key, &batch)
     }
 
+    /// A conversation's participants as last fetched (`store::participants`, the `participants` table), for its header
+    /// and People page before the server answers: nothing in a run kept to the files.
+    pub fn cached_participants(&self, account: &str, token: &str) -> Vec<talk_api::participants::Participant> {
+        let Some((disk, key)) = self.disk(account) else { return Vec::new() };
+        match disk.rows_of(&key, Table::Participants, token) {
+            Ok(rows) => rows.into_iter().filter_map(|row| serde_json::from_str(&row.row).ok()).collect(),
+            Err(error) => {
+                log::warn!("the participants were not read: {error}");
+                Vec::new()
+            }
+        }
+    }
+
+    /// Keeps a conversation's participants as fetched, replacing what was kept of it, only while the account is kept:
+    /// nothing in a run kept to the files.
+    pub fn keep_participants(&self, account: &str, token: &str, people: &[talk_api::participants::Participant]) -> std::io::Result<()> {
+        if !self.keeps(account) {
+            return Ok(());
+        }
+        let Some((disk, key)) = self.disk(account) else { return Ok(()) };
+        let rows = people.iter().map(|person| Row::new(token, person.attendee_id, serde_json::to_string(person).expect("serialisable"))).collect();
+        Self::write(disk, &key, &[Write::Conversation { table: Table::Participants, token: token.to_string(), rows }])
+    }
+
     /// The cached messages holding every word of `text` (`palette::messages::query_words`), newest first, by
     /// conversation: never a sensitive conversation's. Nothing in a run kept to the files.
     pub fn search_cached(&self, account: &str, text: &str, limit: usize) -> Vec<(String, Message)> {

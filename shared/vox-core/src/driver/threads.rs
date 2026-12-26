@@ -100,7 +100,7 @@ impl AccountDriver {
     }
 
     /// The account the driver runs for, signed in or connecting: whose files the disk reads.
-    fn account_now(state: &State) -> Option<String> {
+    pub(super) fn account_now(state: &State) -> Option<String> {
         state.session.as_ref().map(|session| session.account.key()).or_else(|| state.pending.as_ref().map(|(account, _)| account.key()))
     }
 

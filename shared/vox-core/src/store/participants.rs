@@ -10,8 +10,12 @@
 //! while another is on its way is made once that one is answered, and the earlier answer is not shown, so one asked
 //! for before a change and answered after it does not undo it.
 //!
+//! **Kept on disk** (the cache's `participants` table): each answer replaces what was kept, and a view that wants them
+//! before any answer this run is drawn from what was kept ([`OpenParticipants::cached`]), so a start without the
+//! server shows the header's count and the People page as last fetched; the server's answer replaces it.
+//!
 //! The store keeps no participants for a conversation no view shows: they are dropped as the last view closes, and
-//! fetched again when one wants them.
+//! fetched again when one wants them (read from the disk first).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -78,6 +82,8 @@ struct Held {
     asking: bool,
     /// Another was wanted while it was: its answer is not shown, and one more is made.
     again: bool,
+    /// What the disk kept was asked for.
+    cache_read: bool,
     /// The newest membership notice followed (or the conversation's newest message as a view first wanted them).
     seen: i64,
 }
@@ -135,6 +141,25 @@ impl OpenParticipants {
             }
             None => false,
         }
+    }
+
+    /// Whether what the disk kept of `token` is to be read now: a view wants its participants, and it was not read
+    /// yet. Asked once per view's want; true once.
+    pub fn read_cache(&mut self, token: &str) -> bool {
+        let Some(held) = self.by_token.get_mut(token) else { return false };
+        !std::mem::replace(&mut held.cache_read, true)
+    }
+
+    /// What the disk kept of `token`'s participants: shown where the server has not answered yet. Returns whether what
+    /// views draw changed.
+    pub fn cached(&mut self, token: &str, people: Vec<Participant>) -> bool {
+        let Some(held) = self.by_token.get_mut(token) else { return false };
+        if held.known.is_some() || people.is_empty() {
+            return false;
+        }
+        let summary = crate::participants::summary(&people);
+        held.known = Some(Arc::new(Participants { people, bans: None, summary }));
+        true
     }
 
     /// Whether a fetch of `token` asks for the bans too.
@@ -224,6 +249,22 @@ mod tests {
         assert!(open.want("t", false, 10, start + Duration::from_secs(61) + FRESH), "stale");
         open.retain(&[]);
         assert_eq!(open.view("t"), None, "no view shows it: forgotten");
+    }
+
+    #[test]
+    fn what_the_disk_kept_shows_until_the_server_answers() {
+        let start = Instant::now();
+        let mut open = OpenParticipants::default();
+        assert!(!open.read_cache("t"), "no view wants them");
+        assert!(open.want("t", false, 10, start));
+        assert!(open.read_cache("t"), "read once");
+        assert!(!open.read_cache("t"));
+        assert!(open.cached("t", vec![participant(1, "ann", 3)]));
+        assert_eq!(open.view("t").unwrap().known.unwrap().people.len(), 1);
+        open.fetched("t", Ok((vec![participant(1, "ann", 3), participant(2, "ben", 2)], None)), start);
+        // A read that comes after the server's answer does not undo it.
+        assert!(!open.cached("t", vec![participant(1, "ann", 3)]));
+        assert_eq!(open.view("t").unwrap().known.unwrap().people.len(), 2);
     }
 
     #[test]
