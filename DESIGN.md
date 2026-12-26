@@ -1107,7 +1107,9 @@ says it is `Passive`, which GNOME's AppIndicator extension hides at once.
     ("An AI agent you run on this computer, Claude Code for one, can read your conversations through MCP: their
     messages, threads, participants and shared files, without marking anything read. Sensitive conversations stay
     hidden from it."), alone while off. On, four groups follow: Allow, with Allow Using the Window (off; what it
-    lets an agent do on its line); Agents on This Computer ("Vox Nubis adds itself to an agent's own settings, or
+    lets an agent do on its line) and Allow Acting for You (off; "Send messages, each shown to you first to send or
+    cancel; react, mark conversations read or unread, set your status and change some settings. Words in others'
+    messages can steer an agent that reads them, even into sending what it read elsewhere."); Agents on This Computer ("Vox Nubis adds itself to an agent's own settings, or
     takes itself out, and changes nothing else there. A copy of the file is kept beside it first. An agent reads its
     settings when it starts."), a row per agent found, its name over Not added, Added or "Added with an old path:
     <command>" (or why its file cannot be read), its file in the tooltip, with Add, Remove, or Update and Remove as
@@ -1119,10 +1121,16 @@ says it is `Passive`, which GNOME's AppIndicator extension hides at once.
     monospace in a property row with a flat Copy button (a toast, "Command copied"); and Activity ("What each agent
     did since Vox Nubis started, the newest first. Kept only until it quits."), Connected Now (None, or "{count}
     agent(s)"), then an expander row per agent, its name and "Connected since 14:05 · 3 calls" or "Came at 14:05, left
-    · 3 calls", opening to its calls, each the tool's name over its time, Failed or Refused at the end where it was.
-    An expander stays open as new calls come. Reading comes with the main switch, so it has no switch of its own, and
-    Act's is not shown until it does something: only switches that do something are (SPEC.md, "Vox Nubis for AI
-    agents").
+    · 3 calls", opening to its calls, each the tool's name over its time, Failed, Refused or Declined at the end where
+    it was. An expander stays open as new calls come. Reading comes with the main switch, so it has no switch of its
+    own: only switches that do something are (SPEC.md, "Vox Nubis for AI agents").
+  - **An agent's message, asked first:** an `AdwAlertDialog` over the main window, which is shown first where it was
+    closed: the heading "Claude Code wants to send to Design review" (the agent's client name, the conversation's), the
+    body where in it ("In the thread Budget", or "A reply to Ben: " and the first words of Ben's message) over the whole
+    text, and Cancel and Send (suggested). Cancel is the default and the close response, so Return and Escape both
+    cancel: the dialog comes unasked, perhaps mid-sentence in the composer. It closes itself after 50 seconds. A status
+    message is asked the same way: "Claude Code wants to set your status message", the words, Cancel and Set Status
+    Message.
 
   A page with nothing to show is left out of the sidebar (Privacy always has Forget). It opens on Account with the focus on
   Account in the sidebar, never on Sign Out; Escape closes it, and asked for again while open, it comes to the front.

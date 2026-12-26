@@ -1,8 +1,8 @@
 //! Preferences, AI Agents (DESIGN.md, "Sign-in and preferences"; `crate::mcp`): whether AI agents the person runs on
-//! this computer may use Vox Nubis, off by default; once on, what they may do (Allow Using the Window, off by
-//! default), the agents on this computer with Add and Remove for each (`vox_core::mcp::clients`), how to connect one by
-//! hand, and what each agent did in this run. Read and Act, the groups still to come, are not
-//! shown until they are built: GNOME's guidelines leave out what cannot be used.
+//! this computer may use Vox Nubis, off by default; once on, what they may do (Allow Using the Window and Allow Acting
+//! for You, each off by default), the agents on this computer with Add and Remove for each
+//! (`vox_core::mcp::clients`), how to connect one by hand, and what each agent did in this run. Reading has no switch
+//! of its own: it comes with the main one, and a switch that only repeated it would do nothing (GNOME's guidelines).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -59,6 +59,25 @@ pub fn page(window: &Rc<Window>) -> adw::PreferencesPage {
         }
     ));
     allow.add(&interface);
+    let act = searchable(
+        adw::SwitchRow::builder()
+            // Translators: the line under Allow Acting for You in Preferences, AI Agents. It says what an AI agent may
+            // then do, and the risk: words in other people's messages can steer an agent that reads them.
+            .subtitle(tr("Send messages, each shown to you first to send or cancel; react, mark conversations read or unread, set your status and change some settings. Words in others' messages can steer an agent that reads them, even into sending what it read elsewhere."))
+            .active(settings.ai_agents_act)
+            .build(),
+        SettingId::AiAgentsAct,
+    );
+    act.connect_active_notify(glib::clone!(
+        #[weak]
+        window,
+        move |row| {
+            let mut settings = window.store.settings();
+            settings.ai_agents_act = row.is_active();
+            let _ = window.store.save_settings(&settings);
+        }
+    ));
+    allow.add(&act);
     page.add(&allow);
 
     let connect = adw::PreferencesGroup::builder()

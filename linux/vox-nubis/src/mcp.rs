@@ -3,7 +3,8 @@
 //! the window's process serves it on a socket of its own, only the user's: `$XDG_RUNTIME_DIR/vox-nubis/mcp.sock`, or
 //! in the Flatpak the app's own runtime folder, which every process of its sandbox shares. `vox-nubis --mcp` is the
 //! stdio server an agent starts: it passes each line between the agent and that socket ([`pump`]). The tools act on
-//! the window as the person would.
+//! the window as the person would. Act's (`vox_core::mcp::act`) are the core's from the account's driver; a message an
+//! agent asks to send is put to the person in a dialog over the main window first ([`confirm`]).
 //!
 //! Vox Nubis's own lines go through the `log` facade, which keeps them for `get_log` and writes them to the standard
 //! error ([`install_log`]). While AI agents are on, what else reaches the standard error is kept too
@@ -20,7 +21,8 @@ use std::time::{Duration, Instant};
 use adw::prelude::*;
 use gtk::{gio, glib};
 use serde_json::{json, Value};
-use vox_core::mcp::{self, views, Allowed, Connection, Handled, Request};
+use vox_core::i18n::tr;
+use vox_core::mcp::{self, act, views, Allowed, Connection, Handled, Request};
 use vox_core::product;
 use vox_linux::store::Store;
 
@@ -264,6 +266,22 @@ async fn run(request: &Request, tool: &str, arguments: &Value) -> String {
         let read = tasks::runtime().spawn(async move { mcp::read::answer(&reading, &tool, &arguments, &driver, open.as_deref()).await });
         return read.await.unwrap_or_else(|_| request.text("Reading failed inside Vox Nubis.", true));
     }
+    if mcp::is_act(tool) {
+        // Act's are the core's too, as intents of the agent's; a message waits for the person's answer here.
+        let driver = window.driver.clone();
+        let (acting, tool, arguments) = (request.clone(), tool.to_owned(), arguments.clone());
+        let prepared = tasks::runtime().spawn(async move { act::prepare(&acting, &tool, &arguments, &driver).await }).await;
+        return match prepared {
+            Ok(act::Prepared::Answered(line)) => line,
+            Ok(act::Prepared::Confirm(asked)) => {
+                let answer = confirm(&window, &asked).await;
+                let id = asked.id;
+                let line = tasks::runtime().spawn(async move { act::answered(id, answer).await }).await.ok().flatten();
+                line.unwrap_or_else(|| request.text("The message no longer waited for the person: nothing was sent.", true))
+            }
+            Err(_) => request.text("Acting failed inside Vox Nubis.", true),
+        };
+    }
     match tool {
         "get_state" => {
             // Right after a start, the account's first state rather than "signed out" while it loads.
@@ -306,6 +324,21 @@ async fn run(request: &Request, tool: &str, arguments: &Value) -> String {
             request.text(&format!("Preferences shows {page}."), false)
         }
         "get_settings" => request.data(&views::settings(&window.store.settings()), false),
+        "set_setting" => match act::set_setting(arguments, &window.store.settings(), vox_core::settings_rows::Platform::Linux) {
+            Ok((changed, words)) => {
+                if window.store.save_settings(&changed).is_err() {
+                    return request.text("The settings could not be kept.", true);
+                }
+                let key = arguments.get("key").and_then(Value::as_str).unwrap_or_default();
+                // Each is read where it is used; the Archived badge is drawn again, and an open Preferences follows.
+                if key == "archivedBadgeAll" {
+                    window.render_list();
+                }
+                crate::preferences::follow_agent(key, &changed);
+                request.text(&words, false)
+            }
+            Err(refusal) => request.text(&refusal, true),
+        },
         "get_log" => {
             let lines = arguments.get("lines").and_then(Value::as_u64).unwrap_or(100) as usize;
             request.text(&mcp::log::text(&mcp::log::kept(), lines, &views::sensitive_tokens(&window.driver.list())), false)
@@ -313,6 +346,47 @@ async fn run(request: &Request, tool: &str, arguments: &Value) -> String {
         "screenshot" => screenshot(request, &window, arguments.get("window").and_then(Value::as_str).unwrap_or("main")).await,
         other => request.text(&format!("Vox Nubis on Linux has no tool {other}."), true),
     }
+}
+
+/// Asks the person before an agent's message (or status message) goes (`act::Confirmation`), in a dialog over the
+/// main window, shown first where it was closed: the agent's name and where it goes in the heading, the whole text,
+/// Cancel and Send. Cancel is the default, for Return and Escape alike: the dialog comes unasked, perhaps while the
+/// person is typing, and a Return meant for the composer must not send the agent's words. After the wait it closes
+/// itself, as not answered.
+async fn confirm(window: &Rc<Window>, asked: &act::Confirmation) -> act::Answer {
+    window.window.present();
+    let dialog = adw::AlertDialog::builder().heading(asked.heading.as_str()).body(asked.body.as_str()).build();
+    // Translators: the button that keeps an AI agent's message from being sent, in the dialog that asks first.
+    dialog.add_response("cancel", tr("Cancel"));
+    dialog.add_response("confirm", &asked.confirm);
+    dialog.set_response_appearance("confirm", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    let (sender, receiver) = async_channel::bounded(1);
+    let timer: Rc<std::cell::Cell<Option<glib::SourceId>>> = Rc::default();
+    let waited = sender.clone();
+    let fired = timer.clone();
+    timer.set(Some(glib::timeout_add_local_once(
+        asked.wait,
+        glib::clone!(
+            #[weak]
+            dialog,
+            move || {
+                fired.take();
+                let _ = waited.try_send(act::Answer::NoAnswer);
+                dialog.force_close();
+            }
+        ),
+    )));
+    dialog.connect_response(None, move |_, response| {
+        let _ = sender.try_send(if response == "confirm" { act::Answer::Confirmed } else { act::Answer::Declined });
+    });
+    dialog.present(Some(&window.window));
+    let answer = receiver.recv().await.unwrap_or(act::Answer::NoAnswer);
+    if let Some(timer) = timer.take() {
+        timer.remove();
+    }
+    answer
 }
 
 /// What the window shows, for `get_state`.

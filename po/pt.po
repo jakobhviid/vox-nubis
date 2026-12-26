@@ -23,7 +23,7 @@ msgstr ""
 
 #. why the app asks the system to run with no window open; the system shows it in its question (in a Flatpak).
 #: linux/vox-linux/src/autostart.rs:109
-#: linux/vox-nubis/src/preferences.rs:366
+#: linux/vox-nubis/src/preferences.rs:396
 msgid "Keep notifications and calls coming when the window is closed"
 msgstr ""
 
@@ -129,34 +129,39 @@ msgstr ""
 msgid "Open conversations and Preferences, see the list as the sidebar shows it, take pictures of Vox Nubis's windows and read its log"
 msgstr ""
 
+#. the line under Allow Acting for You in Preferences, AI Agents. It says what an AI agent may then do, and the risk: words in other people's messages can steer an agent that reads them.
+#: linux/vox-nubis/src/agents_page.rs:66
+msgid "Send messages, each shown to you first to send or cancel; react, mark conversations read or unread, set your status and change some settings. Words in others' messages can steer an agent that reads them, even into sending what it read elsewhere."
+msgstr ""
+
 #. a heading in Preferences, AI Agents, over the commands that connect an AI agent to Vox Nubis.
 #. A heading in Settings, AI Agents, over the command that connects an AI agent to Vox Nubis.
-#: linux/vox-nubis/src/agents_page.rs:66
+#: linux/vox-nubis/src/agents_page.rs:85
 #: mac/VoxNubis/Views/SettingsAgents.swift:54
 msgid "Connect an Agent"
 msgstr ""
 
 #. under Connect an Agent in Preferences, AI Agents. MCP is the Model Context Protocol, by which AI agents use apps: keep the name.
-#: linux/vox-nubis/src/agents_page.rs:69
+#: linux/vox-nubis/src/agents_page.rs:88
 msgid "An agent starts Vox Nubis's MCP server with this command, which reaches Vox Nubis while AI agents are on."
 msgstr ""
 
 #. a row in Preferences, AI Agents, over the command that adds Vox Nubis to the AI agent Claude Code: the agent's name, kept as it is.
 #. A row in Settings, AI Agents, over the command that adds Vox Nubis to the AI agent Claude Code: its name, kept as it is.
-#: linux/vox-nubis/src/agents_page.rs:77
+#: linux/vox-nubis/src/agents_page.rs:96
 #: mac/VoxNubis/Views/SettingsAgents.swift:47
 msgid "Claude Code"
 msgstr ""
 
 #. a row in Preferences, AI Agents, over the command any other AI agent that speaks MCP (the Model Context Protocol) starts.
-#: linux/vox-nubis/src/agents_page.rs:80
+#: linux/vox-nubis/src/agents_page.rs:99
 msgid "Any MCP Client"
 msgstr ""
 
 #. the tooltip of a button that copies a command to the clipboard, in Preferences, AI Agents.
 #. A button that copies the command beside it, in Settings, AI Agents.
 #. A message's menu item: copies its text.
-#: linux/vox-nubis/src/agents_page.rs:84
+#: linux/vox-nubis/src/agents_page.rs:103
 #: mac/VoxNubis/Views/SettingsAgents.swift:41
 #: mac/VoxNubis/Views/TimelineRows.swift:1092
 #: mac/VoxNubis/Views/TimelineTable.swift:774
@@ -165,28 +170,28 @@ msgid "Copy"
 msgstr ""
 
 #. a brief message once a command was copied, in Preferences, AI Agents.
-#: linux/vox-nubis/src/agents_page.rs:91
-#: linux/vox-nubis/src/agents_page.rs:378
+#: linux/vox-nubis/src/agents_page.rs:110
+#: linux/vox-nubis/src/agents_page.rs:397
 msgid "Command copied"
 msgstr ""
 
 #. a heading in Preferences, AI Agents, over the list of what each AI agent did.
 #. A heading in Settings, AI Agents, over the list of what each AI agent did.
-#: linux/vox-nubis/src/agents_page.rs:104
+#: linux/vox-nubis/src/agents_page.rs:123
 #: mac/VoxNubis/Views/SettingsAgents.swift:171
 msgid "Activity"
 msgstr ""
 
 #. under Activity in Preferences, AI Agents.
 #. Settings, AI Agents, under the list of what each AI agent did.
-#: linux/vox-nubis/src/agents_page.rs:106
+#: linux/vox-nubis/src/agents_page.rs:125
 #: mac/VoxNubis/Views/SettingsAgents.swift:173
 msgid "What each agent did since Vox Nubis started, the newest first. Kept only until it quits."
 msgstr ""
 
 #. a row in Preferences, AI Agents, saying how many AI agents are connected to Vox Nubis now.
 #. A row in Settings, AI Agents: how many AI agents are connected to Vox Nubis now.
-#: linux/vox-nubis/src/agents_page.rs:161
+#: linux/vox-nubis/src/agents_page.rs:180
 #: mac/VoxNubis/Views/SettingsAgents.swift:144
 msgid "Connected Now"
 msgstr ""
@@ -194,7 +199,7 @@ msgstr ""
 #. under Connected Now in Preferences, AI Agents: no AI agent is connected.
 #. Settings, Accounts: the status message row while there is none.
 #. Under Connected Now in Settings, AI Agents: no AI agent is connected.
-#: linux/vox-nubis/src/agents_page.rs:164
+#: linux/vox-nubis/src/agents_page.rs:183
 #: mac/VoxNubis/Views/SettingsAccounts.swift:139
 #: mac/VoxNubis/Views/SettingsAgents.swift:146
 msgid "None"
@@ -202,7 +207,7 @@ msgstr ""
 
 #. under Connected Now in Preferences, AI Agents: how many AI agents are connected. {count} is the number.
 #. Under Connected Now in Settings, AI Agents: how many AI agents are connected.
-#: linux/vox-nubis/src/agents_page.rs:167
+#: linux/vox-nubis/src/agents_page.rs:186
 #: mac/VoxNubis/Views/SettingsAgents.swift:147
 msgid "{count} agent"
 msgid_plural "{count} agents"
@@ -211,21 +216,21 @@ msgstr[1] ""
 
 #. in Preferences, AI Agents, under Activity, while no AI agent has connected since Vox Nubis started.
 #. Settings, AI Agents, under Activity, while no AI agent has connected since Vox Nubis started.
-#: linux/vox-nubis/src/agents_page.rs:174
+#: linux/vox-nubis/src/agents_page.rs:193
 #: mac/VoxNubis/Views/SettingsAgents.swift:150
 msgid "No agent has used Vox Nubis yet"
 msgstr ""
 
 #. in Preferences, AI Agents, an AI agent that has not said its name.
 #. Settings, AI Agents: an AI agent that has not said its name.
-#: linux/vox-nubis/src/agents_page.rs:181
+#: linux/vox-nubis/src/agents_page.rs:200
 #: mac/VoxNubis/Views/SettingsAgents.swift:165
 msgid "Unnamed Agent"
 msgstr ""
 
 #. in Preferences, AI Agents, how many tools an AI agent called. {count} is the number.
 #. Settings, AI Agents: how many tools an AI agent called.
-#: linux/vox-nubis/src/agents_page.rs:184
+#: linux/vox-nubis/src/agents_page.rs:203
 #: mac/VoxNubis/Views/SettingsAgents.swift:179
 msgid "{count} call"
 msgid_plural "{count} calls"
@@ -234,71 +239,71 @@ msgstr[1] ""
 
 #. under an AI agent's name in Preferences, AI Agents: connected since a time ({time}, as 14:05), and how many calls it made ({calls}, as "3 calls").
 #. Under an AI agent's name in Settings, AI Agents: connected since a time ({time}), and how many calls it made ({calls}, as "3 calls").
-#: linux/vox-nubis/src/agents_page.rs:191
+#: linux/vox-nubis/src/agents_page.rs:210
 #: mac/VoxNubis/Views/SettingsAgents.swift:182
 msgid "Connected since {time} · {calls}"
 msgstr ""
 
 #. under an AI agent's name in Preferences, AI Agents: it came at {time} and has left; {calls} as "3 calls".
 #. Under an AI agent's name in Settings, AI Agents: it came at {time} and has left; {calls} as "3 calls".
-#: linux/vox-nubis/src/agents_page.rs:195
+#: linux/vox-nubis/src/agents_page.rs:214
 #: mac/VoxNubis/Views/SettingsAgents.swift:183
 msgid "Came at {time}, left · {calls}"
 msgstr ""
 
 #. beside a call in Preferences, AI Agents: the app is still running it.
 #. Beside a call in Settings, AI Agents: the app is still running it.
-#: linux/vox-nubis/src/agents_page.rs:204
+#: linux/vox-nubis/src/agents_page.rs:223
 #: mac/VoxNubis/Views/SettingsAgents.swift:189
 msgid "Running"
 msgstr ""
 
 #. beside a call in Preferences, AI Agents: the tool could not do what it was asked.
 #. Beside a call in Settings, AI Agents: the tool could not do what it was asked.
-#: linux/vox-nubis/src/agents_page.rs:206
+#: linux/vox-nubis/src/agents_page.rs:225
 #: mac/VoxNubis/Views/SettingsAgents.swift:190
 msgid "Failed"
 msgstr ""
 
 #. beside a call in Preferences, AI Agents: a switch on the page kept the tool from the agent.
 #. Beside a call in Settings, AI Agents: a switch on the tab kept the tool from the agent.
-#: linux/vox-nubis/src/agents_page.rs:208
+#: linux/vox-nubis/src/agents_page.rs:227
 #: mac/VoxNubis/Views/SettingsAgents.swift:191
 msgid "Refused"
 msgstr ""
 
 #. beside a call in Preferences, AI Agents: the person said Cancel to the message the agent asked to send, or did not answer, and nothing was sent.
 #. Beside a call in Settings, AI Agents: the person said Cancel to the message the agent asked to send, or did not answer, and nothing was sent.
-#: linux/vox-nubis/src/agents_page.rs:211
+#: linux/vox-nubis/src/agents_page.rs:230
 #: mac/VoxNubis/Views/SettingsAgents.swift:192
 msgid "Declined"
 msgstr ""
 
 #. a heading in Preferences, AI Agents, over the AI agents found on this computer (Claude Code, Codex...), each with Add or Remove.
-#: linux/vox-nubis/src/agents_page.rs:229
+#: linux/vox-nubis/src/agents_page.rs:248
 msgid "Agents on This Computer"
 msgstr ""
 
 #. under Agents on This Computer in Preferences, AI Agents, in the Flatpak, whose sandbox keeps Vox Nubis out of the agents' settings files.
-#: linux/vox-nubis/src/agents_page.rs:234
+#: linux/vox-nubis/src/agents_page.rs:253
 msgid "Vox Nubis's sandbox keeps it out of agents' settings. Add it with an agent's own command, or choose the agent's settings file for Vox Nubis to change."
 msgstr ""
 
 #. under Agents on This Computer in Preferences, AI Agents.
 #. Settings, AI Agents, under Agents on This Mac.
-#: linux/vox-nubis/src/agents_page.rs:241
+#: linux/vox-nubis/src/agents_page.rs:260
 #: mac/VoxNubis/Views/SettingsAgents.swift:99
 msgid "Vox Nubis adds itself to an agent's own settings, or takes itself out, and changes nothing else there. A copy of the file is kept beside it first. An agent reads its settings when it starts."
 msgstr ""
 
 #. in Preferences, AI Agents, under Agents on This Computer, when none of the AI agents Vox Nubis knows is on this computer.
-#: linux/vox-nubis/src/agents_page.rs:257
+#: linux/vox-nubis/src/agents_page.rs:276
 msgid "No agent Vox Nubis knows is on this computer"
 msgstr ""
 
 #. under an AI agent's name in Preferences, AI Agents: Vox Nubis is not in its settings.
 #. Under an AI agent's name in Settings, AI Agents: Vox Nubis is not in its settings.
-#: linux/vox-nubis/src/agents_page.rs:268
+#: linux/vox-nubis/src/agents_page.rs:287
 #: mac/VoxNubis/Views/SettingsAgents.swift:107
 msgid "Not added"
 msgstr ""
@@ -306,7 +311,7 @@ msgstr ""
 #. a button in Preferences, AI Agents, that adds Vox Nubis to an AI agent's settings.
 #. Add People: the button that adds the person.
 #. A button in Settings, AI Agents, that adds Vox Nubis to an AI agent's settings.
-#: linux/vox-nubis/src/agents_page.rs:270
+#: linux/vox-nubis/src/agents_page.rs:289
 #: linux/vox-nubis/src/conversation.rs:1225
 #: mac/VoxNubis/Views/DetailsSheets.swift:347
 #: mac/VoxNubis/Views/DetailsSheets.swift:351
@@ -316,7 +321,7 @@ msgstr ""
 
 #. under an AI agent's name in Preferences, AI Agents: Vox Nubis is in its settings.
 #. Under an AI agent's name in Settings, AI Agents: Vox Nubis is in its settings.
-#: linux/vox-nubis/src/agents_page.rs:274
+#: linux/vox-nubis/src/agents_page.rs:293
 #: mac/VoxNubis/Views/SettingsAgents.swift:108
 msgid "Added"
 msgstr ""
@@ -329,8 +334,8 @@ msgstr ""
 #. Settings, Accounts: the button that removes a trusted certificate.
 #. A button in Settings, AI Agents, that takes Vox Nubis out of an AI agent's settings.
 #. Settings, Notifications: removes one's own ringtone.
-#: linux/vox-nubis/src/agents_page.rs:276
-#: linux/vox-nubis/src/agents_page.rs:285
+#: linux/vox-nubis/src/agents_page.rs:295
+#: linux/vox-nubis/src/agents_page.rs:304
 #: linux/vox-nubis/src/breakout_rooms.rs:574
 #: linux/vox-nubis/src/certificates.rs:196
 #: linux/vox-nubis/src/details.rs:1401
@@ -347,79 +352,79 @@ msgstr "Remover"
 
 #. under an AI agent's name in Preferences, AI Agents: Vox Nubis is in its settings, but with a program that is not this one (Vox Nubis moved). {command} is the command written there.
 #. Under an AI agent's name in Settings, AI Agents: Vox Nubis is in its settings with a program that is not this one (Vox Nubis moved); {command} is the command written there.
-#: linux/vox-nubis/src/agents_page.rs:281
+#: linux/vox-nubis/src/agents_page.rs:300
 #: mac/VoxNubis/Views/SettingsAgents.swift:109
 msgid "Added with an old path: {command}"
 msgstr ""
 
 #. a button in Preferences, AI Agents, that puts this Vox Nubis in place of an old path in an AI agent's settings.
 #. A button in Settings, AI Agents, that puts this Vox Nubis in place of an old path in an AI agent's settings.
-#: linux/vox-nubis/src/agents_page.rs:284
+#: linux/vox-nubis/src/agents_page.rs:303
 #: mac/VoxNubis/Views/SettingsAgents.swift:82
 msgid "Update"
 msgstr ""
 
 #. under an AI agent's name in Preferences, AI Agents, when its settings file cannot be read; {error} says why, in English.
 #. Under an AI agent's name in Settings, AI Agents, when its settings file cannot be read; {error} says why, in English.
-#: linux/vox-nubis/src/agents_page.rs:290
+#: linux/vox-nubis/src/agents_page.rs:309
 #: mac/VoxNubis/Views/SettingsAgents.swift:110
 msgid "Its settings cannot be read: {error}"
 msgstr ""
 
 #. a brief message in Preferences, AI Agents, once Vox Nubis is in an AI agent's settings; {name} is the agent's (Codex).
-#: linux/vox-nubis/src/agents_page.rs:332
+#: linux/vox-nubis/src/agents_page.rs:351
 msgid "Added to {name}"
 msgstr ""
 
 #. a brief message in Preferences, AI Agents, once Vox Nubis is out of an AI agent's settings; {name} is the agent's.
-#: linux/vox-nubis/src/agents_page.rs:336
+#: linux/vox-nubis/src/agents_page.rs:355
 msgid "Removed from {name}"
 msgstr ""
 
 #. a brief message in Preferences, AI Agents, when an AI agent's settings could not be changed; {name} is the agent's, {error} says why, in English.
 #. Settings, AI Agents, when an AI agent's settings could not be changed; {name} is the agent's, {error} says why, in English.
-#: linux/vox-nubis/src/agents_page.rs:344
+#: linux/vox-nubis/src/agents_page.rs:363
 #: mac/VoxNubis/Views/SettingsAgents.swift:133
 msgid "{name}'s settings were not changed: {error}"
 msgstr ""
 
 #. an item in an AI agent's menu in Preferences, AI Agents (the Flatpak): copies the agent's own command that adds Vox Nubis to it.
-#: linux/vox-nubis/src/agents_page.rs:359
+#: linux/vox-nubis/src/agents_page.rs:378
 msgid "Copy Command to Add"
 msgstr ""
 
 #. an item in an AI agent's menu in Preferences, AI Agents (the Flatpak): copies the settings to paste into the agent's settings file.
-#: linux/vox-nubis/src/agents_page.rs:362
+#: linux/vox-nubis/src/agents_page.rs:381
 msgid "Copy Settings to Add"
 msgstr ""
 
 #. an item in an AI agent's menu in Preferences, AI Agents (the Flatpak): copies the agent's own command that takes Vox Nubis out of it.
-#: linux/vox-nubis/src/agents_page.rs:367
+#: linux/vox-nubis/src/agents_page.rs:386
 msgid "Copy Command to Remove"
 msgstr ""
 
 #. items in an AI agent's menu in Preferences, AI Agents (the Flatpak): choose the agent's settings file in the file chooser, for Vox Nubis to add itself to it, or take itself out.
-#: linux/vox-nubis/src/agents_page.rs:387
+#: linux/vox-nubis/src/agents_page.rs:406
 msgid "Add Through Its File…"
 msgstr ""
 
 #. items in an AI agent's menu in Preferences, AI Agents (the Flatpak): choose the agent's settings file in the file chooser, for Vox Nubis to add itself to it, or take itself out.
-#: linux/vox-nubis/src/agents_page.rs:387
+#: linux/vox-nubis/src/agents_page.rs:406
 msgid "Remove Through Its File…"
 msgstr ""
 
 #. the tooltip of an AI agent's menu button in Preferences, AI Agents (the Flatpak).
-#: linux/vox-nubis/src/agents_page.rs:403
+#: linux/vox-nubis/src/agents_page.rs:422
 msgid "Ways to Add or Remove"
 msgstr ""
 
 #. the file chooser's title, choosing an AI agent's settings file to add Vox Nubis to; {name} is the agent's.
-#: linux/vox-nubis/src/agents_page.rs:415
+#: linux/vox-nubis/src/agents_page.rs:434
 msgid "Add Vox Nubis to {name}'s Settings"
 msgstr ""
 
 #. the file chooser's title, choosing an AI agent's settings file to take Vox Nubis out of.
-#: linux/vox-nubis/src/agents_page.rs:418
+#: linux/vox-nubis/src/agents_page.rs:437
 msgid "Remove Vox Nubis from {name}'s Settings"
 msgstr ""
 
@@ -593,6 +598,7 @@ msgid "The rooms are deleted, with their messages."
 msgstr ""
 
 #. the bar of files chosen to send, before they go.
+#. the button that keeps an AI agent's message from being sent, in the dialog that asks first.
 #. The button that closes a question without doing anything.
 #. The button that closes a sheet without doing anything.
 #. The button that stops signing in.
@@ -607,9 +613,10 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:2088
 #: linux/vox-nubis/src/details.rs:2132
 #: linux/vox-nubis/src/forward_dialog.rs:20
+#: linux/vox-nubis/src/mcp.rs:360
 #: linux/vox-nubis/src/message.rs:2160
 #: linux/vox-nubis/src/poll_dialog.rs:387
-#: linux/vox-nubis/src/preferences.rs:1008
+#: linux/vox-nubis/src/preferences.rs:1038
 #: linux/vox-nubis/src/send_later_dialog.rs:20
 #: linux/vox-nubis/src/status_dialog.rs:90
 #: linux/vox-nubis/src/threads_panel.rs:438
@@ -837,7 +844,7 @@ msgstr ""
 #. The button that stops the ringtone playing in Settings.
 #: linux/vox-nubis/src/call_window.rs:603
 #: linux/vox-nubis/src/compact.rs:86
-#: linux/vox-nubis/src/preferences.rs:658
+#: linux/vox-nubis/src/preferences.rs:688
 #: mac/VoxNubis/Views/MiniWindow.swift:454
 #: mac/VoxNubis/Views/SettingsWindow.swift:221
 #: mac/VoxNubis/Views/SettingsWindow.swift:222
@@ -969,7 +976,7 @@ msgstr ""
 #. how participants are put in breakout rooms, with a line under each: at random, by the moderator, or each picks one.
 #. Settings, Audio and Video: where the call's people strip goes beside a shared screen; the window's shape decides.
 #: linux/vox-nubis/src/call_window.rs:1165
-#: linux/vox-nubis/src/preferences.rs:832
+#: linux/vox-nubis/src/preferences.rs:862
 #: shared/vox-core/src/breakout.rs:34
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:88
 msgid "Automatic"
@@ -978,7 +985,7 @@ msgstr ""
 #. where the row of participants' tiles goes while a shared screen fills the call.
 #. Settings, Audio and Video: the call's people strip beside a shared screen.
 #: linux/vox-nubis/src/call_window.rs:1165
-#: linux/vox-nubis/src/preferences.rs:832
+#: linux/vox-nubis/src/preferences.rs:862
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:89
 msgid "At the Side"
 msgstr ""
@@ -986,7 +993,7 @@ msgstr ""
 #. where the row of participants' tiles goes while a shared screen fills the call.
 #. Settings, Audio and Video: the call's people strip under a shared screen.
 #: linux/vox-nubis/src/call_window.rs:1165
-#: linux/vox-nubis/src/preferences.rs:832
+#: linux/vox-nubis/src/preferences.rs:862
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:90
 msgid "Below"
 msgstr ""
@@ -1019,7 +1026,7 @@ msgstr ""
 #. the first choice of a microphone, speakers or camera: whichever the system uses.
 #. Settings, Audio and Video: a device choice that follows the system's.
 #: linux/vox-nubis/src/call_window.rs:1591
-#: linux/vox-nubis/src/preferences.rs:798
+#: linux/vox-nubis/src/preferences.rs:828
 #: linux/vox-nubis/src/prejoin.rs:251
 #: mac/VoxNubis/Views/CallWindow.swift:376
 #: mac/VoxNubis/Views/CallWindow.swift:382
@@ -1452,7 +1459,7 @@ msgstr ""
 #: linux/vox-nubis/src/conversation.rs:1035
 #: linux/vox-nubis/src/details.rs:516
 #: linux/vox-nubis/src/palette.rs:515
-#: linux/vox-nubis/src/preferences.rs:411
+#: linux/vox-nubis/src/preferences.rs:441
 #: mac/VoxNubis/Views/DetailsInspector.swift:212
 #: mac/VoxNubis/Views/GoToCard.swift:63
 #: mac/VoxNubis/Views/SettingsWindow.swift:118
@@ -2043,7 +2050,7 @@ msgstr ""
 #. Choose Emoji: the colour behind the emoji.
 #. Settings, General: the heading over what the app does while no window is open.
 #: linux/vox-nubis/src/details.rs:968
-#: linux/vox-nubis/src/preferences.rs:365
+#: linux/vox-nubis/src/preferences.rs:395
 #: mac/VoxNubis/Views/DetailsSheets.swift:151
 #: mac/VoxNubis/Views/SettingsWindow.swift:98
 msgid "Background"
@@ -2346,8 +2353,8 @@ msgstr ""
 #: linux/vox-nubis/src/message.rs:1470
 #: linux/vox-nubis/src/player.rs:90
 #: linux/vox-nubis/src/player.rs:345
-#: linux/vox-nubis/src/preferences.rs:565
-#: linux/vox-nubis/src/preferences.rs:587
+#: linux/vox-nubis/src/preferences.rs:595
+#: linux/vox-nubis/src/preferences.rs:617
 #: mac/VoxNubis/Views/DetailsInspector.swift:754
 #: mac/VoxNubis/Views/DetailsInspector.swift:758
 #: mac/VoxNubis/Views/SettingsWindow.swift:221
@@ -2653,7 +2660,7 @@ msgstr ""
 #. What VoiceOver calls the list of conversations to forward to.
 #. The sidebar's search: the heading over the conversations found.
 #: linux/vox-nubis/src/forward_dialog.rs:38
-#: linux/vox-nubis/src/preferences.rs:865
+#: linux/vox-nubis/src/preferences.rs:895
 #: linux/vox-nubis/src/shortcuts.rs:61
 #: linux/vox-nubis/src/window.rs:235
 #: linux/vox-nubis/src/window.rs:571
@@ -3708,46 +3715,46 @@ msgstr ""
 msgid "Preferences"
 msgstr "Preferências"
 
-#: linux/vox-nubis/src/preferences.rs:332
+#: linux/vox-nubis/src/preferences.rs:362
 #: linux/vox-nubis/src/window.rs:1633
 #: shared/vox-core/src/settings_rows.rs:289
 msgid "Sign Out…"
 msgstr "Finalizar Sessão…"
 
 #. Settings, Accounts, while no account is signed in.
-#: linux/vox-nubis/src/preferences.rs:336
+#: linux/vox-nubis/src/preferences.rs:366
 #: mac/VoxNubis/Views/SettingsAccounts.swift:69
 msgid "Not Signed In"
 msgstr ""
 
-#: linux/vox-nubis/src/preferences.rs:378
+#: linux/vox-nubis/src/preferences.rs:408
 msgid "In the background, with the window hidden"
 msgstr ""
 
-#: linux/vox-nubis/src/preferences.rs:415
+#: linux/vox-nubis/src/preferences.rs:445
 msgid "Large photos are resized and sent without their location and other details"
 msgstr ""
 
-#: linux/vox-nubis/src/preferences.rs:422
+#: linux/vox-nubis/src/preferences.rs:452
 msgid "Where the server has no preview, this computer visits the link to make one, without your account"
 msgstr ""
 
 #. under Check Spelling in Preferences; the message field is where a message is typed.
-#: linux/vox-nubis/src/preferences.rs:428
+#: linux/vox-nubis/src/preferences.rs:458
 msgid "Underline misspelt words in the message field, with corrections in its menu"
 msgstr ""
 
 #. Settings, General: the heading over the settings of archived conversations.
-#: linux/vox-nubis/src/preferences.rs:452
+#: linux/vox-nubis/src/preferences.rs:482
 #: mac/VoxNubis/Views/SettingsWindow.swift:126
 msgid "Archived Conversations"
 msgstr ""
 
-#: linux/vox-nubis/src/preferences.rs:456
+#: linux/vox-nubis/src/preferences.rs:486
 msgid "Brings one back to the list, on every device"
 msgstr ""
 
-#: linux/vox-nubis/src/preferences.rs:499
+#: linux/vox-nubis/src/preferences.rs:529
 msgid "The Archived badge counts them all, not only mentions, direct messages and calls"
 msgstr ""
 
@@ -3757,7 +3764,7 @@ msgstr ""
 #. a conversation's notifications: which messages notify.
 #. Settings, Audio and Video, Noise Suppression: none.
 #. A conversation's notifications: for every message, only when one is mentioned, or none.
-#: linux/vox-nubis/src/preferences.rs:516
+#: linux/vox-nubis/src/preferences.rs:546
 #: linux/vox-nubis/src/window.rs:2817
 #: shared/vox-core/src/details.rs:25
 #: shared/vox-core/src/details.rs:29
@@ -3771,7 +3778,7 @@ msgstr ""
 #. a conversation's notifications: for every message, only when one is mentioned, or none.
 #. a conversation's notifications: which messages notify.
 #. A conversation's notifications: for every message, only when one is mentioned, or none.
-#: linux/vox-nubis/src/preferences.rs:517
+#: linux/vox-nubis/src/preferences.rs:547
 #: linux/vox-nubis/src/window.rs:2817
 #: shared/vox-core/src/details.rs:29
 #: shared/vox-core/src/threads.rs:108
@@ -3785,7 +3792,7 @@ msgstr ""
 #. a conversation's notifications: which messages notify.
 #. A conversation's notifications: for every message, only when one is mentioned, or none.
 #. The note about Unarchive on New Messages in the sidebar: sets it to All Messages.
-#: linux/vox-nubis/src/preferences.rs:518
+#: linux/vox-nubis/src/preferences.rs:548
 #: linux/vox-nubis/src/window.rs:1737
 #: linux/vox-nubis/src/window.rs:2817
 #: shared/vox-core/src/details.rs:29
@@ -3796,69 +3803,69 @@ msgstr ""
 msgid "All Messages"
 msgstr ""
 
-#: linux/vox-nubis/src/preferences.rs:527
+#: linux/vox-nubis/src/preferences.rs:557
 msgid "For new messages in conversations you are not reading"
 msgstr ""
 
-#: linux/vox-nubis/src/preferences.rs:537
+#: linux/vox-nubis/src/preferences.rs:567
 msgid "From the desktop's sound theme"
 msgstr ""
 
 #. the row in Preferences, Notifications, for a sound file of one's own as the ringtone.
 #. Settings, Notifications: the row of one's own ringtone.
-#: linux/vox-nubis/src/preferences.rs:568
+#: linux/vox-nubis/src/preferences.rs:598
 #: mac/VoxNubis/Views/SettingsWindow.swift:242
 msgid "Sound File"
 msgstr ""
 
 #. the button that opens the file chooser for a ringtone of one's own.
 #. Settings, Notifications: chooses a sound file as one's own ringtone.
-#: linux/vox-nubis/src/preferences.rs:570
+#: linux/vox-nubis/src/preferences.rs:600
 #: mac/VoxNubis/Views/SettingsWindow.swift:236
 msgid "Choose a Sound…"
 msgstr ""
 
 #. the tooltip of the button that removes the sound file chosen as a ringtone.
-#: linux/vox-nubis/src/preferences.rs:572
+#: linux/vox-nubis/src/preferences.rs:602
 msgid "Remove Sound File"
 msgstr ""
 
 #. the first choice of Ringtone in Preferences: the ring of the desktop's sound theme.
-#: linux/vox-nubis/src/preferences.rs:598
+#: linux/vox-nubis/src/preferences.rs:628
 msgid "From the Sound Theme"
 msgstr ""
 
 #. under Sound File in Preferences when none is chosen: what may be chosen.
-#: linux/vox-nubis/src/preferences.rs:605
+#: linux/vox-nubis/src/preferences.rs:635
 msgid "A sound of your own, at most 30 seconds long"
 msgstr ""
 
-#: linux/vox-nubis/src/preferences.rs:654
+#: linux/vox-nubis/src/preferences.rs:684
 msgid "This ringtone cannot be played"
 msgstr ""
 
 #. the file chooser's filter for sound files, choosing a ringtone.
-#: linux/vox-nubis/src/preferences.rs:718
+#: linux/vox-nubis/src/preferences.rs:748
 msgid "Sound Files"
 msgstr ""
 
 #. the file chooser's title, choosing a sound file as the ringtone.
-#: linux/vox-nubis/src/preferences.rs:723
+#: linux/vox-nubis/src/preferences.rs:753
 msgid "Choose a Sound"
 msgstr ""
 
-#: linux/vox-nubis/src/preferences.rs:730
+#: linux/vox-nubis/src/preferences.rs:760
 msgid "Choose a sound file on this computer"
 msgstr ""
 
 #. shown when a sound file chosen as the ringtone could not be copied; {name} is the file's name, {error} the system's words.
-#: linux/vox-nubis/src/preferences.rs:740
+#: linux/vox-nubis/src/preferences.rs:770
 msgid "“{name}” could not be copied: {error}"
 msgstr ""
 
 #. the heading of the dialog saying why a sound file cannot be the ringtone.
 #. The title of the alert when a chosen ringtone is refused.
-#: linux/vox-nubis/src/preferences.rs:757
+#: linux/vox-nubis/src/preferences.rs:787
 #: mac/VoxNubis/App/Ringtones.swift:105
 #: mac/VoxNubis/App/Ringtones.swift:112
 msgid "Cannot Use This Sound"
@@ -3866,7 +3873,7 @@ msgstr ""
 
 #. The button that closes a notice in the window.
 #. What VoiceOver calls the button that closes a line over the timeline.
-#: linux/vox-nubis/src/preferences.rs:758
+#: linux/vox-nubis/src/preferences.rs:788
 #: mac/VoxNubis/Views/ContentView.swift:54
 #: mac/VoxNubis/Views/ContentView.swift:56
 #: mac/VoxNubis/Views/ConversationPane.swift:144
@@ -3877,145 +3884,145 @@ msgid "Close"
 msgstr ""
 
 #. under the first group of Preferences' Calls page: Echo Cancellation and Noise Suppression are read as a call starts.
-#: linux/vox-nubis/src/preferences.rs:774
+#: linux/vox-nubis/src/preferences.rs:804
 msgid "Echo cancellation and noise suppression change from the next call"
 msgstr ""
 
-#: linux/vox-nubis/src/preferences.rs:777
+#: linux/vox-nubis/src/preferences.rs:807
 msgid "Removes your speakers' sound from the microphone"
 msgstr ""
 
-#: linux/vox-nubis/src/preferences.rs:779
+#: linux/vox-nubis/src/preferences.rs:809
 msgid "Cleans the microphone before it is sent"
 msgstr ""
 
-#: linux/vox-nubis/src/preferences.rs:792
+#: linux/vox-nubis/src/preferences.rs:822
 msgid "Hold Space in the call's window to talk while muted"
 msgstr ""
 
-#: linux/vox-nubis/src/preferences.rs:795
+#: linux/vox-nubis/src/preferences.rs:825
 msgid "Devices"
 msgstr ""
 
 #. a group in Preferences, Calls: how a call's tiles are laid out.
 #. The call window's choice between Grid and Speaker View.
-#: linux/vox-nubis/src/preferences.rs:827
+#: linux/vox-nubis/src/preferences.rs:857
 #: mac/VoxNubis/Views/CallWindow.swift:108
 msgid "Layout"
 msgstr ""
 
-#: linux/vox-nubis/src/preferences.rs:831
+#: linux/vox-nubis/src/preferences.rs:861
 msgid "Beside or under a shared screen, on a wide window or a narrow one"
 msgstr ""
 
 #. the line under Show Favorites as a Grid in Preferences.
-#: linux/vox-nubis/src/preferences.rs:870
+#: linux/vox-nubis/src/preferences.rs:900
 msgid "Favorite conversations as pictures at the top of the list"
 msgstr ""
 
 #. the description of App Icon in Preferences, on KDE Plasma.
-#: linux/vox-nubis/src/preferences.rs:904
+#: linux/vox-nubis/src/preferences.rs:934
 msgid "Vox Nubis's icon in the application launcher, the task manager and its windows, one for a light colour scheme and one for a dark one. A new one shows at once."
 msgstr ""
 
 #. the description of App Icon in Preferences, on GNOME.
-#: linux/vox-nubis/src/preferences.rs:907
+#: linux/vox-nubis/src/preferences.rs:937
 msgid "Vox Nubis's icon in the dash, the window switcher, the app grid and its windows, one for the desktop's light style and one for its dark style. A new one shows in the dash and the window switcher once Vox Nubis starts again, and in the app grid from the next login."
 msgstr ""
 
 #. the app icons in Preferences: one for the desktop's light style, one for its dark style.
-#: linux/vox-nubis/src/preferences.rs:913
+#: linux/vox-nubis/src/preferences.rs:943
 msgid "Light Style"
 msgstr ""
 
 #. the app icons in Preferences: one for the desktop's light style, one for its dark style.
-#: linux/vox-nubis/src/preferences.rs:913
+#: linux/vox-nubis/src/preferences.rs:943
 msgid "Dark Style"
 msgstr ""
 
 #. what a screen reader says for an app icon's button in Preferences: Light Style: On a Tile, By Day.
-#: linux/vox-nubis/src/preferences.rs:936
+#: linux/vox-nubis/src/preferences.rs:966
 msgid "{style}: {name}, {time}"
 msgstr ""
 
 #. a toast when the chosen app icon could not be written on this computer.
-#: linux/vox-nubis/src/preferences.rs:951
+#: linux/vox-nubis/src/preferences.rs:981
 msgid "Cannot keep the app icon on this computer."
 msgstr ""
 
 #. the app icons in Preferences: the cloud on a rounded square (a tile) or alone, drawn by day or by night.
-#: linux/vox-nubis/src/preferences.rs:975
-#: linux/vox-nubis/src/preferences.rs:977
+#: linux/vox-nubis/src/preferences.rs:1005
+#: linux/vox-nubis/src/preferences.rs:1007
 msgid "On a Tile"
 msgstr ""
 
 #. the app icons in Preferences: the cloud on a rounded square (a tile) or alone, drawn by day or by night.
 #. Settings, Appearance, App Icon: one of two choices under a mode's icons, the icon drawn by day (light), the other By Night (dark).
-#: linux/vox-nubis/src/preferences.rs:975
-#: linux/vox-nubis/src/preferences.rs:976
+#: linux/vox-nubis/src/preferences.rs:1005
+#: linux/vox-nubis/src/preferences.rs:1006
 #: mac/VoxNubis/App/AppIconChoice.swift:32
 msgid "By Day"
 msgstr ""
 
-#: linux/vox-nubis/src/preferences.rs:976
-#: linux/vox-nubis/src/preferences.rs:978
+#: linux/vox-nubis/src/preferences.rs:1006
+#: linux/vox-nubis/src/preferences.rs:1008
 msgid "Without a Tile"
 msgstr ""
 
 #. Settings, Appearance, App Icon: one of two choices under a mode's icons, the icon drawn by night (dark), the other By Day (light).
-#: linux/vox-nubis/src/preferences.rs:977
-#: linux/vox-nubis/src/preferences.rs:978
+#: linux/vox-nubis/src/preferences.rs:1007
+#: linux/vox-nubis/src/preferences.rs:1008
 #: mac/VoxNubis/App/AppIconChoice.swift:33
 msgid "By Night"
 msgstr ""
 
 #. the button on the row Forget What Go To Has Learned, in Preferences, Privacy.
 #. Settings, Privacy: forgets the order Go To learned, after asking.
-#: linux/vox-nubis/src/preferences.rs:998
+#: linux/vox-nubis/src/preferences.rs:1028
 #: mac/VoxNubis/Views/SettingsWindow.swift:348
 msgid "Forget…"
 msgstr ""
 
-#: linux/vox-nubis/src/preferences.rs:999
+#: linux/vox-nubis/src/preferences.rs:1029
 msgid "The order Go To learned from what you picked. Kept only on this device."
 msgstr ""
 
 #. asked before Go To forgets what it learned (Preferences, Privacy).
 #. The question before Go To's learned order is forgotten.
-#: linux/vox-nubis/src/preferences.rs:1007
+#: linux/vox-nubis/src/preferences.rs:1037
 #: mac/VoxNubis/Views/SettingsWindow.swift:356
 msgid "Forget What Go To Has Learned?"
 msgstr ""
 
 #. asked before Go To forgets what it learned (Preferences, Privacy).
 #. Below the question before Go To's learned order is forgotten.
-#: linux/vox-nubis/src/preferences.rs:1007
+#: linux/vox-nubis/src/preferences.rs:1037
 #: mac/VoxNubis/Views/SettingsWindow.swift:360
 msgid "Go To shows the conversations as on its first run again. Nothing else is removed."
 msgstr ""
 
 #. The button that forgets Go To's learned order, in its question.
-#: linux/vox-nubis/src/preferences.rs:1008
+#: linux/vox-nubis/src/preferences.rs:1038
 #: mac/VoxNubis/Views/SettingsWindow.swift:358
 msgid "Forget"
 msgstr ""
 
 #. a toast in Preferences once Go To has forgotten what it learned.
-#: linux/vox-nubis/src/preferences.rs:1018
+#: linux/vox-nubis/src/preferences.rs:1048
 msgid "Go To has forgotten what it learned"
 msgstr ""
 
 #. Settings, Privacy: under the settings the server keeps for the account.
-#: linux/vox-nubis/src/preferences.rs:1033
+#: linux/vox-nubis/src/preferences.rs:1063
 #: mac/VoxNubis/Views/SettingsWindow.swift:342
 msgid "Your account's settings in Talk, the same on every device."
 msgstr ""
 
-#: linux/vox-nubis/src/preferences.rs:1036
+#: linux/vox-nubis/src/preferences.rs:1066
 msgid "And see when others have read your messages"
 msgstr ""
 
-#: linux/vox-nubis/src/preferences.rs:1037
+#: linux/vox-nubis/src/preferences.rs:1067
 msgid "And see when others are typing"
 msgstr ""
 

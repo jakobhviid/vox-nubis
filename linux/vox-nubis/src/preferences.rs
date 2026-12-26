@@ -201,6 +201,36 @@ pub fn show(window: &Rc<Window>) {
     preferences.present();
 }
 
+/// A setting an AI agent changed (`set_setting`, `vox_core::mcp::act::SETTABLE`), kept already: where Preferences is
+/// open, its row shows the value kept, and its own handler applies it as a click there would (the list drawn again for
+/// the Archived badge). Closed, the next opening reads the file.
+pub fn follow_agent(key: &str, settings: &vox_linux::store::Settings) {
+    let Some(stack) = STACK.with_borrow(glib::WeakRef::upgrade) else { return };
+    let placements = [vox_core::call_layout::StripPlacement::Auto, vox_core::call_layout::StripPlacement::Side, vox_core::call_layout::StripPlacement::Below];
+    let sound = |key: &str| SOUND_CHOICES.iter().position(|(choice, _)| *choice == vox_core::sounds::SoundChoice::parse(key)).unwrap_or(1) as u32;
+    let (id, on, selected) = match key {
+        "notifications" => (SettingId::ShowNotifications, Some(settings.notifications), None),
+        "sendSmallerPictures" => (SettingId::SendPicturesSmaller, Some(settings.send_smaller_pictures), None),
+        "archivedBadgeAll" => (SettingId::CountEveryUnread, Some(settings.archived_badge_all), None),
+        "pushToTalk" => (SettingId::PushToTalk, Some(settings.push_to_talk), None),
+        "echoCancellation" => (SettingId::EchoCancellation, Some(settings.echo_cancellation), None),
+        "messageSound" => (SettingId::MessageSound, None, Some(sound(&settings.message_sound))),
+        "callSound" => (SettingId::CallSound, None, Some(sound(&settings.call_sound))),
+        "callStrip" => {
+            let current = vox_core::call_layout::StripPlacement::parse(&settings.call_strip);
+            (SettingId::PeopleStrip, None, Some(placements.iter().position(|placement| *placement == current).unwrap_or(0) as u32))
+        }
+        _ => return,
+    };
+    let Some(row) = named(&stack.clone().upcast(), id.key()) else { return };
+    if let (Some(on), Some(switch)) = (on, row.downcast_ref::<adw::SwitchRow>()) {
+        switch.set_active(on);
+    }
+    if let (Some(selected), Some(combo)) = (selected, row.downcast_ref::<adw::ComboRow>()) {
+        combo.set_selected(selected);
+    }
+}
+
 /// Preferences open on a page (`general`...), as a toast's button opens the setting it speaks of.
 pub fn show_page(window: &Rc<Window>, id: &str) {
     show(window);
