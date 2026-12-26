@@ -33,7 +33,7 @@ final class ShareModel {
     /// The message: the shared text and link as the sheet opens, editable.
     var text = ""
     /// The shared files, copied into the extension's own temporary folder as they were read.
-    private(set) var files: [URL] = []
+    private(set) var files: [SharedFile] = []
     var filter = ""
     var chosen: ConversationRef?
     private(set) var reading = 0
@@ -48,6 +48,22 @@ final class ShareModel {
     var rows: [(ref: ConversationRef, conversation: ShareTargets.Conversation)] {
         (targets?.matching(filter) ?? []).filter { files.isEmpty || $0.conversation.files }
     }
+
+    /// The files' names, as they will be sent.
+    var fileNames: [String] { files.map { $0.name(link: link) } }
+
+    /// A conversation's picture, as the app left it beside the list; none where it left none.
+    func picture(_ ref: ConversationRef, version: String?, dark: Bool) -> NSImage? {
+        guard version != nil else { return nil }
+        if let kept = pictures["\(dark)\u{1}\(ref.identifier)"] { return kept }
+        guard let group = ShareFiles.group, let root = ShareFiles.root(group: group), let file = ShareFiles.picture(root, ref, dark: dark),
+              let image = NSImage(contentsOf: file) else { return nil }
+        pictures["\(dark)\u{1}\(ref.identifier)"] = image
+        return image
+    }
+
+    /// The pictures read, by appearance and conversation.
+    @ObservationIgnored private var pictures: [String: NSImage] = [:]
 
     var canSend: Bool {
         reading == 0 && chosen != nil && rows.contains { $0.ref == chosen } && (!files.isEmpty || !ShareFiles.text(text).isEmpty)
@@ -73,10 +89,12 @@ final class ShareModel {
             // The file itself, by its URL, so it keeps its name (a file representation is a copy under a made-up name).
             reading += 1
             let folder = folder
+            // The sharing app's name for it where it gives one (Photos exports a picture under a name of its own).
+            let suggested = provider.suggestedName
             provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier) { item, _ in
                 let url = (item as? URL) ?? (item as? Data).flatMap { URL(dataRepresentation: $0, relativeTo: nil) }
                 let copied = url.flatMap { Self.copy($0, into: folder) }
-                Task { @MainActor in self.finished(file: copied) }
+                Task { @MainActor in self.finished(file: copied.map { SharedFile(url: $0, suggested: suggested, picture: false, type: nil) }) }
             }
         } else if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
             reading += 1
@@ -90,11 +108,13 @@ final class ShareModel {
         } else if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
             reading += 1
             let folder = folder
-            // A picture with no file of its own comes as a copy under a made-up name: the provider's name for it.
-            let named = provider.suggestedName
+            // A picture with no file of its own (a browser's image) comes as a copy under a made-up name: it is named
+            // as it is sent, by its address where one came with it (`ShareFiles.pictureName`).
+            let suggested = provider.suggestedName
+            let type = provider.registeredContentTypes.first { $0.conforms(to: .image) }
             _ = provider.loadFileRepresentation(for: .image) { url, _, _ in
-                let copied = url.flatMap { Self.copy($0, into: folder, named: named) }
-                Task { @MainActor in self.finished(file: copied) }
+                let copied = url.flatMap { Self.copy($0, into: folder) }
+                Task { @MainActor in self.finished(file: copied.map { SharedFile(url: $0, suggested: suggested, picture: true, type: type) }) }
             }
         } else if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
             reading += 1
@@ -108,7 +128,7 @@ final class ShareModel {
         }
     }
 
-    private func finished(file: URL?) {
+    private func finished(file: SharedFile?) {
         if let file { files.append(file) }
         reading -= 1
         refill()
@@ -118,19 +138,15 @@ final class ShareModel {
     /// The field takes the shared text and link while the person has not changed what it was given.
     private func refill() {
         guard text == filled else { return }
-        filled = ShareFiles.prefill(text: sharedText, link: link)
+        filled = ShareFiles.prefill(text: sharedText, link: link, files: files.contains(where: \.picture))
         text = filled
     }
 
     /// A file handed over for the handler's duration, copied while it may still be read.
-    nonisolated private static func copy(_ url: URL, into folder: URL, named: String? = nil) -> URL? {
+    nonisolated private static func copy(_ url: URL, into folder: URL) -> URL? {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        var name = url.lastPathComponent
-        if let named, !named.isEmpty, !named.contains("/") {
-            name = (named as NSString).pathExtension.isEmpty && !url.pathExtension.isEmpty ? named + "." + url.pathExtension : named
-        }
-        let target = folder.appending(path: UUID().uuidString).appending(path: name)
+        let target = folder.appending(path: UUID().uuidString).appending(path: url.lastPathComponent)
         do {
             try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: url, to: target)
@@ -153,14 +169,16 @@ final class ShareModel {
             try manager.createDirectory(at: filesFolder, withIntermediateDirectories: true)
             var names: [String] = []
             for file in files {
-                var name = file.lastPathComponent
+                let given = file.name(link: link)
+                var name = given
                 // Two files of the same name keep both, the second numbered.
                 var number = 2
                 while names.contains(name) {
-                    name = "\(file.deletingPathExtension().lastPathComponent) \(number).\(file.pathExtension)"
+                    let base = (given as NSString).deletingPathExtension, ext = (given as NSString).pathExtension
+                    name = ext.isEmpty ? "\(base) \(number)" : "\(base) \(number).\(ext)"
                     number += 1
                 }
-                try manager.copyItem(at: file, to: filesFolder.appending(path: name))
+                try manager.copyItem(at: file.url, to: filesFolder.appending(path: name))
                 names.append(name)
             }
             let item = ShareItem(ref: chosen, text: ShareFiles.text(text), files: names)
@@ -182,5 +200,22 @@ final class ShareModel {
     func cancel() {
         try? FileManager.default.removeItem(at: folder)
         context?.cancelRequest(withError: NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError))
+    }
+}
+
+/// A shared file, copied into the extension's temporary folder, and what names it as it is sent.
+struct SharedFile: Sendable {
+    let url: URL
+    /// The sharing app's name for it.
+    let suggested: String?
+    /// A picture with no file of its own (its copy's name is made up).
+    let picture: Bool
+    let type: UTType?
+
+    /// The name it is sent by: a picture's from its address or the app's name for it (`ShareFiles.pictureName`); a
+    /// file's own, or the app's name for it with the file's extension.
+    func name(link: URL?) -> String {
+        if picture { return ShareFiles.pictureName(link: link, suggested: suggested, type: type ?? UTType(filenameExtension: url.pathExtension)) }
+        return ShareFiles.fileName(url.lastPathComponent, suggested: suggested)
     }
 }

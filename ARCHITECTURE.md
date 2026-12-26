@@ -3301,8 +3301,18 @@ the API macOS designs for it rather than Linux's way:
   (not connected), the share waits in the inbox for the next connection.
 - **The list it offers is the app's:** the app writes the conversations that may be written in, in Forward…'s order,
   into `Share/conversations.json` a few seconds after its list changes (unchanged, nothing is written), each account
-  with its key and its conversations by token, so more than one account adds entries, not a format. Signing out
-  deletes the list and the inbox.
+  with its key and its conversations by token, so more than one account adds entries, not a format. Each
+  conversation's picture lies beside it (`Share/Pictures/<account>/<token>.png` and `-dark.png`, the account's key
+  percent-encoded), drawn as the sidebar draws it at 22 points, twice over, again only when its version changes; the
+  list names the version, so the sheet shows none rather than a stale one. A conversation that leaves the list takes
+  its pictures with it, and signing out deletes the list, the pictures and the inbox.
+- **What a share is named:** a file shared by its URL keeps its name (a file representation would be a copy under a
+  made-up name), or takes the sharing app's name for it with its extension; a picture with no file (Safari's Share on
+  an image) is named by its address, as it comes with one, and that address is not put in the message
+  (`ShareFiles.pictureName`, `prefill`).
+- **A release signs it with Developer ID alone:** the extension carries no entitlement that needs a provisioning
+  profile (a team-prefixed App Group does not), so `mac/release.sh` gives it none, as the login item helper has
+  none, and checks the release carries it.
 - **A SwiftUI sheet, not the system's compose sheet:** macOS's `SLComposeServiceViewController` has no place for a
   choice of conversation (its configuration items are iOS's), so the sheet is a SwiftUI form with the system's
   controls inside the system's share sheet. The texts come from the same tables: the extension builds

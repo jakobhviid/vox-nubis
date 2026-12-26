@@ -33,7 +33,7 @@ final class ShareInbox {
         schedule()
     }
 
-    /// Signed out: the extension offers nothing, and shares waiting for the account are dropped with it.
+    /// Signed out: the extension offers nothing, its pictures go, and shares waiting for the account are dropped.
     func signedOut() {
         account = nil
         pending?.cancel()
@@ -41,6 +41,7 @@ final class ShareInbox {
         guard let root else { return }
         try? FileManager.default.removeItem(at: ShareFiles.conversations(root))
         try? FileManager.default.removeItem(at: ShareFiles.inbox(root))
+        try? FileManager.default.removeItem(at: ShareFiles.pictures(root))
         Log.app.info("share: signed out, the extension's list and inbox emptied")
     }
 
@@ -49,23 +50,52 @@ final class ShareInbox {
         pending = Task { [weak self] in
             try? await Task.sleep(for: Self.settle)
             guard !Task.isCancelled else { return }
-            self?.writeTargets()
+            await self?.writeTargets()
         }
     }
 
-    /// The conversations that may be written in, in Forward…'s order, for the extension's list.
-    private func writeTargets() {
-        guard account != nil, AppModel.shared.account.phase == .signedIn, let root else { return }
-        // Every signed-in account's, each by its key, its conversations by their own tokens (SPEC.md, "More than one
-        // account"); the account's label names it where there is one.
-        let accounts: [ShareTargets.Account] = AppModel.shared.accounts.compactMap { model in
-            guard model.phase == .signedIn, let details = model.details else { return nil }
-            let conversations = model.account.forwardTargets(from: "", filter: "").filter { $0.here.write == .yes }.map { row in
-                ShareTargets.Conversation(token: conversationToken(named: row.token), name: row.name, kind: Self.kind(row.kind), files: row.here.attach)
+    /// The conversations that may be written in, in Forward…'s order, for the extension's list, each with its picture
+    /// beside it (drawn again only when its version changed or its file is gone; those of conversations no longer
+    /// listed deleted). Every signed-in account's, each by its key, its conversations by their own tokens (SPEC.md,
+    /// "More than one account"); the account's label names it where there is one.
+    private func writeTargets() async {
+        guard let current = account, AppModel.shared.account.phase == .signedIn, let root else { return }
+        var accounts: [ShareTargets.Account] = []
+        var kept: [String: Set<String>] = [:]
+        var drawn = 0
+        for model in AppModel.shared.accounts {
+            guard model.phase == .signedIn, let details = model.details else { continue }
+            let key = details.key
+            let rows = model.account.forwardTargets(from: "", filter: "").filter { $0.here.write == .yes }
+            let before = Dictionary((written?.accounts.first { $0.account == key }?.conversations ?? []).map { ($0.token, $0) },
+                                    uniquingKeysWith: { first, _ in first })
+            var conversations: [ShareTargets.Conversation] = []
+            for row in rows {
+                let token = conversationToken(named: row.token)
+                var conversation = ShareTargets.Conversation(token: token, name: row.name, kind: Self.kind(row.kind), files: row.here.attach)
+                let ref = ConversationRef(account: key, token: token)
+                if let light = ShareFiles.picture(root, ref), let dark = ShareFiles.picture(root, ref, dark: true) {
+                    let manager = FileManager.default
+                    if before[token]?.picture == row.avatarVersion, manager.fileExists(atPath: light.path(percentEncoded: false)),
+                       manager.fileExists(atPath: dark.path(percentEncoded: false)) {
+                        conversation.picture = row.avatarVersion
+                    } else if let lightPNG = await Pictures.shared.png(row, points: Self.picturePoints),
+                              let darkPNG = await Pictures.shared.png(row, points: Self.picturePoints, dark: true) {
+                        guard self.account == current else { return }
+                        try? manager.createDirectory(at: light.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        if (try? lightPNG.write(to: light, options: .atomic)) != nil, (try? darkPNG.write(to: dark, options: .atomic)) != nil {
+                            conversation.picture = row.avatarVersion
+                            drawn += 1
+                        }
+                    }
+                }
+                conversations.append(conversation)
             }
-            let name = AppModel.shared.label(forKey: details.key)?.text ?? details.displayName
-            return ShareTargets.Account(account: details.key, name: name, conversations: conversations)
+            kept[key] = Set(conversations.map(\.token))
+            let name = AppModel.shared.label(forKey: key)?.text ?? details.displayName
+            accounts.append(ShareTargets.Account(account: key, name: name, conversations: conversations))
         }
+        forgetPictures(root, keeping: kept)
         let conversations = accounts.flatMap(\.conversations)
         let targets = ShareTargets(accounts: accounts)
         guard targets != written else { return }
@@ -73,11 +103,35 @@ final class ShareInbox {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             try JSONEncoder().encode(targets).write(to: ShareFiles.conversations(root), options: .atomic)
             written = targets
-            Log.app.info("share: the extension's list written, \(conversations.count, privacy: .public) conversations")
+            Log.app.info("share: the extension's list written, \(conversations.count, privacy: .public) conversations, \(drawn, privacy: .public) pictures drawn")
         } catch {
             Log.app.error("share: the extension's list could not be written: \(error.localizedDescription, privacy: .public)")
         }
     }
+
+    /// The pictures of conversations no longer listed go, and those of accounts no longer signed in.
+    private func forgetPictures(_ root: URL, keeping kept: [String: Set<String>]) {
+        let manager = FileManager.default
+        var folders: [String: Set<String>] = [:]
+        for (key, tokens) in kept {
+            if let folder = ShareFiles.picture(root, ConversationRef(account: key, token: "x"))?.deletingLastPathComponent() {
+                folders[folder.lastPathComponent] = tokens
+            }
+        }
+        for folder in (try? manager.contentsOfDirectory(at: ShareFiles.pictures(root), includingPropertiesForKeys: nil)) ?? [] {
+            guard let tokens = folders[folder.lastPathComponent] else {
+                try? manager.removeItem(at: folder)
+                continue
+            }
+            for file in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+            where !tokens.contains(ShareFiles.token(ofPicture: file)) {
+                try? manager.removeItem(at: file)
+            }
+        }
+    }
+
+    /// The sheet's pictures, in points (drawn at twice that).
+    private static let picturePoints: CGFloat = 22
 
     private static func kind(_ kind: ConversationKind) -> String {
         switch kind {

@@ -35,10 +35,10 @@ not merged, each in its warm slot:
     with labels, Settings > Accounts with + and - and a page per account, the pills, the Accounts section of the
     filter, the Focus filter (`SetFocusFilterIntent`), the "As" choice, `mac/check.py`, a Dev build and screenshots.
   - Then parity's rows and counts, README, the gate, merge, `lab/slot.sh end b`.
-- **`mac-system`** (M3 step 13, slot a): Dock drop to Send To, Handoff, Spotlight and Translate are merged; the share
-  extension is built and checked on test VM 1 on the branch (Safari's link and TextEdit's file received on the server,
-  the app started with no window, Cancel, signed out). Left: the gate on the branch, merge, `lab/slot.sh end a`; then
-  the share extension's items under "What the Mac adds".
+- **`mac-share-2`** (M3 step 13, slot a): what the Mac adds is merged up to the share extension; this branch adds the
+  sheet's pictures and the names of a browser's image, and settles a release build's signing of the extension
+  (Developer ID alone, notarized, shared from on test VM 2). Left: merge; then the share extension's items under
+  "What the Mac adds".
 - **Round 5 also takes** the confirmation kinds under "More than one account": Do Not Disturb asks once per agent (kind 2), and Note to self
   stops asking.
 - (Lab) Erebus `docs/traps.md`: record that a guest restart shows STOPPED and fails `wait_for`, once the file's
@@ -566,11 +566,9 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### What the Mac adds (M3 step 13)
 
-- (Mac) **The share extension, what is left:** a release build's signing of it (Developer ID, without a provisioning
-  profile of its own, as the login item helper; `mac/release.sh` checks it is there, `mac/release-profile.py` makes no
-  App ID for `dev.hviid.VoxNubis.Share`), checked on the test VM with `install-release`; conversations' pictures in
-  its sheet (the app would write small ones beside the list); a share from Photos and of a picture with no file
-  (a browser's image), not tried.
+- (Mac) **The share extension, what is left:** a share of several files at once and of a video, not tried; an
+  extension turned off by a new install of Vox Nubis Dev (each Dev build registers anew), to see whether a release's
+  update keeps it on.
 - (Mac) Later: App Intents with the Focus filter, and widgets.
 - (Mac) **No Apple Help Book:** Keyboard Shortcuts is a window. Recommended: keep the window until a help book is
   written, then make Keyboard Shortcuts its page (whether the Tips app shows a third-party help book is unchecked).

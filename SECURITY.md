@@ -55,11 +55,11 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
 - **What Spotlight keeps** (the Mac): the names and pictures of your conversations, in the system's Spotlight index,
   which macOS keeps on disk outside the app's container; never message text, never a conversation marked sensitive.
   Signing out empties it.
-- **What the share extension reads and leaves** (the Mac): the app writes the names and tokens of the conversations
-  you may write in, with your account's key and name, into Vox Nubis's App Group container
+- **What the share extension reads and leaves** (the Mac): the app writes the names, tokens and pictures of the
+  conversations you may write in, with your account's key and name, into Vox Nubis's App Group container
   (`~/Library/Group Containers/<team>.dev.hviid.VoxNubis/Share/`), for Share > Vox Nubis's list; a share waits there,
   its text and copies of its files, until the app has handed it to the conversation's outbox, which takes it away.
-  Signing out deletes both. Only Vox Nubis and its extension, signed by the same team, may open that container.
+  Signing out deletes all of it. Only Vox Nubis and its extension, signed by the same team, may open that container.
 - **What Handoff is told** (the Mac): the conversation in the window in front (its name, the account and the
   conversation's token, and its Talk link) is the Mac's current activity, which macOS offers to your other devices on
   the same Apple account; never one marked sensitive.

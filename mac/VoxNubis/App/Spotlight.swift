@@ -126,14 +126,8 @@ final class Spotlight {
         return item
     }
 
-    /// The conversation's picture in its circle, as the sidebar draws it in light mode (its initials or kind where it
-    /// has none), as PNG.
     private func picture(_ row: ConversationRow) async -> Data? {
-        let drawn = await Pictures.shared.conversation(row, dark: false, points: Self.picturePoints, account: AppModel.shared.account.account)
-        let renderer = ImageRenderer(content: PictureCircle(drawn: drawn, fallback: ConversationPicture.fallback(row), size: Self.picturePoints))
-        renderer.scale = 2
-        guard let image = renderer.cgImage else { return nil }
-        return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+        await Pictures.shared.png(row, points: Self.picturePoints)
     }
 
     private func save() {

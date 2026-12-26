@@ -68,6 +68,17 @@ final class Pictures {
         return nil
     }
 
+    /// The conversation's picture in its circle, as the sidebar draws it in light mode (or `dark`; its initials or kind
+    /// where it has none), as PNG at twice `points`: for what macOS or the share extension shows (Spotlight,
+    /// ShareInbox).
+    func png(_ row: ConversationRow, points: CGFloat, dark: Bool = false) async -> Data? {
+        let drawn = await conversation(row, dark: dark, points: points, account: AppModel.shared.account.account)
+        let renderer = ImageRenderer(content: PictureCircle(drawn: drawn, fallback: ConversationPicture.fallback(row), size: points))
+        renderer.scale = 2
+        guard let image = renderer.cgImage else { return nil }
+        return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+    }
+
     /// Forgets every picture drawn, on a sign-out: the next account's conversations and own picture are its own.
     func forgetAll() {
         cache.removeAllObjects()

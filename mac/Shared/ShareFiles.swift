@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// What the app and its share extension share (ARCHITECTURE.md, "The share extension"), in the App Group's container,
 /// in a `Share` folder: the conversations the extension offers (`conversations.json`, which the app writes as its list
@@ -18,6 +19,24 @@ enum ShareFiles {
     static let description = "share.json"
     static let files = "files"
 
+    /// The folder of the conversations' pictures, as the sheet shows them.
+    static func pictures(_ root: URL) -> URL { root.appending(path: "Pictures", directoryHint: .isDirectory) }
+
+    /// A conversation's picture beside the list: `Pictures/<account>/<token>.png`, and `<token>-dark.png` as dark mode
+    /// draws it, the account's key made a plain name (its `@` and slashes percent-encoded), so two accounts' same token
+    /// are two files.
+    static func picture(_ root: URL, _ ref: ConversationRef, dark: Bool = false) -> URL? {
+        guard let account = ref.account.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
+              !ref.token.contains("/"), !ref.token.contains("..") else { return nil }
+        return pictures(root).appending(path: account, directoryHint: .isDirectory).appending(path: ref.token + (dark ? "-dark" : "") + ".png")
+    }
+
+    /// The token a picture's file is of (`ShareFiles.picture`).
+    static func token(ofPicture file: URL) -> String {
+        let name = file.deletingPathExtension().lastPathComponent
+        return name.hasSuffix("-dark") ? String(name.dropLast(5)) : name
+    }
+
     /// The App Group's identifier and the app's URL scheme, from the bundle's Info.plist (`VoxAppGroup`,
     /// `VoxURLScheme`), the same in the app and its extension.
     static var group: String? { Bundle.main.object(forInfoDictionaryKey: "VoxAppGroup") as? String }
@@ -34,6 +53,28 @@ enum ShareFiles {
 
     static let shareHost = "share"
 
+    /// Whether the address names a picture by its file's extension (`.../Example.jpg`).
+    static func isPicture(_ link: URL) -> Bool {
+        UTType(filenameExtension: link.pathExtension)?.conforms(to: .image) == true
+    }
+
+    /// A shared file's name: the sharing app's name for it where it gives one (Photos exports under a name of its own),
+    /// with the file's extension where that name has none; else the file's.
+    static func fileName(_ file: String, suggested: String?) -> String {
+        guard let suggested, !suggested.isEmpty, !suggested.contains("/") else { return file }
+        let ext = (file as NSString).pathExtension
+        return (suggested as NSString).pathExtension.isEmpty && !ext.isEmpty ? suggested + "." + ext : suggested
+    }
+
+    /// The name a picture with no file of its own goes by: its address's file name where the address names a
+    /// picture, else the name the sharing app gave it, else "Picture", with the extension of its type.
+    static func pictureName(link: URL?, suggested: String?, type: UTType?) -> String {
+        if let link, isPicture(link), !link.lastPathComponent.isEmpty { return link.lastPathComponent }
+        let base = suggested.flatMap { $0.isEmpty || $0.contains("/") ? nil : $0 } ?? "Picture"
+        guard (base as NSString).pathExtension.isEmpty, let ext = type?.preferredFilenameExtension else { return base }
+        return base + "." + ext
+    }
+
     /// The share's id in such a URL; none for another URL, or an id that is not a plain name (no path in it).
     static func id(in url: URL) -> String? {
         guard url.host == shareHost,
@@ -48,10 +89,11 @@ enum ShareFiles {
     }
 
     /// The field's text as the sheet opens: the shared text, then the link on a line of its own where the text does
-    /// not hold it already (Safari shares a page's title and its address).
-    static func prefill(text: String?, link: URL?) -> String {
+    /// not hold it already (Safari shares a page's title and its address). A picture's own address, shared with the
+    /// picture (Safari's Share on an image), is left out: the picture goes.
+    static func prefill(text: String?, link: URL?, files: Bool = false) -> String {
         let text = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard let link else { return text }
+        guard let link, !(files && isPicture(link)) else { return text }
         if text.contains(link.absoluteString) { return text }
         return text.isEmpty ? link.absoluteString : text + "\n" + link.absoluteString
     }
@@ -76,6 +118,8 @@ struct ShareTargets: Codable, Equatable, Sendable {
         var kind: String
         /// Files may be sent there (`Here.attach`).
         var files: Bool
+        /// The picture's version beside the list (`ShareFiles.picture`); none where none was written.
+        var picture: String?
     }
 
     /// Every conversation with the account it belongs to, for the sheet's list.

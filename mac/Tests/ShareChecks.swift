@@ -3,6 +3,7 @@
 // account and token, filtered as typed; and a share's description read back.
 
 import Foundation
+import UniformTypeIdentifiers
 
 nonisolated(unsafe) var failures = 0
 func expect<T: Equatable>(_ actual: T, _ expected: T, _ what: String) {
@@ -28,6 +29,27 @@ struct ShareChecks {
         expect(ShareFiles.prefill(text: nil, link: link), "https://example.com/page", "a link alone")
         expect(ShareFiles.prefill(text: "  words \n", link: nil), "words", "text alone, trimmed")
         expect(ShareFiles.text("  \n "), "", "only spaces send no text")
+
+        // A picture's own address shared with it is left out; a page's is kept with a file.
+        let picture = URL(string: "https://upload.wikimedia.org/wikipedia/commons/a/a9/Example.jpg?utm_source=x")!
+        expect(ShareFiles.prefill(text: nil, link: picture, files: true), "", "a picture's address with the picture")
+        expect(ShareFiles.prefill(text: nil, link: link, files: true), "https://example.com/page", "a page's address with a file")
+        expect(ShareFiles.pictureName(link: picture, suggested: "image", type: .jpeg), "Example.jpg", "a picture named by its address")
+        expect(ShareFiles.pictureName(link: nil, suggested: "image", type: .png), "image.png", "the app's name with its type's extension")
+        expect(ShareFiles.pictureName(link: link, suggested: nil, type: .jpeg), "Picture.jpeg", "no name: Picture")
+        expect(ShareFiles.fileName("dated.jpeg", suggested: "Odense C"), "Odense C.jpeg", "the app's name for a file, with its extension")
+        expect(ShareFiles.fileName("notes.txt", suggested: nil), "notes.txt", "a file's own name")
+        expect(ShareFiles.fileName("notes.txt", suggested: "a/b"), "notes.txt", "a name with a slash is not taken")
+
+        // Pictures beside the list, by account and token.
+        let root = URL(fileURLWithPath: "/tmp/Share", isDirectory: true)
+        expect(ShareFiles.picture(root, ConversationRef(account: "ann@example.com/nc", token: "t1"))?.path(percentEncoded: false),
+               "/tmp/Share/Pictures/ann%40example%2Ecom%2Fnc/t1.png", "a picture's file")
+        expect(ShareFiles.picture(root, ConversationRef(account: "ann@a", token: "../x")), nil, "a token with a path")
+        let dark = ShareFiles.picture(root, ConversationRef(account: "ann@a", token: "t1"), dark: true)!
+        expect(dark.lastPathComponent, "t1-dark.png", "dark mode's picture")
+        expect(ShareFiles.token(ofPicture: dark), "t1", "the token of dark mode's picture")
+        expect(ShareFiles.token(ofPicture: root.appending(path: "t1.png")), "t1", "the token of a picture")
 
         let targets = ShareTargets(accounts: [
             .init(account: "ann@a", name: "Ann", conversations: [

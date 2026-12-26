@@ -6,6 +6,7 @@ import SwiftUI
 /// system's controls.
 struct ShareSheet: View {
     @Bindable var model: ShareModel
+    @Environment(\.colorScheme) private var colorScheme
     static let size = CGSize(width: 440, height: 520)
 
     private var appName: String {
@@ -26,7 +27,7 @@ struct ShareSheet: View {
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.3)))
                 .accessibilityLabel(tr("Message", comment: "What VoiceOver calls the share extension's field with the text to send."))
             if !model.files.isEmpty {
-                Label(model.files.count == 1 ? model.files[0].lastPathComponent
+                Label(model.files.count == 1 ? model.fileNames[0]
                         : tr(one: "{count} file", other: "{count} files", count: model.files.count, comment: "The share extension: how many files are shared."),
                       systemImage: "paperclip")
                     .lineLimit(1)
@@ -43,7 +44,8 @@ struct ShareSheet: View {
                 List(selection: $model.chosen) {
                     ForEach(model.rows, id: \.ref) { row in
                         HStack(spacing: 8) {
-                            ShareKindIcon(kind: row.conversation.kind, name: row.conversation.name)
+                            ShareKindIcon(kind: row.conversation.kind, name: row.conversation.name,
+                                          picture: model.picture(row.ref, version: row.conversation.picture, dark: colorScheme == .dark))
                             Text(row.conversation.name).lineLimit(1)
                         }
                         .tag(row.ref)
@@ -75,12 +77,22 @@ struct ShareSheet: View {
     }
 }
 
-/// A conversation's picture in the sheet, which has no pictures: a one-to-one's initial, else its kind's symbol.
+/// A conversation's picture in the sheet, as the app left it beside the list; where there is none, a one-to-one's
+/// initial, else its kind's symbol.
 private struct ShareKindIcon: View {
     let kind: String
     let name: String
+    let picture: NSImage?
 
     var body: some View {
+        if let picture {
+            Image(nsImage: picture).resizable().frame(width: 22, height: 22).accessibilityHidden(true)
+        } else {
+            fallback
+        }
+    }
+
+    private var fallback: some View {
         ZStack {
             Circle().fill(Color.accentColor.opacity(0.8))
             switch kind {

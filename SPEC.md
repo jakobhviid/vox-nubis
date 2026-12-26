@@ -1292,10 +1292,14 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   its whole text, the language detected and the translation in the Mac's language, and Copy Translation. The system
   asks once whether the text may go to Apple, unless it translates on the Mac (System Settings, Translation
   Languages). Text selected in a bubble has the system's own Translate for the selection.
-- **Share > Vox Nubis** in Safari, Finder, TextEdit and any app that shares text, a web link or up to ten files or
-  pictures, once it is turned on in the share menu's Edit Extensions… (macOS lists a new share extension turned off).
-  Its sheet holds the message (the shared text and link, which may be changed), the files' names, a search over the
-  account's conversations that may be written in (and take files, for files), in Forward…'s order, Cancel and Send.
+- **Share > Vox Nubis** in Safari, Finder, TextEdit, Photos and any app that shares text, a web link or up to ten
+  files or pictures, once it is turned on in the share menu's Edit Extensions… (macOS lists a new share extension
+  turned off). Its sheet holds the message (the shared text and link, which may be changed), the files' names, a
+  search over the account's conversations that may be written in (and take files, for files), each with its picture
+  as the sidebar draws it in the sheet's appearance, in Forward…'s order, Cancel and Send. A file keeps its name;
+  Photos gives a photo's own file name (`IMG_1234.jpeg`, as it exports it). A picture with no file of its own (an
+  image shared from a web page) is named by its address (`Example.jpg`), else the sharing app's name for it with its
+  type's extension, and its address is left out of the message, as the picture itself goes.
   Send hands the share to Vox Nubis, which sends it without a window: the files, then the text, through the
   conversation's outbox as a message typed there, so it waits offline and is never lost. Vox Nubis starts with no
   window where it was not running. A share comes back in the next connection where the app cannot open the

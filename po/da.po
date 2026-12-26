@@ -578,7 +578,7 @@ msgstr "Skriv til alle rum"
 #: linux/vox-nubis/src/breakout_rooms.rs:560
 #: linux/vox-nubis/src/person_composer.rs:32
 #: linux/vox-nubis/src/scheduled_dialog.rs:270
-#: mac/Share/ShareSheet.swift:27
+#: mac/Share/ShareSheet.swift:28
 #: mac/VoxNubis/Views/BreakoutRooms.swift:157
 #: mac/VoxNubis/Views/PersonComposer.swift:29
 #: mac/VoxNubis/Views/ScheduledMessages.swift:173
@@ -637,7 +637,7 @@ msgstr "Rummene slettes sammen med deres beskeder."
 #: linux/vox-nubis/src/window.rs:3520
 #: linux/vox-nubis/src/window.rs:3817
 #: linux/vox-nubis/src/window.rs:3929
-#: mac/Share/ShareSheet.swift:66
+#: mac/Share/ShareSheet.swift:68
 #: mac/VoxNubis/App/AgentTools.swift:284
 #: mac/VoxNubis/App/VoxNubisApp.swift:175
 #: mac/VoxNubis/Views/AccountFoot.swift:183
@@ -1410,7 +1410,7 @@ msgstr "Tilbage til fuld visning"
 #: linux/vox-nubis/src/threads_panel.rs:542
 #: shared/vox-core/src/mcp/act.rs:287
 #: shared/vox-core/src/notifications.rs:244
-#: mac/Share/ShareSheet.swift:68
+#: mac/Share/ShareSheet.swift:70
 #: mac/VoxNubis/App/ComposerModel.swift:314
 #: mac/VoxNubis/Views/BreakoutRooms.swift:160
 #: mac/VoxNubis/Views/Composer.swift:149
@@ -1684,7 +1684,7 @@ msgstr "Send (Enter)"
 #. how many files are chosen to send (only shown for 2 or more).
 #. The share extension: how many files are shared.
 #: linux/vox-nubis/src/conversation.rs:3036
-#: mac/Share/ShareSheet.swift:30
+#: mac/Share/ShareSheet.swift:31
 msgid "{count} file"
 msgid_plural "{count} files"
 msgstr[0] "{count} fil"
@@ -2667,7 +2667,7 @@ msgstr "Videresend"
 
 #. Forward Message: the field that narrows the conversations shown.
 #: linux/vox-nubis/src/forward_dialog.rs:37
-#: mac/Share/ShareSheet.swift:41
+#: mac/Share/ShareSheet.swift:42
 #: mac/VoxNubis/Views/ForwardSheet.swift:48
 msgid "Search conversations"
 msgstr "Søg i samtaler"
@@ -2679,7 +2679,7 @@ msgstr "Søg i samtaler"
 #: linux/vox-nubis/src/shortcuts.rs:61
 #: linux/vox-nubis/src/window.rs:272
 #: linux/vox-nubis/src/window.rs:609
-#: mac/Share/ShareSheet.swift:53
+#: mac/Share/ShareSheet.swift:55
 #: mac/VoxNubis/Views/ForwardSheet.swift:63
 #: mac/VoxNubis/Views/Sidebar.swift:174
 msgid "Conversations"
@@ -2689,7 +2689,7 @@ msgstr "Samtaler"
 #. Forward sheet, when no conversation matches the search.
 #: linux/vox-nubis/src/forward_dialog.rs:40
 #: linux/vox-nubis/src/palette.rs:1958
-#: mac/Share/ShareSheet.swift:56
+#: mac/Share/ShareSheet.swift:58
 #: mac/VoxNubis/Views/ForwardSheet.swift:66
 #: mac/VoxNubis/Views/SendToCard.swift:31
 msgid "No Conversations Found"
@@ -3522,7 +3522,7 @@ msgstr "Søg efter {kinds} eller {last}"
 #. The details inspector, People: the search field's placeholder.
 #. The sidebar's search field, empty.
 #: linux/vox-nubis/src/people_picker.rs:75
-#: mac/Share/ShareSheet.swift:40
+#: mac/Share/ShareSheet.swift:41
 #: mac/VoxNubis/Views/DetailsInspector.swift:430
 #: mac/VoxNubis/Views/DetailsSheets.swift:334
 #: mac/VoxNubis/Views/ForwardSheet.swift:48
@@ -7898,22 +7898,22 @@ msgid "Recording a voice message. Escape deletes it."
 msgstr "Optager en talebesked. Escape sletter den."
 
 #. The title of the share extension's sheet. {app} is Vox Nubis's name.
-#: mac/Share/ShareSheet.swift:17
+#: mac/Share/ShareSheet.swift:18
 msgid "Share to {app}"
 msgstr "Del med {app}"
 
 #. The share extension, when the app has no account signed in.
-#: mac/Share/ShareSheet.swift:36
+#: mac/Share/ShareSheet.swift:37
 msgid "Sign in to Vox Nubis"
 msgstr "Log ind i Vox Nubis"
 
 #. Under Sign in to Vox Nubis in the share extension.
-#: mac/Share/ShareSheet.swift:37
+#: mac/Share/ShareSheet.swift:38
 msgid "Open Vox Nubis and sign in, then share again."
 msgstr "Åbn Vox Nubis og log ind, og del så igen."
 
 #. The share extension, when writing the share for the app failed.
-#: mac/Share/ShareSheet.swift:61
+#: mac/Share/ShareSheet.swift:63
 msgid "The share could not be kept for Vox Nubis."
 msgstr "Det delte kunne ikke gemmes til Vox Nubis."
 
@@ -8345,7 +8345,7 @@ msgid "“{name}” could not be copied."
 msgstr "“{name}” kunne ikke kopieres."
 
 #. The line at the sidebar's top when something shared from another app was for a conversation this account does not have.
-#: mac/VoxNubis/App/ShareInbox.swift:145
+#: mac/VoxNubis/App/ShareInbox.swift:199
 msgid "A share could not be sent: its conversation is not in this account."
 msgstr "Noget delt kunne ikke sendes: samtalen findes ikke på denne konto."
 
