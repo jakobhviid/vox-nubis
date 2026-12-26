@@ -20,8 +20,8 @@ ios/appstore.py.
 
 Installed for Xcode: copied as UUID.provisionprofile into ~/Library/Developer/Xcode/UserData/Provisioning Profiles,
 where Xcode and mac/release.sh read them (never opened in Finder, which registers it under System Settings' Device
-Management as well). An older profile of the same name stays there, so the release names the new one by its UUID:
-`APP_PROFILE=UUID ci/release.sh build`, as this prints.
+Management as well). An older profile of the same name stays there; mac/release.sh takes the newest valid one of the
+name for the App ID by itself, and `APP_PROFILE=UUID ci/release.sh build`, as this prints, names one instead.
 
 It reads the API key as mac/dev-app.sh does: ASC_KEY_ID and ASC_ISSUER_ID from the environment or the git-ignored
 mac/.env.local, the key from ASC_KEY_FILE, else ~/.appstoreconnect/private_keys/AuthKey_<ASC_KEY_ID>.p8. Making the
@@ -232,7 +232,7 @@ def make():
         print(f"  made the profile \"{attributes['name']}\" (Developer ID, {attributes.get('uuid')}), until "
               f"{attributes.get('expirationDate')}, saved as {saved.relative_to(MAC.parent)}")
         commands.append(install(saved, attributes, piece))
-    print("Name them for a release (ci/release.sh build, by UUID):")
+    print("mac/release.sh takes the newest valid profile of a name by itself; to name these instead (ci/release.sh build):")
     print("\n".join(commands))
     return 0
 
@@ -262,7 +262,7 @@ def fetch():
             for key in sorted(granted):
                 print(f"  {key}")
         commands.append(install(saved, attributes, piece))
-    print("Name them for a release (ci/release.sh build, by UUID):")
+    print("mac/release.sh takes the newest valid profile of a name by itself; to name these instead (ci/release.sh build):")
     print("\n".join(commands))
     return 0
 

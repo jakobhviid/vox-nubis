@@ -6,27 +6,29 @@
 # runs it on the maintainer's Mac in a Terminal window (mac/release.command, `ci/mac.sh release`), where the login
 # keychain is open (the mac-dev skill), and copies the disk image back. Adapted from Verso's.
 #
-#   mac/release.sh [--unsigned | --not-notarized]
+#   mac/release.sh [--unsigned | --not-notarized | --profiles]
 #
 # The version is VOX_NUBIS_VERSION where given (ci/release.sh build's), else the release line's (ci/version.sh), and the
 # build number VOX_NUBIS_BUILD where given, else the build's UTC time (build-rust.sh hands both to Xcode): the same as
 # the Linux files of the build. Neither has a channel in it: the same disk image goes to beta and to stable, and the
 # person's Settings choose Sparkle's channel. --unsigned builds the same disk image without signing or notarizing it (a
 # check of the build where no Developer ID certificate is reachable, as over SSH); --not-notarized signs it but skips
-# the notary service, to check the signing on the Mac that built it.
+# the notary service, to check the signing on the Mac that built it. --profiles stops after choosing the provisioning
+# profiles and says which it chose, building nothing.
 #
 # Signed, it reads from the environment, each with a default on the maintainer's Mac:
 #   TEAM_ID                  the Apple Developer Program team; default Config/Local.xcconfig's DEVELOPMENT_TEAM
-#   APP_PROFILE              the UUID (or name) of the app's Developer ID provisioning profile, installed: the
+#   APP_PROFILE              the name (or UUID) of the app's Developer ID provisioning profile, installed: the
 #                            Keychain's access group is an entitlement only a profile grants, and it grants the App
 #                            Group too. Default "Vox Nubis Provisioning Profile" where TEAM_ID came from
 #                            Local.xcconfig. Without it, Xcode signs automatically and makes the profile itself, which
 #                            needs a Mac whose Xcode is signed in to the team (an individual membership's export stops
-#                            at "No Accounts"). A name two installed profiles share stops the build with their
-#                            UUIDs (a profile made again beside the old one): name it by its UUID then.
-#   LOGIN_ITEM_PROFILE       optional, with APP_PROFILE: the UUID (or name) of the login item helper's Developer ID
-#                            profile, installed; without it the helper, whose one entitlement is the sandbox, is
-#                            signed with the certificate alone.
+#                            at "No Accounts"). Where several installed profiles have the name (a profile made again
+#                            beside the old one), the newest still valid that grants the app's App ID to TEAM_ID is
+#                            taken, and printed; a UUID is taken as it is, the override.
+#   LOGIN_ITEM_PROFILE       optional, with APP_PROFILE: the name (or UUID) of the login item helper's Developer ID
+#                            profile, installed, chosen the same way; without it the helper, whose one entitlement is
+#                            the sandbox, is signed with the certificate alone.
 #   NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER   an App Store Connect API key (.p8 path) and its IDs; default the git-
 #                            ignored mac/.env.local's ASC_KEY_ID and ASC_ISSUER_ID, with the key in
 #                            ~/.appstoreconnect/private_keys/AuthKey_<ASC_KEY_ID>.p8 (Verso's, the same team); or
@@ -37,7 +39,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 
-usage() { echo "usage: mac/release.sh [--unsigned | --not-notarized]" >&2; exit 2; }
+usage() { echo "usage: mac/release.sh [--unsigned | --not-notarized | --profiles]" >&2; exit 2; }
 [ $# -le 1 ] || usage
 version=${VOX_NUBIS_VERSION:-$(../ci/version.sh)}
 export VOX_NUBIS_VERSION=$version
@@ -46,10 +48,12 @@ build=${VOX_NUBIS_BUILD:-$(date -u +%Y%m%d%H%M)}
 export VOX_NUBIS_BUILD=$build
 signed=yes
 notarized=yes
+profiles_only=no
 case "${1:-}" in
   "") ;;
   --unsigned) signed=no; notarized=no ;;
   --not-notarized) notarized=no ;;
+  --profiles) notarized=no; profiles_only=yes ;;
   *) usage ;;
 esac
 
@@ -60,8 +64,7 @@ app_name="Vox Nubis.app"
 helper="Contents/Library/LoginItems/VoxNubisLoginItem.app"
 helper_id=$identity_id.LoginItem
 dmg="$out/vox-nubis-$version-$build.dmg"
-rm -rf "$out"
-mkdir -p "$out"
+[ "$profiles_only" = yes ] || { rm -rf "$out"; mkdir -p "$out"; }
 
 # The maintainer's Mac's defaults: the team of Config/Local.xcconfig, Vox Nubis's Developer ID profile, the API key
 # that mac/.env.local names.
@@ -77,30 +80,47 @@ if [ "$notarized" = yes ] && [ -z "${NOTARY_KEY:-}" ] && [ -z "${NOTARY_PROFILE:
   NOTARY_ISSUER=${ASC_ISSUER_ID:-}
   [ -f "$NOTARY_KEY" ] || { echo "no App Store Connect API key at ~/.appstoreconnect/private_keys/ for mac/.env.local's ASC_KEY_ID" >&2; exit 1; }
 fi
-# An installed provisioning profile's UUID, from its name or UUID. Xcode takes either, but a name two installed profiles
-# share (a profile made again beside the old one) leaves it to choose, so that stops here with their UUIDs.
+# profile_uuid WANTED APP_ID: the UUID of an installed provisioning profile. A UUID is taken as it is: the override,
+# APP_PROFILE=UUID. A name picks among the installed profiles of that name the newest (by its creation date) that is
+# still valid and grants APP_ID to TEAM_ID, as a profile made again leaves the old one beside it under the same name;
+# it says which it picked and why it left each other one.
 profile_uuid() {
-  local wanted=$1 file plist name uuid found="" count=0
+  local wanted=$1 app_id=$2 plist file name uuid created expires team granted now picked="" picked_created="" seen=" " why
+  now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  plist=$(mktemp)
   for file in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"/*.provisionprofile \
     "$HOME/Library/MobileDevice/Provisioning Profiles"/*.provisionprofile; do
     [ -f "$file" ] || continue
-    plist=$(security cms -D -i "$file" 2>/dev/null) || continue
-    name=$(printf '%s' "$plist" | plutil -extract Name raw - 2>/dev/null) || continue
-    uuid=$(printf '%s' "$plist" | plutil -extract UUID raw - 2>/dev/null) || continue
+    security cms -D -i "$file" >"$plist" 2>/dev/null || continue
+    name=$(plutil -extract Name raw -o - "$plist" 2>/dev/null) || continue
+    uuid=$(plutil -extract UUID raw -o - "$plist" 2>/dev/null) || continue
     [ "$wanted" = "$name" ] || [ "$wanted" = "$uuid" ] || continue
-    case " $found " in *" $uuid "*) continue ;; esac
-    found="${found:+$found }$uuid"
-    count=$((count + 1))
+    case $seen in *" $uuid "*) continue ;; esac
+    seen="$seen$uuid "
+    if [ "$wanted" = "$uuid" ]; then picked=$uuid; why="named by its UUID"; break; fi
+    created=$(plutil -extract CreationDate raw -o - "$plist" 2>/dev/null || true)
+    expires=$(plutil -extract ExpirationDate raw -o - "$plist" 2>/dev/null || true)
+    team=$(plutil -extract TeamIdentifier.0 raw -o - "$plist" 2>/dev/null || true)
+    # The key has dots, which plutil's key paths cannot hold; PlistBuddy's are separated by colons.
+    granted=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.application-identifier' "$plist" 2>/dev/null || true)
+    if [[ ! $expires > $now ]]; then
+      echo "  left $uuid: expired $expires" >&2
+    elif [ "$team" != "$TEAM_ID" ] || [ "$granted" != "$TEAM_ID.$app_id" ]; then
+      echo "  left $uuid: for ${granted:-no App ID}, not $app_id of the team" >&2
+    elif [ -z "$picked" ] || [[ $created > $picked_created ]]; then
+      [ -z "$picked" ] || echo "  left $picked: made $picked_created, older" >&2
+      picked=$uuid picked_created=$created why="the newest valid one named \"$wanted\" for $app_id, made $created, valid until $expires"
+    else
+      echo "  left $uuid: made $created, older" >&2
+    fi
   done
-  if [ "$count" -eq 0 ]; then
-    echo "no installed provisioning profile named or with the UUID \"$wanted\"" >&2
-    return 1
-  elif [ "$count" -gt 1 ]; then
-    echo "$count installed provisioning profiles are named \"$wanted\": $found; name one by its UUID (APP_PROFILE or" \
-      "LOGIN_ITEM_PROFILE=UUID), as Xcode would choose one itself" >&2
+  rm -f "$plist"
+  if [ -z "$picked" ]; then
+    echo "no installed provisioning profile named or with the UUID \"$wanted\" that is valid and grants $app_id" >&2
     return 1
   fi
-  echo "$found"
+  echo "  picked $picked: $why" >&2
+  echo "$picked"
 }
 
 if [ "$signed" = yes ]; then
@@ -108,9 +128,14 @@ if [ "$signed" = yes ]; then
   if [ -n "${APP_PROFILE:-}" ]; then
     style=manual
     provisioning=()
-    APP_PROFILE=$(profile_uuid "$APP_PROFILE") || exit 1
-    [ -z "${LOGIN_ITEM_PROFILE:-}" ] || LOGIN_ITEM_PROFILE=$(profile_uuid "$LOGIN_ITEM_PROFILE") || exit 1
+    echo "the app's provisioning profile, \"$APP_PROFILE\":"
+    APP_PROFILE=$(profile_uuid "$APP_PROFILE" "$identity_id") || exit 1
+    if [ -n "${LOGIN_ITEM_PROFILE:-}" ]; then
+      echo "the login item's provisioning profile, \"$LOGIN_ITEM_PROFILE\":"
+      LOGIN_ITEM_PROFILE=$(profile_uuid "$LOGIN_ITEM_PROFILE" "$helper_id") || exit 1
+    fi
     echo "provisioning profile $APP_PROFILE${LOGIN_ITEM_PROFILE:+, for the login item $LOGIN_ITEM_PROFILE}"
+    [ "$profiles_only" = no ] || exit 0
   else
     style=automatic
     provisioning=(-allowProvisioningUpdates)

@@ -98,16 +98,19 @@ the provisioning profiles are ours to handle:
   both from Verso's checkout on the Mac where the release checkout lacks them), the key in
   `~/.appstoreconnect/private_keys/AuthKey_ID.p8`, where the maintainer keeps it for Verso.
 
-`mac/release.sh` finds the profile by its name, or by its UUID in `APP_PROFILE` (and `LOGIN_ITEM_PROFILE`), which
-`ci/release.sh build` passes on (`ci/mac.sh`). **Refreshing a profile is an agent's job**, never the maintainer's:
+`mac/release.sh` finds the profile by its name: of the installed profiles named "Vox Nubis Provisioning Profile", the
+newest (by its creation date) that is still valid and grants `dev.hviid.VoxNubis` to the team, printing the one it
+picked and why it left each other one. `APP_PROFILE=UUID` (and `LOGIN_ITEM_PROFILE`), which `ci/release.sh build`
+passes on (`ci/mac.sh`), names one instead. `ci/mac.sh sh 'mac/release.sh --profiles'` makes that choice alone and
+builds nothing. **Refreshing a profile is an agent's job**, never the maintainer's:
 1. Regenerate it in the developer portal (a capability turned on there), or make it through the API (`make`, which
    needs a key whose role may manage profiles).
 2. `ci/mac.sh sh 'python3 mac/release-profile.py fetch'`: the active profile saved and copied as
    `UUID.provisionprofile` into `~/Library/Developer/Xcode/UserData/Provisioning Profiles`, where Xcode and
    `mac/release.sh` read it. Copying a profile there by hand is the same (as for Verso and Immich Mount).
-3. Build with `APP_PROFILE=UUID LOGIN_ITEM_PROFILE=UUID ci/release.sh build`, as `fetch` prints (the helper's too, as
-   the releases before 2.0.0's builds carried it): the old profile stays beside the new one under the same name, and a
-   name two installed profiles share stops the build with both UUIDs.
+3. Build: the old profile stays beside the new one under the same name, and the build takes the new one (check with
+   `mac/release.sh --profiles`). The helper's profile is named with `LOGIN_ITEM_PROFILE="Vox Nubis Login Item"` (or its
+   UUID, as `fetch` prints), as the releases before 2.0.0's builds carried it.
 
 Never ask the maintainer to open a profile: Finder installs it under System Settings' Device Management as well. Not
 used: `xcodebuild -allowProvisioningUpdates` with the API key (`-authenticationKeyPath`), which would make profiles in

@@ -3739,9 +3739,9 @@ the ones tested, took 27 minutes a run, and needed the Mac's certificate, key an
   installed by copying it**, as `UUID.provisionprofile`, into `~/Library/Developer/Xcode/UserData/Provisioning
   Profiles` on the build Mac (`mac/release-profile.py fetch` saves the active one from the API and copies it there),
   an agent's step, never the maintainer's: opening one in Finder registers it under System Settings' Device Management
-  too. A regenerated profile sits beside the old one under the same name, so the build names it by UUID
-  (`APP_PROFILE=UUID LOGIN_ITEM_PROFILE=UUID ci/release.sh build`), and `mac/release.sh` refuses a name more than one installed profile has,
-  saying their UUIDs. Notarization uses the API key (scoped to the team, revocable on its own), not an Apple ID.
+  too. A regenerated profile sits beside the old one under the same name, so `mac/release.sh` takes, of the
+  profiles with the name, the newest that is still valid and grants the App ID to the team, and prints which it took
+  and why it left the others; `APP_PROFILE=UUID` (and `LOGIN_ITEM_PROFILE=UUID`) names one instead. Notarization uses the API key (scoped to the team, revocable on its own), not an Apple ID.
 - **Vox-specific: Sparkle's feed is on Vox Nubis's page** (`site/build.py`, at `https://jakob.hviid.phd/vox-nubis/`,
   the repository's GitHub Pages under the maintainer's domain, as Verso's page is), deployed from the `gh-pages`
   branch, which `publish` pushes: a commit of its own each time, which ends the trap of a stable release from its
