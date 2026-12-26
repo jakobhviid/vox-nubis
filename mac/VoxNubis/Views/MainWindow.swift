@@ -244,7 +244,8 @@ struct ConversationDetail: View {
                 // threads it is dimmed, so the toolbar keeps the same items in every window of its kind.
                 // New replies in its threads in an accent pill beside the symbol, as the call window's Chat button counts:
                 // inside the button, as the toolbar's glass cuts off what lies over its edge.
-                let unread = row.flatMap { ThreadCounts.shared.replies[$0.token] } ?? 0
+                // The store's count (`ConversationRow.threadReplies`), there whether the timeline opened first or not.
+                let unread = row?.threadReplies ?? 0
                 Button { threadsShown.toggle() } label: {
                     Label {
                         Text(tr("Threads", comment: "The conversation's toolbar button that shows its threads, and its tooltip."))

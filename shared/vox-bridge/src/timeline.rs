@@ -3,8 +3,8 @@
 //!
 //! **The logic stays in the core, shared with Linux:** the driver runs the conversation (waiting, the outbox, edits,
 //! reactions, typing, pages); `vox_core::rows` lays a snapshot out as keyed rows and turns one layout into the next
-//! (`rows::changes`); `vox_core::labels` words each row for VoiceOver; `timeline::ReadMarker` keeps what was seen and
-//! told. The bridge keeps the rows Swift shows, each with an identity that lasts while its row is kept or changed in
+//! (`rows::changes`); `vox_core::labels` words each row for VoiceOver; the store keeps what was seen and told, one
+//! read state for every view (`vox_core::store::read`). The bridge keeps the rows Swift shows, each with an identity that lasts while its row is kept or changed in
 //! place, and tells Swift each change as removals (old places), insertions and changes in place (new places, with
 //! their rows), so the table applies exactly that and keeps its place, its selection and an open menu.
 //!
@@ -25,7 +25,7 @@ use vox_core::driver::{AccountDriver, Session};
 use vox_core::links::PreviewState;
 use vox_core::pins::Pins;
 use vox_core::rows::{self, held_messages, Item, Row, RowKind};
-use vox_core::timeline::{Gap, GapEdge, Outgoing, OutgoingContent, OutgoingState, ReadMarker};
+use vox_core::timeline::{Gap, GapEdge, Outgoing, OutgoingContent, OutgoingState};
 
 use crate::account::Account;
 use crate::conversations::PictureData;
@@ -241,7 +241,7 @@ pub struct ThreadView {
     pub label: String,
 }
 
-/// A thread whose summary has new replies, for the pill at the timeline's foot and the toolbar's Threads button.
+/// A thread whose summary has new replies, for the pill at the timeline's foot and the threads' list.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct UnreadThread {
     pub root: i64,
@@ -318,7 +318,7 @@ pub struct TimelineChange {
     /// Messages from others below what the person has seen: the jump button's badge. A thread's folded replies are
     /// not counted: [`TimelineChange::unread_threads`] says them.
     pub unread_below: u32,
-    /// The threads with new replies, the newest first (`vox_core::threads::unread_threads`).
+    /// The threads with new replies, the newest first (`vox_core::store::read::Reading::threads`).
     pub unread_threads: Vec<UnreadThread>,
     /// The pill at the timeline's foot while threads have new replies ("New reply in Release date"); a click goes to
     /// the first's summary and opens it there.
@@ -428,8 +428,6 @@ pub enum TimelineEvent {
     ProblemOver { text: String },
     /// A change the server took, said in passing.
     Done { text: String },
-    /// The server took a read marker; `unread_below` as [`TimelineChange::unread_below`].
-    Read { marker: i64, unread_below: u32 },
     /// The conversation is gone: deleted, or the account removed from it.
     Gone,
     /// The server refused the credential.
@@ -444,8 +442,9 @@ pub enum TimelineEvent {
     Revealed { id: i64, found: Option<bool> },
     /// An edit the server did not take, and why; its text, so nothing typed is lost.
     EditFailed { id: i64, text: String, reason: String },
-    /// Mark Unread from Here was taken, or failed and was taken back. Taken, `before` is the read marker it moved
-    /// back from, for Undo ([`Conversation::undo_mark_unread`] while open, [`Account::move_read_marker`] after).
+    /// Mark Unread from Here was taken, or failed and was taken back; told to the view that asked. Taken, `before`
+    /// is the read marker it moved back from, for Undo ([`Conversation::undo_mark_unread`] while open, the list's
+    /// `ListAction::MoveReadMarker` after).
     MarkedUnread { done: bool, before: Option<i64> },
     /// The composer's bar says something new: a reply kept in a draft was named once its message came.
     ComposerBar { bar: Option<String> },
@@ -470,12 +469,6 @@ pub(crate) struct Shown {
     last_common_read: Option<i64>,
     /// "New Messages" goes after this message (0: no line).
     unread_from: i64,
-    pub(crate) read: ReadMarker,
-    /// What the person has seen of the threads' replies (`vox_core::threads::Seen`).
-    pub(crate) seen_threads: vox_core::threads::Seen,
-    /// Before Mark Unread from Here: the read marker and the line, for its failure and for Undo, until the person
-    /// writes or comes back.
-    unread_before: Option<(i64, i64)>,
     pins: Option<Pins>,
     /// The newest pin or unpin notice the pins have followed, and the pin the account hid.
     pins_seen: i64,
@@ -500,8 +493,6 @@ pub(crate) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 pub(crate) struct Inner {
     listener: Arc<dyn TimelineListener>,
-    /// The account's listener: the list changed under it as this timeline moved its row.
-    pub(crate) account_listener: Arc<dyn crate::account::AccountListener>,
     pub(crate) shown: Mutex<Shown>,
     pub(crate) own_user: String,
     pub(crate) token: String,
@@ -526,9 +517,6 @@ pub(crate) struct Inner {
     arrivals: Mutex<vox_core::arrivals::Arrivals>,
     /// Whether this view says arrivals now: it shows in the key window of the active app ([`Conversation::set_saying`]).
     saying: AtomicBool,
-    /// The call window's Chat inspector: its threads' unseen replies leave the list's row to the main window's view,
-    /// whose own they would contradict (each view keeps what it has seen).
-    beside_call: bool,
 }
 
 impl Inner {
@@ -549,15 +537,11 @@ impl Inner {
         let day = std::cell::RefCell::new(day);
         let day = |timestamp: i64| (day.borrow_mut())(timestamp);
         let lone_picture = |message: &Message| rows::is_lone_picture(message);
-        let context = rows::Layout { own_user: &self.own_user, unread_from: shown.unread_from, day: &day, lone_picture: &lone_picture, seen_threads: &shown.seen_threads };
+        // The read state is the store's, one for every view of the conversation (`vox_core::store::read`): what was
+        // seen of the threads, the jump button's count, the threads with new replies.
+        let reading = self.account.reading(&self.token);
+        let context = rows::Layout { own_user: &self.own_user, unread_from: shown.unread_from, day: &day, lone_picture: &lone_picture, seen_threads: &reading.seen };
         let laid = rows::layout(&shown.items, &context);
-        let unread_threads = vox_core::threads::unread_threads(&laid);
-        // A reply folded off screen keeps the conversation's row unread while it is open, though Talk's one read marker
-        // passes it once a newer message is read.
-        let thread_replies: u32 = unread_threads.iter().map(|thread| thread.replies).sum();
-        if !self.beside_call && self.account.threads_unread(&self.token, thread_replies) {
-            self.account.list_touched();
-        }
         let old: Vec<(String, u64)> = shown.rows.iter().map(|(_, key, fingerprint)| (key.clone(), *fingerprint)).collect();
         let new: Vec<(String, u64)> = laid.iter().map(|row| (row.key.clone(), row.fingerprint)).collect();
         let changes = rows::changes(&old, &new);
@@ -582,9 +566,9 @@ impl Inner {
             last_common_read: shown.last_common_read,
             cached,
             filled_gap,
-            unread_below: self.unread_below(shown),
-            thread_attention: vox_core::threads::attention_line(&unread_threads),
-            unread_threads: unread_threads.into_iter().map(|thread| UnreadThread { root: thread.root, title: thread.title, replies: thread.replies }).collect(),
+            unread_below: reading.unread_below,
+            thread_attention: vox_core::threads::attention_line(&reading.threads),
+            unread_threads: reading.threads.into_iter().map(|thread| UnreadThread { root: thread.root, title: thread.title, replies: thread.replies }).collect(),
         };
         shown.members = laid.iter().map(members_of).collect();
         shown.rows = laid.into_iter().zip(identities).map(|(row, id)| (id, row.key, row.fingerprint)).collect();
@@ -597,10 +581,6 @@ impl Inner {
         if let Some(driver) = driver {
             driver.move_line(after);
         }
-    }
-
-    fn unread_below(&self, shown: &Shown) -> u32 {
-        vox_core::timeline::count_unread(rows::shown_messages(&shown.items), shown.read.seen(), &self.own_user) as u32
     }
 
     fn row(&self, id: u64, row: &Row, ended: &HashSet<i64>) -> TimelineRow {
@@ -729,19 +709,20 @@ impl Inner {
 
     /// Takes a snapshot from the driver.
     fn snapshot(self: &Arc<Self>, snapshot: Snapshot) {
+        // The list's row shows what this timeline already has, a pin's notice too, not what the last list fetch had;
+        // a message that changes the conversation (made read-only, the lobby, a moderator's role, a call), or someone
+        // else's while it is archived, has the store fetch it at once (`AccountDriver::timeline_held`), and the row's
+        // `here` brings the composer, the menus and the call buttons along. The store's read state takes what the
+        // timeline holds first, so the layout draws it.
+        if self.account.timeline_held(&self.token, &snapshot.items, snapshot.read_to, snapshot.cached) {
+            self.account.list_touched();
+        }
         let mut shown = locked(&self.shown);
         shown.items = snapshot.items;
         shown.has_older = snapshot.has_older;
         shown.last_common_read = snapshot.last_common_read;
         self.relayout(&mut shown, snapshot.cached, snapshot.filled_gap);
         self.hold_arrivals(&shown, snapshot.cached);
-        // The list's row shows what this timeline already has, a pin's notice too, not what the last list fetch had;
-        // a message that changes the conversation (made read-only, the lobby, a moderator's role, a call), or someone
-        // else's while it is archived, has the store fetch it at once (`AccountDriver::timeline_held`), and the row's
-        // `here` brings the composer, the menus and the call buttons along.
-        if self.account.timeline_held(&self.token, held_messages(&shown.items), snapshot.cached) {
-            self.account.list_touched();
-        }
         if !snapshot.cached {
             self.follow_pins(&mut shown);
         }
@@ -807,25 +788,21 @@ impl Inner {
         }
     }
 
-    /// The server took a read marker: the list follows it at once, with what is left unread below it.
-    fn read(&self, marker: i64) {
+    /// The store's read state of the conversation changed (`ConversationEvent::ReadChanged`): drawn again.
+    fn read_changed(&self) {
         let mut shown = locked(&self.shown);
-        shown.read.confirmed(marker);
-        let seen = shown.read.seen();
-        let below = self.unread_below(&shown);
-        // The row counts a thread's folded replies too, which the jump button leaves to the summary.
-        let left = vox_core::timeline::count_unread(held_messages(&shown.items), seen, &self.own_user) as u32;
-        let newest = held_messages(&shown.items).map(|message| message.id).max().unwrap_or(0);
+        if !shown.items.is_empty() {
+            self.relayout(&mut shown, false, false);
+        }
+    }
+
+    /// Mark Unread from Here failed, or there was nothing to mark: the line goes back where it was, in every view.
+    fn put_line_back(&self, line: i64) {
+        let mut shown = locked(&self.shown);
+        shown.unread_from = line;
+        self.relayout(&mut shown, false, false);
         drop(shown);
-        let read = self.account.read(&self.token, vox_core::store::account_list::ReadMark { marker: seen, left, newest });
-        // What was read takes its notifications off the screen, as on the server.
-        if !read.withdraw.is_empty() {
-            self.account_listener.event(crate::account::AccountEvent::Withdraw { ids: read.withdraw });
-        }
-        if read.row_changed {
-            self.account.list_touched();
-        }
-        self.tell(TimelineEvent::Read { marker, unread_below: below });
+        self.move_line(line);
     }
 }
 
@@ -903,18 +880,6 @@ fn link_card(state: Option<PreviewState>) -> Option<LinkCard> {
     }
 }
 
-/// The server took the marker Mark Unread from Here put back, asked in this view or another: what this view shows
-/// does not read the conversation again until the person writes or comes back here (the hold), and the marker the
-/// server has is the one put back, so coming back reads it again. The marker it moved back from, for Undo, where this
-/// view asked.
-fn marked_unread(shown: &mut Shown, marker: i64) -> Option<i64> {
-    if shown.unread_before.is_none() {
-        shown.read.hold();
-    }
-    shown.read.moved_back(marker);
-    shown.unread_before.map(|(before, _)| before)
-}
-
 /// The other view's draft, for this composer to follow: its parts and its bar, the composer's reply taking the
 /// draft's. None while an edit is written here (an edit is no draft, and stays in its view), or where the composer
 /// holds that draft already.
@@ -937,7 +902,9 @@ impl ConversationPlatform for Platform {
         let inner = &self.inner;
         let event = match event {
             ConversationEvent::Timeline(snapshot) => return inner.snapshot(snapshot),
-            ConversationEvent::Read { marker } => return inner.read(marker),
+            // Writing read the conversation: the store takes the marker (one view tells it).
+            ConversationEvent::Read { marker } => return inner.account.read_by_writing(&inner.token, marker),
+            ConversationEvent::ReadChanged => return inner.read_changed(),
             ConversationEvent::Typing(line) => TimelineEvent::Typing { line },
             ConversationEvent::Preview { id, state } => TimelineEvent::Preview { id, card: link_card(state) },
             ConversationEvent::Problem(text) => TimelineEvent::Problem { text },
@@ -949,25 +916,6 @@ impl ConversationPlatform for Platform {
                 return;
             }
             ConversationEvent::Done(text) => TimelineEvent::Done { text: text.to_string() },
-            ConversationEvent::MarkedUnread { marker, conversation } => {
-                if let Some(conversation) = conversation {
-                    inner.account.answer(*conversation);
-                }
-                let before = marked_unread(&mut locked(&inner.shown), marker);
-                TimelineEvent::MarkedUnread { done: true, before }
-            }
-            ConversationEvent::MarkUnreadFailed => {
-                let mut shown = locked(&inner.shown);
-                if let Some((_, line)) = shown.unread_before.take() {
-                    shown.unread_from = line;
-                    shown.read.release();
-                    inner.relayout(&mut shown, false, false);
-                    // The other view moved its line with this one's: it goes back too.
-                    drop(shown);
-                    inner.move_line(line);
-                }
-                TimelineEvent::MarkedUnread { done: false, before: None }
-            }
             ConversationEvent::SignedOut => TimelineEvent::SignedOut,
             ConversationEvent::Gone => {
                 inner.account.stale(&inner.token);
@@ -1097,7 +1045,6 @@ impl Account {
                 crate::reading::ReadingOpening::from(places.open(&token, has_unread))
             }
         };
-        let read_from = conversation.as_ref().map_or(0, |conversation| conversation.last_read_message);
         let last_pinned = conversation.as_ref().map_or(0, |conversation| conversation.last_pinned_id);
         let pin_hidden = conversation.as_ref().map_or(0, |conversation| conversation.hidden_pinned_id);
         let shown_rows = Shown {
@@ -1108,9 +1055,6 @@ impl Account {
             has_older: true,
             last_common_read: None,
             unread_from,
-            read: ReadMarker::new(read_from),
-            seen_threads: vox_core::threads::Seen::new(read_from),
-            unread_before: None,
             // With no pin, none is asked for; the chat's notices bring the first.
             pins: (last_pinned == 0).then(Pins::default),
             pins_seen: conversation.as_ref().and_then(|conversation| conversation.last_message.as_ref()).map_or(0, |message| message.id),
@@ -1122,7 +1066,6 @@ impl Account {
         };
         let inner = Arc::new(Inner {
             listener,
-            account_listener: self.listener.clone(),
             shown: Mutex::new(shown_rows),
             own_user: session.account.user_id.clone(),
             token: token.clone(),
@@ -1137,7 +1080,6 @@ impl Account {
             line_mover: Mutex::new(None),
             arrivals: Mutex::new(vox_core::arrivals::Arrivals::default()),
             saying: AtomicBool::new(false),
-            beside_call,
         });
         let platform = Arc::new(Platform { inner: inner.clone() });
         // Look Up Link Previews Here, as the conversation opens (Settings, General).
@@ -1266,11 +1208,7 @@ impl Conversation {
     /// Sends a text, replying to `reply_to` if given, privately where `reply_from` names the group conversation of the
     /// message replied to. Writing reads the conversation.
     pub(crate) fn send_reply(&self, text: String, reply_to: Option<i64>, reply_from: Option<String>) {
-        {
-            let mut shown = locked(&self.inner.shown);
-            shown.read.release();
-            shown.unread_before = None;
-        }
+        self.inner.account.came_back(&self.inner.token);
         self.driver.typed(false);
         self.driver.send(Command::SendText { text, reply_to, reply_from });
     }
@@ -1357,79 +1295,64 @@ impl Conversation {
     /// for, `keys` their keys ([`TimelineRow::key`]), `at_foot` whether the newest row shows. The read marker goes
     /// once the scrolling rests, which the app waits for before calling this. A thread's reply counts as seen only
     /// where its summary or the reply itself is among the rows, or the thread is open ([`Conversation::saw_thread`]):
-    /// at the foot, the marker goes past a folded reply only once its thread was seen (`vox_core::threads`, as
-    /// Linux's timeline reads). Seeing a summary lays it out again without its "new replies".
+    /// at the foot, the marker goes past a folded reply only once its thread was seen. The store keeps it, one for
+    /// every view of the conversation (`vox_core::store::read`), and every view draws what changed.
     pub fn saw(&self, newest: i64, keys: Vec<String>, at_foot: bool) {
-        let up_to = {
-            let mut shown = locked(&self.inner.shown);
-            let shown = &mut *shown;
-            let threads_changed = shown.seen_threads.see_rows(&shown.items, keys.iter().map(String::as_str));
-            let foot = if at_foot { vox_core::threads::newest_at_foot(&shown.items, &shown.seen_threads) } else { 0 };
-            shown.read.see(newest.max(foot));
-            if threads_changed {
-                self.inner.relayout(shown, false, false);
-            }
-            shown.read.to_send()
-        };
-        if let Some(up_to) = up_to {
-            self.driver.send(Command::MarkRead { up_to });
-        }
+        let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+        self.inner.account.saw(&self.inner.token, newest, &keys, at_foot);
+        self.inner.account.read_seen(&self.inner.token);
     }
 
     /// The thread pane shows the thread up to this reply: its summary no longer counts it as new. The conversation's
     /// read marker does not move for it, as the timeline may hold unread messages before it.
     pub fn saw_thread(&self, root: i64, up_to: i64) {
-        let mut shown = locked(&self.inner.shown);
-        if shown.seen_threads.see(root, up_to) {
-            self.inner.relayout(&mut shown, false, false);
-        }
+        self.inner.account.saw_thread(&self.inner.token, root, up_to);
     }
 
     /// What has been seen: the jump button's count is of messages from others after it.
     pub fn unread_below(&self) -> u32 {
-        let shown = locked(&self.inner.shown);
-        self.inner.unread_below(&shown)
+        self.inner.account.reading(&self.inner.token).unread_below
     }
 
     /// Mark Unread from Here: "New Messages" moves to the message at once, the read marker goes back to before it,
-    /// and what is on screen does not read it again until the person writes or comes back.
+    /// and what is on screen, in every view, does not read it again until the person writes or comes back.
+    /// [`TimelineEvent::MarkedUnread`] answers.
     pub fn mark_unread_from(&self, id: i64) {
-        {
+        let line = {
             let mut shown = locked(&self.inner.shown);
-            let marker = shown.read.hold();
-            if shown.unread_before.is_none() {
-                shown.unread_before = Some((marker, shown.unread_from));
-            }
-            shown.unread_from = id - 1;
+            let line = std::mem::replace(&mut shown.unread_from, id - 1);
             self.inner.relayout(&mut shown, false, false);
-        }
+            line
+        };
         // The conversation's other view (the call window's Chat inspector, or the main window) moves it too.
         self.driver.move_line(id - 1);
-        self.driver.send(Command::MarkUnreadFrom { id });
+        let inner = self.inner.clone();
+        runtime().spawn(async move {
+            let event = match inner.account.mark_unread_from(&inner.token, id, line).await {
+                Ok(before) => TimelineEvent::MarkedUnread { done: true, before: Some(before) },
+                Err((failure, line)) => {
+                    if let Some(line) = line {
+                        inner.put_line_back(line);
+                    }
+                    inner.tell(TimelineEvent::Problem { text: failure.text });
+                    TimelineEvent::MarkedUnread { done: false, before: None }
+                }
+            };
+            inner.tell(event);
+        });
     }
 
     /// The person came back to the conversation: what is on screen reads it again.
     pub fn came_back(&self) {
-        let mut shown = locked(&self.inner.shown);
-        shown.read.release();
-        shown.unread_before = None;
+        self.inner.account.came_back(&self.inner.token);
     }
 
     /// Undo after Mark Unread from Here, as Linux's toast's Undo: the line and the read marker go back to where they
     /// were, and what is on screen reads again. False when there is nothing to take back (the person wrote or came
     /// back since).
     pub fn undo_mark_unread(&self) -> bool {
-        let marker = {
-            let mut shown = locked(&self.inner.shown);
-            let Some((marker, line)) = shown.unread_before.take() else { return false };
-            shown.unread_from = line;
-            shown.read.release();
-            self.inner.relayout(&mut shown, false, false);
-            drop(shown);
-            self.driver.move_line(line);
-            marker
-        };
-        self.driver.send(Command::MoveReadMarker { to: marker });
+        let Some(line) = self.inner.account.undo_mark_unread(&self.inner.token) else { return false };
+        self.inner.put_line_back(line);
         true
     }
 
@@ -1563,41 +1486,6 @@ mod tests {
         assert_eq!(sanitized("../etc/passwd"), ".._etc_passwd");
         assert_eq!(sanitized(".."), "file");
         assert_eq!(sanitized("Report.pdf"), "Report.pdf");
-    }
-
-    fn shown(read_from: i64) -> Shown {
-        Shown {
-            rows: Vec::new(),
-            members: Vec::new(),
-            next_id: 0,
-            items: Vec::new(),
-            has_older: true,
-            last_common_read: None,
-            unread_from: 0,
-            read: ReadMarker::new(read_from),
-            seen_threads: vox_core::threads::Seen::new(read_from),
-            unread_before: None,
-            pins: None,
-            pins_seen: 0,
-            pin_hidden: 0,
-            pin_shown: None,
-            who_reacted: vox_core::reactions::WhoReacted::new(),
-            thread_pages: Default::default(),
-        }
-    }
-
-    #[test]
-    fn mark_unread_in_another_view_holds_this_ones_marks_too() {
-        // Seen up to 20 here; the other view marked it unread from 11, and the server took 10.
-        let mut other = shown(20);
-        assert_eq!(marked_unread(&mut other, 10), None, "no Undo here: the other view asked");
-        assert!(other.read.is_held() && other.read.to_send().is_none(), "what this view shows does not read it again");
-        other.read.release();
-        assert_eq!(other.read.to_send(), Some(20), "coming back reads it again");
-
-        let mut asking = shown(20);
-        asking.unread_before = Some((asking.read.hold(), 0));
-        assert_eq!(marked_unread(&mut asking, 10), Some(20), "Undo goes back to the marker before");
     }
 
     #[test]

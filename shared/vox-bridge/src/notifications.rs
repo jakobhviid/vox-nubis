@@ -7,10 +7,8 @@
 //! (`vox_core::replying`). The events come with the account's ([`crate::account::AccountEvent`]); Swift posts them
 //! through `UNUserNotificationCenter` as they come.
 
-use talk_api::IntentTicket;
 use std::sync::{Arc, Weak};
 
-use vox_core::store::account_list::ReadMark;
 use vox_core::calls::Announcement;
 use vox_core::notifications::{self as core_notifications, Posting};
 use vox_core::replying::{self, Replied};
@@ -247,19 +245,11 @@ impl Account {
         log::info!("a reply from a notification: {replied:?}");
         match replied {
             Replied::Sent { message_id } => {
-                // Writing reads the conversation, as in its window: up to the reply, its notifications dismissed.
-                let read = self.driver.read(&token, ReadMark { marker: message_id, left: 0, newest: message_id });
-                self.withdraw(read.withdraw);
-                if let Some(session) = self.driver.session() {
-                    let driver = self.driver.clone();
-                    let marked = token.clone();
-                    crate::runtime().spawn(async move {
-                        match session.client.mark_read(&IntentTicket::consequence(talk_api::ConsequenceRule::ReadAfterWriting), &marked, message_id).await {
-                            Ok(Some(conversation)) => driver.answer(conversation),
-                            Ok(None) => {}
-                            Err(error) => log::info!("the reply's read marker was not taken: {error}"),
-                        }
-                    });
+                // Writing reads the conversation, as in its window: up to the reply, its notifications dismissed (the
+                // store's Mark Read, as a consequence of the reply).
+                if let Some(conversation) = self.driver.key(&token) {
+                    let origin = vox_core::store::Origin::Consequence { of: None, rule: talk_api::ConsequenceRule::ReadAfterWriting };
+                    self.driver.act(origin, vox_core::store::Action::MarkRead { conversation, up_to: message_id });
                 }
                 self.driver.list_touched();
                 Ok(ReplyOutcome::Sent)

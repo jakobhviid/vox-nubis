@@ -187,8 +187,6 @@ final class TimelineModel {
             if problem == text { problem = nil }
         case .done:
             break
-        case .read(_, let unreadBelow):
-            self.unreadBelow = unreadBelow
         case .gone, .signedOut:
             break
         case .takenBack(let text, let replyTo, let replyFrom):
@@ -247,7 +245,6 @@ final class TimelineModel {
         lastCommonRead = change.lastCommonRead
         unreadBelow = change.unreadBelow
         unreadThreads = change.unreadThreads
-        if !besideCall { ThreadCounts.shared.set(token, unreadReplies) }
         let pillChanged = (threadAttention == nil) != (change.threadAttention == nil)
         threadAttention = change.threadAttention
         if !change.cached { loaded = true }
@@ -523,14 +520,6 @@ final class TimelineModel {
         if threadPane?.id == item.id { threadPane?.title = item.title }
     }
 
-    /// The new replies in the conversation's threads, as their summaries count them.
-    var unreadReplies: UInt32 { unreadThreads.reduce(0) { $0 + $1.replies } }
-
-    /// The toolbar's count (`ThreadCounts`) goes with the timeline.
-    func forgetThreadCount() {
-        if !besideCall { ThreadCounts.shared.set(token, 0) }
-    }
-
     /// The new replies of one thread, 0 for none.
     func unreadReplies(in thread: Int64) -> UInt32 { unreadThreads.first { $0.root == thread }?.replies ?? 0 }
 
@@ -648,18 +637,5 @@ enum TimelineFormat {
             return day.formatted(.dateTime.weekday(.wide).day().month(.wide))
         }
         return day.formatted(.dateTime.day().month(.wide).year())
-    }
-}
-
-
-/// The open timelines' new thread replies, by conversation, where the toolbar's Threads button reads them: observed, so
-/// the count shows as soon as the timeline has it, whichever of the window and the timeline came first.
-@MainActor @Observable
-final class ThreadCounts {
-    static let shared = ThreadCounts()
-    private(set) var replies: [String: UInt32] = [:]
-
-    func set(_ token: String, _ count: UInt32) {
-        if replies[token, default: 0] != count { replies[token] = count == 0 ? nil : count }
     }
 }

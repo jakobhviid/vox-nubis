@@ -190,11 +190,29 @@ pub struct ConversationRow {
     pub avatar_version: String,
     /// The address that opens it in Talk's web app (Copy Link, Open in Browser).
     pub link: String,
+    /// Replies from others not seen in its threads (`vox_core::store::read`): the toolbar's Threads count, there
+    /// whether its timeline opened before the window or not.
+    pub thread_replies: u32,
 }
 
 impl ConversationRow {
-    /// `unread`: the row's badge, its breakout rooms' unread messages that alert among it (`sidebar::row_unread`).
+    /// A row without threads' replies, for the tests.
+    #[cfg(test)]
     fn of(conversation: &Conversation, unread: sidebar::RowUnread, own_user: &str, draft: Option<&vox_core::drafts::Draft>, link: String, talk: &vox_core::allowed::ConversationCapabilities) -> Self {
+        Self::with_threads(conversation, unread, own_user, draft, link, talk, 0)
+    }
+
+    /// `unread`: the row's badge, its breakout rooms' unread messages that alert among it (`sidebar::row_unread`);
+    /// `thread_replies`, its threads' unseen replies (`AccountDriver::threads_replies`).
+    fn with_threads(
+        conversation: &Conversation,
+        unread: sidebar::RowUnread,
+        own_user: &str,
+        draft: Option<&vox_core::drafts::Draft>,
+        link: String,
+        talk: &vox_core::allowed::ConversationCapabilities,
+        thread_replies: u32,
+    ) -> Self {
         let preview = RowPreview::new(conversation, own_user, draft);
         let one_to_one = conversation.kind == ConversationType::OneToOne;
         let other_status = conversation.status.as_deref().filter(|_| one_to_one).map(|status| match status {
@@ -236,6 +254,7 @@ impl ConversationRow {
             status_message: conversation.status_message.clone().filter(|message| one_to_one && !message.is_empty()),
             avatar_version: conversation.avatar_version.clone(),
             link,
+            thread_replies,
         }
     }
 }
@@ -411,13 +430,15 @@ fn make_rows(driver: &vox_core::driver::AccountDriver, files: &vox_core::files::
     let drafts = account.as_ref().map(|account| files.drafts(&account.key())).unwrap_or_default();
     let link = |token: &str| session.as_ref().map(|session| session.client.conversation_link(token)).unwrap_or_default();
     let talk = session.as_ref().map(Session::talk);
+    let threads = driver.threads_replies();
     rows.map(|row| {
         let capabilities = match &talk {
             Some(talk) => vox_core::allowed::ConversationCapabilities::of(talk, &row.conversation),
             None => vox_core::allowed::ConversationCapabilities::of(&crate::allowed::nothing_known(), &row.conversation),
         };
         let token = row.conversation.token.clone();
-        ConversationRow::of(&row.conversation, row.unread, &own_user, drafts.get(&token), link(&token), &capabilities)
+        let replies = threads.get(&token).copied().unwrap_or(0);
+        ConversationRow::with_threads(&row.conversation, row.unread, &own_user, drafts.get(&token), link(&token), &capabilities, replies)
     })
 }
 
@@ -672,11 +693,11 @@ impl Account {
         };
         let leaving = matches!(action, Action::Leave { .. } | Action::DeleteConversation { .. });
         let driver = self.driver.clone();
-        let acted = cancellable(None, async move { Ok(driver.act_and_wait(Origin::Person(gesture.into()), action).await?) }).await?;
+        // Mark as Read's notifications: the store takes them off the screen itself (`AccountEvent::Withdraw`).
+        cancellable(None, async move { Ok(driver.act_and_wait(Origin::Person(gesture.into()), action).await?) }).await?;
         if leaving {
             crate::timeline::locked(&self.reading_places).forget(&token);
         }
-        self.withdraw(acted.withdraw);
         Ok(())
     }
 

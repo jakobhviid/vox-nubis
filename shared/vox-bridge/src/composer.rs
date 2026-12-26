@@ -357,7 +357,7 @@ impl Conversation {
             }
         };
         for (at, file) in files.into_iter().enumerate() {
-            locked(&self.inner.shown).read.release();
+            self.inner.account.came_back(&self.inner.token);
             let (reply_to, reply_from) = if at == 0 { (reply_to, reply_from.clone()) } else { (None, None) };
             self.driver.send(Command::SendFile { source: file.reference, name: file.name, reply_to, reply_from });
         }

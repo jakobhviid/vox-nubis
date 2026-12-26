@@ -679,7 +679,6 @@ extension TimelineModel {
             if Self.besideCallOpen.model === self { Self.besideCallOpen = WeakTimeline() }
         } else if Self.open[token]?.model === self {
             Self.open[token] = nil
-            forgetThreadCount()
         }
     }
 
