@@ -613,7 +613,10 @@ impl Account {
     #[uniffi::constructor]
     pub fn new(paths: AccountPaths, listener: Arc<dyn AccountListener>, keeper: Arc<dyn CredentialKeeper>) -> Arc<Self> {
         let shared = Arc::new(Shared::default());
-        let files = AccountFiles::new(Paths { config: paths.config.into(), data: paths.data.into(), cache: paths.cache.into() });
+        let paths = Paths { config: paths.config.into(), data: paths.data.into(), cache: paths.cache.into() };
+        // The account's state in its database, in the app's container (`vox_disk`), the files only where that cannot be
+        // used (`vox_core::files`).
+        let files = AccountFiles::with_disk(paths.clone(), Arc::new(vox_disk::SqliteDisk::new(paths)));
         let settings = crate::settings::SettingsKeeper::open(&files.paths().config);
         let focused = Arc::new(AtomicBool::new(false));
         let calls = Arc::new(crate::calls::CallsShared::default());

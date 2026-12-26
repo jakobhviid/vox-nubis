@@ -125,6 +125,15 @@ pub struct ScheduledHere {
 /// due and not yet posted (Talk posts them from a background job, which may run minutes after their time).
 pub const SCHEDULED_ASK_EVERY: i64 = 30;
 
+/// A message scheduled here and not yet posted, as it is kept on disk.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Waiting {
+    pub id: String,
+    pub token: String,
+    pub send_at: i64,
+}
+
 impl ScheduledHere {
     /// A message scheduled here, or its time changed.
     pub fn scheduled(&mut self, token: &str, id: &str, send_at: i64) {

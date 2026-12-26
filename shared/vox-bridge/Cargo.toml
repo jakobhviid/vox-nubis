@@ -25,6 +25,8 @@ bindgen = ["uniffi/cli"]
 # first on the Mac").
 talk-api = { path = "../talk-api" }
 vox-core = { path = "../vox-core" }
+# The account's database: SQLite, compiled in for the Mac too (`vox_core::files`, docs/store.md, 6).
+vox-disk = { path = "../vox-disk" }
 uniffi = "0.32"
 # `sync` and `macros`: a streamed file's reads stop as its player closes (`playing`); `fs`: files fetched to play.
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros", "fs"] }

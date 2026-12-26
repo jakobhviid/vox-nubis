@@ -7,6 +7,7 @@ members = [
     "shared/vox-core",
     "shared/vox-call",
     "shared/vox-bridge",
+    "shared/vox-disk",
     "linux/vox-linux",
     "linux/vox-nubis",
 ]

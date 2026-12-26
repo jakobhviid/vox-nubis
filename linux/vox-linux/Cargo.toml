@@ -10,6 +10,8 @@ repository.workspace = true
 # The log facade: each line kept for get_log and written to the standard error (vox_core::mcp::log).
 log = "0.4"
 vox-core = { path = "../../shared/vox-core" }
+# The account's database: SQLite, compiled in (`vox_core::files`, docs/store.md, 6).
+vox-disk = { path = "../../shared/vox-disk" }
 # Calls: the encoders and decoders here are its (`vox_call::video`).
 vox-call = { path = "../../shared/vox-call" }
 oo7 = { version = "0.6", default-features = false, features = ["tokio", "native_crypto"] }

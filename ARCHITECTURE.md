@@ -39,6 +39,7 @@ the same Rust the Linux window does, so the two behave alike and a fix lands onc
 |---|---|---|---|
 | `talk-api` | every platform | lib | The Nextcloud client: sign-in, Talk's OCS endpoints (conversations, chat, participants and the rest, "Chat"), files over WebDAV, Client Push's WebSocket ("Chat"), call signaling (internal) and the High Performance Backend's WebSocket ("Calls") |
 | `vox-core` | every platform | lib | The model the apps share: the account and sign-in flow, the account while it runs (`driver`, "The account's driver"), the store (`store`, "The store"), the conversation list and its order, the message timeline, drafts and the send queue (PRINCIPLES.md, 1), participants, breakout rooms, pins, threads, polls, notifications, when to fetch them (`updates`), statuses, the product's names and notice (`product`) |
+| `vox-disk` | Linux and the Mac | lib | The store's disk on SQLite: each account's two database files, their versions and the offline search's index ("The store") |
 | `quickpick` | every platform | lib | The palette's engine, generic and with no Vox in it: folding, matching and ranking entries, and learning what is picked ("The palette's engine") |
 | `vox-call` | every platform | lib | Calls: the controller, the WebRTC engine (webrtc-rs), the audio pipeline (the AEC3 echo canceller of Google's audio processing module, RNNoise, Opus) and VP8 video ("Calls") |
 | `vox-linux` | Linux | lib | What Linux needs without a toolkit: the keyring, the files kept, media through GStreamer (calls, voice messages, and videos streamed from the server), the video probe, video's encoders and decoders on the GPU and in software, and the top bar icon on D-Bus ("Linux", "Video efficiency") |
@@ -52,7 +53,8 @@ them (Verso's `verso-desktop`).
 - The core is compiled for `aarch64-apple-darwin` without a Mac (the green gate's portability check, AGENTS.md).
   It runs with `--no-default-features`, which leaves out TLS: ring's C code does not cross-compile for macOS on
   Linux. `vox-call` is not in it: webrtc-rs's DTLS needs ring, and its codecs are C libraries; it is built on the Mac
-  itself, with the Mac's build.
+  itself, with the Mac's build. Nor is `vox-disk`, whose SQLite is C; the core reaches it only through the `Disk`
+  trait.
 - OS services (the keyring, notifications, directories, the clock, audio and video devices) come in through traits,
   and the core's tests run with in-memory ones.
 
@@ -63,6 +65,7 @@ them (Verso's `verso-desktop`).
 | Core | `reqwest` (rustls with the system's root certificates, no OpenSSL; `multipart` for a conversation's picture), `serde`, `thiserror`, `url`, `tokio` (timers, channels, and the I/O traits streamed files go through), `tokio-tungstenite` (Client Push's WebSocket), `getrandom` (reference ids), `rustls`, `rustls-native-certs`, `tokio-rustls`, `x509-parser` and `sha2` (trusted certificates: "Certificates") |
 | Calls | `webrtc` and `rtc` (webrtc-rs 0.21), `tokio-tungstenite` (the HPB), `opus` (libopus), `nnnoiseless`, `libvpx-native-sys` (libvpx), and with `apm` `webrtc-audio-processing` |
 | Window | `gtk4`, `libadwaita`; libspelling and GtkSourceView 5 (LGPL-2.1-or-later) loaded at run time where the system has them ("Spell checking"); for media `gstreamer` with its `app`, `video` and `allocators` crates, and `yuvutils-rs` (I420 to RGB with SIMD) |
+| Disk | `rusqlite` with `bundled` (SQLite compiled in, the same version with FTS5 on every platform) |
 | Mac bridge | `uniffi`, `oslog` (its log lines in the unified log) |
 
 **Error types:** the core uses typed errors (`thiserror`), so each app can tell offline from signed out from a
@@ -295,7 +298,8 @@ What only a platform can do well, the core asks for through a trait, and each ap
 | Trait | What it is for | Linux | Mac |
 |---|---|---|---|
 | `account::CredentialStore` | Keeps, loads and forgets the app password; the driver loads it on start, keeps it on sign-in, forgets it on sign-out | `vox_linux::keyring::Keyring`: Secret Service (oo7), a private file where there is none | Keychain |
-| `files::Paths`, `files::AccountFiles` | Where the account's files are (config, data, cache); the core keeps the account, its drafts, cached runs of messages and reading places, call layout, outbox and settings file (`vox_core::settings`, defaults per platform) under them | XDG folders (`vox_linux::store`) | The app's container |
+| `files::Paths`, `files::AccountFiles` | Where the account's files are (config, data, cache); the core keeps the account and settings file (`vox_core::settings`, defaults per platform) under them, and the account's state in its database ("The store") | XDG folders (`vox_linux::store`) | The app's container |
+| `store::disk::Disk` | The account's database, behind `AccountFiles` | `vox_disk::SqliteDisk` | `vox_disk::SqliteDisk`, through the bridge |
 | `pictures::PictureDecoder` | Decodes what the core cannot (HEIF) for Send Pictures Smaller | `heif::Decoder` (GdkPixbuf) | ImageIO, through the bridge's `PictureReader` |
 | `session::FileReferences` | An outbox file is kept as an opaque reference, opened when it is sent and released after | `PathReferences`: the path | A security-scoped bookmark |
 
@@ -306,9 +310,9 @@ tells the driver.
 
 One state for each account in the core, which both apps draw from, with every change the person makes as a typed
 intent: 3.0.0's first part, designed in `docs/store.md` (its decisions D1 to D14 taken as it recommends) and built in
-the stages its section 11 lists. Stages 0 and 1 are in: groundwork that changes nothing a person sees, then the
-conversation list and archive state. It lives in `vox_core::store`, pure, like the rest of the core's rules; the
-account's driver runs it.
+the stages its section 11 lists. Stages 0 to 2 are in: groundwork that changes nothing a person sees, the
+conversation list and archive state, then one persistence layer. It lives in `vox_core::store`, pure, like the rest
+of the core's rules; the account's driver runs it.
 
 - **Keys carry the account** (`store::keys`): `AccountKey` (`Account::key`), `ConversationKey { account, token }`,
   and the message, thread and ring keys on it. Every new type takes a key, never a bare token, with one account as
@@ -365,8 +369,33 @@ account's driver runs it.
   take the capabilities that apply in that conversation (`Session::capabilities`, `AccountDriver::here` by its key),
   the account's today, a federated conversation's own server's once it has its own.
 - **The disk is a trait** (`store::disk::Disk`), so the portable core never touches a file format: per account a
-  shelf that must survive and one that may go (D3), written in batches, whole or not at all. `MemoryDisk` serves the
-  tests and a run whose files could not be opened; SQLite implements it in a crate of its own in stage 2 (D1, D2).
+  shelf that must survive and one that may go (D3), written in batches (`disk::Write`), whole or not at all.
+  `vox_disk::SqliteDisk` implements it on both apps (D1, D2); `MemoryDisk` serves the tests.
+- **Two database files per account:** `data/<account>/state.sqlite3` (the outbox, drafts, call layouts, the manual
+  order, the messages scheduled here) and `cache/<account>/cache.sqlite3` (the cached list, the conversations' runs
+  of messages, the places they were left at, the offline search's index), on one connection with the cache attached,
+  in WAL mode, private to their owner (0600 in folders 0700), the cache with `secure_delete`. Each table is rows of
+  the store's JSON by conversation and number, so a field Talk adds needs no step. Versions are each file's
+  `user_version`: the state file goes forward by numbered steps and one of a later version is refused; a cache of
+  another version is deleted and made again. Signing out deletes both, with their `-wal` and `-shm`.
+- **One door:** every read and write of an account's state goes through `files::AccountFiles`. The first in a run
+  opens the account's database and moves 2.0's files into it (`vox_core::migration`): read, written in one batch
+  merged with what is there (the outbox by each message's reference, so it is never added twice), read back, and
+  only then each file renamed to `<name>.migrated`, so 2.0 finds none of them and sends nothing twice. Any failure
+  leaves the files, puts back what it changed, logs it and keeps the run to 2.0's files; the next start tries again.
+  The renamed files stay through 3.x (ROADMAP.md).
+- **Loaded at start, kept as it changes:** the driver's `start` reads the cached list (`AccountList::restore`, as
+  old as any request, so the first list fetched is a full one and replaces it) and the messages scheduled here
+  (`ScheduledHere::restore`) before it signs in, so the list draws at once without the server and a message posted
+  while the app was closed unarchives its conversation once it is. The list is kept at most once a second while it
+  changes (`KEEP_LIST_EVERY`), only the conversations that changed or went, off the driver's thread; an intent on
+  the outbox is on disk before it is sent, drafts, places and layouts as they change, the timeline's runs as before.
+- **Offline search:** each cached message's words, folded as Go To folds them (`palette::messages::indexed_words`),
+  are in an FTS5 index, which triggers keep without a sensitive conversation's; an answer leaves out conversations
+  sensitive or not in the cached list. Go To's message mode shows what it finds with the open conversation's and the
+  server's (`palette::messages::cached`), connected or not.
+- **Pruned:** a conversation not open for 90 days loses its cached messages at the first use in a run (D14); a
+  cache folder the system emptied starts like a first sign-in, the state file and its outbox untouched.
 
 **Writes only from the person's actions.** The app writes to the server because the person did something, never because it saw something (the review's B1:
 a timeline snapshot unarchived on the server). A server answer, a list, a timeline, a notification or a signaling
@@ -666,8 +695,8 @@ click on an old quote.
 
 **Where a conversation was left** (`vox_core::reading_place`; DESIGN.md, "The timeline"). A conversation's view
 keeps, as it closes, the message at its top and where that message was (nothing where it was at the newest), by
-token, in memory and in the cache folder beside the conversation's cached runs (`cache/<account>/place/<token>.json`,
-`ReadingPlaces::keep_in`), so it outlives the app; opening takes it, and leaving keeps it again. Opened again, the
+token, in memory and in the account's cache database beside the conversation's cached runs
+(`ReadingPlaces::keep_in`), so it outlives the app; opening takes it, and leaving keeps it again. Opened again, the
 view goes back to it, through the same context request as going
 to a message when the server's newest run does not reach it, and places it at the same height rather than centring
 and highlighting it. Found only among the cached messages the view opens with, the place waits for the server's run,
@@ -697,7 +726,7 @@ it, and before it is sent again the newest 100 messages are checked for its refe
 delivered; only if it is not does a text go back in the queue. A **file** is told by the step it failed at
 (`talk_api::files::AttachFailure`): refused at the connection, it waits its turn as a text does; lost while it went
 up (no message posted), it goes again by itself, three times at most; lost while its message was posted, it is
-unconfirmed and never uploaded again by itself: it waits for its echo, as uploading twice is worse than waiting. The outbox is serialisable, so an app keeps it through a restart; a message that was sending when the
+unconfirmed and never uploaded again by itself: it waits for its echo, as uploading twice is worse than waiting. The outbox is kept in the account's database before each send ("The store"), so it outlives a restart; a message that was sending when the
 app stopped comes back unconfirmed.
 
 **Attachments** are Talk's two-step: upload over WebDAV into the account's files, then share into the conversation,
@@ -1508,8 +1537,8 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
 - **The keyring** through `oo7` (the Secret Service; the Secret portal in a Flatpak), as Verso does. A file at mode
   0600 stands in where no keyring answers (`VOX_NUBIS_CREDENTIAL_FILE`): a headless lab session, a bare window
   manager.
-- **Files** under the XDG folders, written whole and renamed into place: the account, settings, drafts and the
-  outbox per conversation (PRINCIPLES.md, 1). The drafts are also kept in memory per account
+- **Files** under the XDG folders: the account and settings, written whole and renamed into place, and each
+  account's two database files ("The store"), which hold drafts and the outbox (PRINCIPLES.md, 1). The drafts are also kept in memory per account
   (`vox_linux::store::Store::draft`, read from the folder the first time a row asks), so the list's rows show them
   without reading a file per row.
 - **Media through GStreamer** (`vox_linux::media`): the microphone and speakers through GStreamer's `auto` elements,

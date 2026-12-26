@@ -24,10 +24,19 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
   never gets the token in the clear, and never at another host the server names.
 - **The account** (server address, login name, user id, display name, and the certificates you trusted for it: each
   one's host, SHA-256 fingerprint, subject and expiry) in `$XDG_CONFIG_HOME/vox-nubis/account.json`.
-- **Drafts and unsent messages** per conversation in `$XDG_DATA_HOME/vox-nubis/`, and **a cache** of each
-  conversation's messages last seen (at most three runs of 100) and the place it was left at in
-  `$XDG_CACHE_HOME/vox-nubis/`, for a fast start and reading offline (only ever a copy of what the server has). All of these are files readable only by you (0600, in folders 0700), and signing
-  out deletes them. In a Flatpak these folders are under `~/.var/app/dev.hviid.VoxNubis/`.
+- **Each account's database,** two SQLite files (SPEC.md, "What it keeps"). In
+  `$XDG_DATA_HOME/vox-nubis/<account>/state.sqlite3`: drafts, unsent messages, Grid or Speaker View per conversation,
+  the Manual order and the messages scheduled from this computer. In
+  `$XDG_CACHE_HOME/vox-nubis/<account>/cache.sqlite3`: **a cache** of the conversation list, each conversation's messages last seen (at most three runs of 100) and the
+  place it was left at, and an index of those messages' words for searching without the server, for a fast start and
+  reading offline (only ever a copy of what the server has). A conversation you marked sensitive is kept out of the
+  index; one not opened for 90 days loses its cached messages. On the Mac both are in the app's container. Both are
+  readable only by you (0600, in folders 0700), SQLite's `-wal` and `-shm` beside them too; the cache is written with
+  `secure_delete`, so text freed while you are signed in is overwritten. Signing out deletes them. In a Flatpak
+  these folders are under `~/.var/app/dev.hviid.VoxNubis/`.
+- **2.0's files, renamed:** the first start of 3.0 moves 2.0's drafts, unsent messages, call layouts and cache into
+  the database and renames each file to `<name>.migrated`, same folders, same mode, kept through 3.x so 2.0 can
+  have them back (WORKFLOWS.md). Signing out deletes them with the rest.
 - **What the desktop's search is told** (Linux): while signed in, the app answers GNOME Shell's search and KRunner on
   the session bus with the names of your conversations and of people seen in them, the list's preview of a
   conversation's last message (none for a conversation marked sensitive) and its picture. Any program of yours on that

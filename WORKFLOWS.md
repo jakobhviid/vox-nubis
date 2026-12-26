@@ -226,3 +226,37 @@ The call tests run through the HPB too, with its instance's environment (`lab/ne
 Nubis's signaling connection mid-call and checks the call goes on, `--drop ice` changes Vox Nubis's network mid-call
 (its UDP ports blocked) and reports how long each side heard nothing, and `--no-mcu` runs the HPB without Janus (a
 mesh).
+
+## The account's database, and going back to 2.0
+
+Each account's state is in two SQLite files (ARCHITECTURE.md, "The store"; SPEC.md, "What it keeps"), the account's
+folder named after its key (`alice@cloud.example.com` as `alice_cloud.example.com`):
+
+| | What must survive | What may go |
+|---|---|---|
+| Linux | `~/.local/share/vox-nubis/<account>/state.sqlite3` | `~/.cache/vox-nubis/<account>/cache.sqlite3` |
+| Flatpak | `~/.var/app/dev.hviid.VoxNubis/data/vox-nubis/<account>/state.sqlite3` | `~/.var/app/dev.hviid.VoxNubis/cache/vox-nubis/<account>/cache.sqlite3` |
+| Mac | `~/Library/Containers/dev.hviid.VoxNubis/Data/Library/Application Support/data/<account>/state.sqlite3` | `.../Data/Library/Caches/account/<account>/cache.sqlite3` |
+
+With the app closed, `sqlite3 -readonly state.sqlite3 'SELECT token, item, row FROM intents'` shows the outbox
+(`drafts`, `call_layouts`, `manual_order` and `scheduled_here` the same way). Deleting `cache.sqlite3` and its `-wal`
+and `-shm` costs only a fetch.
+
+The first start of 3.0 moves 2.0's files in and renames each to `<name>.migrated`, beside where it was. Where that
+fails, the log says "the account's database is not used in this run, the files are: ..." and the app runs on the
+files; the next start tries again.
+
+Going back to 2.0.0 needs nothing: 2.0.0 ignores the database and the renamed files, and starts without the drafts
+and the outbox that moved. What it writes then, 3.0 moves in at its next start, the outbox merged by each message's
+reference. To give 2.0.0 what moved, quit, rename the files back **and delete the account's two databases** (else
+3.0 would send again what 2.0.0 sends from the outbox), then start 2.0.0:
+
+```sh
+for folder in ~/.local/share/vox-nubis/<account> ~/.cache/vox-nubis/<account>; do
+  find "$folder" -name '*.migrated' -exec sh -c 'mv -n "$1" "${1%.migrated}"' _ {} \;
+  rm -f "$folder"/state.sqlite3* "$folder"/cache.sqlite3*
+done
+```
+
+2.0.0 then has what it had when 3.0 moved it, not what changed in 3.0 since; starting 3.0 again moves it in afresh. The
+renamed files are kept through 3.x; the first release after deletes them (ROADMAP.md).

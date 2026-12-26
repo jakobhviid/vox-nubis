@@ -635,11 +635,12 @@ impl CommandTask {
         }
         self.cache_due = false;
         self.cache_kept = keep;
-        let bytes = crate::files::timeline_cache(&self.chat.timeline().cached_runs(keep));
+        let runs = self.chat.timeline().cached_runs(keep);
+        let bytes = crate::files::timeline_cache(&runs);
         if bytes == self.cache_written {
             return;
         }
-        match self.store.cache_timeline(&self.account, token, &bytes) {
+        match self.store.cache_timeline(&self.account, token, &runs) {
             Ok(()) => self.cache_written = bytes,
             Err(error) => log::warn!("the conversation's cache was not written: {error}"),
         }

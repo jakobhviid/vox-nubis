@@ -1,6 +1,7 @@
 //! The files Vox Nubis keeps, under the XDG folders (`$XDG_CONFIG_HOME/vox-nubis`, `$XDG_DATA_HOME/vox-nubis`,
-//! `$XDG_CACHE_HOME/vox-nubis`): the account's, which the core keeps in the folders Linux gives it
-//! (`vox_core::files`), and the app's own settings, the app icon's copy and the folders the window uses.
+//! `$XDG_CACHE_HOME/vox-nubis`): the account's, which the core keeps in the folders Linux gives it, its state in its
+//! database (`vox_core::files`, `vox_disk`), and the app's own settings, the app icon's copy and the folders the
+//! window uses.
 
 use std::path::{Path, PathBuf};
 use vox_core::account::Account;
@@ -49,8 +50,11 @@ impl Store {
         Self::with_paths(Paths::under(root))
     }
 
+    /// The account's files, its state in its database (`vox_disk`, under the XDG data and cache folders), the files
+    /// only where that cannot be used (`vox_core::files`).
     fn with_paths(paths: Paths) -> Self {
-        Self { files: AccountFiles::new(paths), drafts: Default::default() }
+        let disk = std::sync::Arc::new(vox_disk::SqliteDisk::new(paths.clone()));
+        Self { files: AccountFiles::with_disk(paths, disk), drafts: Default::default() }
     }
 
     fn paths(&self) -> &Paths {
@@ -225,7 +229,8 @@ mod tests {
         let key = account.key();
         store.save(&key, "abc", &Draft { text: "half".into(), ..Default::default() });
         assert_eq!(DraftStore::load(&store, &key, "abc").unwrap().text, "half");
-        assert!(folder.path().join("data/alice_cloud.example.com/drafts/abc.json").is_file());
+        assert!(folder.path().join("data/alice_cloud.example.com/state.sqlite3").is_file(), "drafts are in the account's database");
+        assert!(!folder.path().join("data/alice_cloud.example.com/drafts/abc.json").exists());
         // The list's drafts come from memory, read from the folder once, and follow what is saved.
         assert_eq!(Store::at(folder.path()).draft(&key, "abc").map(|draft| draft.text), Some("half".into()));
         store.save(&key, "abc", &Draft::default());

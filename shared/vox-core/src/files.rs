@@ -1,22 +1,41 @@
 //! The files kept for the account, in folders the platform gives ([`Paths`]): the account (never its credential, which
-//! is the platform's [`crate::account::CredentialStore`]), drafts and the outbox per conversation, so nothing typed is
-//! lost through a crash (PRINCIPLES.md, 1), each conversation's call layout, and a cache of its runs of messages and of
-//! the place it was left at. On Linux the folders are the XDG ones (`$XDG_CONFIG_HOME/vox-nubis` and the rest); on the
-//! Mac, the app's container.
+//! is the platform's [`crate::account::CredentialStore`]), and its state, which goes through one door here.
 //!
-//! Files are written whole to a temporary name and renamed into place, so a crash mid-write leaves the old file, and
-//! are private to their owner (folders 0700, files 0600), as drafts, the outbox and the cache hold message text.
+//! **The account's state is in its database** where the platform gives one ([`AccountFiles::with_disk`], SQLite in
+//! `vox-disk`; docs/store.md, 6): per account a file that must survive (drafts, the outbox, call layouts, the manual
+//! order, the messages scheduled here) and one that may go (the cached list, the conversations' runs of messages, the
+//! places they were left at, the offline search's index). The first time an account's database is used in a run it
+//! is opened, today's files are moved into it ([`crate::migration`]), and what it holds is read back; only then are
+//! those files renamed (`.migrated`), so a version before the database finds none of them, and none of its outbox
+//! is sent twice. **Where the database cannot be used** (it would not open, the migration failed, a later version's
+//! file), the run keeps to the files as 2.0 kept them, says so in the log and nothing else, and tries the database
+//! again at the next start.
+//!
+//! **The files** are written whole to a temporary name and renamed into place, so a crash mid-write leaves the old
+//! file, and are private to their owner (folders 0700, files 0600), as drafts, the outbox and the cache hold message
+//! text. On Linux the folders are the XDG ones (`$XDG_CONFIG_HOME/vox-nubis` and the rest); on the Mac, the app's
+//! container.
 
 use crate::account::Account;
 use crate::drafts::{Draft, DraftStore};
 use crate::reading_place::ReadingPlace;
+use crate::send_later::Waiting;
+use crate::store::disk::{CachedMessage, Disk, Row, Table, Write};
+use crate::store::AccountKey;
 use crate::timeline::{CachedRun, Outgoing};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use talk_api::chat::Message;
+use talk_api::conversations::Conversation;
 
-/// The version of a conversation's cached timeline: its runs ([`CachedRun`]). A cache of another version is dropped,
-/// and one from before there were versions (a list of the newest messages) is read as the newest run.
+/// The version of a conversation's cached timeline file: its runs ([`CachedRun`]). A cache of another version is
+/// dropped, and one from before there were versions (a list of the newest messages) is read as the newest run.
 pub const TIMELINE_CACHE_VERSION: u32 = 2;
+
+/// How long a conversation's cached messages are kept after it was last open (D14): 90 days.
+pub const CACHE_KEPT_FOR: i64 = 90 * 86_400;
 
 /// A conversation's cached timeline as it is read.
 #[derive(Deserialize)]
@@ -32,7 +51,8 @@ struct TimelineCacheOut<'a> {
     runs: &'a [CachedRun],
 }
 
-/// The bytes of a conversation's cached timeline ([`AccountFiles::cache_timeline`]).
+/// The bytes of a conversation's cached timeline file, which also tell whether the runs changed since they were
+/// last kept.
 pub fn timeline_cache(runs: &[CachedRun]) -> Vec<u8> {
     serde_json::to_vec(&TimelineCacheOut { version: TIMELINE_CACHE_VERSION, runs }).expect("serialisable")
 }
@@ -43,6 +63,39 @@ pub fn timeline_cache(runs: &[CachedRun]) -> Vec<u8> {
 enum TimelineCacheFile {
     Versioned(TimelineCache),
     Newest(Vec<talk_api::chat::Message>),
+}
+
+/// A cached timeline file's runs: nothing where it is of another version or cannot be read.
+pub(crate) fn read_timeline_file(path: &Path) -> Option<Vec<CachedRun>> {
+    match read_json::<TimelineCacheFile>(path)? {
+        TimelineCacheFile::Versioned(cache) if cache.version == TIMELINE_CACHE_VERSION => Some(cache.runs),
+        TimelineCacheFile::Newest(messages) if !messages.is_empty() => {
+            // The newest run as the cache kept it before it kept several; how far down it held all is not known.
+            let from = messages.iter().map(|message| message.id).min().unwrap_or(i64::MAX);
+            Some(vec![CachedRun { from, to: i64::MAX, messages }])
+        }
+        _ => None,
+    }
+}
+
+/// A run's stretch as the database keeps it, beside its messages.
+#[derive(Serialize, Deserialize)]
+struct Stretch {
+    from: i64,
+    to: i64,
+}
+
+/// A conversation's runs as the database writes them: the stretches, and each message once with its words.
+pub fn timeline_write(token: &str, runs: &[CachedRun], opened: i64) -> Write {
+    let stretches = runs.iter().map(|run| Row::new(token, run.from, serde_json::to_string(&Stretch { from: run.from, to: run.to }).expect("serialisable"))).collect();
+    let mut messages: Vec<CachedMessage> = runs
+        .iter()
+        .flat_map(|run| run.messages.iter())
+        .map(|message| CachedMessage { id: message.id, row: serde_json::to_string(message).expect("serialisable"), words: crate::palette::messages::indexed_words(message) })
+        .collect();
+    messages.sort_by_key(|message| message.id);
+    messages.dedup_by_key(|message| message.id);
+    Write::Timeline { token: token.to_string(), runs: stretches, messages, opened }
 }
 
 /// Where the account's files go, as the platform has them: settings-like files (`config`), what must survive (`data`),
@@ -59,6 +112,21 @@ impl Paths {
     pub fn under(root: &Path) -> Self {
         Self { config: root.join("config"), data: root.join("data"), cache: root.join("cache") }
     }
+
+    /// An account's folder in the data folder, where its state file is (`state.sqlite3`).
+    pub fn account_data(&self, account: &str) -> PathBuf {
+        self.data.join(folder_name(account))
+    }
+
+    /// An account's folder in the cache folder, where its cache file is (`cache.sqlite3`).
+    pub fn account_cache(&self, account: &str) -> PathBuf {
+        self.cache.join(folder_name(account))
+    }
+}
+
+/// A name made safe for a file or folder: letters, digits, `-`, `_` and `.` stay, anything else is `_`.
+pub fn folder_name(text: &str) -> String {
+    text.chars().map(|character| if character.is_ascii_alphanumeric() || "-_.".contains(character) { character } else { '_' }).collect()
 }
 
 /// Reads a JSON file; `None` when it is missing or unreadable.
@@ -84,8 +152,9 @@ fn write_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::rename(temporary, path)
 }
 
+/// Makes a folder and those above it, private to their owner (0700), for a file that holds the account's state.
 #[cfg(unix)]
-fn private_folder(folder: &Path) -> std::io::Result<()> {
+pub fn private_folder(folder: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(folder)?;
     // A folder made before (by an earlier version) is made private too.
@@ -94,7 +163,7 @@ fn private_folder(folder: &Path) -> std::io::Result<()> {
 }
 
 #[cfg(not(unix))]
-fn private_folder(folder: &Path) -> std::io::Result<()> {
+pub fn private_folder(folder: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(folder)
 }
 
@@ -109,15 +178,38 @@ fn private_file(path: &Path) -> std::io::Result<std::fs::File> {
     std::fs::OpenOptions::new().write(true).create_new(true).open(path)
 }
 
-/// The account's files under the platform's [`Paths`].
-#[derive(Clone, Debug)]
+/// The database the platform gave, and how each account's went in this run: ready, or kept to the files.
+struct Database {
+    disk: Arc<dyn Disk>,
+    accounts: Mutex<HashMap<String, bool>>,
+}
+
+/// The account's files under the platform's [`Paths`], and its database where the platform gives one.
+#[derive(Clone)]
 pub struct AccountFiles {
     paths: Paths,
+    database: Option<Arc<Database>>,
+}
+
+impl std::fmt::Debug for AccountFiles {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("AccountFiles").field("paths", &self.paths).field("database", &self.database.is_some()).finish()
+    }
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 impl AccountFiles {
+    /// The account's files alone, as 2.0 kept them: tests, and the contract tests against the lab.
     pub fn new(paths: Paths) -> Self {
-        Self { paths }
+        Self { paths, database: None }
+    }
+
+    /// The account's state in `disk` ([module docs](self)), the files only where it cannot be used.
+    pub fn with_disk(paths: Paths, disk: Arc<dyn Disk>) -> Self {
+        Self { paths, database: Some(Arc::new(Database { disk, accounts: Mutex::default() })) }
     }
 
     pub fn paths(&self) -> &Paths {
@@ -132,9 +224,68 @@ impl AccountFiles {
         write_json(&self.paths.config.join("account.json"), account)
     }
 
-    /// Signing out: the account and everything kept for it go. What the data folder holds under the names in `keep`
-    /// is the app's, not the account's, and stays.
+    /// The account's database, once it is ready for `account` in this run: opened, today's files moved in and read
+    /// back ([`crate::migration`]). Done once per account and run, on the first use; never for an account that is
+    /// not kept (signed out, or another's). `None`: the files, as 2.0 kept them.
+    fn disk(&self, account: &str) -> Option<(&dyn Disk, AccountKey)> {
+        let database = self.database.as_ref()?;
+        let mut accounts = locked(&database.accounts);
+        let key = AccountKey::from_kept(account);
+        match accounts.get(account) {
+            Some(true) => return Some((database.disk.as_ref(), key)),
+            Some(false) => return None,
+            None => {}
+        }
+        if !self.keeps(account) {
+            return None;
+        }
+        let ready = match crate::migration::run(database.disk.as_ref(), self, &key) {
+            Ok(moved) => {
+                if moved.files > 0 {
+                    log::info!("the account's state moved into its database: {} files ({} kept as they were)", moved.files, moved.left);
+                }
+                true
+            }
+            Err(error) => {
+                log::warn!("the account's database is not used in this run, the files are: {error}");
+                false
+            }
+        };
+        accounts.insert(account.to_string(), ready);
+        ready.then(|| (database.disk.as_ref(), key))
+    }
+
+    /// Whether `account`'s state is in its database in this run (opening it, and moving today's files in, if this is
+    /// the first use).
+    pub fn uses_database(&self, account: &str) -> bool {
+        self.disk(account).is_some()
+    }
+
+    /// Writes a batch to the database; a failure is logged, as a file that could not be written is.
+    fn write(disk: &dyn Disk, key: &AccountKey, batch: &[Write]) -> std::io::Result<()> {
+        disk.write(key, batch).map_err(|error| std::io::Error::other(error.to_string()))
+    }
+
+    /// One row of a table, read: `None` where there is none, or it cannot be read.
+    fn row<T: DeserializeOwned>(disk: &dyn Disk, key: &AccountKey, table: Table, token: &str) -> Option<T> {
+        match disk.rows_of(key, table, token) {
+            Ok(rows) => rows.into_iter().next().and_then(|row| serde_json::from_str(&row.row).ok()),
+            Err(error) => {
+                log::warn!("reading the account's database failed: {error}");
+                None
+            }
+        }
+    }
+
+    /// Signing out: the account and everything kept for it go, its database first (closed, then deleted). What the
+    /// data folder holds under the names in `keep` is the app's, not the account's, and stays.
     pub fn forget_account(&self, keep: &[&str]) -> std::io::Result<()> {
+        if let (Some(database), Some(account)) = (&self.database, self.account()) {
+            if let Err(error) = database.disk.forget(&AccountKey::of(&account)) {
+                log::error!("the account's database could not be deleted: {error}");
+            }
+            locked(&database.accounts).clear();
+        }
         let _ = std::fs::remove_file(self.paths.config.join("account.json"));
         let _ = std::fs::remove_dir_all(&self.paths.cache);
         let listing = match std::fs::read_dir(&self.paths.data) {
@@ -155,9 +306,15 @@ impl AccountFiles {
         Ok(())
     }
 
-    fn conversation_file(&self, root: &Path, kind: &str, account: &str, token: &str) -> PathBuf {
-        let safe = |text: &str| text.chars().map(|character| if character.is_ascii_alphanumeric() || "-_.".contains(character) { character } else { '_' }).collect::<String>();
-        root.join(safe(account)).join(kind).join(format!("{}.json", safe(token)))
+    /// A conversation's file of a kind, as 2.0 kept them: `<root>/<account>/<kind>/<token>.json`.
+    pub(crate) fn conversation_file(&self, root: &Path, kind: &str, account: &str, token: &str) -> PathBuf {
+        root.join(folder_name(account)).join(kind).join(format!("{}.json", folder_name(token)))
+    }
+
+    /// One of the account's own files in its data folder (the manual order, the messages scheduled here), for a run
+    /// kept to the files.
+    pub(crate) fn account_file(&self, account: &str, name: &str) -> PathBuf {
+        self.paths.account_data(account).join(name)
     }
 
     /// Whether `account` is the account kept: what is cached for it is written only then, so a write that comes after
@@ -170,35 +327,59 @@ impl AccountFiles {
     /// while the server is asked (PRINCIPLES.md, 5: a cache, not a store; the server's answers replace it). Nothing
     /// when there is no cache, or it cannot be read.
     pub fn cached_timeline(&self, account: &str, token: &str) -> Vec<CachedRun> {
-        let path = self.conversation_file(&self.paths.cache, "timeline", account, token);
-        match read_json::<TimelineCacheFile>(&path) {
-            Some(TimelineCacheFile::Versioned(cache)) if cache.version == TIMELINE_CACHE_VERSION => cache.runs,
-            Some(TimelineCacheFile::Newest(messages)) if !messages.is_empty() => {
-                // The newest run as the cache kept it before it kept several; how far down it held all is not known.
-                let from = messages.iter().map(|message| message.id).min().unwrap_or(i64::MAX);
-                vec![CachedRun { from, to: i64::MAX, messages }]
-            }
-            _ => Vec::new(),
-        }
+        let Some((disk, key)) = self.disk(account) else {
+            return read_timeline_file(&self.conversation_file(&self.paths.cache, "timeline", account, token)).unwrap_or_default();
+        };
+        let read = || -> Result<Vec<CachedRun>, crate::store::disk::DiskError> {
+            let stretches = disk.rows_of(&key, Table::Runs, token)?;
+            let messages: Vec<Message> = disk.rows_of(&key, Table::Messages, token)?.into_iter().filter_map(|row| serde_json::from_str(&row.row).ok()).collect();
+            Ok(stretches
+                .into_iter()
+                .filter_map(|row| serde_json::from_str::<Stretch>(&row.row).ok())
+                .map(|stretch| CachedRun {
+                    from: stretch.from,
+                    to: stretch.to,
+                    messages: messages.iter().filter(|message| (stretch.from..=stretch.to).contains(&message.id)).cloned().collect(),
+                })
+                .filter(|run| !run.messages.is_empty())
+                .collect())
+        };
+        read().unwrap_or_else(|error| {
+            log::warn!("the conversation's cache was not read: {error}");
+            Vec::new()
+        })
     }
 
-    /// Keeps a conversation's runs ([`timeline_cache`]'s bytes), only while the account is kept
-    /// ([`AccountFiles::keeps`]).
-    pub fn cache_timeline(&self, account: &str, token: &str, bytes: &[u8]) -> std::io::Result<()> {
+    /// Keeps a conversation's runs, only while the account is kept ([`AccountFiles::keeps`]). It was open now: its
+    /// messages are kept another 90 days ([`CACHE_KEPT_FOR`]).
+    pub fn cache_timeline(&self, account: &str, token: &str, runs: &[CachedRun]) -> std::io::Result<()> {
         if !self.keeps(account) {
             return Ok(());
         }
-        write_file(&self.conversation_file(&self.paths.cache, "timeline", account, token), bytes)
+        match self.disk(account) {
+            Some((disk, key)) => Self::write(disk, &key, &[timeline_write(token, runs, crate::now_seconds())]),
+            None => write_file(&self.conversation_file(&self.paths.cache, "timeline", account, token), &timeline_cache(runs)),
+        }
     }
 
-    /// Where a conversation was left (`crate::reading_place`), kept in the cache folder beside its runs, so it goes
-    /// with them on signing out.
+    /// Where a conversation was left (`crate::reading_place`), kept with the cache, so it goes with it on signing
+    /// out.
     pub fn reading_place(&self, account: &str, token: &str) -> Option<ReadingPlace> {
-        read_json(&self.conversation_file(&self.paths.cache, "place", account, token))
+        match self.disk(account) {
+            Some((disk, key)) => Self::row(disk, &key, Table::ReadingPlaces, token),
+            None => read_json(&self.conversation_file(&self.paths.cache, "place", account, token)),
+        }
     }
 
     /// Keeps a conversation's place, or forgets it (`None`); kept only while the account is.
     pub fn save_reading_place(&self, account: &str, token: &str, place: Option<ReadingPlace>) -> std::io::Result<()> {
+        if let Some((disk, key)) = self.disk(account) {
+            let write = match place {
+                Some(place) => Write::Put { table: Table::ReadingPlaces, row: Row::new(token, 0, serde_json::to_string(&place).expect("serialisable")) },
+                None => Write::Remove { table: Table::ReadingPlaces, token: token.to_string(), item: 0 },
+            };
+            return Self::write(disk, &key, &[write]);
+        }
         let path = self.conversation_file(&self.paths.cache, "place", account, token);
         match place {
             Some(place) if self.keeps(account) => write_json(&path, &place),
@@ -211,19 +392,41 @@ impl AccountFiles {
 
     /// The layout a conversation's calls had last (`call_layout::Remembered`); the default before any.
     pub fn call_layout(&self, account: &str, token: &str) -> crate::call_layout::Remembered {
-        read_json(&self.conversation_file(&self.paths.data, "call-layout", account, token)).unwrap_or_default()
+        match self.disk(account) {
+            Some((disk, key)) => Self::row(disk, &key, Table::CallLayouts, token),
+            None => read_json(&self.conversation_file(&self.paths.data, "call-layout", account, token)),
+        }
+        .unwrap_or_default()
     }
 
     pub fn save_call_layout(&self, account: &str, token: &str, layout: &crate::call_layout::Remembered) -> std::io::Result<()> {
-        write_json(&self.conversation_file(&self.paths.data, "call-layout", account, token), layout)
+        match self.disk(account) {
+            Some((disk, key)) => {
+                Self::write(disk, &key, &[Write::Put { table: Table::CallLayouts, row: Row::new(token, 0, serde_json::to_string(layout).expect("serialisable")) }])
+            }
+            None => write_json(&self.conversation_file(&self.paths.data, "call-layout", account, token), layout),
+        }
     }
 
-    /// The messages not yet confirmed in a conversation, as the timeline's outbox has them.
+    /// The messages not yet confirmed in a conversation, as the timeline's outbox has them, in order.
     pub fn outbox(&self, account: &str, token: &str) -> Vec<Outgoing> {
-        read_json(&self.conversation_file(&self.paths.data, "outbox", account, token)).unwrap_or_default()
+        match self.disk(account) {
+            Some((disk, key)) => match disk.rows_of(&key, Table::Intents, token) {
+                Ok(rows) => rows.into_iter().filter_map(|row| serde_json::from_str(&row.row).ok()).collect(),
+                Err(error) => {
+                    log::error!("the outbox was not read: {error}");
+                    Vec::new()
+                }
+            },
+            None => read_json(&self.conversation_file(&self.paths.data, "outbox", account, token)).unwrap_or_default(),
+        }
     }
 
+    /// Keeps a conversation's outbox whole, in one transaction: on disk before each send (PRINCIPLES.md, 1).
     pub fn save_outbox(&self, account: &str, token: &str, outbox: &[Outgoing]) -> std::io::Result<()> {
+        if let Some((disk, key)) = self.disk(account) {
+            return Self::write(disk, &key, &[outbox_write(token, outbox)]);
+        }
         let path = self.conversation_file(&self.paths.data, "outbox", account, token);
         if outbox.is_empty() {
             let _ = std::fs::remove_file(path);
@@ -231,12 +434,129 @@ impl AccountFiles {
         }
         write_json(&path, &outbox)
     }
+
+    /// The account's manual order of the conversation list (the sidebar's Manual order), as the person left it;
+    /// `None` before it was ever kept here, when an app hands over the order it kept itself (Linux's `settings.json`,
+    /// the Mac's defaults).
+    pub fn manual_order(&self, account: &str) -> Option<Vec<String>> {
+        match self.disk(account) {
+            Some((disk, key)) => Self::row(disk, &key, Table::ManualOrder, ""),
+            None => read_json(&self.account_file(account, MANUAL_ORDER_FILE)),
+        }
+    }
+
+    pub fn set_manual_order(&self, account: &str, order: &[String]) -> std::io::Result<()> {
+        match self.disk(account) {
+            Some((disk, key)) => {
+                Self::write(disk, &key, &[Write::Table { table: Table::ManualOrder, rows: vec![Row::new("", 0, serde_json::to_string(order).expect("serialisable"))] }])
+            }
+            None => write_json(&self.account_file(account, MANUAL_ORDER_FILE), &order),
+        }
+    }
+
+    /// The messages scheduled here and not yet posted (`send_later::ScheduledHere`), as kept.
+    pub fn scheduled_here(&self, account: &str) -> Vec<Waiting> {
+        match self.disk(account) {
+            Some((disk, key)) => match disk.rows(&key, Table::ScheduledHere) {
+                Ok(rows) => rows.into_iter().filter_map(|row| serde_json::from_str(&row.row).ok()).collect(),
+                Err(error) => {
+                    log::warn!("the messages scheduled here were not read: {error}");
+                    Vec::new()
+                }
+            },
+            None => read_json(&self.account_file(account, SCHEDULED_HERE_FILE)).unwrap_or_default(),
+        }
+    }
+
+    pub fn save_scheduled_here(&self, account: &str, waiting: &[Waiting]) -> std::io::Result<()> {
+        if !self.keeps(account) {
+            return Ok(());
+        }
+        match self.disk(account) {
+            Some((disk, key)) => Self::write(disk, &key, &[scheduled_write(waiting)]),
+            None => write_json(&self.account_file(account, SCHEDULED_HERE_FILE), &waiting),
+        }
+    }
+
+    /// The conversation list as the server last listed it, for a start without the server (docs/store.md, 6.5):
+    /// nothing in a run kept to the files.
+    pub fn cached_list(&self, account: &str) -> Vec<Conversation> {
+        let Some((disk, key)) = self.disk(account) else { return Vec::new() };
+        match disk.rows(&key, Table::Conversations) {
+            Ok(rows) => rows.into_iter().filter_map(|row| serde_json::from_str(&row.row).ok()).collect(),
+            Err(error) => {
+                log::warn!("the cached list was not read: {error}");
+                Vec::new()
+            }
+        }
+    }
+
+    /// Keeps the conversations listed that changed and drops those gone, in one batch, only while the account is
+    /// kept: nothing in a run kept to the files.
+    pub fn keep_list(&self, account: &str, listed: &[Conversation], gone: &[String]) -> std::io::Result<()> {
+        if !self.keeps(account) {
+            return Ok(());
+        }
+        let Some((disk, key)) = self.disk(account) else { return Ok(()) };
+        let mut batch: Vec<Write> = listed
+            .iter()
+            .map(|conversation| Write::Listed {
+                row: Row::new(&conversation.token, 0, serde_json::to_string(conversation).expect("serialisable")),
+                sensitive: conversation.is_sensitive,
+            })
+            .collect();
+        batch.extend(gone.iter().map(|token| Write::Unlisted { token: token.clone() }));
+        Self::write(disk, &key, &batch)
+    }
+
+    /// The cached messages holding every word of `text` (`palette::messages::query_words`), newest first, by
+    /// conversation: never a sensitive conversation's. Nothing in a run kept to the files.
+    pub fn search_cached(&self, account: &str, text: &str, limit: usize) -> Vec<(String, Message)> {
+        let words = crate::palette::messages::query_words(text);
+        if words.is_empty() {
+            return Vec::new();
+        }
+        let Some((disk, key)) = self.disk(account) else { return Vec::new() };
+        match disk.search(&key, &words, limit) {
+            Ok(rows) => rows.into_iter().filter_map(|row| Some((row.token, serde_json::from_str(&row.row).ok()?))).collect(),
+            Err(error) => {
+                log::warn!("the offline search failed: {error}");
+                Vec::new()
+            }
+        }
+    }
+}
+
+/// The file the manual order is kept in, in a run kept to the files.
+pub(crate) const MANUAL_ORDER_FILE: &str = "manual-order.json";
+/// The file the messages scheduled here are kept in, in a run kept to the files.
+pub(crate) const SCHEDULED_HERE_FILE: &str = "scheduled-here.json";
+
+/// A conversation's outbox as the database keeps it: each message under its place in the queue.
+pub(crate) fn outbox_write(token: &str, outbox: &[Outgoing]) -> Write {
+    let rows = outbox.iter().zip(0..).map(|(outgoing, place)| Row::new(token, place, serde_json::to_string(outgoing).expect("serialisable"))).collect();
+    Write::Conversation { table: Table::Intents, token: token.to_string(), rows }
+}
+
+/// The messages scheduled here as the database keeps them.
+pub(crate) fn scheduled_write(waiting: &[Waiting]) -> Write {
+    let rows = waiting.iter().zip(0..).map(|(message, place)| Row::new(&message.token, place, serde_json::to_string(message).expect("serialisable"))).collect();
+    Write::Table { table: Table::ScheduledHere, rows }
 }
 
 impl AccountFiles {
-    /// Every draft kept for an account, by conversation: one read of its folder, for a list that shows them. A
-    /// conversation is named by its file (a Talk token is kept as it is).
-    pub fn drafts(&self, account: &str) -> std::collections::HashMap<String, Draft> {
+    /// Every draft kept for an account, by conversation: one read, for a list that shows them. In a run kept to the
+    /// files a conversation is named by its file (a Talk token is kept as it is).
+    pub fn drafts(&self, account: &str) -> HashMap<String, Draft> {
+        if let Some((disk, key)) = self.disk(account) {
+            return match disk.rows(&key, Table::Drafts) {
+                Ok(rows) => rows.into_iter().filter_map(|row| Some((row.token, serde_json::from_str(&row.row).ok()?))).collect(),
+                Err(error) => {
+                    log::warn!("the drafts were not read: {error}");
+                    HashMap::new()
+                }
+            };
+        }
         let folder = self.conversation_file(&self.paths.data, "drafts", account, "x");
         let Some(entries) = folder.parent().and_then(|folder| std::fs::read_dir(folder).ok()) else { return Default::default() };
         entries
@@ -252,10 +572,24 @@ impl AccountFiles {
 
 impl DraftStore for AccountFiles {
     fn load(&self, account: &str, token: &str) -> Option<Draft> {
-        read_json(&self.conversation_file(&self.paths.data, "drafts", account, token))
+        match self.disk(account) {
+            Some((disk, key)) => Self::row(disk, &key, Table::Drafts, token),
+            None => read_json(&self.conversation_file(&self.paths.data, "drafts", account, token)),
+        }
     }
 
     fn save(&self, account: &str, token: &str, draft: &Draft) {
+        if let Some((disk, key)) = self.disk(account) {
+            let write = if draft.is_empty() {
+                Write::Remove { table: Table::Drafts, token: token.to_string(), item: 0 }
+            } else {
+                Write::Put { table: Table::Drafts, row: Row::new(token, 0, serde_json::to_string(draft).expect("serialisable")) }
+            };
+            if let Err(error) = Self::write(disk, &key, &[write]) {
+                log::error!("a draft was not kept: {error}");
+            }
+            return;
+        }
         let path = self.conversation_file(&self.paths.data, "drafts", account, token);
         if draft.is_empty() {
             let _ = std::fs::remove_file(path);
@@ -297,7 +631,7 @@ mod tests {
         let (root, files, key) = signed_in();
         assert!(files.cached_timeline(&key, "abc").is_empty());
         let runs = [CachedRun { from: 1, to: 3, messages: vec![message(1), message(3)] }, CachedRun { from: 10, to: i64::MAX, messages: vec![message(10)] }];
-        files.cache_timeline(&key, "abc", &timeline_cache(&runs)).unwrap();
+        files.cache_timeline(&key, "abc", &runs).unwrap();
         let read = files.cached_timeline(&key, "abc");
         assert_eq!(read.iter().map(|run| (run.from, run.to, run.messages.len())).collect::<Vec<_>>(), vec![(1, 3, 2), (10, i64::MAX, 1)]);
         let path = files.conversation_file(&root.join("cache"), "timeline", &key, "abc");
@@ -320,7 +654,7 @@ mod tests {
         let (root, files, key) = signed_in();
         files.forget_account(&[]).unwrap();
         // A view closing just after signing out writes its cache and its place: nothing is left behind.
-        files.cache_timeline(&key, "abc", &timeline_cache(&[CachedRun { from: 1, to: 1, messages: vec![message(1)] }])).unwrap();
+        files.cache_timeline(&key, "abc", &[CachedRun { from: 1, to: 1, messages: vec![message(1)] }]).unwrap();
         files.save_reading_place(&key, "abc", Some(ReadingPlace { message_id: 1, offset: 0.0 })).unwrap();
         assert!(!root.join("cache").exists());
         let _ = std::fs::remove_dir_all(root);
@@ -381,7 +715,7 @@ mod tests {
         files.save_outbox(&key, "abc", &[]).unwrap();
         assert!(files.outbox(&key, "abc").is_empty());
 
-        files.cache_timeline(&key, "abc", &timeline_cache(&[CachedRun { from: 1, to: i64::MAX, messages: vec![message(1)] }])).unwrap();
+        files.cache_timeline(&key, "abc", &[CachedRun { from: 1, to: i64::MAX, messages: vec![message(1)] }]).unwrap();
         assert_eq!(files.cached_timeline(&key, "abc").len(), 1);
         files.save_reading_place(&key, "abc", Some(ReadingPlace { message_id: 1, offset: 4.0 })).unwrap();
 

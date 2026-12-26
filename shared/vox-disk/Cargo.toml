@@ -1,0 +1,17 @@
+[package]
+name = "vox-disk"
+description = "Vox Nubis's account database: the store's disk on SQLite, compiled in, outside the portable core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+vox-core = { path = "../vox-core", default-features = false }
+# SQLite compiled in (`bundled`): one version and its full-text search (FTS5) on every platform (docs/store.md, D2).
+rusqlite = { version = "0.44", features = ["bundled"] }
+log = "0.4"
+
+[dev-dependencies]
+talk-api = { path = "../talk-api", default-features = false }
+serde_json = "1"

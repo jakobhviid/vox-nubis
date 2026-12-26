@@ -123,6 +123,27 @@ pub fn local<'a>(text: &str, token: &str, messages: impl Iterator<Item = &'a Mes
     found
 }
 
+/// The words a cached message is found by offline (`files::AccountFiles::search_cached`): its plain text folded as
+/// Go To folds it ("Århus" is "arhus"), each run of letters a word, and each part of a run that starts a word of its
+/// own ("MacBook" is "macbook", "mac" and "book" too), so the index finds what [`local`] would. None for what
+/// message mode never finds: system messages, deleted ones, and those not on the server yet.
+pub fn indexed_words(message: &Message) -> Option<String> {
+    if message.is_system() || message.is_deleted() || message.id <= 0 {
+        return None;
+    }
+    let folded = fold(&rich::plain_text(&message.message, &message.message_parameters));
+    let normal: String = folded.normal().into_iter().collect();
+    let parts: Vec<String> = folded.words().into_iter().map(|word| word.iter().collect::<String>()).filter(|word| !normal.split(' ').any(|whole| whole == word)).collect();
+    let words = std::iter::once(normal).chain(parts).collect::<Vec<_>>().join(" ");
+    let words = words.trim().to_string();
+    (!words.is_empty()).then_some(words)
+}
+
+/// The words typed, folded as [`indexed_words`] keeps them: what the offline index is asked for.
+pub fn query_words(text: &str) -> Vec<String> {
+    Pattern::new(text).key().split(' ').filter(|word| !word.is_empty()).map(str::to_string).collect()
+}
+
 /// The server's hit as a result: its author from the hit's title ("Alice in Design review", the conversation's name
 /// given), its excerpt marked where the words are, anywhere in a word.
 pub fn from_server(text: &str, hit: SearchHit, conversation: Option<&str>) -> Found {

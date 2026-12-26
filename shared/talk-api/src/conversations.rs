@@ -170,8 +170,8 @@ impl From<ConversationType> for u8 {
 }
 
 /// The account's role in a conversation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(from = "u8")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "u8", into = "u8")]
 pub enum ParticipantType {
     Owner,
     Moderator,
@@ -192,6 +192,20 @@ impl From<u8> for ParticipantType {
             5 => Self::UserFollowingPublicLink,
             6 => Self::GuestModerator,
             other => Self::Other(other),
+        }
+    }
+}
+
+impl From<ParticipantType> for u8 {
+    fn from(value: ParticipantType) -> Self {
+        match value {
+            ParticipantType::Owner => 1,
+            ParticipantType::Moderator => 2,
+            ParticipantType::User => 3,
+            ParticipantType::Guest => 4,
+            ParticipantType::UserFollowingPublicLink => 5,
+            ParticipantType::GuestModerator => 6,
+            ParticipantType::Other(other) => other,
         }
     }
 }
@@ -295,8 +309,9 @@ impl From<Listable> for u8 {
     }
 }
 
-/// A conversation, as the account sees it. The fields the apps use; Talk sends more.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+/// A conversation, as the account sees it. The fields the apps use; Talk sends more. Written back as JSON that reads
+/// the same, for the cached list (`vox_core::files`).
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Conversation {
     pub id: i64,
@@ -530,6 +545,20 @@ mod tests {
         assert!(conversation.lobby_on() && conversation.has_password && conversation.is_important);
         assert_eq!(conversation.tag_ids, vec!["7".to_string()]);
         assert!(conversation.pinned_to_show().is_none(), "the account hid the newest pin");
+    }
+
+    #[test]
+    fn a_conversation_written_back_reads_the_same() {
+        let body = r#"{"id":13,"token":"t","type":1,"displayName":"Probe","participantType":7,"lastActivity":1,
+            "isSensitive":true,"tagIds":["7"],"breakoutRoomMode":2,"listable":1,"status":"dnd","unreadMessages":3,
+            "lastMessage":{"id":5,"token":"t","actorType":"users","actorId":"ann","actorDisplayName":"Ann",
+            "timestamp":1,"messageType":"comment","message":"Hi {mention-user1}","messageParameters":{}}}"#;
+        let conversation: Conversation = serde_json::from_str(body).unwrap();
+        let written = serde_json::to_string(&conversation).unwrap();
+        assert_eq!(serde_json::from_str::<Conversation>(&written).unwrap(), conversation);
+        let without_message = Conversation { last_message: None, ..conversation };
+        let written = serde_json::to_string(&without_message).unwrap();
+        assert_eq!(serde_json::from_str::<Conversation>(&written).unwrap(), without_message);
     }
 
     #[test]

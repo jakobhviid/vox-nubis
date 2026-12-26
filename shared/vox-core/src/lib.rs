@@ -18,7 +18,9 @@
 //! - [`composer`]: the composer's rules: a reply or an edit and its bar, Return and Escape, the draft, the mention
 //!   list's word, a message's text to edit, Up in an empty field, and what spell checking leaves alone.
 //! - [`drafts`]: what is typed and not sent, kept through a crash ([`drafts::DraftStore`]).
-//! - [`files`]: the account's files (the account, drafts, the outbox, the cache) in the folders the platform gives.
+//! - [`files`]: the account's files (the account, drafts, the outbox, the cache) in the folders the platform gives,
+//!   through its database where the platform gives one.
+//! - [`migration`]: today's files moved into the account's database once, carefully.
 //! - [`links`]: finding links in a message, and their previews.
 //! - [`text`]: a message's text without its Markdown, where only plain text fits (a reply's quote).
 //! - [`participants`]: a conversation's participants in order, and what the account may do to each.
@@ -79,6 +81,7 @@ pub mod driver;
 pub mod drafts;
 pub mod failure;
 pub mod files;
+pub mod migration;
 pub mod forward;
 pub mod i18n;
 pub mod labels;

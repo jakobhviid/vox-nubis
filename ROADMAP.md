@@ -72,8 +72,9 @@ a crate of its own; per account a data and a cache file; `settings.json` stays; 
 memory up to 10 minutes; attendee changes shown at once; the feed as a wake and a take; no HPB room list events in
 3.0; sensitive conversations cached but out of search and agents; Linux's cached list built in stage 2 for both apps;
 the non-person writes as listed; rings from the call notification, Decline local; a federated pair's row chosen per
-pair; messages of a conversation unopened for 90 days dropped from the cache). Stages 0 (the groundwork) and 1 (the
-list and archive state) are in (ARCHITECTURE.md, "The store"); stage 2, one persistence layer, is next. Where this section and the design differ,
+pair; messages of a conversation unopened for 90 days dropped from the cache). Stages 0 (the groundwork), 1 (the
+list and archive state) and 2 (one persistence layer) are in (ARCHITECTURE.md, "The store"); stage 3, read state and
+threads, is next. Where this section and the design differ,
 the design is the later word: Client Push names no conversation (only the notifications list's diff does), and the 30
 s list poll stays with Client Push too.
 - **Left open by stages 0 and 1, for the stages that follow:**
@@ -106,6 +107,18 @@ s list poll stays with Client Push too.
     such an error. Watch for it on a real server before adding a retry.
   - *Not checked in the Mac lab:* Unarchive on New Messages set to Mentions Only with the conversation open (the
     default setting was, and comes back at once).
+- **Left open by stage 2** (`docs/store.md`, 11, stage 2's "As built"):
+  - *2.0's renamed files* (`<name>.migrated` in the account's folders) and the manual order 2.0 kept (`settings.json`'s
+    `manual_order` on Linux, `manualOrder.<account>` in the Mac's defaults) are kept through 3.x, so going back to
+    2.0.0 can have them (WORKFLOWS.md). The first release after 3.x deletes them, with a line in its notes.
+  - *No write on quit:* the cached list is kept at most once a second, so a change of the last second before Quit
+    may be lost (it is fetched again). Drafts, the outbox, places and layouts are written as they change.
+  - *No list cursor is kept:* the first list after a start is a full one. Keeping the cursor would make it
+    incremental, at the risk of trusting a stale one.
+  - *Tables made for later stages,* written by nothing yet: `thread_seen` and `threads` (stage 3), `agent_log` (MCP's
+    log, kept in memory meanwhile). The intents' queue holds the outbox; D5's pending intents join it in 4a.
+  - *Drafts are written on the caller's thread,* as their files were (a small transaction); batching them with the
+    list is open if it shows in a profile.
 - **The rest of the plan, below, is the agreed scope the design follows.**
 
 Why: many of the bugs fixed in the

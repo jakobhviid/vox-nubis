@@ -163,3 +163,10 @@ STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
 IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 ```
+
+## SQLite
+
+Vox Nubis on Linux and the Mac compiles in [SQLite](https://sqlite.org) 3.55.0 (each account's database,
+`shared/vox-disk`), through `rusqlite` 0.44 and `libsqlite3-sys` 0.41 with their `bundled` feature. SQLite is in the
+public domain (<https://sqlite.org/copyright.html>); `rusqlite` and `libsqlite3-sys` are under the MIT license, listed
+with the other crates in the Linux release's `THIRD-PARTY-LICENSES.md`.

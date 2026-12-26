@@ -128,6 +128,50 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_intent_is_on_disk_before_it_is_sent() {
+        use crate::store::disk::{Disk, Table};
+        use std::sync::{Arc, Mutex};
+        let root = std::env::temp_dir().join(format!("vox-replying-disk-{}", crate::new_reference_id()));
+        let disk = Arc::new(crate::store::MemoryDisk::default());
+        let files = AccountFiles::with_disk(Paths::under(&root), disk.clone());
+        // The server notes, as each message arrives, whether the account's database held it already.
+        let held_first: Arc<Mutex<Vec<bool>>> = Arc::default();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/", listener.local_addr().unwrap());
+        let key = format!("alice@{}", listener.local_addr().unwrap());
+        let (noting, kept, looked_under) = (held_first.clone(), disk.clone(), key.clone());
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let mut request = [0u8; 8192];
+                let read = socket.read(&mut request).await.unwrap_or(0);
+                let request = String::from_utf8_lossy(&request[..read]).to_string();
+                let reference: String = request.split_once("referenceId").map_or("", |(_, rest)| rest).chars().skip_while(|letter| !letter.is_ascii_alphanumeric()).take_while(char::is_ascii_alphanumeric).collect();
+                let account = crate::store::AccountKey::from_kept(looked_under.clone());
+                let rows = kept.rows_of(&account, Table::Intents, "room").unwrap_or_default();
+                noting.lock().unwrap().push(!reference.is_empty() && rows.iter().any(|row| row.row.contains(&reference)));
+                let message = serde_json::json!({
+                    "id": 42, "token": "room", "actorType": "users", "actorId": "alice", "actorDisplayName": "Alice", "timestamp": 1,
+                    "messageType": "comment", "message": "On my way", "systemMessage": "", "referenceId": reference
+                });
+                let body = serde_json::json!({"ocs": {"meta": {"status": "ok", "statuscode": 201, "message": "OK"}, "data": message}}).to_string();
+                let answer = format!("HTTP/1.1 201 X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                let _ = socket.write_all(answer.as_bytes()).await;
+            }
+        });
+        let session = session(&address);
+        let mut account = session.account.clone();
+        account.server = address.clone();
+        files.save_account(&account).unwrap();
+        assert_eq!(account.key(), key, "the key the server looks under");
+        assert_eq!(reply(&session, &files, "room", "On my way").await, Replied::Sent { message_id: 42 });
+        assert!(files.uses_database(&account.key()));
+        assert_eq!(*held_first.lock().unwrap(), [true], "in the database before the request left");
+        assert!(files.outbox(&account.key(), "room").is_empty(), "and out of it once the server has it");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
     async fn a_refused_reply_says_why_and_stays_marked() {
         let session = session(&server(403, serde_json::json!([])).await);
         let (root, files) = files("refused");

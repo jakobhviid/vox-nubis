@@ -999,6 +999,42 @@ user, as the analysis did.
   sign out and the account's files gone; the Flatpak on Linux (the database in its folders).
 - **Risk:** data loss in the migration. **Back out:** revert; the renamed files are taken back by a one-off rename in
   the revert, or by the release before, which ignores the database.
+- **As built** (what the design left open, decided as its reasoning points):
+  - *One door:* `files::AccountFiles::with_disk` takes the platform's `Disk` (`vox_disk::SqliteDisk` on both apps);
+    every read and write of an account's state goes through it, and the first in a run opens the database and runs
+    the migration (`vox_core::migration`). Its answer holds for the run: the database, or 2.0's files.
+  - *The old files are renamed, not left in place:* left, 2.0 would send the outbox a second time. Each file read is
+    renamed to `<name>.migrated` once what it held reads back from the database. The migration takes whatever files
+    of 2.0's shape are there at each first use, merged with the database (the outbox by each message's reference, the
+    rest the file's), so it is idempotent and going back to 2.0 and forward again keeps what 2.0 wrote. A run
+    without the database (a failed migration) writes 2.0's files, and two of its own for what 2.0 had none of
+    (`manual-order.json`, `scheduled-here.json` in the account's data folder), which the next migration takes in.
+  - *How long the renamed files stay:* through 3.x; a later release deletes them (ROADMAP.md). Going back to 2.0.0
+    runs on whatever files 2.0 finds, without what moved; WORKFLOWS.md says how to rename them back, deleting the
+    databases with it, as a database kept beside an outbox renamed back would send its messages a second time.
+  - *The tables are one shape,* `(token, item, row)` with the store's JSON in `row`, and typed batches
+    (`store::disk::Write`), rather than 6.3's columns: messages carry their words for the index, conversations
+    whether they are sensitive. A field Talk adds needs no step.
+  - *No list cursor is kept:* the first list after a start is a full one (`AccountList::restore` forces it), so a
+    cursor from the last run is never trusted.
+  - *The cached list* is the server's snapshots, without a pending field, written at most once a second while it
+    changes (`driver::KEEP_LIST_EVERY`), only the rows that changed or went. Drafts, places, layouts, the outbox and
+    the messages scheduled here are written when they change, as the files were. There is no write on quit: a list
+    change of the last second may be lost, and is fetched again.
+  - *The index holds folded words* (`palette::messages::indexed_words`, as Go To folds them), each word typed matching
+    the start of a word. Go To's message mode shows what it finds beside the open conversation's messages and the
+    server's, connected or not; sensitive conversations, and those not in the cached list, are left out.
+  - *Messages scheduled here* (`send_later::Waiting`) are written as they change and read at start, so one posted
+    while the app was closed unarchives its conversation at the next start (`follow_scheduled`).
+  - *The manual order* moves into the database: Linux hands `settings.json`'s `manual_order` over once and never
+    writes it again, the Mac `UserDefaults`' `manualOrder.<account>` (the bridge's `Account::manual_order`);
+    both are left as they were, for 2.0.0.
+  - *Conversations not open for 90 days* lose their cached messages at the first use in a run
+    (`files::CACHE_KEPT_FOR`, D14); the list keeps them.
+  - *A state file of a later version* is refused (`DiskError::Later`) and the run keeps to the files; a cache of
+    another version, or one that will not open, is deleted and made again.
+  - *Tables for later stages* (`thread_seen`, `threads`, `agent_log`) are made with the first version, so they need
+    no step; nothing writes them yet. The intents' queue holds the outbox; D5's pending intents join it in 4a.
 
 ### Stage 3: read state and threads
 
