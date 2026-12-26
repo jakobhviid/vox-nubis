@@ -26,8 +26,7 @@ Nextcloud 35.x with Talk 25, and Nextcloud 34.0.7 with Talk 24.0.11. When Nextcl
 - **In the background:** closing the window keeps Vox Nubis running for messages and calls, with an icon in the top
   bar (where the desktop has a tray) and calls answered straight from their notification.
 - **The Mac,** from 1.2.0, on the same Rust core: chat drawn as the Mac's own apps draw it, calls with CallKit's
-  ringing panel, notifications you answer from, the share extension and Spotlight, VoiceOver, and Danish as on
-  GNOME. [docs/parity.md](docs/parity.md) lists what each app has and why where they differ.
+  ringing panel, notifications you answer from, VoiceOver, and Danish as on GNOME. [docs/parity.md](docs/parity.md) lists what each app has and why where they differ.
 - **Searching from the desktop:** GNOME's search and Plasma's KRunner find conversations and people.
 
 ## Why

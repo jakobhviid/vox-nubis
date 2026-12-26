@@ -46,8 +46,6 @@ Agreed with the maintainer on 2026-12-25, after 2.0.0, in this order:
     for the maintainer.
   - **The Mac's screenshots from a 2.1 build** (they are of 2.0.0), and a Mac screenshot of an agent's message waiting
     for Send beside Linux's.
-  - **README.md names a share extension and Spotlight on the Mac**, which docs/parity.md lists as not built; the page
-    leaves them out. The README to match parity.md, or the features built.
 
 ## 3.0.0: one state for each account in the core, and more than one account
 
@@ -506,7 +504,9 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 ### What the Mac adds (M3 step 13)
 
 - (Mac) The share extension, Spotlight's conversations, Handoff's link, Translate, files dropped on the Dock icon; later
-  App Intents with the Focus filter, and widgets.
+  App Intents with the Focus filter, and widgets. The share extension has no target or entitlements of its own
+  in `mac/project.yml` yet, and nothing indexes conversations for Spotlight (no Core Spotlight); README.md names
+  neither until they ship.
 - (Mac) **No Apple Help Book:** Keyboard Shortcuts is a window. Recommended: keep the window until a help book is
   written, then make Keyboard Shortcuts its page (whether the Tips app shows a third-party help book is unchecked).
 
