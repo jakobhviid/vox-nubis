@@ -89,6 +89,11 @@ struct ThreadsPopover: View {
                 }
             }
             .frame(height: listHeight)
+            // A failed fetch under the list it knows, which stays.
+            if let failure = list?.failure, threads?.isEmpty == false {
+                Text(failure).font(.caption).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14).padding(.vertical, 6)
+            }
             if let refusal {
                 Text(refusal).font(.caption).foregroundStyle(.red).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 14).padding(.vertical, 6)
