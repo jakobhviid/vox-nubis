@@ -56,7 +56,7 @@ impl Account {
 #[uniffi::export]
 impl Conversation {
     /// Forwards message `id` to each conversation of `targets` in turn, with `note` (empty for none) first. One that
-    /// fails does not stop the rest; the list is fetched after.
+    /// fails does not stop the rest; each conversation forwarded to is stale after (the store fetches it).
     pub async fn forward(&self, id: i64, targets: Vec<String>, note: String) -> Result<ForwardOutcome, BridgeError> {
         self.forward_part(id, None, targets, note).await
     }
@@ -100,9 +100,13 @@ impl Conversation {
             .collect();
         let author = message.actor_display_name.clone();
         let (client, sent) = (inner.session.client.clone(), forwarded.clone());
+        let tokens: Vec<String> = named.iter().map(|(token, _)| token.clone()).collect();
         let (reached, failures) = cancellable(None, async move { Ok(forward::send_each(&client, &named, &author, &sent, Some(note.as_str())).await) }).await?;
         inner.account.list_touched();
-        inner.account.refresh();
+        // Each conversation forwarded to is stale: the store fetches a few alone, or one list for more.
+        for token in &tokens {
+            inner.account.stale(token);
+        }
         let (said, problems) = forward::said(&forwarded, &reached, &failures);
         Ok(ForwardOutcome { said, problems, reached: reached.len() as u32 })
     }

@@ -1358,8 +1358,12 @@ user, as the analysis did.
   - *Client Push's notification event fetches the notifications alone* (`updates::Schedule::push_event`), so the
     list keeps its 30 s timer; an activity event still fetches the list, as it names nothing either and Talk sends one
     at a call's end.
-  - *Paths replaced:* the list fetched after a ring the server stopped (`ask_ring`): the conversation is fetched
-    alone.
+  - *Paths replaced:* the list fetched after a ring the server stopped (`ask_ring`) and after these changes made
+    outside the intents, in both apps: a scheduled message changed or cancelled, someone added, the history cleared
+    (a full list before), a message forwarded (each conversation marked: a few fetched alone, more as one list), a
+    conversation started or joined (its answer is the snapshot), asking for help in a breakout room (its answer is
+    applied); Linux's room settings, whose answer or mark already was. Breakout rooms made, started or stopped still
+    fetch the list: they change several conversations at once.
   - *The ring's chat marks too* (`AccountDriver::chat_arrived`): a call's end read there, or someone else's message
     while the list has it archived, as the open timeline's messages do.
   - *Request counts, the lab's Apache log* (one Linux app, no conversation open, Client Push, four minutes: a

@@ -319,8 +319,9 @@ impl Details {
                 if let Err(error) = result {
                     this.toast(&vox_core::failure::say(FailureAction::ChangeSetting, &error));
                 }
+                // Its row's last message follows from the conversation fetched alone.
                 if let Some(window) = this.window.upgrade() {
-                    window.refresh_fully();
+                    window.stale(&this.token);
                 }
             }
         ));
@@ -386,9 +387,6 @@ impl Details {
             },
             // Talk's own words where it words the reason (a password the policy refuses), `vox_core::failure`.
             Err(error) => self.toast(&vox_core::failure::say(vox_core::failure::Action::ChangeSetting, &error)),
-        }
-        if let Some(window) = window {
-            window.refresh();
         }
     }
 
@@ -1183,7 +1181,7 @@ impl Details {
                         this,
                         move || {
                             if let Some(window) = this.window.upgrade() {
-                                window.refresh();
+                                window.stale(&this.token);
                             }
                             this.participants_changed();
                         }

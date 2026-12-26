@@ -65,11 +65,10 @@ impl JoinableConversation {
 }
 
 impl Account {
-    /// A conversation started or joined: into the list at once, the listener told, the list fetched.
+    /// A conversation started or joined: into the list at once, as the server answered it, the listener told.
     fn settle_started(&self, conversation: Conversation) -> String {
         let token = conversation.token.clone();
         self.driver.answer(conversation);
-        self.driver.refresh();
         token
     }
 }
@@ -208,7 +207,6 @@ impl ConversationStarter {
             .collect();
         let token = started.conversation.token.clone();
         self.account.driver.answer(started.conversation);
-        self.account.driver.refresh();
         Ok(Started { token, problems })
     }
 }

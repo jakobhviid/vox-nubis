@@ -137,10 +137,10 @@ impl ScheduledItem {
 }
 
 impl Account {
-    /// After a change to the scheduled messages: the list fetched, so the conversation's flag follows.
-    fn scheduled_changed(&self) {
+    /// After a change to the scheduled messages: the conversation fetched alone, so its flag follows.
+    fn scheduled_changed(&self, token: &str) {
         self.driver.list_touched();
-        self.driver.refresh();
+        self.driver.stale(token);
     }
 }
 
@@ -166,22 +166,24 @@ impl Account {
         }
         let session = ready_session(&self.driver).await?;
         let change = ScheduledChange { message: text, send_at, silent: item.silent, thread_title: item.thread_title };
+        let asked = token.clone();
         let changed = cancellable(None, async move {
-            session.client.edit_scheduled_message(&IntentTicket::person(), &token, &item.id, &change).await.map_err(|error| worded(Action::ChangeScheduled, error))
+            session.client.edit_scheduled_message(&IntentTicket::person(), &asked, &item.id, &change).await.map_err(|error| worded(Action::ChangeScheduled, error))
         })
         .await?;
-        self.scheduled_changed();
+        self.scheduled_changed(&token);
         Ok(ScheduledItem::of(&changed))
     }
 
     /// Cancels a scheduled message: it is never sent.
     pub async fn cancel_scheduled(&self, token: String, id: String) -> Result<(), BridgeError> {
         let session = ready_session(&self.driver).await?;
+        let asked = token.clone();
         cancellable(None, async move {
-            session.client.delete_scheduled_message(&IntentTicket::person(), &token, &id).await.map_err(|error| worded(Action::ChangeScheduled, error))
+            session.client.delete_scheduled_message(&IntentTicket::person(), &asked, &id).await.map_err(|error| worded(Action::ChangeScheduled, error))
         })
         .await?;
-        self.scheduled_changed();
+        self.scheduled_changed(&token);
         Ok(())
     }
 }

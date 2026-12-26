@@ -415,7 +415,9 @@ of the core's rules; the account's driver runs it.
   timeline or the ring's chat (`timeline_held`, `chat_arrived`, looked at once each): a system message newer than the
   list's last message that changes the conversation (a call's start and end among them), or, while the list has it
   archived, a message from someone else newer than the list's (Talk may have unarchived it); and a ring the server
-  stopped. One's own messages never do. The timed polls keep their intervals (`updates`): Client Push names nothing, a group message without a mention
+  stopped. One's own messages never do. The apps mark a conversation where they changed it outside the intents (its
+  scheduled messages, someone added, its history cleared, a message forwarded to it) rather than fetch the list.
+  The timed polls keep their intervals (`updates`): Client Push names nothing, a group message without a mention
   notifies nobody and a conversation gone is in no incremental list, so the 30 s list and the 5 min full list stay.
   **Not chosen: the HPB's `roomlist` events** through a signaling session per account (D8): a second connection open
   all day where the HPB runs, for events that leave out attendee changes and messages, and the same planner would

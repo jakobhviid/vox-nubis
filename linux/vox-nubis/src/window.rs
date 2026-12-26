@@ -2794,13 +2794,17 @@ impl Window {
             return true;
         }
         let (client, targets, author, note) = (session.client.clone(), targets.to_vec(), author.to_string(), note.to_string());
+        let tokens: Vec<String> = targets.iter().map(|(token, _)| token.clone()).collect();
         let sent = forwarded.clone();
         tasks::run(async move { vox_core::forward::send_each(&client, &targets, &author, &sent, Some(note.as_str())).await }, glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |(reached, failures)| {
                 this.toast(&vox_core::forward::said_together(&forwarded, &reached, &failures));
-                this.refresh();
+                // Each conversation forwarded to is stale: the store fetches a few alone, or one list for more.
+                for token in &tokens {
+                    this.stale(token);
+                }
             }
         ));
         true

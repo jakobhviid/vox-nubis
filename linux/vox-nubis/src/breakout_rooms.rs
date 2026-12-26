@@ -260,7 +260,7 @@ impl Banner {
                         // has not met sends nothing).
                         this.help.announce(&this.title.label(), gtk::AccessibleAnnouncementPriority::Medium);
                         if let Some(window) = this.window.upgrade() {
-                            window.refresh();
+                            window.apply_conversation(room);
                         }
                     }
                     Err(error) => {

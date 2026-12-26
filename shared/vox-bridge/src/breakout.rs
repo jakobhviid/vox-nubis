@@ -241,7 +241,6 @@ impl Account {
         })
         .await?;
         self.hold(room);
-        self.driver.refresh();
         Ok(())
     }
 

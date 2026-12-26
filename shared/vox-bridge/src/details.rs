@@ -726,7 +726,8 @@ impl Account {
         let (session, _) = self.session_and_conversation(&token).await?;
         let asked = token.clone();
         cancellable(None, async move { session.client.clear_history(&IntentTicket::person(), &asked).await.map(|_| ()).map_err(|error| worded(Action::ChangeSetting, error)) }).await?;
-        self.driver.refresh_fully();
+        // Its row's last message follows from the conversation fetched alone.
+        self.driver.stale(&token);
         Ok(())
     }
 
@@ -947,7 +948,7 @@ impl PeoplePicker {
         }
         self.account.driver.participants_changed(&self.token);
         self.account.driver.list_touched();
-        self.account.driver.refresh();
+        self.account.driver.stale(&self.token);
         added?;
         // Translators: said after a person was added to the conversation; {name} is their name.
         Ok(fill(tr("{name} added"), &[("name", &candidate.name)]))
