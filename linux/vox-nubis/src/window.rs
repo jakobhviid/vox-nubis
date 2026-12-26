@@ -2643,10 +2643,23 @@ impl Window {
         SortOrder::parse(&self.store.settings().conversation_order)
     }
 
-    /// The account's own order, for Manual.
+    /// The account signed in, or kept for a start that has not connected yet (the cached list shows meanwhile).
+    pub fn account_key(&self) -> Option<String> {
+        self.session().map(|session| session.account.key()).or_else(|| self.store.account().map(|account| account.key()))
+    }
+
+    /// The account's own order, for Manual, kept with the account (`AccountFiles::manual_order`). An order kept in
+    /// `settings.json` before is handed over once and left there, for a version before the database to find.
     fn manual_order(&self) -> Vec<String> {
-        let key = self.session().map(|session| session.account.key()).unwrap_or_default();
-        self.store.settings().manual_order.get(&key).cloned().unwrap_or_default()
+        let Some(key) = self.account_key() else { return Vec::new() };
+        if let Some(order) = self.store.files().manual_order(&key) {
+            return order;
+        }
+        let handed = self.store.settings().manual_order.get(&key).cloned().unwrap_or_default();
+        if !handed.is_empty() {
+            let _ = self.store.files().set_manual_order(&key, &handed);
+        }
+        handed
     }
 
     /// Drag a row onto another to put it there, in Manual order: the list as shown becomes the manual order, with the
@@ -2784,24 +2797,24 @@ impl Window {
     }
 
     fn move_conversation(self: &Rc<Self>, moved: &str, before: Option<&str>) {
-        let Some(session) = self.session() else { return };
+        let Some(key) = self.account_key() else { return };
         let shown: Vec<String> = self.driver.list().ordered_by(SortOrder::Manual, &self.manual_order()).iter().map(|conversation| conversation.token.clone()).collect();
         let order = vox_core::conversations::move_in_order(&shown, moved, before);
-        let mut settings = self.store.settings();
-        settings.manual_order.insert(session.account.key(), order);
-        let _ = self.store.save_settings(&settings);
+        if let Err(error) = self.store.files().set_manual_order(&key, &order) {
+            log::warn!("the manual order was not kept: {error}");
+        }
         self.render_list();
     }
 
     /// Chooses the conversation list's order. Choosing Manual starts from the order shown, so nothing jumps.
     fn set_sort_order(self: &Rc<Self>, order: SortOrder) {
-        let mut settings = self.store.settings();
         if order == SortOrder::Manual {
-            if let Some(session) = self.session() {
-                let shown: Vec<String> = self.driver.list().ordered_by(self.sort_order(), &self.manual_order()).iter().map(|conversation| conversation.token.clone()).collect();
-                settings.manual_order.entry(session.account.key()).or_insert(shown);
+            if let Some(key) = self.account_key().filter(|_| self.manual_order().is_empty()) {
+                let shown: Vec<String> = self.driver.list().ordered_by(self.sort_order(), &[]).iter().map(|conversation| conversation.token.clone()).collect();
+                let _ = self.store.files().set_manual_order(&key, &shown);
             }
         }
+        let mut settings = self.store.settings();
         settings.conversation_order = order.key().to_string();
         let _ = self.store.save_settings(&settings);
         self.render_list();

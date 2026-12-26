@@ -5,11 +5,11 @@ import VoxCore
 
 /// The conversation list as the sidebar shows it (ROADMAP.md, M3, step 4; docs/mac-design.md, "The sidebar"): the
 /// core's list view through the bridge's feed (`Account.listFeed`: woken as the list changes, its changes taken here
-/// and applied to the rows shown); the order and the Manual order kept in the app's settings; the search's text,
-/// tokens and message results; which conversation is open in the main window and which in windows of their own; and
-/// the rows holding still under the pointer. The rules are the core's (`vox_core::store::views`, the row kept under
-/// Unread while selected among them; `vox_core::conversations`; the row's actions as intents, `Account.act`); this
-/// keeps what only the window knows.
+/// and applied to the rows shown); the order kept in the app's settings, the Manual order with the account in the
+/// core; the search's text, tokens and message results; which conversation is open in the main window and which in
+/// windows of their own; and the rows holding still under the pointer. The rules are the core's
+/// (`vox_core::store::views`, the row kept under Unread while selected among them; `vox_core::conversations`; the
+/// row's actions as intents, `Account.act`); this keeps what only the window knows.
 @MainActor
 @Observable
 final class ConversationList {
@@ -300,10 +300,15 @@ final class ConversationList {
         ListOrder(key: UserDefaults.standard.string(forKey: orderKey) ?? "")
     }
 
-    /// The account's own order, for Manual: kept per account, by token.
+    /// The account's own order, for Manual, by token: kept with the account in the core (`Account.manualOrder`). The
+    /// order kept in the app's settings before (`manualOrder.<account>`) is handed over once and left there, for a
+    /// version before the account's database to find.
     private var manualOrder: [String] {
-        get { UserDefaults.standard.stringArray(forKey: "manualOrder." + accountKey) ?? [] }
-        set { UserDefaults.standard.set(newValue, forKey: "manualOrder." + accountKey) }
+        get {
+            let handedOver = UserDefaults.standard.stringArray(forKey: "manualOrder." + accountKey) ?? []
+            return account.manualOrder(handedOver: handedOver)
+        }
+        set { account.setManualOrder(order: newValue) }
     }
 
     /// Whether rows can be dragged into another place: in Manual order, while not searching.

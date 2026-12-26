@@ -98,9 +98,11 @@ pub struct Settings {
     /// Starts at login with the window hidden (Linux's `autostart`; it needs `run_in_background`), the Mac's Open at
     /// Login.
     pub start_at_login: bool,
-    /// The conversation list's order (`vox_core::conversations::SortOrder::key`), and each account's own order for
-    /// Manual, by account key, as tokens.
+    /// The conversation list's order (`vox_core::conversations::SortOrder::key`).
     pub conversation_order: String,
+    /// Each account's own order for Manual, by account key, as tokens, as Linux kept it before the account's
+    /// database: handed over once (`files::AccountFiles::manual_order`), never written again, and kept for a version
+    /// before the database to find.
     pub manual_order: std::collections::HashMap<String, Vec<String>>,
     /// What the conversation list's filter shows (`vox_core::list_filter::Show::key`), kept only for the filters
     /// remembered (every one but Archived), read with `Show::at_launch`. Linux's; the Mac keeps the same in its own

@@ -785,6 +785,30 @@ impl Account {
         self.driver.retry();
     }
 
+    /// The account's own order for Manual, by token, kept with the account (`AccountFiles::manual_order`). Before it
+    /// was ever kept there, `handed_over` (the order the Mac kept in its defaults) is kept and given back; the
+    /// defaults are left as they are, for a version before the database to find.
+    pub fn manual_order(&self, handed_over: Vec<String>) -> Vec<String> {
+        let Some(key) = self.details().map(|details| details.key) else { return Vec::new() };
+        if let Some(order) = self.files.manual_order(&key) {
+            return order;
+        }
+        if !handed_over.is_empty() {
+            if let Err(error) = self.files.set_manual_order(&key, &handed_over) {
+                log::warn!("the manual order was not kept: {error}");
+            }
+        }
+        handed_over
+    }
+
+    /// Keeps the account's own order for Manual.
+    pub fn set_manual_order(&self, order: Vec<String>) {
+        let Some(key) = self.details().map(|details| details.key) else { return };
+        if let Err(error) = self.files.set_manual_order(&key, &order) {
+            log::warn!("the manual order was not kept: {error}");
+        }
+    }
+
     /// Signs out: everything stops, the app password is revoked on the server, the Keychain item and the account's
     /// files go. True when the server was asked to revoke it; false when not connected, when only this Mac forgets.
     pub fn sign_out(&self) -> bool {
