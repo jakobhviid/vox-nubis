@@ -39,6 +39,23 @@ pub fn call_kind() -> &'static str {
     crate::i18n::tr_in("kind", "Call")
 }
 
+/// Conversations with Anna's note, when it shows none: none seen with her (`typed` false), or none of hers matching
+/// what is typed.
+pub fn none_with(name: &str, typed: bool) -> String {
+    if typed {
+        return no_conversations_found().to_string();
+    }
+    // Translators: Go To's Conversations with Anna when none is found among the conversations whose members the app
+    // has seen or asked for. {name} is the person's.
+    crate::i18n::fill(crate::i18n::tr("No conversations with {name} seen yet"), &[("name", &name)])
+}
+
+/// The note of Go To's list, over "Search messages for", when nothing matches what is typed.
+pub fn no_conversations_found() -> &'static str {
+    // Translators: Go To's list, over "Search messages for", when nothing matches what is typed.
+    crate::i18n::tr("No Conversations Found")
+}
+
 /// The store's file, in the app's data folder beside the accounts' files, not in one of them.
 pub const STORE_FILE: &str = "quickpick.json";
 

@@ -824,21 +824,25 @@ and the core makes them square; another image (HEIC from Photos, TIFF) becomes a
   Escape cancels. The trust is kept by
   the app for that host, never added to the system's trust settings (PRINCIPLES.md, 6).
 - **New Conversation (⌘N)** is a sheet with the people picker (tokens for the chosen, as Mail's address field), Talk
-  or Next, and Join an Open Conversation… and New Group… (⇧⌘N). With more than one account, a From pop-up at its top
+  or Next, and, before anything is typed, Join an Open Conversation › (it lists them in the sheet's place, heard as
+  "opens a list") and New Group… (⇧⌘N, it asks for a name; one mark per row, docs/palette.md, rule 2). With more than one account, a From pop-up at its top
   names the account, as Mail's New Message does. As built: To: takes typing at once; the arrows move through the
   people found and Return chooses the one highlighted (even once Talk or Next is the default button); Delete in the
   empty field takes the last token back, and each token has its own x. One person makes Talk (a one-to-one, opened if
   it exists), several make Next, which names the group (the chosen names to start with, the tokens still editable)
-  and Create Group. New Group… starts at that step with nobody; Join an Open Conversation… lists what the server
+  and Create Group. New Group… starts at that step with nobody; Join an Open Conversation lists what the server
   offers with a search and Join, Back returning to the picker (File > Join Open Conversation… opens it alone). The
   search, the plan and the group's name are the core's (`vox_core::people`); a person who could not be added is said
   in the sidebar's notice, the group opened all the same.
 - **Open at Login is offered once,** after the first sign-in, in an alert: "Open Vox Nubis at login? Messages and calls
   reach this Mac only while Vox Nubis runs.", with Open at Login and Not Now. Settings keeps the switch.
 - **Forward…** (the message menu, the hover bar and Message > Forward…, ⇧⌘F): a sheet with the message's first line,
-  under it a file that will not go, in orange (the core's words, from the bridge's `forward_preview`), a search, the conversations one may write in (recent first, the message's own left out) with a checkbox each, an
-  optional note, and Forward, named "Forward to 3" for several, dim while nothing but such a file would go. Return in the search ticks the first while none is
-  ticked. The core sends (`vox_core::forward::send`): the note first as its own message, then the files as files and
+  under it a file that will not go, in orange (the core's words, from the bridge's `forward_preview`), a To: field
+  of tokens (New Conversation's `TokenField`, docs/palette.md, rule 6), the conversations one may write in (recent
+  first, the message's own and those chosen left out), an optional note, and Forward, named "Forward to 3" for
+  several, dim while nothing but such a file would go. What is typed highlights the first conversation, ↑ and ↓ move
+  the highlight, Return adds it as a token and empties the field, a token's cross or Delete in the empty field takes
+  it back; with nothing typed none is highlighted until ↓, and Return is Forward. The core sends (`vox_core::forward::send`): the note first as its own message, then the files as files and
   the text quoted, to each conversation in turn; the notice says "Forwarded to 2 conversations", and one that failed
   is said in the problem bar with why.
 - **Polls:** a poll's card in the timeline says whether it is open or ended in the core's words ("Poll · open to vote

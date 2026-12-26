@@ -190,7 +190,7 @@ final class GoToModel {
     /// to them as they were, with the text typed.
     private(set) var aside: (rows: [PaletteRow], selected: Int?, text: String)?
     /// The conversations with someone, as found so far, under their heading: typing narrows them.
-    @ObservationIgnored private var with: (heading: PaletteRow, rows: [PaletteRow], waiting: Bool)?
+    @ObservationIgnored private var with: (heading: PaletteRow, name: String, rows: [PaletteRow], waiting: Bool)?
     /// Message mode came from the main list, whose text this was: Escape goes back to it.
     @ObservationIgnored private var fromMain: String?
     /// Said to VoiceOver now and then (results added, a mode changing); the card announces it.
@@ -657,7 +657,7 @@ final class GoToModel {
     private func showConversationsWith(user: String, name: String, account: String?) {
         let found = palette.conversationsWith(user: user, name: name, account: account)
         guard let heading = found.first else { return }
-        with = (heading, Array(found.dropFirst()), true)
+        with = (heading, name, Array(found.dropFirst()), true)
         showAside(withRows())
         announce(heading.title)
         let cancel = Cancel()
@@ -677,10 +677,13 @@ final class GoToModel {
     }
 
     /// The conversations with someone that match the text (all of them for none), under their heading, with
-    /// "Searching the server…" while groups are asked for their members.
+    /// "Searching the server…" while groups are asked for their members, and a note when none shows once they answered.
     private func withRows() -> [PaletteRow] {
         guard let with else { return [] }
-        return [with.heading] + palette.narrow(rows: with.rows, text: text) + (with.waiting ? [paletteSearchingRow()] : [])
+        let narrowed = palette.narrow(rows: with.rows, text: text)
+        let typed = !text.trimmingCharacters(in: .whitespaces).isEmpty
+        let end = with.waiting ? [paletteSearchingRow()] : (narrowed.isEmpty ? [paletteNoneWithRow(name: with.name, typed: typed)] : [])
+        return [with.heading] + narrowed + end
     }
 
     /// The text selected in the key window's message (a read-only text view), for ⇧⌘K to search for.

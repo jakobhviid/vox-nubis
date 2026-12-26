@@ -564,6 +564,52 @@ pub fn back_or_close_on_escape(entry: &gtk::SearchEntry) {
     });
 }
 
+/// The highlight of a picker's list below its search (docs/palette.md, rule 7): the row Enter takes, drawn as the
+/// selection while the focus stays in the search. `row` none takes it away, Enter then being the dialog's own button.
+/// The row is scrolled into view and said to a screen reader, whose focus stays in the search.
+pub fn highlight(list: &gtk::ListBox, row: Option<&gtk::ListBoxRow>, said_by: &impl glib::prelude::IsA<gtk::Widget>) {
+    use adw::prelude::*;
+    list.select_row(row);
+    let Some(row) = row else { return };
+    if let Some(name) = row.downcast_ref::<adw::PreferencesRow>().map(|row| row.title()) {
+        said_by.as_ref().announce(&name, gtk::AccessibleAnnouncementPriority::Medium);
+    }
+    let Some(scrolled) = row.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>() else { return };
+    let content = match scrolled.child() {
+        Some(child) => child.downcast_ref::<gtk::Viewport>().and_then(|viewport| viewport.child()).unwrap_or(child),
+        None => return,
+    };
+    let Some(bounds) = row.compute_bounds(&content) else { return };
+    let adjustment = scrolled.vadjustment();
+    let (top, bottom) = (bounds.y() as f64, (bounds.y() + bounds.height()) as f64);
+    if top < adjustment.value() {
+        adjustment.set_value(top);
+    } else if bottom > adjustment.value() + adjustment.page_size() {
+        adjustment.set_value(bottom - adjustment.page_size());
+    }
+}
+
+/// Moves a picker's highlight by `by` rows (Up and Down in its search). Up from the first row takes the highlight
+/// away where `may_leave` (nothing typed: Enter is the dialog's button again); otherwise the highlight stays at the
+/// ends. Says whether the key was used.
+pub fn move_highlight(list: &gtk::ListBox, by: i32, may_leave: bool, said_by: &impl glib::prelude::IsA<gtk::Widget>) -> bool {
+    use gtk::prelude::*;
+    let Some(first) = list.row_at_index(0).filter(|row| row.is_visible() && list.is_visible()) else { return false };
+    let next = match list.selected_row() {
+        None if by > 0 => Some(first),
+        None => return false,
+        Some(row) if row.index() == 0 && by < 0 => {
+            if may_leave {
+                list.unselect_all();
+            }
+            return true;
+        }
+        Some(row) => list.row_at_index((row.index() + by).max(0)).or(Some(row)),
+    };
+    highlight(list, next.as_ref(), said_by);
+    true
+}
+
 /// Gives a field of a dialog just opened the keyboard's focus, and again once the dialog shows: taken before the
 /// dialog's accessible is there (a dialog opened from a menu), the focus is not told to a screen reader, which then
 /// says nothing of the dialog. GTK tells accessibility of a state change once per turn of its loop, so the focus is

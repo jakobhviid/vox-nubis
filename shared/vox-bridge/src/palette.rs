@@ -318,6 +318,12 @@ pub fn palette_searching_row() -> PaletteRow {
     PaletteRow::words(PaletteRowKind::Searching, tr("Searching the server…").to_string(), false)
 }
 
+/// Conversations with Anna's note when it shows none of hers: none seen (`typed` false), or none matching the text.
+#[uniffi::export]
+pub fn palette_none_with_row(name: String, typed: bool) -> PaletteRow {
+    PaletteRow::words(PaletteRowKind::Note, vox_core::palette::none_with(&name, typed), false)
+}
+
 /// The field's placeholder, which is also its name for VoiceOver.
 #[uniffi::export]
 pub fn palette_placeholder(messages: bool) -> String {

@@ -438,15 +438,9 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### The sidebar, the details and Go To
 
-- (both) **Go To against its rules** (docs/palette.md, "The rules every list on the engine follows"). Found in the
-  docs and the code, not yet seen on screen:
-  - *Forward picks with checkboxes* (rule 6): Linux's `forward_dialog.rs` (a check per conversation) and the Mac's
-    `ForwardSheet.swift` (a checkbox per row, Return checking the first) become a token field of conversations
-    completed by the engine, as the people picker is.
-  - *To audit on both apps, on screen:* every row's mark, Escape's levels, the first row highlighted before typing,
-    the verbs with an opposite (Mark as Read, Favorites, Mute, the camera, the hand, the chat, Archive) showing the
-    one that applies, the dimmed rows (New Thread in a lobby), and the lists of New Conversation, Add People and the
-    people picker.
+- (both) **Go To against its rules** (docs/palette.md, "The rules every list on the engine follows"): built on both
+  apps, the GNOME and Mac rows of the audit on screen are "In flight, to resume". The matters of taste it found are
+  under "Waiting for the maintainer".
 - (Mac) **The title's pill hangs below the toolbar** (`TitleHang`, `ConversationTitle`): macOS 26's toolbar stays 52
   points high, so the 40-point picture fills it and the pill sits over the conversation's top, with a hidden copy
   there taking its clicks. It assumes the 52 points; a toolbar of another height (a later macOS, a compact toolbar)
@@ -990,6 +984,15 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
   the test VM; the panel is ordered front with `orderFrontRegardless`, which may unhide the app).
 
 ## Waiting for the maintainer
+
+- **Go To's rules, matters of taste** (docs/palette.md, section 2), not built:
+  - *Linux's New Group Without People* (New Conversation, before anything is typed) ends in GNOME's go-next, as a
+    row that pushes a page does, though the page asks for a name, which rule 2 marks with "…" (the Mac's New Group…
+    has "…" and no chevron). Recommended: keep GNOME's go-next on Linux's navigation rows, the platform's own mark
+    for a page pushed in place, and say so beside rule 2 as Linux's reading of it.
+  - *A command that waits* (New Thread behind the lobby): dim with why as its line on both, but Linux lets it be
+    highlighted and chosen, and says why in a toast, while the Mac's arrows skip it. Recommended: Linux's way on the
+    Mac too, so the arrows and VoiceOver reach the row that says why.
 
 - **File the KDE bug on the notification portal.** Vox Nubis does not meet it for a ringing call, but its other
   notifications go through the portal, and every GTK app in a Flatpak meets it with an urgent one. The report, as

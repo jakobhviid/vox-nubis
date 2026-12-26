@@ -961,7 +961,7 @@ impl Ui {
         if with.waiting {
             rows.push(Row::Searching);
         } else if rows.len() == 1 {
-            rows.push(Row::Note(if pattern.is_empty() { none_with(&with.name) } else { no_match().to_string() }));
+            rows.push(Row::Note(vox_core::palette::none_with(&with.name, !pattern.is_empty())));
         }
         rows
     }
@@ -1043,7 +1043,7 @@ impl Ui {
         if added == 0 {
             if !self.has_results() {
                 let typed = !self.entry.text().trim().is_empty();
-                self.model.append(&object(Row::Note(if typed { no_match().to_string() } else { none_with(&name) })));
+                self.model.append(&object(Row::Note(vox_core::palette::none_with(&name, typed))));
                 self.select_first();
             }
             return;
@@ -1956,13 +1956,6 @@ impl Ui {
     }
 }
 
-/// Conversations with Anna when none is found.
-fn none_with(name: &str) -> String {
-    // Translators: Go To's Conversations with Anna when none is found among the conversations whose members the app
-    // has seen or asked for. {name} is the person's.
-    fill(tr("No conversations with {name} seen yet"), &[("name", &name)])
-}
-
 /// A conversation of account `account` as a row of Go To.
 fn conversation_hit(account: &str, conversation: &Conversation) -> Hit {
     Hit { entry: Arc::new(sources::conversation_entry(account, conversation, &[])), matched: None, learned: false }
@@ -2022,8 +2015,7 @@ fn searching() -> String {
 
 /// Go To's quiet line where no conversation, person, command or setting matches what is typed.
 fn no_match() -> &'static str {
-    // Translators: Go To's list, over "Search messages for", when nothing matches what is typed.
-    tr("No Conversations Found")
+    vox_core::palette::no_conversations_found()
 }
 
 fn search_messages_title(term: &str) -> String {

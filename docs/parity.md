@@ -124,8 +124,8 @@ The rows behind each are marked **gap** in the tables below.
 8. The Mac's sidebar shows the server's message hits, the next page as the last one shows, and a hit opens its
    conversation at the message, as Go To's do; "Search messages for" goes on in Go To's message mode. Linux's search
    is Go To's (decision 7), so it has no sidebar hits.
-9. Both apps forward through the core's `forward::send_each`, to several conversations at once, with an optional note
-   sent first. Linux says the outcome in one toast, the Mac in the conversation. Both say a file that will not go (its
+9. Both apps forward through the core's `forward::send_each`, to several conversations at once, chosen as tokens in a
+   field completed by the core's `forward::targets` (docs/palette.md, rule 6), with an optional note sent first. Linux says the outcome in one toast, the Mac in the conversation. Both say a file that will not go (its
    owner did not let it be shared on) as the dialog or sheet opens, Forward dim when nothing else would go. The Mac's
    thread pane forwards a reply older than the timeline holds, from the pane's own pages.
 10. Linux starts a thread from the composer's + menu (Thread…), the Threads page's plus and Go To's New Thread…,

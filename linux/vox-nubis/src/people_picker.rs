@@ -115,7 +115,7 @@ impl PeoplePicker {
             extra: gtk::Box::builder().orientation(gtk::Orientation::Vertical).visible(false).build(),
             // Translators: the heading over the people found in the people picker.
             heading: gtk::Label::builder().label(tr("People")).xalign(0.0).css_classes(["heading"]).visible(false).build(),
-            results: gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).valign(gtk::Align::Start).visible(false).build(),
+            results: gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::Single).valign(gtk::Align::Start).visible(false).build(),
             status: gtk::Label::builder().wrap(true).css_classes(["dim-label"]).margin_top(12).visible(false).build(),
             client,
             sources,
@@ -152,17 +152,18 @@ impl PeoplePicker {
             self,
             move |_| this.search()
         ));
-        // Enter picks the first result; with nothing typed, it is the host's action (Talk, Next).
+        // Enter picks the highlighted result (the first, once something is typed); with none highlighted and nothing
+        // typed, it is the host's action (Talk, Next).
         self.entry.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |entry| {
-                if entry.text().trim().is_empty() {
+                if let Some(row) = this.results.selected_row().filter(|_| this.results.is_visible()) {
+                    this.pick(row.index().max(0) as usize);
+                } else if entry.text().trim().is_empty() {
                     if let Some(activate) = this.on_activate.borrow().as_ref() {
                         activate(());
                     }
-                } else if !this.state.borrow().results().is_empty() {
-                    this.pick(0);
                 }
             }
         ));
@@ -248,9 +249,10 @@ impl PeoplePicker {
 
     fn on_entry_key(self: &Rc<Self>, key: gdk::Key) -> glib::Propagation {
         match key {
-            gdk::Key::Down | gdk::Key::KP_Down => {
-                if let Some(first) = self.results.row_at_index(0).filter(|row| row.is_visible()) {
-                    first.grab_focus();
+            // Up and Down move the highlight, the focus staying in the search.
+            gdk::Key::Down | gdk::Key::KP_Down | gdk::Key::Up | gdk::Key::KP_Up => {
+                let by = if matches!(key, gdk::Key::Down | gdk::Key::KP_Down) { 1 } else { -1 };
+                if util::move_highlight(&self.results, by, self.entry.text().trim().is_empty(), &self.entry) {
                     return glib::Propagation::Stop;
                 }
                 glib::Propagation::Proceed
@@ -344,6 +346,11 @@ impl PeoplePicker {
         self.heading.set_visible(!results.is_empty() && has_extra);
         self.extra.set_visible(has_extra && !typed && state.selected().is_empty());
         let nobody = typed && results.is_empty();
+        drop(results);
+        drop(state);
+        // What is typed highlights the first result, which Enter takes; with nothing typed none is, until Down.
+        let first = self.results.row_at_index(0).filter(|_| typed);
+        util::highlight(&self.results, first.as_ref(), &self.entry);
         if nobody {
             // Translators: {term} is what was typed in the people picker.
             self.status.set_label(&fill(tr("No one found for “{term}”"), &[("term", &self.entry.text().trim())]));

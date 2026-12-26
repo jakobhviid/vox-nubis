@@ -363,7 +363,7 @@ msgstr ""
 #. The button that removes the breakout rooms, in its question.
 #. The details inspector, Guests: removes the password.
 #. The button that removes a participant from the conversation, in its question.
-#. The VoiceOver action that takes a chosen person away.
+#. The VoiceOver action that takes a chosen person or conversation away.
 #. The button that removes one of several accounts, in its question.
 #. Settings, Accounts: the button that removes a trusted certificate.
 #. A button in Settings, AI Agents, that takes Vox Nubis out of an AI agent's settings.
@@ -377,7 +377,7 @@ msgstr ""
 #: mac/VoxNubis/Views/BreakoutRooms.swift:59
 #: mac/VoxNubis/Views/DetailsInspector.swift:380
 #: mac/VoxNubis/Views/DetailsSheets.swift:21
-#: mac/VoxNubis/Views/NewConversation.swift:278
+#: mac/VoxNubis/Views/NewConversation.swift:298
 #: mac/VoxNubis/Views/SettingsAccounts.swift:109
 #: mac/VoxNubis/Views/SettingsAccounts.swift:199
 #: mac/VoxNubis/Views/SettingsAgents.swift:116
@@ -650,7 +650,7 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:1417
 #: linux/vox-nubis/src/details.rs:2073
 #: linux/vox-nubis/src/details.rs:2117
-#: linux/vox-nubis/src/forward_dialog.rs:21
+#: linux/vox-nubis/src/forward_dialog.rs:46
 #: linux/vox-nubis/src/message.rs:2171
 #: linux/vox-nubis/src/poll_dialog.rs:387
 #: linux/vox-nubis/src/preferences.rs:1286
@@ -677,10 +677,10 @@ msgstr ""
 #: mac/VoxNubis/Views/DetailsSheets.swift:167
 #: mac/VoxNubis/Views/DetailsSheets.swift:217
 #: mac/VoxNubis/Views/DetailsSheets.swift:249
-#: mac/VoxNubis/Views/ForwardSheet.swift:77
+#: mac/VoxNubis/Views/ForwardSheet.swift:98
 #: mac/VoxNubis/Views/MainWindow.swift:524
-#: mac/VoxNubis/Views/NewConversation.swift:98
-#: mac/VoxNubis/Views/NewConversation.swift:481
+#: mac/VoxNubis/Views/NewConversation.swift:101
+#: mac/VoxNubis/Views/NewConversation.swift:501
 #: mac/VoxNubis/Views/PollSheets.swift:76
 #: mac/VoxNubis/Views/PollSheets.swift:278
 #: mac/VoxNubis/Views/ScheduledMessages.swift:195
@@ -722,8 +722,8 @@ msgstr "Wijzig naam"
 #: mac/VoxNubis/Views/BreakoutRooms.swift:152
 #: mac/VoxNubis/Views/CallBar.swift:36
 #: mac/VoxNubis/Views/CallWindow.swift:1099
-#: mac/VoxNubis/Views/NewConversation.swift:458
-#: mac/VoxNubis/Views/NewConversation.swift:462
+#: mac/VoxNubis/Views/NewConversation.swift:478
+#: mac/VoxNubis/Views/NewConversation.swift:482
 msgid "Join"
 msgstr ""
 
@@ -1789,7 +1789,7 @@ msgstr ""
 #. a toast after choosing a message found that the window cannot load; Talk's web app opens on it.
 #: linux/vox-nubis/src/conversation.rs:3738
 #: linux/vox-nubis/src/conversation.rs:3799
-#: linux/vox-nubis/src/palette.rs:2067
+#: linux/vox-nubis/src/palette.rs:2061
 msgid "That message is older than those loaded: it opens in the browser"
 msgstr ""
 
@@ -2437,8 +2437,8 @@ msgstr ""
 #. The title of a conversation's own window, before its conversation's name shows.
 #. A conversation without a name, in the question before leaving it.
 #: linux/vox-nubis/src/details.rs:1747
-#: linux/vox-nubis/src/palette.rs:2092
-#: shared/vox-bridge/src/palette.rs:358
+#: linux/vox-nubis/src/palette.rs:2086
+#: shared/vox-bridge/src/palette.rs:364
 #: mac/VoxNubis/App/VoxNubisApp.swift:41
 #: mac/VoxNubis/Views/MainWindow.swift:517
 msgid "Conversation"
@@ -2630,7 +2630,7 @@ msgstr "Kopieer link"
 
 #. shown when Go To's Copy Link has put the conversation's link on the clipboard.
 #: linux/vox-nubis/src/details.rs:2039
-#: linux/vox-nubis/src/palette.rs:2270
+#: linux/vox-nubis/src/palette.rs:2264
 #: linux/vox-nubis/src/window.rs:3900
 msgid "Link copied"
 msgstr ""
@@ -2688,65 +2688,81 @@ msgid "Reset to Default"
 msgstr ""
 
 #. The title of the sheet that forwards a message to other conversations.
-#: linux/vox-nubis/src/forward_dialog.rs:20
-#: mac/VoxNubis/Views/ForwardSheet.swift:31
+#: linux/vox-nubis/src/forward_dialog.rs:45
+#: mac/VoxNubis/Views/ForwardSheet.swift:43
 msgid "Forward Message"
 msgstr ""
 
 #. the button that forwards a message to the conversations chosen.
 #. The button that forwards the message to the chosen conversation.
 #. The small toolbar beside a message under the pointer, and the message menu's item.
-#: linux/vox-nubis/src/forward_dialog.rs:23
-#: linux/vox-nubis/src/forward_dialog.rs:76
-#: mac/VoxNubis/Views/ForwardSheet.swift:79
+#: linux/vox-nubis/src/forward_dialog.rs:48
+#: linux/vox-nubis/src/forward_dialog.rs:267
+#: mac/VoxNubis/Views/ForwardSheet.swift:100
 #: mac/VoxNubis/Views/TimelineRows.swift:1025
 #: mac/VoxNubis/Views/TimelineRows.swift:1087
 msgid "Forward"
 msgstr ""
 
 #. Forward Message: the field that narrows the conversations shown.
-#: linux/vox-nubis/src/forward_dialog.rs:37
+#: linux/vox-nubis/src/forward_dialog.rs:61
 #: mac/Share/ShareSheet.swift:42
-#: mac/VoxNubis/Views/ForwardSheet.swift:48
+#: mac/VoxNubis/Views/ForwardSheet.swift:61
 msgid "Search conversations"
+msgstr ""
+
+#. what a screen reader says of Forward's search, where the conversations to forward to are chosen.
+#: linux/vox-nubis/src/forward_dialog.rs:63
+msgid "Forward to"
 msgstr ""
 
 #. What VoiceOver calls the list of conversations to forward to.
 #. The sidebar's search: the heading over the conversations found.
-#: linux/vox-nubis/src/forward_dialog.rs:39
+#: linux/vox-nubis/src/forward_dialog.rs:66
 #: linux/vox-nubis/src/preferences.rs:1143
 #: linux/vox-nubis/src/shortcuts.rs:60
 #: linux/vox-nubis/src/window.rs:284
 #: linux/vox-nubis/src/window.rs:623
 #: mac/Share/ShareSheet.swift:55
-#: mac/VoxNubis/Views/ForwardSheet.swift:63
+#: mac/VoxNubis/Views/ForwardSheet.swift:83
 #: mac/VoxNubis/Views/Sidebar.swift:179
 msgid "Conversations"
 msgstr ""
 
 #. Go To's list, over "Search messages for", when nothing matches what is typed.
 #. Forward sheet, when no conversation matches the search.
-#: linux/vox-nubis/src/forward_dialog.rs:40
-#: linux/vox-nubis/src/palette.rs:2026
+#: linux/vox-nubis/src/forward_dialog.rs:67
+#: shared/vox-core/src/palette/mod.rs:56
 #: mac/Share/ShareSheet.swift:58
-#: mac/VoxNubis/Views/ForwardSheet.swift:66
+#: mac/VoxNubis/Views/ForwardSheet.swift:86
 #: mac/VoxNubis/Views/SendToCard.swift:31
 msgid "No Conversations Found"
 msgstr ""
 
 #. the field for a note sent with a forwarded message, before it; it may stay empty.
-#: linux/vox-nubis/src/forward_dialog.rs:46
+#: linux/vox-nubis/src/forward_dialog.rs:73
 msgid "Note (Optional)"
 msgstr ""
 
 #. the Forward button once several conversations are chosen: {count} of them.
 #. The Forward button once several conversations are chosen: {count} of them.
-#: linux/vox-nubis/src/forward_dialog.rs:74
-#: mac/VoxNubis/Views/ForwardSheet.swift:79
+#: linux/vox-nubis/src/forward_dialog.rs:265
+#: mac/VoxNubis/Views/ForwardSheet.swift:100
 msgid "Forward to {count}"
 msgid_plural "Forward to {count}"
 msgstr[0] ""
 msgstr[1] ""
+
+#. the tooltip of the button that takes back a conversation chosen to forward to; {name} is its name.
+#. the tooltip of the button that takes a chosen person out of the people picker's choice.
+#. What VoiceOver calls the cross on a file waiting in the composer. {name} is the file's name.
+#. What VoiceOver calls the small cross on a chosen person or conversation. {name} is its name.
+#: linux/vox-nubis/src/forward_dialog.rs:288
+#: linux/vox-nubis/src/people_picker.rs:399
+#: mac/VoxNubis/Views/Composer.swift:260
+#: mac/VoxNubis/Views/NewConversation.swift:293
+msgid "Remove {name}"
+msgstr ""
 
 #. the title of the dialog that rings for a call.
 #. The title of the panel that rings for a call.
@@ -3203,7 +3219,7 @@ msgstr ""
 #. New Conversation: the button that opens the conversation with the person chosen.
 #: linux/vox-nubis/src/new_conversation.rs:92
 #: linux/vox-nubis/src/new_conversation.rs:155
-#: mac/VoxNubis/Views/NewConversation.swift:215
+#: mac/VoxNubis/Views/NewConversation.swift:223
 msgctxt "verb"
 msgid "Talk"
 msgstr ""
@@ -3211,19 +3227,21 @@ msgstr ""
 #. the tooltip of New Conversation's choice of account.
 #. The tooltip of New Conversation's choice of account.
 #: linux/vox-nubis/src/new_conversation.rs:106
-#: mac/VoxNubis/Views/NewConversation.swift:558
+#: mac/VoxNubis/Views/NewConversation.swift:578
 msgid "Start It As"
 msgstr ""
 
 #. in New Conversation: open conversations are those any user of the server may join.
+#. New Conversation, before anything is typed: the way to the open conversations, listed in the sheet's place.
 #: linux/vox-nubis/src/new_conversation.rs:130
+#: mac/VoxNubis/Views/NewConversation.swift:130
 msgid "Join an Open Conversation"
 msgstr ""
 
 #. in New Conversation: open conversations are those any user of the server may join.
-#. New Conversation: under Join an Open Conversation….
+#. New Conversation: under Join an Open Conversation.
 #: linux/vox-nubis/src/new_conversation.rs:130
-#: mac/VoxNubis/Views/NewConversation.swift:127
+#: mac/VoxNubis/Views/NewConversation.swift:130
 msgid "Conversations anyone here may join"
 msgstr ""
 
@@ -3242,7 +3260,7 @@ msgstr ""
 #. the button that goes on to name a new group conversation.
 #. New Conversation with several people chosen: the button that goes on to name the group.
 #: linux/vox-nubis/src/new_conversation.rs:161
-#: mac/VoxNubis/Views/NewConversation.swift:215
+#: mac/VoxNubis/Views/NewConversation.swift:223
 msgid "Next"
 msgstr ""
 
@@ -3252,7 +3270,7 @@ msgstr ""
 
 #. New Group: the button that makes the group.
 #: linux/vox-nubis/src/new_conversation.rs:261
-#: mac/VoxNubis/Views/NewConversation.swift:214
+#: mac/VoxNubis/Views/NewConversation.swift:222
 msgid "Create Group"
 msgstr ""
 
@@ -3264,40 +3282,40 @@ msgstr ""
 
 #. Open Conversations: the search field's placeholder.
 #: linux/vox-nubis/src/new_conversation.rs:308
-#: mac/VoxNubis/Views/NewConversation.swift:443
+#: mac/VoxNubis/Views/NewConversation.swift:463
 msgid "Search open conversations"
 msgstr ""
 
 #. Open Conversations, when there are none.
 #: linux/vox-nubis/src/new_conversation.rs:311
 #: linux/vox-nubis/src/new_conversation.rs:360
-#: mac/VoxNubis/Views/NewConversation.swift:471
+#: mac/VoxNubis/Views/NewConversation.swift:491
 msgid "No Open Conversations"
 msgstr ""
 
 #. Open Conversations, under No Open Conversations.
 #: linux/vox-nubis/src/new_conversation.rs:361
-#: mac/VoxNubis/Views/NewConversation.swift:472
+#: mac/VoxNubis/Views/NewConversation.swift:492
 msgid "None here is open to everyone, or none matches."
 msgstr ""
 
 #. the open conversations could not be listed.
 #. Open Conversations, when the server's list could not be read.
 #: linux/vox-nubis/src/new_conversation.rs:366
-#: mac/VoxNubis/Views/NewConversation.swift:467
+#: mac/VoxNubis/Views/NewConversation.swift:487
 msgid "Cannot List Them"
 msgstr ""
 
 #. The title of the sheet that lists the conversations anyone on the server may join.
 #: linux/vox-nubis/src/new_conversation.rs:410
-#: mac/VoxNubis/Views/NewConversation.swift:442
+#: mac/VoxNubis/Views/NewConversation.swift:462
 msgid "Open Conversations"
 msgstr ""
 
 #. the chip before Go To's field when its message search is narrowed to one conversation.
 #. A search token in the sidebar's search field: messages in one conversation. {name} is the conversation's name.
 #: linux/vox-nubis/src/palette.rs:482
-#: shared/vox-bridge/src/palette.rs:339
+#: shared/vox-bridge/src/palette.rs:345
 #: mac/VoxNubis/App/ConversationList.swift:800
 msgid "In: {name}"
 msgstr ""
@@ -3305,7 +3323,7 @@ msgstr ""
 #. the chip before Go To's field when its message search is narrowed to one person's messages.
 #. A search token in the sidebar's search field: messages from one person. {name} is the person's name.
 #: linux/vox-nubis/src/palette.rs:484
-#: shared/vox-bridge/src/palette.rs:341
+#: shared/vox-bridge/src/palette.rs:347
 #: mac/VoxNubis/App/ConversationList.swift:799
 msgid "From: {name}"
 msgstr ""
@@ -3327,7 +3345,7 @@ msgstr ""
 #. the placeholder of Go To's search field; ">" shows the commands alone.
 #: linux/vox-nubis/src/palette.rs:617
 #: linux/vox-nubis/src/palette.rs:1383
-#: shared/vox-bridge/src/palette.rs:329
+#: shared/vox-bridge/src/palette.rs:335
 msgid "Go to a conversation, person, command or setting"
 msgstr ""
 
@@ -3348,7 +3366,7 @@ msgstr[1] ""
 #: linux/vox-nubis/src/palette.rs:1052
 #: linux/vox-nubis/src/palette.rs:1286
 #: linux/vox-nubis/src/palette.rs:1610
-#: shared/vox-bridge/src/palette.rs:349
+#: shared/vox-bridge/src/palette.rs:355
 msgid "{count} more result"
 msgid_plural "{count} more results"
 msgstr[0] ""
@@ -3358,31 +3376,31 @@ msgstr[1] ""
 #: linux/vox-nubis/src/palette.rs:1385
 #: linux/vox-nubis/src/palette.rs:1403
 #: linux/vox-nubis/src/palette.rs:1404
-#: shared/vox-bridge/src/palette.rs:326
+#: shared/vox-bridge/src/palette.rs:332
 msgid "Search messages"
 msgstr ""
 
 #. Go To's message mode before two letters are typed.
 #: linux/vox-nubis/src/palette.rs:1467
-#: shared/vox-bridge/src/palette.rs:995
+#: shared/vox-bridge/src/palette.rs:1001
 msgid "Type two letters to search"
 msgstr ""
 
 #. Go To's message mode while the server cannot be reached: the messages the app has loaded are searched, the server's are not.
 #: linux/vox-nubis/src/palette.rs:1471
-#: shared/vox-bridge/src/palette.rs:999
+#: shared/vox-bridge/src/palette.rs:1005
 msgid "Not connected: only messages already loaded are searched"
 msgstr ""
 
 #. Go To's message mode when the server did not answer the search.
 #: linux/vox-nubis/src/palette.rs:1602
-#: shared/vox-bridge/src/palette.rs:1096
+#: shared/vox-bridge/src/palette.rs:1102
 msgid "The server could not search messages"
 msgstr ""
 
 #. Go To's message mode when neither the loaded messages nor the server's hold the words typed.
 #: linux/vox-nubis/src/palette.rs:1615
-#: shared/vox-bridge/src/palette.rs:1099
+#: shared/vox-bridge/src/palette.rs:1105
 msgid "No messages found"
 msgstr ""
 
@@ -3394,7 +3412,7 @@ msgstr ""
 #: linux/vox-nubis/src/palette.rs:1847
 #: linux/vox-nubis/src/window.rs:2105
 #: linux/vox-nubis/src/window.rs:4465
-#: shared/vox-bridge/src/palette.rs:596
+#: shared/vox-bridge/src/palette.rs:602
 #: shared/vox-core/src/conversations.rs:174
 #: mac/VoxNubis/Views/ConversationRowView.swift:81
 #: mac/VoxNubis/Views/GoToCard.swift:279
@@ -3402,56 +3420,51 @@ msgstr ""
 msgid "Archived"
 msgstr ""
 
-#. Go To's Conversations with Anna when none is found among the conversations whose members the app has seen or asked for. {name} is the person's.
-#: linux/vox-nubis/src/palette.rs:1963
-msgid "No conversations with {name} seen yet"
-msgstr ""
-
 #. the heading of Go To's list of the conversations both are in. {name} is the other person's.
 #. a Go To command on an open one-to-one: the conversations both are in. {name} is the other person's.
-#: linux/vox-nubis/src/palette.rs:1973
-#: shared/vox-bridge/src/palette.rs:1151
+#: linux/vox-nubis/src/palette.rs:1968
+#: shared/vox-bridge/src/palette.rs:1157
 #: shared/vox-core/src/palette/commands.rs:207
 msgid "Conversations with {name}"
 msgstr ""
 
 #. a row at the end of Go To's list while the server is asked for people.
-#: linux/vox-nubis/src/palette.rs:2020
+#: linux/vox-nubis/src/palette.rs:2015
 #: shared/vox-bridge/src/palette.rs:318
 msgid "Searching the server…"
 msgstr ""
 
 #. Go To's last row, which searches the messages for what was typed. {term} is the text typed.
-#: linux/vox-nubis/src/palette.rs:2031
-#: shared/vox-bridge/src/palette.rs:369
+#: linux/vox-nubis/src/palette.rs:2025
+#: shared/vox-bridge/src/palette.rs:375
 msgid "Search messages for “{term}”"
 msgstr ""
 
 #. on a message found by Go To's message mode, after its author and time: it is a thread's.
 #. above a message that is a reply in a thread without a title.
-#: linux/vox-nubis/src/palette.rs:2039
-#: shared/vox-bridge/src/palette.rs:645
+#: linux/vox-nubis/src/palette.rs:2033
+#: shared/vox-bridge/src/palette.rs:651
 #: shared/vox-core/src/threads.rs:197
 msgid "In a thread"
 msgstr ""
 
 #. the kind of a row in Go To, shown beside it: someone to write to.
-#: linux/vox-nubis/src/palette.rs:2089
-#: shared/vox-bridge/src/palette.rs:356
+#: linux/vox-nubis/src/palette.rs:2083
+#: shared/vox-bridge/src/palette.rs:362
 msgid "Person"
 msgstr ""
 
 #. the kind of a row in Go To, shown beside it.
 #. a modifier key's name, as a screen reader says a shortcut on the Mac (Command-K).
-#: linux/vox-nubis/src/palette.rs:2094
+#: linux/vox-nubis/src/palette.rs:2088
 #: shared/vox-bridge/src/palette.rs:301
-#: shared/vox-bridge/src/palette.rs:360
+#: shared/vox-bridge/src/palette.rs:366
 msgid "Command"
 msgstr ""
 
 #. the kind of a row in Go To, shown beside it: a row in Preferences.
-#: linux/vox-nubis/src/palette.rs:2096
-#: shared/vox-bridge/src/palette.rs:362
+#: linux/vox-nubis/src/palette.rs:2090
+#: shared/vox-bridge/src/palette.rs:368
 msgid "Setting"
 msgstr ""
 
@@ -3504,9 +3517,8 @@ msgstr ""
 #: mac/Share/ShareSheet.swift:41
 #: mac/VoxNubis/Views/DetailsInspector.swift:430
 #: mac/VoxNubis/Views/DetailsSheets.swift:334
-#: mac/VoxNubis/Views/ForwardSheet.swift:48
 #: mac/VoxNubis/Views/MainWindow.swift:67
-#: mac/VoxNubis/Views/NewConversation.swift:443
+#: mac/VoxNubis/Views/NewConversation.swift:463
 msgid "Search"
 msgstr ""
 
@@ -3524,17 +3536,8 @@ msgid "Search people"
 msgstr ""
 
 #. {term} is what was typed in the people picker.
-#: linux/vox-nubis/src/people_picker.rs:349
+#: linux/vox-nubis/src/people_picker.rs:356
 msgid "No one found for “{term}”"
-msgstr ""
-
-#. the tooltip of the button that takes a chosen person out of the people picker's choice.
-#. What VoiceOver calls the cross on a file waiting in the composer. {name} is the file's name.
-#. What VoiceOver calls the small cross on a chosen person. {name} is the person's name.
-#: linux/vox-nubis/src/people_picker.rs:392
-#: mac/VoxNubis/Views/Composer.swift:260
-#: mac/VoxNubis/Views/NewConversation.swift:273
-msgid "Remove {name}"
 msgstr ""
 
 #. the empty page for writing to someone with no conversation yet, opened from Go To. {name} is the person.
@@ -6788,7 +6791,7 @@ msgstr ""
 
 #. New Conversation, before anything is typed: the way to start a group.
 #: shared/vox-core/src/palette/commands.rs:199
-#: mac/VoxNubis/Views/NewConversation.swift:129
+#: mac/VoxNubis/Views/NewConversation.swift:132
 msgid "New Group…"
 msgstr ""
 
@@ -7044,7 +7047,9 @@ msgid "Go to Details"
 msgstr ""
 
 #. what a screen reader hears at the end of a row of Go To that opens another list in its place, shown with "›" at the row's end.
+#. What a screen reader says after a row that opens a list in its place.
 #: shared/vox-core/src/palette/mod.rs:33
+#: mac/VoxNubis/Views/NewConversation.swift:162
 msgid "opens a list"
 msgstr ""
 
@@ -7052,6 +7057,11 @@ msgstr ""
 #: shared/vox-core/src/palette/mod.rs:39
 msgctxt "kind"
 msgid "Call"
+msgstr ""
+
+#. Go To's Conversations with Anna when none is found among the conversations whose members the app has seen or asked for. {name} is the person's.
+#: shared/vox-core/src/palette/mod.rs:50
+msgid "No conversations with {name} seen yet"
 msgstr ""
 
 #. the second line of a conversation found in Go To by a member's name. {name} is the member.
@@ -8418,7 +8428,7 @@ msgstr[1] ""
 #. New Conversation, while the server is asked for people.
 #: mac/VoxNubis/App/Find.swift:48
 #: mac/VoxNubis/Views/DetailsSheets.swift:356
-#: mac/VoxNubis/Views/NewConversation.swift:122
+#: mac/VoxNubis/Views/NewConversation.swift:125
 msgid "Searching…"
 msgstr ""
 
@@ -9078,7 +9088,7 @@ msgstr ""
 
 #. New Conversation: the people field's placeholder.
 #: mac/VoxNubis/Views/DetailsSheets.swift:334
-#: mac/VoxNubis/Views/NewConversation.swift:280
+#: mac/VoxNubis/Views/NewConversation.swift:87
 msgid "Name, group or email address"
 msgstr ""
 
@@ -9089,17 +9099,24 @@ msgstr ""
 
 #. New Conversation, when the search finds nobody.
 #: mac/VoxNubis/Views/DetailsSheets.swift:356
-#: mac/VoxNubis/Views/NewConversation.swift:122
+#: mac/VoxNubis/Views/NewConversation.swift:125
 msgid "Nobody found."
 msgstr ""
 
+#. Forward Message: the label before the conversations chosen, as Mail's To: field.
+#. New Conversation: the label before the person chosen, as Mail's To: field.
+#: mac/VoxNubis/Views/ForwardSheet.swift:60
+#: mac/VoxNubis/Views/NewConversation.swift:87
+msgid "To:"
+msgstr ""
+
 #. Forward Message: the name of the field for a note sent with the message.
-#: mac/VoxNubis/Views/ForwardSheet.swift:69
+#: mac/VoxNubis/Views/ForwardSheet.swift:89
 msgid "Note"
 msgstr ""
 
 #. Forward Message: the note field's placeholder.
-#: mac/VoxNubis/Views/ForwardSheet.swift:69
+#: mac/VoxNubis/Views/ForwardSheet.swift:89
 msgid "Add a note (optional)"
 msgstr ""
 
@@ -9168,23 +9185,13 @@ msgstr ""
 msgid "People:"
 msgstr ""
 
-#. New Conversation: the label before the person chosen, as Mail's To: field.
-#: mac/VoxNubis/Views/NewConversation.swift:87
-msgid "To:"
-msgstr ""
-
-#. New Conversation, before anything is typed: the way to the open conversations.
-#: mac/VoxNubis/Views/NewConversation.swift:127
-msgid "Join an Open Conversation…"
-msgstr ""
-
 #. New Conversation: under New Group….
-#: mac/VoxNubis/Views/NewConversation.swift:129
+#: mac/VoxNubis/Views/NewConversation.swift:132
 msgid "Name it now, add people now or later"
 msgstr ""
 
 #. Open Conversations: back to New Conversation.
-#: mac/VoxNubis/Views/NewConversation.swift:483
+#: mac/VoxNubis/Views/NewConversation.swift:503
 msgid "Back"
 msgstr ""
 

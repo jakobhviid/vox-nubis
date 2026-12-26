@@ -440,11 +440,16 @@ half-screen window), the split view collapses to one page at a time, with the ba
 
 **Forward Message** (Forward… on a message): Cancel and Forward in the header bar, then the message's text (or its
 files' names) in two dim lines, under it in the warning colour a file that will not go ("Talk recording.mp3 was not
-shared: its owner does not let it be shared.", the dialog's description for a screen reader), a search field, the conversations as a boxed list, each row with a check box and the
-conversation's picture, ranked as Go To ranks them (`vox_core::forward::targets`), and at the foot a Note (Optional)
-field. Several may be ticked; what is ticked stays ticked as the search changes. Enter in the search ticks the first
-match (or unticks it), Down goes into the list, Escape closes. Forward is dim until one is ticked, and stays dim when
-nothing but such a file would go; it reads "Forward to 3" for several; it and Enter in the note forward to each in turn, the note first, and close the dialog. One toast
+shared: its owner does not let it be shared.", the dialog's description for a screen reader), then a token field, as
+the people picker is (docs/palette.md, rule 6): a search field, the conversations chosen as chips under it (the
+conversation's picture, its name, a button to take it back), and the conversations as a boxed list with their
+pictures, ranked as Go To ranks them (`vox_core::forward::targets`), those chosen left out; at the foot a Note
+(Optional) field. What is typed highlights the first match (the list's selection, the focus staying in the search,
+the row's name said to a screen reader); Up and Down move the highlight, Enter adds the highlighted one as a chip and
+empties the search, Backspace in the empty search takes the last chip back, and Escape closes. With nothing typed no
+row is highlighted until Down, and Enter is Forward. Forward is dim until one is chosen, and stays dim when nothing
+but such a file would go; it reads "Forward to 3" for several; it and Enter in the note forward to each in turn, the
+note first, and close the dialog. One toast
 says where it went ("Forwarded to Design", "Forwarded to 3 conversations") and, after it, each failure in words
 ("Cannot forward to Design: the server cannot be reached.").
 
@@ -661,9 +666,10 @@ another server or a phone number), the name, and a line under it (a user's id, o
 search's placeholder names what it finds ("Search people, groups or email addresses"), in short words where that
 would be cut ("Search people, groups, teams, emails or phones"). A refusal to add someone is said in plain words
 ("their server did not take the invitation"). What is chosen shows as chips above the results (a small avatar, the name, a
-button to take it back). It is keyboard first: Down goes into the results and Up from the first back to the search,
-Enter picks (in the search, the first result), Backspace in the empty search takes the last chip back, and Enter in
-the empty search is the page's main action. Escape in the search closes the dialog, or on a page pushed onto a
+button to take it back). It is keyboard first, the focus staying in the search (docs/palette.md, rule 7): what is
+typed highlights the first result (the list's selection, its name said to a screen reader), Up and Down move the
+highlight, Enter picks the highlighted one, Backspace in the empty search takes the last chip back, and with nothing
+typed no row is highlighted until Down, Enter being the page's main action. Escape in the search closes the dialog, or on a page pushed onto a
 navigation view goes back, as Escape does elsewhere on such a page. The same widget (`people_picker.rs`) adds
 participants on the details panel's Add People page, where a pick is added at once and said in a toast, no
 suggestions show before something is typed, and Escape goes back to Participants.

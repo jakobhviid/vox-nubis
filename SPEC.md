@@ -831,7 +831,9 @@ onto a conversation's row) shares its files into the other conversation from the
 and posts its text there, mentions by name and the files' names left out, as a Markdown quote under "Forwarded from
 Name:". Forward… lists the conversations the account can write in, other than the message's own, favourites first,
 then by latest activity, archived ones last; as one types, those whose name matches, ranked as Go To ranks them
-(docs/palette.md, "Ranking"). It takes several conversations, ticked (Enter ticks the first), and an optional note:
+(docs/palette.md, "Ranking"). It takes several conversations, as tokens in a field (docs/palette.md, rule 6): what
+is typed highlights the first match, Enter adds the highlighted one and empties the field, a token's button or
+Backspace in the empty field takes it back, and with nothing typed Enter is Forward. An optional note:
 the note goes first as its own message, then the files and the quote, to each conversation in turn
 (`forward::send_each`). Where it went is said once: one conversation by name ("Forwarded to Design"), more as a
 count ("Forwarded to 2 conversations"), and each that failed with why; on Linux in one toast, on the Mac in the

@@ -84,8 +84,11 @@ struct NewConversationSheet: View {
                     .onSubmit(primary)
                     .padding(.horizontal, 16)
             }
-            TokenField(label: naming ? tr("People:", comment: "New Group: the label before the people chosen, as Mail's fields are labelled.") : tr("To:", comment: "New Conversation: the label before the person chosen, as Mail's To: field."), chosen: chosen, term: $term, focus: $focus,
-                       remove: unchoose, removeLast: { if let last = chosen.last { unchoose(last) } },
+            TokenField(label: naming ? tr("People:", comment: "New Group: the label before the people chosen, as Mail's fields are labelled.") : tr("To:", comment: "New Conversation: the label before the person chosen, as Mail's To: field."), placeholder: tr("Name, group or email address", comment: "New Conversation: the people field's placeholder."),
+                       tokens: chosen.map { FieldToken(key: $0.key, name: $0.name) }, term: $term, focus: $focus, field: .people,
+                       returnPicks: !term.trimmingCharacters(in: .whitespaces).isEmpty,
+                       remove: { key in if let candidate = chosen.first(where: { $0.key == key }) { unchoose(candidate) } },
+                       removeLast: { if let last = chosen.last { unchoose(last) } },
                        move: { step in moveHighlight(step) }, submit: submitField)
                 .padding(.horizontal, 16)
             results
@@ -124,9 +127,9 @@ struct NewConversationSheet: View {
         } else if chosen.isEmpty && !naming {
             List {
                 if account.listsOpenConversations() {
-                    otherWay(tr("Join an Open Conversation…", comment: "New Conversation, before anything is typed: the way to the open conversations."), detail: tr("Conversations anyone here may join", comment: "New Conversation: under Join an Open Conversation…."), symbol: "person.3") { mode = .open }
+                    otherWay(tr("Join an Open Conversation", comment: "New Conversation, before anything is typed: the way to the open conversations, listed in the sheet's place."), detail: tr("Conversations anyone here may join", comment: "New Conversation: under Join an Open Conversation."), symbol: "person.3", opensList: true) { mode = .open }
                 }
-                otherWay(tr("New Group…", comment: "New Conversation, before anything is typed: the way to start a group."), detail: tr("Name it now, add people now or later", comment: "New Conversation: under New Group…."), symbol: "square.and.pencil") {
+                otherWay(tr("New Group…", comment: "New Conversation, before anything is typed: the way to start a group."), detail: tr("Name it now, add people now or later", comment: "New Conversation: under New Group…."), symbol: "square.and.pencil", opensList: false) {
                     mode = .group
                     name = ""
                     focus = .name
@@ -138,7 +141,9 @@ struct NewConversationSheet: View {
         }
     }
 
-    private func otherWay(_ title: String, detail: String, symbol: String, action: @escaping () -> Void) -> some View {
+    /// A way to start other than choosing people: "›" where it opens a list in the sheet's place, its title's "…"
+    /// where it asks for more (docs/palette.md, rule 2), never both.
+    private func otherWay(_ title: String, detail: String, symbol: String, opensList: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: symbol).frame(width: 28).foregroundStyle(.secondary)
@@ -147,11 +152,14 @@ struct NewConversationSheet: View {
                     Text(detail).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Image(systemName: "chevron.forward").foregroundStyle(.tertiary)
+                if opensList {
+                    Image(systemName: "chevron.forward").foregroundStyle(.tertiary).accessibilityHidden(true)
+                }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityHint(opensList ? Text(tr("opens a list", comment: "What a screen reader says after a row that opens a list in its place.")) : Text(""))
     }
 
     // MARK: Choosing
@@ -248,15 +256,27 @@ struct NewConversationSheet: View {
     }
 }
 
-/// Mail's address field: a label, the chosen as tokens, each with a button that takes it back, and the field to type
-/// in, wrapping onto more lines as tokens are added. Delete in the empty field takes the last token back; the arrows
-/// move through the people found; Return chooses.
-struct TokenField: View {
+/// One chosen in a `TokenField`: its key and the name its token shows.
+struct FieldToken: Hashable {
+    let key: String
+    let name: String
+}
+
+/// Mail's address field (docs/palette.md, rule 6): a label, the chosen as tokens, each with a button that takes it
+/// back, and the field to type in, wrapping onto more lines as tokens are added. Delete in the empty field takes the
+/// last token back; the arrows move the highlight through what was found; Return chooses the highlighted one where
+/// `returnPicks`, and is otherwise the sheet's default button. New Conversation's people and Forward's conversations.
+struct TokenField<Focus: Hashable>: View {
     let label: String
-    let chosen: [Candidate]
+    let placeholder: String
+    let tokens: [FieldToken]
     @Binding var term: String
-    var focus: FocusState<NewConversationSheet.Field?>.Binding
-    let remove: (Candidate) -> Void
+    var focus: FocusState<Focus?>.Binding
+    /// The value of `focus` that is this field's.
+    let field: Focus
+    /// Whether Return chooses (a row is highlighted), rather than being the sheet's button.
+    let returnPicks: Bool
+    let remove: (String) -> Void
     let removeLast: () -> Void
     let move: (Int) -> Void
     let submit: () -> Void
@@ -265,28 +285,28 @@ struct TokenField: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(label).foregroundStyle(.secondary)
             FlowLayout(spacing: 4) {
-                ForEach(chosen, id: \.key) { candidate in
+                ForEach(tokens, id: \.key) { token in
                     HStack(spacing: 3) {
-                        Text(candidate.name).lineLimit(1)
-                        Button { remove(candidate) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
+                        Text(token.name).lineLimit(1)
+                        Button { remove(token.key) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
                             .buttonStyle(.plain)
-                            .accessibilityLabel(tr("Remove {name}", ["name": candidate.name], comment: "What VoiceOver calls the small cross on a chosen person. {name} is the person's name."))
+                            .accessibilityLabel(tr("Remove {name}", ["name": token.name], comment: "What VoiceOver calls the small cross on a chosen person or conversation. {name} is its name."))
                     }
                     .padding(.horizontal, 7).padding(.vertical, 2)
                     .background(Capsule().fill(Color.accentColor.opacity(0.18)))
                     .accessibilityElement(children: .combine)
-                    .accessibilityAction(named: tr("Remove", comment: "The VoiceOver action that takes a chosen person away.")) { remove(candidate) }
+                    .accessibilityAction(named: tr("Remove", comment: "The VoiceOver action that takes a chosen person or conversation away.")) { remove(token.key) }
                 }
-                TextField(label, text: $term, prompt: Text(chosen.isEmpty ? tr("Name, group or email address", comment: "New Conversation: the people field's placeholder.") : ""))
+                TextField(label, text: $term, prompt: Text(tokens.isEmpty ? placeholder : ""))
                     .textFieldStyle(.plain)
                     .labelsHidden()
-                    .focused(focus, equals: .people)
+                    .focused(focus, equals: field)
                     .frame(minWidth: 140)
                     .onSubmit(submit)
                     .onKeyPress(.downArrow) { move(1); return .handled }
                     .onKeyPress(.upArrow) { move(-1); return .handled }
-                    .modifier(FieldKeys(focused: focus.wrappedValue == .people, typed: !term.trimmingCharacters(in: .whitespaces).isEmpty,
-                                        emptyAfterToken: term.isEmpty && !chosen.isEmpty, removeLast: removeLast, submit: submit))
+                    .modifier(FieldKeys(focused: focus.wrappedValue == field, returnPicks: returnPicks,
+                                        emptyAfterToken: term.isEmpty && !tokens.isEmpty, removeLast: removeLast, submit: submit))
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 5)
@@ -297,11 +317,11 @@ struct TokenField: View {
 
 /// Two keys of the To: field that never reach `onKeyPress` and `onSubmit` in time, watched for in the app's events
 /// while the field has the keyboard's focus: Delete in the empty field after a token takes the token back (the field's
-/// editor takes Delete first), and Return while a name is typed chooses the person highlighted (the sheet's default
-/// button, Talk or Next, takes Return first once someone is chosen).
+/// editor takes Delete first), and Return while a row is highlighted chooses it (the sheet's default button, Talk,
+/// Next or Forward, takes Return first once something is chosen).
 private struct FieldKeys: ViewModifier {
     let focused: Bool
-    let typed: Bool
+    let returnPicks: Bool
     let emptyAfterToken: Bool
     let removeLast: () -> Void
     let submit: () -> Void
@@ -316,13 +336,13 @@ private struct FieldKeys: ViewModifier {
         var monitor: Any?
     }
 
-    private var state: [Bool] { [focused, typed, emptyAfterToken] }
+    private var state: [Bool] { [focused, returnPicks, emptyAfterToken] }
 
     func body(content: Content) -> some View {
         content
             .onChange(of: state, initial: true) {
                 watch.deleteArmed = focused && emptyAfterToken
-                watch.returnArmed = focused && typed
+                watch.returnArmed = focused && returnPicks
                 watch.removeLast = removeLast
                 watch.submit = submit
             }
