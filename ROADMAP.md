@@ -357,6 +357,10 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
   points high, so the 40-point picture fills it and the pill sits over the conversation's top, with a hidden copy
   there taking its clicks. It assumes the 52 points; a toolbar of another height (a later macOS, a compact toolbar)
   needs it measured instead.
+- (Mac) **The picked conversation stays in the accent colour** (the maintainer, 2026-12-26): picking a favourite or a
+  row turns its highlight grey once the focus leaves the sidebar (for the composer); Messages keeps it in the accent
+  colour. Match Messages, for the favourites' tiles and the rows. Small: fix it in the next round that touches the
+  Mac app, 2.1 or 3.0.
 - (both) **A one-to-one's details show the person** (status, status message, profile), not "Participants · 2". Design
   review 3.4.
 - (Linux) **The newest shared pictures and the first avatars** on the details' first page. Design review 3.5.
