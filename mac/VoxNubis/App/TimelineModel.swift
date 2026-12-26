@@ -156,9 +156,10 @@ final class TimelineModel {
         }
     }
 
-    /// Opens it where it could not open yet: picked from the cached list before the account had connected.
+    /// Opens it where it is not open yet: picked from the cached list before the account had connected, or where
+    /// opening failed.
     func openIfNotOpened() {
-        guard conversation == nil, problem != nil else { return }
+        guard conversation == nil else { return }
         problem = nil
         open(shown: true)
     }

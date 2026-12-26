@@ -74,8 +74,9 @@ struct ConversationPane: View {
         .focusedSceneValue(\.composer, model.composer)
         .focusedSceneValue(\.timeline, model)
         .onChange(of: model.finding.showing) { _, _ in model.table?.pinChanged() }
-        .onAppear { model.open(shown: true) }
-        // Picked from the cached list before the account connected (a start without the server): opened once it has.
+        // Picked from the cached list before the account connected (a start, with the server or without it): opened
+        // once it has, as a conversation's driver needs the session.
+        .onAppear { if AppModel.shared.account.connected { model.open(shown: true) } }
         .onChange(of: AppModel.shared.account.connected) { _, connected in
             if connected { model.openIfNotOpened() }
         }

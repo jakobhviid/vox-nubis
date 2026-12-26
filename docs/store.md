@@ -1511,6 +1511,10 @@ user, as the analysis did.
     last run, and its picture as last fetched, kept as a file in the account's cache folder
     (`AccountFiles::own_picture`, written once fetched, gone with the cache). Test:
     `keeps_the_own_picture_for_a_start_without_the_server_and_forgets_it`.
+  - *The Mac opens a conversation once the account connects* (left open by stage 4a): a conversation picked, or
+    selected at start, before the session exists waits for `AccountModel.connected` and opens then, so nothing asks
+    the bridge before (the "timeline: opening failed" logged about 80 ms after the credential was read). An opening
+    that fails once connected says why in the problem bar, and the next connection tries again.
   - *Left:* see ROADMAP.md, "Left open by the threads stage".
 
 After the store, in ROADMAP.md's order: MCP's Read and Act on the intents (section 10), then more than one account

@@ -106,7 +106,8 @@ s list poll stays with Client Push too.
   - *Drafts are written on the caller's thread,* as their files were (a small transaction); batching them with the
     list is open if it shows in a profile.
   - *A conversation picked before the first connection* does not show its cached messages: Linux opens nothing until
-    connected (picked again then), the Mac says it cannot open yet and opens it by itself once connected. Reading the
+    connected (picked again then), the Mac opens it by itself once connected; the banner says the server cannot be
+    reached meanwhile. Reading the
     cached runs before connecting is a later stage's.
   - *The Mac's sidebar search asks the server only;* cached messages are found by Go To's message mode (⇧⌘K), as on
     Linux, where the search button opens Go To.
@@ -137,7 +138,7 @@ s list poll stays with Client Push too.
     of the message it answers shows once the server has it. The outbox keeps `reply_to`, so the row could draw it.
   - *Before the account connects, nothing opens* (both apps, as before this change): a start offline lists the
     conversations from the cache, with the waiting look where messages wait, but a conversation does not open
-    (Linux ignores the click, the Mac says it cannot open it), and an agent's tools answer that no account can reach
+    (Linux ignores the click, the Mac opens it once connected), and an agent's tools answer that no account can reach
     its server.
   - *Linux tries to connect again after 10, 20, 40, 80 and 160 s* (as before): back online, the window waited up to
     that long unless the person pressed Retry.
@@ -149,10 +150,6 @@ s list poll stays with Client Push too.
   - *Not covered by a unit test:* a failure of the messages lane told to the conversation's open views rather than
     the feed, and its words taken back on Retry (the core's tests cover the feed's half; the lab rows cover the
     views').
-  - *Seen in the Mac's lab, not explained:* started with a conversation selected, the Mac logs "timeline: opening
-    failed: The server cannot be reached" about 80 ms after reading the credential, before the account connects;
-    the conversation then opens from its cache and the server, and no banner stays. Likely the opening asked before
-    the session exists; not looked into.
   - *Seen in stage 4a's lab on Linux, not explained:* a message the moderator pinned a second after posting it
     showed the bar but no pin mark on its bubble, while one pinned later had it. The timeline's parent replacement
     (`timeline::Change::Replace`, skipped for a message in the same batch) is the likely place; this stage did not
