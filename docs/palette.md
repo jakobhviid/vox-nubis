@@ -52,6 +52,22 @@ The palette is called **Go To** (Go To… in menus) where a person sees it, the 
 8. The name is "Go To".
 9. Raise Hand on the Mac: ⇧⌘Y.
 
+**Decided by the maintainer** on Go To against its rules (2026-12-27), for section 4, "Actions on a picked row":
+
+10. **A person's and a conversation's rows keep Enter opening the conversation** (a person's one-to-one, or the
+    empty composer): in a chat app that is the act people want most (rule 3). Their other actions leave → and Tab:
+    - **Call rows below the best match:** only the first person or conversation in the list gets them, and only when
+      it matches well (the whole name, the start of the name, the initials, or a pick learned for the text), right
+      below it, two at most: "Call Anna Berg" and "Video Call Anna Berg", or "Join Call in Design review" and "Join
+      with Video" while a call is on. Only where a call can start, so never for a person found on the server with no
+      one-to-one. They learn as any row does, so someone always called rises above their conversation for that text.
+      To call the second Anna, one types more. Cera lists no verbs on its people, who run to thousands with no act
+      people want most; Vox's matches are few and calls are the frequent verb.
+    - **The rest are commands on the open conversation:** Details, Search Messages Here and Open in New Window, and
+      on a one-to-one Conversations with Anna › and Messages from Anna ›.
+11. **⌘ + Return goes from Go To on the Mac** (a modifier on Enter, rule 1); Open in New Window stays a command on the
+    open conversation, in the menus and in the sidebar's menu.
+
 ## 1. Prior art
 
 | Product | What it holds | What it leaves out | Ranking and shape |
@@ -416,8 +432,9 @@ and from what was learned about it, as VS Code's "Remove from Recently Used" doe
 
 **Against the rules** (section 2): → and Tab, ⌘ + Return and ⌘⌫ / Ctrl+Delete are keys not on the screen (rule 1),
 and the rows that open a list in place (Conversations with Anna, Search Messages Here) carry no "›" (rule 2).
-Forgetting one row goes, Forget in Privacy staying; → and Tab go once what replaces them on a person's and a
-conversation's rows is settled (ROADMAP.md, "Go To against its rules").
+They go as decided (decisions 10 and 11, at the top): forgetting one row goes, Forget in Privacy staying; → and Tab
+give way to call rows below the best match and commands on the open conversation; ⌘ + Return goes (ROADMAP.md, "Go
+To against its rules").
 
 ### Message mode
 

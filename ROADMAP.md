@@ -428,8 +428,9 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
   docs and the code, not yet seen on screen:
   - *⌘⌫ / Ctrl+Delete forgets a row* (rule 1): it goes, Forget in Privacy staying (Linux's
     `Palette::forget_selected`, the Mac's Go To).
-  - *→ and Tab open a row's actions, and ⌘ + Return opens a conversation in a new window on the Mac* (rule 1): what
-    takes their place waits for the maintainer (below).
+  - *→ and Tab open a row's actions, and ⌘ + Return opens a conversation in a new window on the Mac* (rule 1): they
+    go, for call rows below the best match and commands on the open conversation (docs/palette.md, the
+    maintainer's decisions 10 and 11).
   - *Rows that open a list in place carry no "›"* (rule 2): Conversations with, Messages from, Search Messages Here
     and the Search Messages command; a screen reader hears "opens a list" too.
   - *Forward picks with checkboxes* (rule 6): Linux's `forward_dialog.rs` (a check per conversation) and the Mac's
@@ -984,16 +985,6 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
 
 ## Waiting for the maintainer
 
-- **Go To: a person's and a conversation's rows** (docs/palette.md, rules 1 to 3). → and Tab go, so their other
-  actions need a place. Opening the conversation is the act people want most in a chat app, so Enter keeps opening
-  it (a person's one-to-one, or the empty composer). Recommended: Call, Video Call, Details, Search Messages Here,
-  Open in New Window, Conversations with and Messages from become commands on the open conversation (most are
-  commands already), the rows keeping no actions list. The alternatives: a few verbs on a typed person as rows of
-  their own ("Call Anna Berg", two or three at most), or Enter opening a "›" list with Chat first, which slows the
-  main use, jumping to a conversation.
-- **Go To: ⌘ + Return on the Mac** (a conversation in a new window) is a modifier on Enter, against rule 1, though a
-  Mac habit. Recommended: it goes from Go To, and Open in New Window stays a command on the open conversation, in the
-  menus and the sidebar's.
 - **File the KDE bug on the notification portal.** Vox Nubis does not meet it for a ringing call, but its other
   notifications go through the portal, and every GTK app in a Flatpak meets it with an urgent one. The report, as
   drafted:
