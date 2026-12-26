@@ -676,6 +676,18 @@ final class CallModel {
         tr("{position} of {count}", ["position": page + 1, "count": pages], comment: "The pager under a call's grid of tiles: which page shows, of how many.")
     }
 
+    /// Someone's video or a shared screen shows on the stage, one's own tile aside: the controls float over it.
+    var videoOnStage: Bool {
+        let shown: [String]
+        switch arrangement {
+        case .waiting: shown = []
+        case .solo(let other, _): shown = [other]
+        case .grid(let tiles, _, _, _, _): shown = tiles
+        case .stage(let stage, let strip, _): shown = [stage] + strip
+        }
+        return shown.contains { $0 != VideoTiles.own && pictured.contains($0) }
+    }
+
     /// The grid has more than one page.
     var paged: Bool {
         if case .grid(_, _, _, let pages, _) = arrangement { return pages > 1 }

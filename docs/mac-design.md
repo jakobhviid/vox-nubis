@@ -1233,8 +1233,18 @@ call bar, the toolbar's capsule, "You are muted" and push to talk are as below; 
   covered long enough for the mini window.
 - **The controls** are Microphone and Camera with their chevrons (the camera's also holds Video Effects…), Share
   Screen, Raise Hand, Reactions, More (Video Effects…, Show Mini Window) and Leave with End Call for Everyone… for
-  moderators. Live Transcription, Hide My Video and Hide People Without Video are not built, and the controls do not
-  hide over video.
+  moderators. Live Transcription, Hide My Video and Hide People Without Video are not built.
+- **Over video the controls float, and hide,** as Linux's (`call_basics::controls_float`, `controls_hide`): while
+  someone's video or a shared screen shows on the stage (one's own tile aside), they leave the bar under the stage and
+  float 16 points over the stage's foot, centred on the stage alone beside a strip of people at its side (on both
+  together where they would not fit there). They hide 3 s after the pointer last moved over the window, a key was
+  pressed in it or it came forward, each of which brings them back; not while one of their menus or the Reactions
+  popover is open, Tab was pressed since the last click (the keyboard in them), VoiceOver runs, a line over them says
+  something (a camera's problem, "You are muted"), or the pointer rests on them. With Reduce Motion they go without
+  fading. Without video, with the grid's pager, or with a strip under the stage they sit in the bar, always shown.
+  While they show, the notices and reactions above them and one's own corner tile where they would cover it are
+  lifted above them; a tile's name pill is not (Linux lifts those too). The stage is laid out as if they were in the
+  bar, so the strip's side does not change as they move.
 - **Reactions** are a popover of the server's emoji, six to a line (`call_basics::reactions`, Talk's own twelve where
   the server lists none), also the Call menu's Reactions submenu; one chosen goes to everyone and closes the popover.
   One sent or received floats up from the stage's lower left (above a strip of people under the stage), large, with

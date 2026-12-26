@@ -1157,6 +1157,36 @@ pub fn sharing_title(whole_screen: bool, app: Option<String>) -> String {
     if whole_screen { Shared::Screen.title() } else { Shared::Window(app).title() }
 }
 
+/// What holds the call window's controls up over video (`call_basics::ControlsHeld`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct CallControlsHeld {
+    /// A menu or popover of the controls is open.
+    pub menu_open: bool,
+    /// The keyboard is in the controls.
+    pub keyboard_inside: bool,
+    /// VoiceOver runs.
+    pub screen_reader: bool,
+    /// A line over the controls says something (a camera's problem, "You are muted").
+    pub saying: bool,
+    /// The pointer rests on the controls.
+    pub pointer_on: bool,
+}
+
+/// Whether the call window's controls hide now, the hide delay after the pointer last moved, a key or the window
+/// coming forward (`call_basics::controls_hide`): only over video, and while nothing holds them up.
+#[uniffi::export]
+pub fn call_controls_hide(video: bool, held: CallControlsHeld) -> bool {
+    let CallControlsHeld { menu_open, keyboard_inside, screen_reader, saying, pointer_on } = held;
+    call_basics::controls_hide(video, call_basics::ControlsHeld { menu_open, keyboard_inside, screen_reader, saying, pointer_on })
+}
+
+/// Whether the call window's controls float over the stage's foot (`call_basics::controls_float`): over video, unless
+/// the grid's pager or a strip of people under the stage would sit under them.
+#[uniffi::export]
+pub fn call_controls_float(video: bool, pages: bool, strip_below: bool) -> bool {
+    call_basics::controls_float(video, pages, strip_below)
+}
+
 /// At most this many reactions float over the stage at once (`call_basics::REACTIONS_AT_ONCE`), as on Linux.
 #[uniffi::export]
 pub fn call_reactions_at_once() -> u32 {
@@ -1535,6 +1565,17 @@ mod tests {
         let lowered = [person("a", "Alice", true), person("b", "Bob", false)];
         assert_eq!(Running::say_hands(&mut state, &lowered, 4_000), Some(None));
         assert_eq!(Running::say_hands(&mut state, &lowered, 4_500), None);
+    }
+
+    #[test]
+    fn the_controls_follow_the_cores_rules() {
+        let free = CallControlsHeld { menu_open: false, keyboard_inside: false, screen_reader: false, saying: false, pointer_on: false };
+        assert!(call_controls_hide(true, free));
+        assert!(!call_controls_hide(false, free), "without video they stay");
+        assert!(!call_controls_hide(true, CallControlsHeld { screen_reader: true, ..free }));
+        assert!(!call_controls_hide(true, CallControlsHeld { pointer_on: true, ..free }));
+        assert!(call_controls_float(true, false, false));
+        assert!(!call_controls_float(true, true, false) && !call_controls_float(true, false, true) && !call_controls_float(false, false, false));
     }
 
     #[test]

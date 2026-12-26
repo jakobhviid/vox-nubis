@@ -2871,6 +2871,11 @@ bridge's `video` and `calls`). The engine, its codec plan and the layout are `vo
   laid out for (`Arrangement::grid_cells`), and `CallSession::turn_page` turns them against the last arrangement's
   count, as Linux's pager does. `LayoutState::page_size` makes a page hold fewer than sixteen for a check (a Dev
   build's `-callPageSize`, through `JoinRequest`); a release has no way to set it.
+- **The controls over video follow the core's rules:** whether they float (`call_controls_float`, from video on the
+  stage, the pager and a strip below) and whether they hide when the core's delay runs out (`call_controls_hide`,
+  with what holds them up), as Linux's do. Swift's `ControlsHiding` gathers the holds: AppKit's menu tracking
+  notifications for the controls' menus (SwiftUI's `Menu` is an `NSMenu`), a local event monitor for keys and clicks
+  in the call window (Tab since the last click counts as the keyboard in them), and VoiceOver asked each time.
 
 ### The Keychain
 

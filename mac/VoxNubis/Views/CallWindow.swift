@@ -24,6 +24,10 @@ struct CallWindowView: View {
     @FocusState private var focused: Bool
     /// The Reactions popover is open.
     @State private var reacting = false
+    /// The controls over video: floating, shown or hidden (`ControlsHiding`).
+    @State private var hiding = ControlsHiding()
+    /// The controls' size, measured: what they cover while they float, and whether they fit beside a strip.
+    @State private var controlsSize = CGSize(width: 520, height: 72)
 
     var body: some View {
         stageAndControls
@@ -81,14 +85,23 @@ struct CallWindowView: View {
                 Text(tr("Everyone in “{name}” leaves the call.", ["name": model.plan?.name ?? ""], comment: "Below the question before a moderator ends the call for everyone. {name} is the conversation's name."))
             }
             .onAppear { CallWindowWatch.shared.windowOpen = true }
-            .onDisappear { model.windowClosed() }
+            .onDisappear {
+                hiding.stop()
+                model.windowClosed()
+            }
             .background(WindowAccessor { window in
                 window.identifier = NSUserInterfaceItemIdentifier("call")
                 window.tabbingMode = .disallowed
+                hiding.start(in: window)
             })
+            .onChange(of: floats, initial: true) { _, floats in hiding.floating = floats }
+            .onChange(of: reacting) { _, open in hiding.popoverOpen = open }
+            .onChange(of: saying, initial: true) { _, saying in hiding.saying = saying }
     }
 
-    /// The stage with its glass bar of controls at the foot and the notices over it.
+    /// The stage with its glass bar of controls at the foot and the notices over it. Over video the controls float
+    /// over the stage's foot instead, centred on the stage alone beside a strip at its side, and hide a while after the
+    /// pointer last moved (`ControlsHiding`; docs/mac-design.md, "The call window").
     private var stageAndControls: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             stage
@@ -97,19 +110,63 @@ struct CallWindowView: View {
         }
         .frame(minWidth: 480, minHeight: 360)
         .background(Color(white: 0.08))
-        // Over the call, clear of a strip of people under the stage.
-        .overlay { ReactionsLayer(floating: model.floating, clearance: 72 + stripBelowHeight) }
-        .safeAreaInset(edge: .bottom) { controls }
+        // Over the call, clear of a strip of people under the stage and of the controls floating over its foot.
+        .overlay { ReactionsLayer(floating: model.floating, clearance: floats ? max(24, floatingLift + 8) : 72 + stripBelowHeight) }
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
                 if let words = model.handNotice { handNotice(words) }
                 if let problem = model.cameraProblem { notice(problem, symbol: "video.slash.fill") }
                 if model.mutedNoticeShown { mutedNotice }
             }
-            .padding(.bottom, 84)
+            .padding(.bottom, floats ? floatingLift + 8 : 12)
+            .padding(.trailing, stripInset)
+        }
+        .overlay(alignment: .bottom) {
+            if floats {
+                controls
+                    .padding(.bottom, Self.floatMargin)
+                    .padding(.trailing, stripInset)
+                    .opacity(hiding.shown ? 1 : 0)
+                    .allowsHitTesting(hiding.shown)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: hiding.shown)
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if !floats { controls }
+        }
+        // The pointer moving over the window brings the controls back.
+        .onContinuousHover { phase in
+            if case .active = phase { hiding.show() }
         }
         .animation(.easeOut(duration: 0.2), value: model.mutedNoticeShown)
         .animation(.easeOut(duration: 0.2), value: model.handNotice)
+    }
+
+    /// How far the floating controls sit from the stage's foot and sides.
+    static let floatMargin: CGFloat = 16
+    /// The space above and below the controls in their bar under the stage.
+    static let barPadding: CGFloat = 14
+
+    /// The controls float over the stage's foot: someone's video or a shared screen shows, and neither the grid's
+    /// pager nor a strip under the stage would sit under them (`call_basics::controls_float`).
+    private var floats: Bool {
+        model.stage == .inCall && callControlsFloat(video: model.videoOnStage, pages: model.paged, stripBelow: stripBelowHeight > 0)
+    }
+
+    /// What the floating controls take of the stage's foot while they show: what sits above them is lifted by it.
+    private var floatingLift: CGFloat {
+        floats && hiding.shown ? Self.floatMargin + controlsSize.height : 0
+    }
+
+    /// A line over the controls says something they should stay up for: a camera's problem, "You are muted".
+    private var saying: Bool { model.cameraProblem != nil || model.mutedNoticeShown }
+
+    /// Beside a strip of people at the stage's side, the floating controls and the notices are centred on the stage
+    /// alone, so they never cover the strip; where the controls would not fit there, on both together.
+    private var stripInset: CGFloat {
+        guard case .stage(_, let strip, let below) = model.arrangement, !below, !strip.isEmpty else { return 0 }
+        let inset: CGFloat = 160 + 8
+        return model.stageSize.width - inset >= controlsSize.width + 2 * Self.floatMargin ? inset : 0
     }
 
     /// The title bar: the recording's mark in its centre, the status place (as Xcode's activity), while the server
@@ -144,8 +201,12 @@ struct CallWindowView: View {
             GeometryReader { geometry in
                 arranged(in: geometry.size)
                     .frame(width: geometry.size.width, height: geometry.size.height)
-                    .onAppear { model.stageSize = geometry.size }
-                    .onChange(of: geometry.size) { _, size in model.stageSize = size }
+                    // Laid out as if the controls were under the stage while they float over it, so the strip's
+                    // side does not change as they move there and back.
+                    .onChange(of: geometry.size.height - (floats ? controlsSize.height + 2 * Self.barPadding : 0), initial: true) { _, height in
+                        model.stageSize = CGSize(width: geometry.size.width, height: height)
+                    }
+                    .onChange(of: geometry.size.width) { _, width in model.stageSize.width = width }
             }
             .padding(12)
         }
@@ -168,9 +229,11 @@ struct CallWindowView: View {
             }
         case .solo(let other, let own):
             let corner = min(240, max(120, size.width / 4))
+            // One's own corner tile sits above the floating controls where they would cover it.
+            let covered = floatingLift > 0 && size.width - 12 - corner < (size.width + controlsSize.width) / 2
             ZStack(alignment: .bottomTrailing) {
                 tile(other)
-                if let own { tile(own).frame(width: corner, height: corner * 9 / 16).padding(12).shadow(radius: 8) }
+                if let own { tile(own).frame(width: corner, height: corner * 9 / 16).padding(12).padding(.bottom, covered ? floatingLift : 0).shadow(radius: 8) }
             }
         case .grid(let tiles, let across, let page, let pages, let cells):
             // Laid out for the page's cells, so a later page's tiles keep the first page's size, from its upper left;
@@ -326,8 +389,10 @@ struct CallWindowView: View {
             }
             .glassEffect(.regular.tint(.red).interactive(), in: .capsule)
         }
-        .padding(.vertical, 14)
-        .frame(maxWidth: .infinity)
+        .padding(.vertical, floats ? 0 : Self.barPadding)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { controlsSize = $0 }
+        .onHover { hiding.pointerOn = $0 }
+        .frame(maxWidth: floats ? nil : .infinity)
     }
 
     private func round(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
@@ -407,6 +472,96 @@ private struct CallChatPane: View {
 
     var body: some View {
         ConversationPane(model: timeline, here: row.here)
+    }
+}
+
+/// The call window's controls over video (docs/mac-design.md, "The call window"; `call_basics::controls_hide`): while
+/// they float, they hide three seconds after the pointer last moved over the window, a key was pressed in it or it
+/// came forward, each of which shows them again; not while a menu or the Reactions popover is open, the keyboard is
+/// in them (Tab pressed since the last click), VoiceOver runs (asked each time), a line over them says something, or
+/// the pointer rests on them. With Reduce Motion they go without fading.
+@MainActor
+@Observable
+final class ControlsHiding {
+    private(set) var shown = true
+    /// The controls float over video: only then do they hide.
+    var floating = false {
+        didSet { if floating != oldValue { show() } }
+    }
+    var popoverOpen = false {
+        didSet { if !popoverOpen && oldValue { show() } }
+    }
+    var saying = false {
+        didSet { if saying && !oldValue { show() } }
+    }
+    var pointerOn = false
+    @ObservationIgnored private var menusOpen = 0
+    @ObservationIgnored private var tabbed = false
+    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var monitor: Any?
+    @ObservationIgnored private weak var window: NSWindow?
+
+    /// Watches the call window's keys, clicks and coming forward, and the menus' tracking (the controls' menus are
+    /// AppKit menus).
+    func start(in window: NSWindow) {
+        guard self.window !== window else { return }
+        stop()
+        self.window = window
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { self.menusOpen += 1 }
+        })
+        observers.append(center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                self.menusOpen = max(0, self.menusOpen - 1)
+                self.show()
+            }
+        })
+        observers.append(center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { _ in
+            MainActor.assumeIsolated { self.show() }
+        })
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self, event.window === self.window else { return }
+                if event.type == .leftMouseDown {
+                    self.tabbed = false
+                } else {
+                    if event.keyCode == 48 { self.tabbed = true }
+                    self.show()
+                }
+            }
+            return event
+        }
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        window = nil
+    }
+
+    /// The controls show, and while they float hide again after the core's delay.
+    func show() {
+        if !shown { shown = true }
+        timer?.invalidate()
+        timer = nil
+        guard floating else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: Double(miniTimings().controlsHideMs) / 1000, repeats: false) { _ in
+            MainActor.assumeIsolated { self.timeUp() }
+        }
+    }
+
+    /// The delay ran out: they hide unless something holds them up; moved meanwhile, the timer runs again.
+    private func timeUp() {
+        timer = nil
+        let held = CallControlsHeld(menuOpen: menusOpen > 0 || popoverOpen, keyboardInside: tabbed,
+                                    screenReader: NSWorkspace.shared.isVoiceOverEnabled, saying: saying, pointerOn: pointerOn)
+        if callControlsHide(video: floating, held: held) { shown = false }
     }
 }
 

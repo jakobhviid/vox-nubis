@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 258 | 260 |
+| Built | 258 | 261 |
 | Partly | 1 | 10 |
-| Not built | 15 | 21 |
+| Not built | 15 | 20 |
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 9 |
 
-Of the 309 rows, 177 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-25 are **not yet** (a step brings it), 102 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
+Of the 309 rows, 178 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+24 are **not yet** (a step brings it), 102 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
 ### The gaps, with a recommendation
@@ -468,7 +468,7 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 | Closing the call window hangs up | Built | N/A [6] | on purpose |
 | Quitting during a call | Built (leaves it) | Built (asks first) | on purpose |
 | Chat inside the call window | Built (a side panel, F9) [12] | Built (an inspector, ⇧⌘C) [12] | key on purpose |
-| Controls hide over video | Built [15] | Not built | not yet (step 12) |
+| Controls hide over video | Built [15] | Built [15] | |
 | Background blur, video effects | Not built | Built (the system's, unchecked) [7] | on purpose |
 | End-to-end encrypted calls | Not built | Not built | (M4) |
 | Dial-out to a phone | Not built | Not built | (parked) |
@@ -527,13 +527,13 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
    the device: the server still rang the account's other devices. A file conversation's call is checked by the
    core's tests alone.
 15. The same feature in each platform's material: over video the controls float over the stage's foot, on Linux in a
-   dark pill of GNOME's on-screen display (libadwaita's `.osd`, in both styles), on the Mac in its glass bar; both
-   hide by `vox_core::call_basics::controls_hide`, which on Linux also holds them while the pointer rests on the pill.
+   dark pill of GNOME's on-screen display (libadwaita's `.osd`, in both styles), on the Mac as its glass buttons; both
+   hide by `vox_core::call_basics::controls_hide`, which also holds them while the pointer rests on them.
    Linux's tile names and corner tile lift where the pill would cover them (the seventh Linux sweep). They float only
    where nothing at the stage's foot would sit under them, the grid's pages or the strip of people under the stage
    (`call_basics::controls_float`); there they sit under the stage. Beside a strip at the side, Linux centres the pill
-   and its toasts on the stage alone, so they never cover the strip (the eighth Linux sweep); the Mac's call window
-   should do the same when its strip comes (step 12).
+   and its toasts on the stage alone, so they never cover the strip (the eighth Linux sweep); the Mac centres its
+   controls and notices the same way. The Mac lifts its own corner tile above them but not the tiles' names.
 16. Both show the core's states (`call_basics::Recording`): a mark in the call window's header (Linux, at its start)
    or title bar (the Mac, in its centre, the toolbar's status place) with "Recording Soon", "Recording" or "Recording
    Failed" and a tooltip, a dot on the Compact View or the mini window while it records or starts, and an
