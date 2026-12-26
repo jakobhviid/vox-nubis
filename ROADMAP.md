@@ -105,6 +105,9 @@ s list poll stays with Client Push too.
   - *Not checked in the Mac lab:* Unarchive on New Messages set to Mentions Only with the conversation open (the
     default setting was, and comes back at once).
 - **Left open by stage 2** (`docs/store.md`, 11, stage 2's "As built"):
+  - *The account's foot before the first connection* (Linux): the cached list shows, but the sidebar's foot has no
+    name or picture and says "Connecting..." under an empty placeholder; the account kept from the last run could give
+    both (seen in the stage 2 lab, `review/store2/g28`).
   - *2.0's renamed files* (`<name>.migrated` in the account's folders) and the manual order 2.0 kept (`settings.json`'s
     `manual_order` on Linux, `manualOrder.<account>` in the Mac's defaults) are kept through 3.x, so going back to
     2.0.0 can have them (WORKFLOWS.md). The first release after 3.x deletes them, with a line in its notes.
