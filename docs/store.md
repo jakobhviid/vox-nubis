@@ -1468,6 +1468,13 @@ user, as the analysis did.
   `a_page_wanted_after_the_timeline_came_shows_what_it_held`; `what_failed_is_asked_again_once_where_a_view_still_wants_it`;
   against a fake server, `a_rename_and_a_level_show_at_once_and_a_refusal_shows_the_servers_title_again` and
   `a_start_without_the_server_shows_the_threads_as_last_kept`.
+- **Lab** (2026-12-26, GNOME and the Mac's test VM, as sb-ann in S5 G1): the Threads list and a thread's pane from
+  the cache with the server cut after the connection, the failure said under the list and the pane, and both
+  filling in once the server answered; a rename and a level shown at once with the server slowed by 4 s, then the
+  server's echo; a rename refused (sb-ann demoted while it was on its way) showing the server's title again with the
+  core's words; the participants kept across a restart; the Mac opening a conversation picked at the start with no
+  "opening failed"; Linux's account foot before the first connection; a message pinned a second after posting with
+  its mark.
 - **As built** (what the design left open, decided as its reasoning points):
   - *One `Held` per conversation a view wants the threads of or a timeline shows* (`store::threads::Threads`), so a
     list or page wanted after the timeline came starts from what it holds: the list as the server

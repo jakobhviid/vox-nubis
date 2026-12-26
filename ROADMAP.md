@@ -152,8 +152,9 @@ s list poll stays with Client Push too.
     views').
   - *Seen in stage 4a's lab on Linux, not explained:* a message the moderator pinned a second after posting it
     showed the bar but no pin mark on its bubble, while one pinned later had it. The timeline's parent replacement
-    (`timeline::Change::Replace`, skipped for a message in the same batch) is the likely place; this stage did not
-    touch it.
+    (`timeline::Change::Replace`, skipped for a message in the same batch) is the likely place. Not seen again in the
+    threads stage's lab (GNOME, 2026-12-26): a message pinned a second after posting had its mark at once and 40 s
+    later, and lost it with the unpin. Kept until it is seen again or explained.
   - *The call's chat read-only on Linux is not seen:* Talk ends the call for everyone when a moderator locks the
     conversation, and Linux's call window closes with the call, so only the main window shows the composer gone
     (the Mac's call window stays with The Call Ended, and its chat drew read-only and back).
@@ -178,9 +179,19 @@ s list poll stays with Client Push too.
     Threads view across conversations" (below, "Threads").
   - *A reply in a thread is a `Send` of the messages lane:* the page fetches the thread's newest page again once the
     server has it, rather than taking the message from the lane's answer (and shows no pending reply, above).
-  - *The Mac's account foot before the first connection* is empty (no name, the initials' placeholder), as Linux's
-    was: `AccountModel.details` comes with the connection. Linux shows the kept account's name and the picture kept
-    from the last run (`AccountFiles::own_picture`); the Mac could read the same through the bridge.
+  - *The Mac's account foot before the first connection* has the kept name and "Connecting…" but the initials'
+    placeholder, not the picture: Linux shows the picture kept from the last run (`AccountFiles::own_picture`), and
+    the Mac could read the same through the bridge.
+  - *The Mac opens no conversation before the first connection,* so its Threads button is dimmed until then (the
+    server's capabilities are not known), as its timeline waits (above, "A conversation picked before the first
+    connection"). The lab rows ran with the server cut after the connection, on both apps.
+  - *A rings' rule for a conversation fetched alone* is covered by its unit test only
+    (`a_conversation_fetched_alone_runs_the_lists_rules`): the lab rows did not ring a call.
+  - *A thread's new replies seen in the last run* show as new in the timeline's summaries after a restart until the
+    timeline's newest page is in, while the Threads list does not mark them: the read state counts from the cached
+    runs (stage 3's rules, not this stage's).
+  - *Linux's details panel goes back to its first page on a role change* (it is rebuilt), closing a Threads page or a
+    rename dialog open in it; the Mac's pane follows the role in place.
   - *No undo for a level or a rename:* the design's table names "the level before" as the undo; no app offers one,
     and the bell and the rename field are where it is changed back.
 - **The rest of the plan, below, is the agreed scope the design follows.**
