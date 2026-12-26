@@ -106,7 +106,8 @@ line, no comments, no quotes: `NEXTCLOUD_URL`, `NEXTCLOUD_VERSION` (`35.0.4`), `
 `NC_ADMIN_USER` (`admin`) and `NC_ADMIN_PASSWORD`, `NC_<USER>_USER`, `_PASSWORD` and `_APP_PASSWORD` for `ALICE`,
 `BOB` and `CAROL`, the tokens `NC_ROOM_GROUP`, `NC_ROOM_ONE_TO_ONE`, `NC_ROOM_PUBLIC`, `NC_ROOM_NOTE`, and
 `NC_PREVIEW_URL` (`http://preview.vox-lab.test/`, as Nextcloud reaches it; nothing outside the stack resolves it),
-and `NC_PUSH_WS_URL` (`ws://127.0.0.1:8282/ws`, the push server's WebSocket as the capabilities name it).
+and `NC_PUSH_WS_URL` (`ws://127.0.0.1:8282/ws`, the push server's WebSocket through the tunnel; the capabilities name
+it by the instance's host, `ws://ind-vox-nc-1.incus:8282/ws`, with the same port and path).
 For calls: `NC_SIGNALING_MODE` (`internal` or `external`), `NC_STUN_URL`, `NC_TURN_URL_UDP`, `NC_TURN_URL_TCP`
 (`turn:127.0.0.1:3478?transport=tcp`), `NC_TURN_SECRET` (coturn's REST secret, which Talk also has), and with the
 HPB `NC_SIGNALING_URL` (`http://127.0.0.1:8291`, as Talk serves it), `NC_SIGNALING_WS_URL`

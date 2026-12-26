@@ -527,10 +527,6 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
   timed out on a slow mirror (likely passing), and the Ubuntu 26.04 VM stopped while cloud-init ran (cause not read).
   Both were deleted; the next lease builds them again. The first round that needs one fixes its recipe in
   `lab/gnome-vm/up.sh`.
-- (lab) **`push_contract`'s two host checks fail on the lab** (2026-12-25): the lab env's Client Push host differs from
-  the one the server's capabilities announce (the lab answers with its tunnel name). Read-only tests; make the env
-  take the host from the capabilities, or the tests compare the path alone. `sending_does_not_take_the_server_away`
-  (`driver_contract`) failed once and passed on the rerun: watch it.
 - (both) **Talk's API not used yet:** federation invitations, calendar meetings. (Starting and stopping a recording is
   left to the web client on purpose; bots, Matterbridge, CSV imports and presets are parked.)
 - (both) **Conversation summaries** (`chat-summary-api`, through Nextcloud's task processing): the lab has no AI
@@ -869,6 +865,8 @@ Built, not yet seen where it matters.
 
 Seen, not explained, not reproduced. Note the time when it shows and read the logs then.
 
+- **`driver_contract`'s `sending_does_not_take_the_server_away`** failed once against the lab (2026-12-25) and passed
+  on the rerun.
 - **"Cannot reach the server" for about 30 s on the macOS test VM,** after a send, a search, an unarchive or Finder
   coming forward, with the lab answering at once from Linux. Once a Talk setting too: the Unarchive note's All Messages,
   answered 40 s after a first sign-in, failed with "the server cannot be reached" (2026-12-25); Settings a minute later

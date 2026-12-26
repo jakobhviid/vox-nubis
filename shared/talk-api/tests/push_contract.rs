@@ -54,7 +54,10 @@ async fn bob_is_notified_of(bob: &Client, message_id: i64) -> bool {
 #[ignore]
 async fn the_capabilities_name_the_push_server() {
     let push = endpoints(&client("alice")).await;
-    assert_eq!(push.websocket.as_str(), env("NC_PUSH_WS_URL"));
+    // The lab names the push server by its own host (the instance's name), and this host reaches it through the
+    // tunnel's address (`NC_PUSH_WS_URL`): the scheme, port and path are the same, the host is the server's to choose.
+    let tunnel = url::Url::parse(&env("NC_PUSH_WS_URL")).unwrap();
+    assert_eq!((push.websocket.scheme(), push.websocket.port_or_known_default(), push.websocket.path()), (tunnel.scheme(), tunnel.port_or_known_default(), tunnel.path()));
     let pre_auth = push.pre_auth.expect("a signed-in account gets the pre-auth endpoint");
     assert!(client("alice").is_own_url(&pre_auth), "{pre_auth} is on the server");
     // Without credentials the capability has the WebSocket and no pre-auth endpoint.
@@ -70,8 +73,14 @@ async fn a_pre_auth_token_or_the_credentials_authenticate() {
     let bob = client("bob");
     let push = endpoints(&bob).await;
     push::connect(&bob, &push).await.expect("with a pre-authentication token").close().await;
-    let without_pre_auth = PushEndpoints { pre_auth: None, ..push };
-    push::connect(&bob, &without_pre_auth).await.expect("with the login name and app password, on the server's host").close().await;
+    // The credentials go only to a push server on the server's own host: the lab's tunnel address is that, whatever
+    // host the capabilities name.
+    let on_the_servers_host = PushEndpoints { websocket: url::Url::parse(&env("NC_PUSH_WS_URL")).unwrap(), pre_auth: None };
+    push::connect(&bob, &on_the_servers_host).await.expect("with the login name and app password, on the server's host").close().await;
+    if push.websocket.host_str() != on_the_servers_host.websocket.host_str() {
+        let elsewhere = PushEndpoints { pre_auth: None, ..push };
+        assert!(push::connect(&bob, &elsewhere).await.is_err(), "no credentials to a push server on another host");
+    }
 }
 
 #[tokio::test]
