@@ -682,6 +682,7 @@ impl AccountDriver {
         }
         if back {
             self.retry_threads();
+            self.retry_participants();
         }
     }
 
@@ -1362,6 +1363,21 @@ impl AccountDriver {
     pub fn participants_changed(&self, token: &str) {
         if self.state().participants.changed_here(token) {
             self.fetch_participants(token);
+        }
+    }
+
+    /// The server answers again: the participants an open view wants whose fetch failed are fetched once more
+    /// (`OpenParticipants::retry_failed`), so a view that said it could not reach the server fills in by itself.
+    fn retry_participants(&self) {
+        let tokens = {
+            let mut state = self.state();
+            if state.session.is_none() {
+                return;
+            }
+            state.participants.retry_failed()
+        };
+        for token in tokens {
+            self.fetch_participants(&token);
         }
     }
 

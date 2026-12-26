@@ -193,6 +193,12 @@ impl OpenParticipants {
         (before != (held.known.clone(), held.failed.clone()), false)
     }
 
+    /// The server answers again: each conversation a view wants the participants of whose last fetch failed, to be
+    /// fetched once more now, marked as asked.
+    pub fn retry_failed(&mut self) -> Vec<String> {
+        self.by_token.iter_mut().filter(|(_, held)| held.failed.is_some()).filter_map(|(token, held)| held.ask().then(|| token.clone())).collect()
+    }
+
     /// The fetch wanted could not start (signed out): none is on its way.
     pub fn not_asked(&mut self, token: &str) {
         if let Some(held) = self.by_token.get_mut(token) {
@@ -292,5 +298,8 @@ mod tests {
         let view = open.view("t").unwrap();
         assert_eq!(view.failed, Some(failed));
         assert_eq!(view.known.unwrap().people.len(), 2);
+        // The server answers again: the failed fetch is asked for once more, and once only while it is on its way.
+        assert_eq!(open.retry_failed(), vec!["t".to_string()]);
+        assert!(open.retry_failed().is_empty());
     }
 }

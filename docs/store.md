@@ -1510,7 +1510,8 @@ user, as the analysis did.
     drawn from what was kept (`OpenParticipants::cached`), the server's answer replacing it. The cache's version is
     2 for the table, so a cache of version 1 is dropped and made again once, as any cache of another version is. Tests:
     `what_the_disk_kept_shows_until_the_server_answers`,
-    `a_start_without_the_server_shows_the_participants_as_last_kept`.
+    `a_start_without_the_server_shows_the_participants_as_last_kept`. A fetch that failed while a view wants them is
+    made once more when the server answers again (`OpenParticipants::retry_failed`), as the threads' is.
   - *Linux's account foot before the first connection* (left open by stage 2): the name of the account kept from the
     last run, and its picture as last fetched, kept as a file in the account's cache folder
     (`AccountFiles::own_picture`, written once fetched, gone with the cache). Test:
