@@ -15,8 +15,8 @@
 //! What waits for the answer (leaving, Mark as Unread, a new one-to-one) fails at once, as before.
 //!
 //! MCP's Act (`mcp::act`) adds an agent's writes: a message, a reaction, the account's status and status message. A
-//! message or a status message from an agent waits in [`IntentState::AwaitingConfirmation`] until the person confirms
-//! it in the app ([`Queue::confirm`]), and blocks its lane meanwhile; nothing else releases it.
+//! message, a status message or Do Not Disturb from an agent waits in [`IntentState::AwaitingConfirmation`] until the
+//! person confirms it in the app ([`Queue::confirm`]), and blocks its lane meanwhile; nothing else releases it.
 //!
 //! **The messages lane is the outbox** (docs/store.md, 3.6): every message written here, the person's from the
 //! composer or a notification and an agent's once confirmed ([`Action::Send`], a text, a reply, a file or a voice
@@ -457,10 +457,11 @@ impl Action {
     }
 
     /// Whether an agent's intent of this kind waits for the person's confirmation in the app before it goes: words
-    /// others read as the person's, a message or a status message (ARCHITECTURE.md, "Vox Nubis for AI agents", Act).
-    /// Clearing the status message writes no words, and needs none.
+    /// others read as the person's, a message or a status message, and Do Not Disturb, which silences the ring and
+    /// the message sounds (ARCHITECTURE.md, "Vox Nubis for AI agents", Act). Clearing the status message writes no
+    /// words, and the other statuses silence nothing: they need none.
     pub fn needs_confirmation(&self) -> bool {
-        matches!(self, Action::Send { .. } | Action::SetStatusMessage { message: Some(_), .. })
+        matches!(self, Action::Send { .. } | Action::SetStatusMessage { message: Some(_), .. } | Action::SetStatus { status: talk_api::user_status::StatusType::Dnd, .. })
     }
 
     /// What it does, in a few words, for the log and a signed-out error ("archiving").
@@ -1158,6 +1159,12 @@ mod tests {
         assert!(!reaction.needs_confirmation());
         let status = Action::SetStatusMessage { account: key("c").account, message: Some("Out".into()) };
         assert!(status.needs_confirmation() && !Action::SetStatusMessage { account: key("c").account, message: None }.needs_confirmation());
+        // Do Not Disturb silences the ring and the sounds: confirmed. The other statuses silence nothing.
+        use talk_api::user_status::StatusType;
+        assert!(Action::SetStatus { account: key("c").account, status: StatusType::Dnd }.needs_confirmation());
+        for other in [StatusType::Online, StatusType::Away, StatusType::Busy, StatusType::Invisible] {
+            assert!(!Action::SetStatus { account: key("c").account, status: other }.needs_confirmation(), "{other:?}");
+        }
         assert_eq!(status.lane(), Lane::Account(key("c").account));
         let id = queue.next_id();
         queue.push(Intent { id, origin: agent(false), action: reaction }, None);

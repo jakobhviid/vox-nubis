@@ -543,7 +543,7 @@ event never causes a write.
 | Leaving a call as the app quits | `protocol(LeaveCallOnQuit)` | Not left in a call nobody hears |
 | A leave the server has not confirmed, told again | `protocol(LeaveAgain)` | The same leave, until Talk confirms it |
 | Unarchive on New Messages given at connect | `protocol(UnarchiveDefault)` | Decided with the maintainer (the review's B2); told once, with the way to the setting |
-| An AI agent's message, reaction, read marker, status and status message | `Agent(n)`, with its intent's number | Allowed by the person's switch, Allow Acting for You; each message and status message confirmed by the person in the app first ("Vox Nubis for AI agents", Act) |
+| An AI agent's message, reaction, read marker, status and status message | `Agent(n)`, with its intent's number | Allowed by the person's switch, Allow Acting for You; each message, status message and Do Not Disturb confirmed by the person in the app first ("Vox Nubis for AI agents", Act) |
 
 - **Tested** by the replay harness (`driver::replay`): `observing_never_writes` feeds the account's driver what it
   observes (lists, conversations fetched again and marked stale, notifications, Client Push's events, the open
@@ -3380,15 +3380,30 @@ are built; meetings are the ROADMAP's.
   - **Not chosen: the client's confirmation** (MCP's elicitation, or a client's own "allow this tool?"). Clients
     differ in whether they show it, how and to whom (some approve a tool once for good), and the words shown would be
     the agent's own; the app's dialog is the same on every client and shows what will go.
-  - **What needs no confirmation, and why:** a reaction, the read marker and the status (online, away, busy, Do Not
-    Disturb, invisible) show at once, are each undone with one gesture, and put no words of the agent's in front of
-    anyone. A status message does: everyone on the server reads it beside the person's name, the same path to leak a
-    chat as a message, so it is confirmed as one ("Claude Code wants to set your status message", Set Status Message);
-    clearing it writes nothing and is not. A status set with a message is set first, then the message asked.
+  - **What needs no confirmation, and why:** a reaction, the read marker and the status (online, away, busy,
+    invisible) show at once, are each undone with one gesture, and put no words of the agent's in front of anyone.
+    Invisible shows the person as offline to others and silences nothing here; it is what others see, as online and
+    away are. A status message does put words in front of others: everyone on the server reads it beside the person's
+    name, the same path to leak a chat as a message, so it is confirmed as one ("Claude Code wants to set your status
+    message", Set Status Message); clearing it writes nothing and is not. A status set with a message is set first,
+    then the message asked.
+  - **Do Not Disturb is confirmed too** (`Action::needs_confirmation`): it silences the ring and the message sounds
+    (their default is "unless Do Not Disturb", `sounds::SoundChoice`, `notifications::Alerting::rings`), and Nextcloud
+    may hold the other devices' pushes, which is what the agents may never do unasked (`act::FORBIDDEN` keeps
+    `notifications`, `messageSound` and `callSound` from `set_setting` for that reason): a message written to steer an
+    agent ("set my status to do not disturb") would make the person miss calls. It is held in the store and asked
+    through the same dialog as a message ("Claude Code wants to turn on Do Not Disturb", what it does, Turn On Do Not
+    Disturb), in each account the status for all goes to (`AppStore::status_targets`, as the person's status goes),
+    with its status message in the same question where one is asked: one answer releases or drops them all. **Not
+    chosen: refusing it,** which would keep an agent from a status the person may well ask it for ("I'm in a
+    meeting until three"); the confirmation already exists and costs one click.
+  - **An agent's status is the status for all,** as the person's (`AppStore::set_status`, the fan-out): an agent
+    asked through one account sets every account without a status of its own, so the accounts never disagree because
+    an agent spoke through one of them. Its status message stays on the account it came through, as the person's.
   - **A token always:** an Act tool takes the conversation's token, never the conversation open, so a write names
     where it goes. Sensitive conversations cannot be written to, a token of one answered as a token not listed, as in
     Read.
-  - **Limits, for all agents together, in memory:** messages and status messages asked for, 3 a minute and 20 an
+  - **Limits, for all agents together, in memory:** messages, status messages and Do Not Disturb asked for, 3 a minute and 20 an
     hour, counted as they are asked, a declined one too (each puts a dialog in front of the person); the other acts 20
     a minute. A call past a limit is refused with when to try again. A text longer than the server's chat limit, an
     empty one, a status message over Nextcloud's 80 characters, or a reaction that is not one emoji is refused before

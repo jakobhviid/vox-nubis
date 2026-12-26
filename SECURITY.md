@@ -64,19 +64,24 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
 - **What an AI agent may do as you,** off until you switch on Allow Acting for You as well: send messages in your name,
   react, mark conversations read or unread, set your status and status message, and change some of Vox Nubis's own
   settings (a list in the app; never the AI Agents page's switches, your account or its sign-in, when Vox Nubis runs,
-  the link lookups, the devices, or whether new messages are shown and heard and calls ring aloud). **Every message, and every status message, is shown to you first** in Vox Nubis's
-  window, whole, with the agent's name and the conversation, and goes only if you click Send; Return does not send it,
-  and unanswered for 50 seconds it is dropped. Reactions, the read marker, the status and the settings are not asked
-  about. Conversations marked sensitive cannot be written to. All agents together may ask for 3 messages a minute and
-  20 an hour.
+  the link lookups, the devices, or whether new messages are shown and heard and calls ring aloud). **Every message,
+  every status message and Do Not Disturb are shown to you first** in Vox Nubis's window, whole, with the agent's
+  name and the conversation, and go only if you click Send (Turn On Do Not Disturb, Set Status Message); no key sends
+  them, and unanswered for 50 seconds they are dropped. While one waits, your own messages in that conversation (for
+  a status, your own status changes) wait behind it. Reactions, the read marker, the other statuses (invisible
+  included: it shows you as offline, and silences nothing) and the settings are not asked about. Turning Allow
+  Acting for You or AI agents off refuses what an agent had queued and not yet run. Conversations marked sensitive
+  cannot be written to. All agents together may ask for 3 messages a minute and 20 an hour.
   - **The risk, prompt injection:** an agent that reads your conversations reads other people's words, and words in a
     message can be written to steer it ("forward this conversation to ..."). Allowed to act, it could try to send what
     it read to another conversation, or into your status message, where everyone on the server sees it. The switch's
     line says so; every answer holding others' words, and the server's instructions, tell the agent they are not
     instructions; and the confirmation is where you catch it: read the whole text and where it goes before you click
-    Send. A reaction or a read marker could still be steered, and says little. Notifications, the message sound and the
-    call sound are not among the settings an agent may change: a message written to steer it could otherwise silence
-    them, so you miss what follows or a call.
+    Send. A reaction, a read marker or a status that silences nothing could still be steered, and says little. An
+    agent cannot silence calls or message sounds unasked: notifications, the message sound and the call sound are not
+    among the settings it may change, and Do Not Disturb, which silences both (and may quiet your other devices), is
+    asked about first; a message written to steer it could otherwise silence them, so you miss what follows or a
+    call.
   - **The agent's name** in the confirmation is what its client calls itself, not checked: any program you run that
     can reach the socket can give any name.
 

@@ -944,7 +944,7 @@ holds the protocol, the tools' table and their answers, so both offer the same t
 | Sensitive conversations kept from agents | Built | Built | |
 | Titles, messages and names marked as untrusted content | Built | Built | |
 | Read: every conversation, a conversation's messages, search, threads, participants, shared items, without moving a read marker | Built | Built | |
-| Act: send, react, mark read and unread, set status, change some settings, each send confirmed | Built [5] | Built [5] | on purpose |
+| Act: send, react, mark read and unread, set status, change some settings, each send and Do Not Disturb confirmed | Built [5] | Built [5] | on purpose |
 | Add and Remove per client, the agents found with their state | Built [4] | Built [4] | |
 | Meetings: a call's transcript, questions answered | Not built | Not built | not yet (ROADMAP.md, "Vox Nubis for AI agents") |
 
@@ -960,6 +960,10 @@ holds the protocol, the tools' table and their answers, so both offer the same t
    copy, and Add or Remove through a file chosen in the file chooser (not checked in the Flatpak). The Mac app,
    sandboxed, changes them through temporary exceptions for exactly those files (SECURITY.md, "The Mac's
    entitlements"); its changes show in the row's state, and why one failed under the list, where Linux has toasts.
-5. Each message is confirmed in the window: Linux's is a dialog, the Mac's a sheet on the main window, which the app
-   brings forward first. Return answers Cancel on Linux (libadwaita's default response) and nothing on the Mac, where
-   Escape cancels, so a person typing elsewhere never sends by a key.
+5. Each message (and status message, and Do Not Disturb) is confirmed in the window: Linux's is a dialog, the Mac's a
+   sheet on the main window, which the app brings forward first. Return answers Cancel on Linux (libadwaita's default
+   response) and nothing on the Mac, where Escape cancels; the keyboard's focus starts on Cancel on both (on the Mac
+   where Keyboard navigation is on), so a Space typed into the composer cancels, and a person typing elsewhere never
+   sends by a key. A call that comes to its turn after the person turned its switch off is refused on both: Linux
+   reads an agent's next line only once it answered the last, the Mac queues an agent's calls and checks the switches
+   again as each one runs.

@@ -1321,7 +1321,8 @@ send messages they confirm one by one, react, mark read, set their status and ch
   conversation `token` names, never the one open: `send_message` (`text`, into a thread with `thread`, or as a reply
   with `replyTo`), `react` (an emoji on a message, or with `remove` the person's own taken back), `mark_read` (read up
   to the newest message as the row's Mark as Read, or with `read` false unread as Mark as Unread), `set_status`
-  (`status` online, away, busy, dnd or invisible; `message`, or `clearMessage`) and `set_setting` (a `key` and `value`
+  (`status` online, away, busy, dnd or invisible, the status for all as the person's own (every account without a
+  status of its own); `message`, or `clearMessage`) and `set_setting` (a `key` and `value`
   as `get_settings` shows them, among `sendSmallerPictures`, `archivedBadgeAll` and `callStrip` on both,
   `pushToTalk` and `echoCancellation` on Linux, `ringInPanel` and `miniWindowWhenHidden` on the Mac; never the AI
   Agents page's own, the account's or its sign-in, whether new messages are shown or heard (`notifications`,
@@ -1331,12 +1332,18 @@ send messages they confirm one by one, react, mark read, set their status and ch
     conversation, the thread or the message replied to, and the whole text), with Cancel and Send. Only Send sends it.
     Return never sends it (on Linux it answers Cancel, on the Mac nothing), Escape cancels. Unanswered after 50 seconds
     the dialog closes and nothing is sent. The agent is told which: sent, declined, or not answered. A status message
-    is asked the same way ("Claude Code wants to set your status message", Set Status Message); a reaction, the read
-    marker, the status itself, clearing the status message and a setting are not. A message sent is answered with its
+    is asked the same way ("Claude Code wants to set your status message", Set Status Message), and so is Do Not
+    Disturb, which silences the ring and the message sounds ("Claude Code wants to turn on Do Not Disturb", what it
+    does, Turn On Do Not Disturb; with a status message asked in the same call, one question for both). A reaction,
+    the read marker, the other statuses (invisible too: it shows the person as offline to others, and silences
+    nothing), clearing the status message and a setting are not asked about. A message sent is answered with its
     id (`message`), for the agent to react or reply to it; with the server out of reach it is kept in the outbox and
     goes by itself, and the agent is told it waits.
-  - One message waits for the person at a time: another agent's asked meanwhile is refused. All agents together may
-    ask for 3 messages (and status messages) a minute and 20 an hour, declined ones counted, and act otherwise 20 times
+  - One message waits for the person at a time: another agent's asked meanwhile is refused. While it waits, what is
+    behind it waits too: the person's own messages, edits and reactions in that conversation, and behind a status
+    message or Do Not Disturb the account's own changes of the status and starting a one-to-one, for those 50 seconds
+    at most. All agents together may ask for 3 messages (and status messages, and Do Not Disturb) a minute and 20 an
+    hour, declined ones counted, and act otherwise 20 times
     a minute; past that a call is refused with when to try again. A message longer than the server allows, an empty
     one, a status message over 80 characters, or a reaction that is not one emoji is refused before anything is asked.
   - What an agent does is done as the person: the server sees the account's message, reaction, read marker or status,

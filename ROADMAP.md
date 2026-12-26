@@ -582,8 +582,11 @@ Remove per client are built on both apps
     `agent_log` table that nothing writes yet (docs/store.md, 10), where a list kept across runs would go.
   - *An agent's Mark Read leaves the desktop notifications:* the intent's answer (`Acted::withdraw`) names them, as
     for the person's own Mark Read, but `mcp::act` drops it: the apps' tools should take them off the desktop.
-  - *The limits are a first choice* (3 sends a minute and 20 an hour, 20 other acts a minute; 50 s to answer a
-    confirmation): to adjust once real agents use them.
+  - *The limits are a first choice* (3 confirmations a minute and 20 an hour, 20 other acts a minute; 50 s to answer
+    a confirmation): to adjust once real agents use them.
+  - *The AI Agents page's line under Allow Acting for You* says an agent may "set your status", not that Do Not
+    Disturb is asked about first (SPEC.md, "Vox Nubis for AI agents"): to say at the line's next change, with its
+    translations.
   - *`set_setting`'s allowed list* (`mcp::act::SETTABLE`) grows only with settings whose apply path both apps have;
     everything else is refused by default.
 - **Add and Remove per client, later:** Zed, Windsurf and LM Studio; VS Code's other profiles, VS Code Insiders and
