@@ -1499,7 +1499,7 @@ impl Window {
     }
 
     /// What the top bar icon and the launcher's count show (`crate::tray`): who is signed in and their status, how many
-    /// conversations have unread messages that alert and the newest of them (the core's `background`, breakout rooms
+    /// conversations have unread messages that alert and the newest of them (the store's summary, breakout rooms
     /// counted in their main conversation), the call ringing and the call this client is in, and the icon's settings.
     pub fn tray_view(&self) -> vox_linux::tray::View {
         let settings = self.store.settings();
@@ -1516,12 +1516,12 @@ impl Window {
             .and_then(|token| list.get(&token).map(|conversation| conversation.display_name.clone()));
         let call_muted = call.is_some() && self.call.borrow().as_ref().is_some_and(|window| window.is_muted());
         let status = self.driver.own_status().and_then(vox_core::statuses::key).unwrap_or_default();
-        let background = vox_core::background::background(&list, ringing.is_some(), call.is_some());
+        let summary = self.driver.summary(ringing.is_some());
         vox_linux::tray::View {
             signed_in: self.session().map(|session| session.account.display_name),
             status: status.into(),
-            unread_conversations: background.unread_conversations,
-            first_unread: background.first_unread,
+            unread_conversations: summary.unread_conversations,
+            first_unread: summary.first_unread,
             ringing,
             call,
             call_muted,
@@ -1922,9 +1922,9 @@ impl Window {
     /// The filter's face, as the list is drawn (DESIGN.md, "The main window"): while it narrows the list the button is
     /// filled, as a toggle that is on, its icon in the accent colour, the list titled with the filter's name and Show
     /// All, and the filter's empty state where it keeps nothing (`empty`); the Archived badge on the button's corner
-    /// (but while Archived shows), counting what there needs the person (a mention, a one-to-one's message, a call),
-    /// in the accent, or every unread one, grey, where Preferences say so (`count_all`); Archived in the menu where the
-    /// server archives.
+    /// (none while Archived shows, the core's rule), counting what there needs the person (a mention, a one-to-one's
+    /// message, a call), in the accent, or every unread one, grey, where Preferences say so (`count_all`); Archived in
+    /// the menu where the server archives.
     fn show_filter(&self, show: Show, empty: bool, archived_badge: usize, attention: bool, count_all: bool) {
         let can_archive = self.session().is_some_and(|session| session.talk().has("archived-conversations-v2"));
         let offers_archived = Show::Archived.offered(can_archive, show);
@@ -1943,7 +1943,7 @@ impl Window {
         // what shows (Unread, Mentions, Favorites, Archived).
         let tooltip = if narrows { fill(tr("Filter: {filter}"), &[("filter", &show.title())]) } else { name.to_string() };
         self.filter_button.set_tooltip_text(Some(&tooltip));
-        let badge = archived_badge > 0 && show != Show::Archived;
+        let badge = archived_badge > 0;
         self.filter_badge.set_visible(badge);
         self.filter_badge.set_label(&vox_core::sidebar::capsule_text(u32::try_from(archived_badge).unwrap_or(u32::MAX), false));
         if attention {

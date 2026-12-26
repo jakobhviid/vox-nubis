@@ -1042,9 +1042,9 @@ GNOME's AppIndicator extension sends); from a tray that sends none, GNOME says "
 raises the main window where it shows, so the call's window opens over it with the focus (a new window of the app in
 front takes it); with the main window closed, the call's window takes the token itself.
 
-What counts, which badge shows and the menu's words for them are the core's (`vox_core::background`), as the Mac's
-menu bar item has them: a breakout room counts in its main conversation, so a room and its main conversation with
-unread messages count once.
+What counts and which badge shows are the store's (`vox_core::store::summary`), the menu's words the core's, as the
+Mac's menu bar item has them: a breakout room counts in its main conversation, so a room and its main conversation
+with unread messages count once.
 
 **The launcher icon's count:** the same number, on the app's icon where the dock or task manager reads Unity's
 launcher counts (`com.canonical.Unity.LauncherEntry`: Ubuntu's dock, Dash to Dock, KDE Plasma's task manager), none

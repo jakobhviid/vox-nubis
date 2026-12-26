@@ -1134,9 +1134,9 @@ as the new version on its own (`vox_core::update_restart`; ARCHITECTURE.md, "Res
 - **The top bar icon** (where the desktop has a tray; on GNOME, with the AppIndicator extension), shown by default:
   the app's symbolic cloud, or the blue one (Colour), with a badge for a call ringing, a call this client is in, or
   unread messages that alert, the first of those that holds, following the conversation list as it changes (a
-  conversation read in the window takes the unread badge away at once). What counts is the Mac's
-  (`vox_core::background`): conversations with unread messages that alert, archived ones too, a breakout room's in
-  its main conversation (the room and its main conversation count once). Its menu: the ringing call with Answer and
+  conversation read in the window takes the unread badge away at once). What counts is the Mac's (the store's
+  summary, `vox_core::store::summary`): conversations with unread messages that alert, archived ones too, a breakout
+  room's in its main conversation (the room and its main conversation count once). Its menu: the ringing call with Answer and
   Decline, the call this client is in with Mute (Unmute while muted), Show Call and Leave Call, Open Vox Nubis (Sign In… while signed out), New
   Messages in N Conversations while there are some (opening the newest; a breakout room's main conversation, whose
   bar leads to the room), the account's status (Online, Away, Busy, Do Not Disturb, Invisible), Preferences… and Quit

@@ -565,6 +565,15 @@ impl AccountDriver {
         self.state().list.get(token).cloned()
     }
 
+    /// The account's summary (`store::summary`): the Dock's and the top bar's count, the newest conversation counted,
+    /// and the menu bar item's badge, from the list as it shows and this client's call. `ringing`: a call rings here
+    /// (each app's ringer until rings are the store's, stage 4b).
+    pub fn summary(&self, ringing: bool) -> crate::store::summary::AccountSummary {
+        let state = self.state();
+        let in_call = state.calls.current().is_some_and(|(_, _, phase)| phase.is_active());
+        crate::store::summary::summary(&state.list.list(), ringing, in_call)
+    }
+
     /// The account's status as last fetched.
     pub fn own_status(&self) -> Option<StatusType> {
         self.state().own_status

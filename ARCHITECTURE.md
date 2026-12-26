@@ -391,6 +391,10 @@ of the core's rules; the account's driver runs it.
   order) and changed, per section, with the badge. It wakes its listener once and waits for a take; many changes
   between make one diff. The Mac takes the diffs through the bridge's `ListFeed`; Linux reads `views::rows` on each
   `ListUpdated` and keeps its widgets per row, as before.
+- **The account's summary** (`store::summary`, stage 4a): the Dock's and the top bar's count of conversations whose
+  messages alert, the newest of them and the menu bar item's badge, from the list as it shows
+  (`AccountDriver::summary`), which both apps' background reads; the Archived filter's badge is the list view's, as
+  it follows the view's filter (none while Archived shows) and Count Every Unread.
 - **The open conversation's view** (`store::open`, stage 4a): what every view of an open conversation draws, the
   conversation as the list works it out, what the person may do there and the pinned message for the bar
   (`AccountDriver::open_view`). The account's driver remembers what it last told each open conversation's views and
@@ -3047,9 +3051,10 @@ windows and does what the design says with them:
 - **The Dock:** `NSApp.setActivationPolicy(.accessory)` while no titled window (Settings included) is open, the menu
   bar item shows and Stay in the Dock without a Window is off; `.regular` again before a window opens from the menu
   bar item, or as one becomes key.
-- **What counts is the core's** (`vox_core::background`): the conversations whose unread messages alert, as Linux's
-  top bar icon marks them, give the Dock's badge and the menu bar item's dot and New Messages item, read again with
-  each list update. So do the call's badges and rows: `Account.background` reads the driver's ringer (the first
+- **What counts is the store's** (`vox_core::store::summary`, `AccountDriver::summary`, from the list as it shows):
+  the conversations whose unread messages alert, as Linux's top bar icon marks them, give the Dock's badge and the
+  menu bar item's dot and New Messages item, read again with each list update. So do the call's badges and rows:
+  `Account.background` reads the driver's ringer (the first
   ringing conversation in the list, with its announcement's words) and its call controls (the call this client is in
   or joining), as Linux's `tray_view` does, and Swift reads it again as a ring starts and ends and as the call's stage
   changes. The menu's words come from the core too.

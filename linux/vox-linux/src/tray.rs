@@ -8,15 +8,16 @@
 //! and Leave Call, so a call out of sight is still in reach (GNOME lets no app keep a window on top), then
 //! Open Vox Nubis and, while there are some, New Messages in N Conversations, the account's status as radio items,
 //! Preferences… and, at the foot, Quit Vox Nubis, as KDE's own tray items and the apps that use GNOME's AppIndicator
-//! end. What counts, which state the icon shows and the menu's words for them are the core's
-//! (`vox_core::background`), as the Mac's menu bar item has them. A tray's activation token, sent before a click, is
-//! kept for the window the click shows.
+//! end. What counts and which state the icon shows are the store's (`vox_core::store::summary`), the menu's words the
+//! core's (`vox_core::background`), as the Mac's menu bar item has them. A tray's activation token, sent before a
+//! click, is kept for the window the click shows.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use vox_core::background::{self, Badge};
+use vox_core::background;
+use vox_core::store::summary::{self, Badge};
 use vox_core::i18n::{fill, tr};
 
 use tokio::sync::mpsc::UnboundedSender;
@@ -60,7 +61,7 @@ pub struct View {
     /// The account's status, a key of `vox_core::statuses::SETTABLE`; empty while it is not known (no item marked).
     pub status: String,
     /// How many conversations have unread messages that alert, a breakout room's in its main conversation
-    /// (`vox_core::background::Background::unread_conversations`).
+    /// (`vox_core::store::summary::AccountSummary::unread_conversations`).
     pub unread_conversations: usize,
     /// The newest of them, which New Messages in N Conversations opens.
     pub first_unread: Option<String>,
@@ -118,9 +119,9 @@ pub enum Line {
 
 impl View {
     /// The state the icon shows, the most pressing first: a call ringing, then one this client is in, then unread
-    /// messages (`vox_core::background::badge`).
+    /// messages (`vox_core::store::summary::badge`).
     pub fn state(&self) -> Badge {
-        background::badge(self.ringing.is_some(), self.call.is_some(), self.unread_conversations > 0)
+        summary::badge(self.ringing.is_some(), self.call.is_some(), self.unread_conversations > 0)
     }
 
     /// The icon for the state (DESIGN.md, "The icon"): the symbolic cloud, which the top bar colours as its own, or the

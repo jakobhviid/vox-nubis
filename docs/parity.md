@@ -739,8 +739,8 @@ Both take what notifies from the core (`vox_core::notifications`).
    Settings… (Linux: Preferences…) and Quit. The ring and the call are the core's on both (its ringer, its call
    controls), the words its announcement's and `background::call_line`'s. The Mac's Dock icon bounces while a call
    rings with another app in front, and carries no call badge: its one badge is the count.
-3. The count of conversations whose unread messages alert, a breakout room's in its main conversation, the core's
-   (`vox_core::background`), which both apps' menus also say ("New Messages in 3 Conversations"). Linux's is Unity's
+3. The count of conversations whose unread messages alert, a breakout room's in its main conversation, the store's
+   (`vox_core::store::summary`), which both apps' menus also say ("New Messages in 3 Conversations"). Linux's is Unity's
    launcher count, which Ubuntu's dock, Dash to Dock and KDE Plasma's task manager show; GNOME's own dash shows none.
 4. Both open the main window at the conversation it showed when the app quit: Linux keeps the token in the settings
    file (`vox_core::settings::Settings::open_conversation`) and opens it once the server's list has it (with the

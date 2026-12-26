@@ -154,6 +154,15 @@ impl World {
         if line.starts_with("PUT ") && line.contains(chat) && self.refuses {
             return (403, serde_json::json!({}));
         }
+        // Marked read, here up to the newest (the request's body is not read).
+        if let Some(token) = line.strip_prefix("POST ").and_then(|path| path.strip_prefix(chat)?.strip_suffix("/read")) {
+            let token = token.to_string();
+            if let Some(conversation) = self.conversations.get_mut(&token) {
+                conversation["lastReadMessage"] = conversation["lastMessage"]["id"].clone();
+                conversation["unreadMessages"] = 0.into();
+                return (200, conversation.clone());
+            }
+        }
         // A pin hidden for the account.
         if let Some((token, message)) = line.strip_prefix("DELETE ").and_then(|path| path.strip_prefix(chat)?.strip_suffix("/pin/self")?.split_once('/')) {
             let (token, message) = (token.to_string(), message.parse::<i64>().unwrap_or(0));
@@ -683,6 +692,31 @@ async fn an_archive_offline_shows_at_once_and_goes_when_the_server_answers() {
     assert_eq!(replay.writes(), ["POST /ocs/v2.php/apps/spreed/api/v4/room/a/archive"; 2], "sent again once the server answered");
     assert_eq!(replay.world.lock().unwrap().conversations["a"]["isArchived"], true);
     assert!(replay.driver.conversation("a").unwrap().is_archived);
+    replay.driver.sign_out();
+}
+
+/// The account's summary is the list as it shows: a conversation read here leaves the count at once (the server out
+/// of reach, even), one muted on another device at the next list.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_summary_counts_the_list_as_it_shows() {
+    let replay = Replay::new(&["a", "b", "c"]).await;
+    replay.run(&Step::List).await;
+    let counted = || replay.driver.summary(false).unread_conversations;
+    assert_eq!(counted(), 3, "each has a message on every-message notifications");
+    replay.world.lock().unwrap().unreachable = true;
+    let up_to = replay.world.lock().unwrap().conversations["a"]["lastMessage"]["id"].as_i64().unwrap();
+    let read = Action::MarkRead { conversation: replay.key("a"), up_to };
+    let driver = replay.driver.clone();
+    let _outcome = tokio::spawn(async move { driver.act_and_wait(Origin::Person(crate::store::Gesture::Seen), read).await });
+    replay.quiet().await;
+    assert_eq!(counted(), 2, "read here: gone from the count at once");
+    replay.world.lock().unwrap().unreachable = false;
+    replay.world.lock().unwrap().conversations.get_mut("b").unwrap()["notificationLevel"] = 3.into();
+    replay.run(&Step::List).await;
+    let summary = replay.driver.summary(false);
+    assert_eq!((summary.unread_conversations, summary.first_unread.as_deref()), (1, Some("c")), "b muted elsewhere");
+    assert_eq!(summary.badge, crate::store::summary::Badge::Unread);
+    assert_eq!(replay.driver.summary(true).badge, crate::store::summary::Badge::Ringing);
     replay.driver.sign_out();
 }
 

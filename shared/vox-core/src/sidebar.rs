@@ -278,8 +278,8 @@ mod tests {
         ]);
         let main = rooms.get("main").unwrap();
         assert_eq!(row_unread(&rooms, main), RowUnread { messages: 3, mentioned: true }, "the mention's room and the room on every message, not the chatter");
-        let background = crate::background::background(&rooms, false, false);
-        assert_eq!(background.unread_conversations, 2, "the main conversation, and the room without one");
+        let summary = crate::store::summary::summary(&rooms, false, false);
+        assert_eq!(summary.unread_conversations, 2, "the main conversation, and the room without one");
         assert_eq!(row_token(&rooms, rooms.get("mentioned").unwrap()), "main");
         assert_eq!(row_token(&rooms, rooms.get("orphan").unwrap()), "orphan", "a room whose main conversation is not in the list is its own row");
         let read = list(vec![conversation("main", "Workshop", 5, false, false, 4), room("mentioned", "main", 0, false, 0)]);

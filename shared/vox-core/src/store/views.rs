@@ -59,6 +59,7 @@ pub struct ListRows<R> {
     pub conversations: Vec<R>,
     /// While the filter narrows the list, its rows alone; empty for All Conversations and while searching.
     pub shown: Vec<R>,
+    /// The Archived filter's badge (`sidebar::Sections::archived_badge`), zero while Archived shows.
     pub archived_badge: usize,
     pub archived_attention: bool,
 }
@@ -104,8 +105,9 @@ pub fn rows(list: &ConversationList, view: &ListView, shown_before: &[String]) -
         favorites: make(sections.favorites),
         conversations: make(sections.conversations),
         shown: make(sections.shown),
-        archived_badge: sections.archived_badge,
-        archived_attention: sections.archived_attention,
+        // The badge leads to Archived: none while it shows.
+        archived_badge: if view.show == Show::Archived { 0 } else { sections.archived_badge },
+        archived_attention: view.show != Show::Archived && sections.archived_attention,
     }
 }
 

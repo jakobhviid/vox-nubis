@@ -433,8 +433,8 @@ struct UnarchiveNote: View {
 /// sections, as Notes' and Finder's view menus hold what shows and its order: Show (All Conversations, Unread, Mentions,
 /// Favorites, Archived where the server archives), each with its symbol, the one shown ticked, the same as View's
 /// items; then Sort By, View's Sort Conversations By. Filled while it shows less than all; Archived's attention badge
-/// (`archivedBadge`, in the accent while something there needs the person) rides on it, as the archive's sign wherever
-/// the list is.
+/// (`archivedBadge`, in the accent while something there needs the person; the core gives none while Archived shows)
+/// rides on it, as the archive's sign wherever the list is.
 struct SidebarFilter: View {
     @Bindable var list: ConversationList
 
@@ -467,7 +467,7 @@ struct SidebarFilter: View {
         }
         .menuIndicator(.hidden)
         .overlay(alignment: .topTrailing) {
-            if sections.archivedBadge > 0 && list.show != .archived {
+            if sections.archivedBadge > 0 {
                 Badge(text: capsuleText(count: sections.archivedBadge, mentioned: false), accent: sections.archivedAttention)
                     .offset(x: 6, y: -1)
                     .allowsHitTesting(false)
@@ -481,7 +481,7 @@ struct SidebarFilter: View {
     /// What VoiceOver calls the filter, with Archived's badge.
     private func filterLabel(_ sections: ListSections) -> String {
         let badge = Int(sections.archivedBadge)
-        guard badge > 0 && list.show != .archived else {
+        guard badge > 0 else {
             return tr("Filter", comment: "The sidebar's filter button: what the list shows; its tooltip and name for VoiceOver.")
         }
         return sections.archivedAttention

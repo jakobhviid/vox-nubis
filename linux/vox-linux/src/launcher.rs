@@ -3,7 +3,7 @@
 //! on the app's icon in the dock or the task manager. Stock GNOME's dash shows no count. It is D-Bus alone, from the
 //! app's own process: a broadcast signal, `Update`, naming the launcher entry and carrying the count, and the same
 //! answer to `Query`. A broadcast signal needs no permission in a Flatpak, whose launcher entry has the same id. The
-//! count is the core's (`vox_core::background`), the one the top bar icon's menu says.
+//! count is the store's (`vox_core::store::summary`), the one the top bar icon's menu says.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

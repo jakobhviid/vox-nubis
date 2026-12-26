@@ -1172,6 +1172,19 @@ user, as the analysis did.
     opens and as it changes), so the call's chat follows without its list row; the conversation pane draws it, the
     list row's before the conversation is open. `ConversationPane` still takes the row's `here` for that moment, so
     the call window's code is unchanged.
+  - *The account's summary* is `store::summary::AccountSummary` (the count of conversations whose messages alert,
+    the newest of them, the menu bar item's badge), read by `AccountDriver::summary` from the list as it shows, so
+    a conversation read here leaves the Dock's and the top bar's count at once; `vox_core::background` keeps only the
+    menus' words. The Mac's `Account.background()` and Linux's `tray_view` read it, and neither app counts. The ring is
+    still each app's ringer, passed in (Linux's is its sound's), until rings are the store's (stage 4b). "The
+    setting" the count follows is each conversation's notification level (Talk's, on every device), as the Mac's
+    design has the Dock badge with no setting of its own. It is read again where the apps read the background before
+    (each list, a ring, the call's stage), not fed: the menus are drawn as they open.
+  - *The Archived filter's badge stays the list view's* (`ListRows::archived_badge`), not the summary's: it follows
+    that view's filter and Count Every Unread, and two views (the Mac's windows) may differ. The rule that none shows
+    while Archived shows moved into the view (`views::rows`), out of both apps. The two apps' words for it still
+    differ: Linux says "unread" when Count Every Unread is on, the Mac "need attention" when anything there needs the
+    person, which is wrong while it counts every unread one (ROADMAP.md, "Left open by stage 4a").
 
 ### Stage 4b: rings, notifications and the call manager
 

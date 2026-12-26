@@ -1,9 +1,10 @@
 //! Running in the background on the Mac (ROADMAP.md, M3, step 10; docs/mac-design.md, "Running in the background"):
-//! what the menu bar item and the Dock icon's badge show, and the menu's words. What counts is the core's
-//! (`vox_core::background`, the count Linux's top bar icon marks), and so are the call rows' words: the ring's from the
-//! core's announcement, the call's line from `background::call_line`; Swift draws it as it comes.
+//! what the menu bar item and the Dock icon's badge show, and the menu's words. What counts is the store's
+//! (`vox_core::store::summary`, the count Linux's top bar icon marks), and so are the call rows' words: the ring's from
+//! the core's announcement, the call's line from `background::call_line`; Swift draws it as it comes.
 
-use vox_core::background::{self as core_background, Badge};
+use vox_core::background as core_background;
+use vox_core::store::summary::{AccountSummary, Badge};
 
 use crate::account::Account;
 
@@ -73,8 +74,8 @@ pub fn background_call_line(name: String, seconds: Option<u64>) -> String {
     core_background::call_line(&name, seconds.map(vox_core::mini_call::length).as_deref())
 }
 
-impl From<core_background::Background> for BackgroundView {
-    fn from(view: core_background::Background) -> Self {
+impl From<AccountSummary> for BackgroundView {
+    fn from(view: AccountSummary) -> Self {
         let count = view.unread_conversations;
         Self {
             unread_conversations: u32::try_from(count).unwrap_or(u32::MAX),
@@ -92,8 +93,9 @@ impl From<core_background::Background> for BackgroundView {
 #[uniffi::export]
 impl Account {
     /// What the menu bar item and the Dock icon show now, read again with each `ListUpdated`, each ring's start and
-    /// end and each change of this client's call: the call ringing here (the core's ringer, the first in the list if
-    /// several ring) and the call this client is in or joining (`CallControls`), with the badge for the most pressing.
+    /// end and each change of this client's call: the store's summary (`AccountDriver::summary`), the call ringing
+    /// here (the core's ringer, the first in the list if several ring) and the call this client is in or joining
+    /// (`CallControls`).
     pub fn background(&self) -> BackgroundView {
         let list = self.driver.list();
         let ringing_tokens = self.driver.ringing();
@@ -112,7 +114,7 @@ impl Account {
             .driver
             .calls(|controls| controls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string()))
             .and_then(|token| list.get(&token).map(|conversation| BackgroundCall { name: conversation.display_name.clone(), token }));
-        let mut view = BackgroundView::from(core_background::background(&list, ringing.is_some(), call.is_some()));
+        let mut view = BackgroundView::from(self.driver.summary(ringing.is_some()));
         view.ringing = ringing;
         view.call = call;
         view
@@ -125,11 +127,11 @@ mod tests {
 
     #[test]
     fn the_view_carries_the_count_and_the_words() {
-        let view = BackgroundView::from(core_background::Background { unread_conversations: 2, first_unread: Some("t".into()), badge: Badge::Unread });
+        let view = BackgroundView::from(AccountSummary { unread_conversations: 2, first_unread: Some("t".into()), badge: Badge::Unread });
         assert_eq!((view.unread_conversations, view.first_unread.as_deref(), view.badge), (2, Some("t"), MenuBarBadge::Unread));
         assert_eq!(view.new_messages_title, "New Messages in 2 Conversations");
         assert_eq!((view.open_title.as_str(), view.quit_title.as_str()), ("Open Vox Nubis", "Quit Vox Nubis"));
-        let none = BackgroundView::from(core_background::Background { unread_conversations: 0, first_unread: None, badge: Badge::None });
+        let none = BackgroundView::from(AccountSummary { unread_conversations: 0, first_unread: None, badge: Badge::None });
         assert_eq!((none.new_messages_title.as_str(), none.badge), ("", MenuBarBadge::None));
         assert_eq!((none.ringing, none.call), (None, None));
     }

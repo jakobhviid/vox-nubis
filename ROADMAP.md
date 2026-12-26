@@ -135,6 +135,13 @@ s list poll stays with Client Push too.
   - *The Mac's thread pane takes the timeline off its foot:* opening or closing it leaves the main timeline scrolled
     up with its jump button, so a reply seen in the pane, when it is the conversation's newest message, moves the
     marker (and clears the row) only once the timeline is back at its foot. Seen in the lab on the Mac.
+- **Left open by stage 4a** (`docs/store.md`, 11, stage 4a's "As built"):
+  - *Offline (D5):* the row shows a change waiting for the server as if made (no waiting look); the person's edits,
+    deletions and reactions are the conversation's commands, not intents, and do not wait; nothing waits across a
+    restart, and an intent made during a start without the server fails as signed out.
+  - *The Mac's VoiceOver name for the filter's Archived badge* says "need attention" when anything there needs the
+    person, also while Count Every Unread counts every unread one; Linux's says "unread" then. Word it from the
+    setting, as Linux does.
 - **The rest of the plan, below, is the agreed scope the design follows.**
 
 Why: many of the bugs fixed in the
