@@ -12,7 +12,7 @@ use talk_api::chat::SendMessage;
 use talk_api::conversations::{ConversationType, NewConversation};
 use talk_api::participants::ParticipantSource;
 use talk_api::{Client, Credentials};
-use vox_core::notifications::Inbox;
+use vox_core::store::notifications::Inbox;
 use vox_core::updates::{Fetch, Source, Updates};
 
 fn env(key: &str) -> String {

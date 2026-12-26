@@ -9,7 +9,7 @@ use talk_api::notifications::NotificationsPage;
 use talk_api::participants::ParticipantSource;
 use talk_api::polls::NewPoll;
 use talk_api::Client;
-use vox_core::notifications::Inbox;
+use vox_core::store::notifications::Inbox;
 use vox_core::pins::Pins;
 use vox_core::session::SendOutcome;
 use vox_core::threads::ThreadList;

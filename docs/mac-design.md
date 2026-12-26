@@ -1169,7 +1169,7 @@ conversation, a sensitive conversation's without its text.
 - **Withdrawn** with `removeDeliveredNotifications` when read here or elsewhere, as on Linux.
 - **A missed call** is a notification of its own ("Missed call from Bob Smith", "At 14:05") with Call Back.
 
-**What the build does** (`Notifier`, `NotificationContent`; the core's `vox_core::notifications`, `ringing` and
+**What the build does** (`Notifier`, `NotificationContent`; the core's `vox_core::notifications`, `store::calls` and
 `replying` through the bridge's `AccountEvent::Notify`, `Withdraw`, `Ringing` and `RingEnded`):
 - **Without the Communication Notifications entitlement** (a Dev build), `usernoted` turns the content type back to
   default: no sender picture, but the banner still has the sender as its title and a group's name under it, and the

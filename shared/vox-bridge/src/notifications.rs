@@ -12,7 +12,7 @@ use std::sync::{Arc, Weak};
 use vox_core::calls::Announcement;
 use vox_core::notifications::{self as core_notifications, Posting};
 use vox_core::replying::{self, Replied};
-use vox_core::ringing::Missed;
+use vox_core::store::calls::Missed;
 use talk_api::conversations::Conversation as TalkConversation;
 
 use crate::account::{Account, AccountEvent};
@@ -108,7 +108,7 @@ impl RingingCall {
     }
 }
 
-/// A call nobody answered here (`vox_core::ringing::Missed`): its notification's title, and what its body says once
+/// A call nobody answered here (`vox_core::store::calls::Missed`): its notification's title, and what its body says once
 /// the Mac's clock writes when it rang ([`missed_call_body`]).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MissedCall {

@@ -20,7 +20,7 @@ use vox_core::driver::{AccountDriver, AccountEvent, Acted};
 use vox_core::store::{Action as StoreAction, ConversationKey, Gesture, Origin};
 use vox_core::failure::{self, Action};
 use vox_core::product;
-use vox_core::ringing::RingEnd;
+use vox_core::store::calls::RingEnd;
 use vox_core::talk_api::conversations::{Conversation, ConversationType};
 use vox_core::talk_api::{Client, Credentials};
 use vox_linux::store::Store;
@@ -3447,7 +3447,7 @@ enum MissedCall {
 /// A call that rang here and was answered by no one: its notification becomes a missed call, saying who called and
 /// when it rang ("Missed call from Bob", "At 14:05"). Not urgent: it does not stay on screen. One that rang out has
 /// Join while its call goes on.
-fn missed_call(app: &gtk::Application, token: &str, missed: &vox_core::ringing::Missed, how: MissedCall) {
+fn missed_call(app: &gtk::Application, token: &str, missed: &vox_core::store::calls::Missed, how: MissedCall) {
     crate::ring_notification::withdraw(app, token);
     let notification = gio::Notification::new(&missed.announcement.missed_title());
     notification.set_body(Some(&missed.announcement.missed_body(&util::clock(missed.rang_at))));

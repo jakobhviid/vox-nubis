@@ -16,6 +16,8 @@
 //! - [`open`]: the open conversation as its views draw it (stage 4a): the conversation, what may be done there, its
 //!   pin, its participants.
 //! - [`participants`]: the participants of the conversations open in a view, fetched while one wants them.
+//! - [`notifications`]: the account's notifications, which alert, which are withdrawn and which a read settles.
+//! - [`calls`]: each conversation's ring for its current call, from noticed to over, and the missed calls.
 //! - [`summary`]: the account's summary (stage 4a): the Dock's and the top bar's count, the menu bar item's badge.
 //! - [`views`]: the list's view (the filter, the order, the search, the selected row), its rows and their diffs.
 //! - [`feed`]: a view delivered as a wake, then a take of what changed.
@@ -25,11 +27,13 @@
 //! timeline or a notification never causes a write: only intents do (ARCHITECTURE.md, "The store").
 
 pub mod account_list;
+pub mod calls;
 pub mod clock;
 pub mod disk;
 pub mod feed;
 pub mod intents;
 pub mod keys;
+pub mod notifications;
 pub mod open;
 pub mod participants;
 pub mod pending;

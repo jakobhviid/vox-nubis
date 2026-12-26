@@ -373,7 +373,7 @@ pub struct ListChanges {
     pub removed: Vec<String>,
     /// Conversations whose read marker the server moved further than the list had it (read or written in on another
     /// device), with the new marker: the notifications it settles are fetched again
-    /// ([`crate::notifications::Inbox::settled_by_read`]).
+    /// ([`crate::store::notifications::Inbox::settled_by_read`]).
     pub read_further: Vec<(String, i64)>,
 }
 

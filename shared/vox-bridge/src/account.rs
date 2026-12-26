@@ -25,7 +25,7 @@ use vox_core::driver::{AccountDriver, AccountEvent as CoreEvent, AccountPlatform
 use vox_core::files::{AccountFiles, Paths};
 use vox_core::notifications::Alerting;
 use vox_core::product;
-use vox_core::ringing::RingEnd;
+use vox_core::store::calls::RingEnd;
 use vox_core::sounds::SoundChoice;
 
 use crate::{cancellable, runtime, BridgeError, Cancel, PLATFORM};

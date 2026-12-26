@@ -1,163 +1,18 @@
-//! The account's notifications as the apps use them: which to alert (a banner, a sound), which to withdraw, and
-//! which to dismiss once a conversation is read. Pure: the app fetches (`Client::notifications`) and feeds the
-//! answers in.
+//! The words of the account's notifications and what the person chose about alerts: what an alert says, what is
+//! posted and whether a sound plays, the actions' words. Which notifications alert, which are withdrawn and which a
+//! read settles is the store's ([`crate::store::notifications`]).
 //!
 //! **Rules.**
-//! - The first list after start alerts nothing: what was there before the app ran shows in the list, not as a burst
-//!   of banners.
-//! - After that, a notification alerts once: when its id is new, the server says it should (`shouldNotify`), and it
-//!   is not about the conversation the person is looking at.
-//! - Only Talk's own notifications alert, and not a call's: a call rings from the conversation list, its notification
-//!   coming and going with the ring (ARCHITECTURE.md, "Calls"). Other apps' notifications are theirs to show.
-//! - The same thing never alerts twice: two notifications about one Talk message (a mention and a reply, say) alert
-//!   as one, by what they point at. Reactions are each their own: two people reacting to one message are two alerts.
 //! - A reaction is worded as one ("Ben reacted with 👍 to “See you at 5”"): Talk's notification about it carries the
 //!   account's own text as its message, which read as a message would put the account's words in the reactor's mouth.
-//! - A notification gone from the server (dismissed on another device, or read there) is withdrawn from the desktop.
-//!   The server lists only its newest [`PAGE_LIMIT`]: when a list is full, those older than its oldest have fallen off
-//!   it, not gone, and stay (so a burst of messages does not withdraw an unread mention). One that comes back from
-//!   below when the list shrinks is older than what has been seen, and does not alert (ids only grow).
-//! - When the person reads a conversation, its notifications are dismissed on the server too
-//!   ([`Inbox::for_conversation`]), as history and waiting never mark them read (ARCHITECTURE.md, "Chat").
 
 use crate::conversations::ConversationList;
 use crate::i18n::tr;
 use crate::sounds::SoundChoice;
-use std::collections::{BTreeMap, HashSet};
+use crate::store::notifications::Inbox;
 use talk_api::conversations::ConversationType;
-use talk_api::notifications::{Notification, NotificationKind, NotificationsPage};
+use talk_api::notifications::{Notification, NotificationKind};
 use talk_api::user_status::StatusType;
-
-/// How many notifications the server lists at most, newest first (the notifications app's own limit).
-pub const PAGE_LIMIT: usize = 25;
-
-#[derive(Clone, Debug, Default)]
-pub struct Inbox {
-    known: BTreeMap<i64, Notification>,
-    etag: Option<String>,
-    loaded: bool,
-    /// What has alerted, by what it points at, so the same thing does not alert twice.
-    alerted: HashSet<String>,
-    /// The newest id seen: only one above it is new to the server, not one come back from below a full list.
-    newest: i64,
-}
-
-/// What a list changed.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct InboxChanges {
-    /// To alert, oldest first.
-    pub alert: Vec<i64>,
-    /// To take off the desktop: gone from the server.
-    pub withdraw: Vec<i64>,
-    /// New in the list, alerting or not.
-    pub added: Vec<i64>,
-}
-
-impl Inbox {
-    /// The ETag to send with the next fetch.
-    pub fn etag(&self) -> Option<&str> {
-        self.etag.as_deref()
-    }
-
-    /// Applies a fetched list. `looking_at` is the conversation the person has open and in view, by token.
-    pub fn apply(&mut self, page: NotificationsPage, looking_at: Option<&str>) -> InboxChanges {
-        self.apply_looking(page, looking_at.as_slice())
-    }
-
-    /// [`Inbox::apply`] with every conversation the person looks at: the one open in a window in use, and the one
-    /// shown beside a call (`AccountDriver::set_beside`).
-    pub fn apply_looking(&mut self, page: NotificationsPage, looking_at: &[&str]) -> InboxChanges {
-        let NotificationsPage::Changed { notifications, etag } = page else { return InboxChanges::default() };
-        let mut changes = InboxChanges::default();
-        let first = !self.loaded;
-        self.loaded = true;
-        self.etag = etag;
-        let mut fresh: BTreeMap<i64, Notification> = notifications.into_iter().map(|notification| (notification.notification_id, notification)).collect();
-        let oldest = (fresh.len() >= PAGE_LIMIT).then(|| fresh.keys().next().copied()).flatten();
-        let off_page = |id: i64| oldest.is_some_and(|oldest| id < oldest);
-        let newest = self.newest;
-        self.newest = fresh.keys().next_back().copied().unwrap_or_default().max(newest);
-        changes.withdraw = self.known.keys().filter(|id| !fresh.contains_key(id) && !off_page(**id)).copied().collect();
-        for (id, notification) in &fresh {
-            if self.known.contains_key(id) {
-                continue;
-            }
-            changes.added.push(*id);
-            let key = target_key(notification);
-            let seen = !self.alerted.insert(key);
-            let about_open = notification.talk_target().is_some_and(|target| looking_at.contains(&target.token.as_str()));
-            if !first && !seen && *id > newest && notification.should_notify && !about_open && alerts_here(notification) {
-                changes.alert.push(*id);
-            }
-        }
-        let kept: Vec<(i64, Notification)> = std::mem::take(&mut self.known).into_iter().filter(|(id, _)| off_page(*id)).collect();
-        fresh.extend(kept);
-        self.known = fresh;
-        changes
-    }
-
-    /// Newest first.
-    pub fn list(&self) -> Vec<&Notification> {
-        self.known.values().rev().collect()
-    }
-
-    pub fn get(&self, id: i64) -> Option<&Notification> {
-        self.known.get(&id)
-    }
-
-    /// A conversation's notifications, to dismiss when it has been read.
-    pub fn for_conversation(&self, token: &str) -> Vec<i64> {
-        self.known
-            .values()
-            .filter(|notification| notification.talk_target().is_some_and(|target| target.token == token))
-            .map(|notification| notification.notification_id)
-            .collect()
-    }
-
-    /// A conversation's notifications that reading it up to `marker` settles, to dismiss: those about a message at
-    /// or before the marker, and those about the conversation itself (an invitation). Not a call's, which goes with
-    /// its ring, nor one about a message still unread.
-    pub fn read_up_to(&self, token: &str, marker: i64) -> Vec<i64> {
-        self.known
-            .values()
-            .filter(|notification| notification.object_type != "call")
-            .filter(|notification| notification.talk_target().is_some_and(|target| target.token == token && target.message_id.is_none_or(|message| message <= marker)))
-            .map(|notification| notification.notification_id)
-            .collect()
-    }
-
-    /// The notifications that read markers moved elsewhere settle (`read_further`: conversations by token, with their
-    /// new marker, [`crate::conversations::ListChanges::read_further`]): those about a message at or before the marker,
-    /// which the server drops from the list the next time it is read, though no Client Push event says so. Not a
-    /// reaction's, which the list keeps (Talk processes it, with a Client Push event, when the conversation is opened
-    /// or read to its newest message), nor a call's or an invitation's. Where there are
-    /// any, the list is fetched again at once, so they leave the desktop within seconds.
-    pub fn settled_by_read(&self, read_further: &[(String, i64)]) -> Vec<i64> {
-        if read_further.is_empty() {
-            return Vec::new();
-        }
-        self.known
-            .values()
-            .filter(|notification| matches!(notification.kind(), NotificationKind::Message | NotificationKind::Mention))
-            .filter(|notification| {
-                notification.talk_target().is_some_and(|target| {
-                    read_further.iter().any(|(token, marker)| target.token == *token && target.message_id.is_some_and(|message| message <= *marker))
-                })
-            })
-            .map(|notification| notification.notification_id)
-            .collect()
-    }
-
-    /// Forgets one dismissed here, so the next list does not withdraw it again.
-    pub fn dismissed(&mut self, id: i64) {
-        self.known.remove(&id);
-    }
-}
-
-/// Whether a notification alerts here: Talk's, other than a call's.
-fn alerts_here(notification: &Notification) -> bool {
-    notification.app == "spreed" && notification.kind() != NotificationKind::Call
-}
 
 /// What a notification says on the desktop.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -411,156 +266,14 @@ pub fn reply_not_sent(name: &str, reason: Option<&str>) -> Alert {
     Alert { title, body: Some(body) }
 }
 
-/// What a notification points at: for Talk the conversation and message, otherwise the app's object. A reaction is
-/// its own, by its id: it points at the account's message, which each reaction to it points at too.
-fn target_key(notification: &Notification) -> String {
-    if notification.kind() == NotificationKind::Reaction {
-        return format!("spreed/reaction/{}", notification.notification_id);
-    }
-    match notification.talk_target() {
-        Some(talk_api::notifications::TalkTarget { token, message_id: Some(message_id) }) => format!("spreed/{token}/{message_id}"),
-        _ => format!("{}/{}/{}/{}", notification.app, notification.object_type, notification.object_id, notification.notification_id),
-    }
-}
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn notification(id: i64, object_type: &str, object_id: &str, should_notify: bool) -> Notification {
-        serde_json::from_value(serde_json::json!({
-            "notification_id": id, "app": "spreed", "user": "bob", "datetime": "2026-12-17T23:20:48+00:00",
-            "object_type": object_type, "object_id": object_id, "shouldNotify": should_notify
-        }))
-        .unwrap()
-    }
+    use talk_api::notifications::NotificationsPage;
 
     fn page(notifications: Vec<Notification>) -> NotificationsPage {
         NotificationsPage::Changed { notifications, etag: Some("e".into()) }
-    }
-
-    #[test]
-    fn the_first_list_alerts_nothing_and_later_ones_alert_once() {
-        let mut inbox = Inbox::default();
-        let first = inbox.apply(page(vec![notification(1, "chat", "a/10", true)]), None);
-        assert!(first.alert.is_empty() && first.added == vec![1]);
-        assert_eq!(inbox.etag(), Some("e"));
-        let second = inbox.apply(page(vec![notification(1, "chat", "a/10", true), notification(2, "chat", "a/11", true)]), None);
-        assert_eq!(second.alert, vec![2]);
-        assert!(inbox.apply(NotificationsPage::Unchanged, None) == InboxChanges::default());
-    }
-
-    #[test]
-    fn a_full_list_keeps_those_that_fell_off_it() {
-        let mut inbox = Inbox::default();
-        inbox.apply(page(vec![notification(1, "chat", "a/10", true), notification(2, "chat", "b/20", true)]), None);
-        let burst: Vec<Notification> = (0..PAGE_LIMIT as i64).map(|n| notification(10 + n, "chat", &format!("c/{}", 100 + n), true)).collect();
-        let changes = inbox.apply(page(burst.clone()), None);
-        assert!(changes.withdraw.is_empty());
-        assert_eq!(changes.alert.len(), PAGE_LIMIT);
-        assert_eq!(inbox.for_conversation("a"), vec![1]);
-        // Read elsewhere: the list drops below the limit without them, and then they go.
-        let changes = inbox.apply(page(burst[..3].to_vec()), None);
-        assert_eq!(changes.withdraw.first(), Some(&1));
-        assert!(changes.withdraw.contains(&2) && changes.alert.is_empty());
-        assert!(inbox.get(1).is_none());
-        // One that was below the full list all along comes back without alerting.
-        let mut back = burst[..3].to_vec();
-        back.push(notification(5, "chat", "d/30", true));
-        let changes = inbox.apply(page(back), None);
-        assert_eq!((changes.added, changes.alert), (vec![5], vec![]));
-    }
-
-    #[test]
-    fn older_ones_brought_up_from_below_a_full_list_do_not_alert() {
-        // A conversation with 60 messages that notify fills the list: the server shows the newest of them, under a
-        // one-to-one's. Reading the one-to-one here dismisses its notification, and the next list shows the next
-        // older message's from below; so does one dismissed on another device while the app was away. Both are old,
-        // so neither alerts.
-        let mut inbox = Inbox::default();
-        let long = |n: i64| notification(100 + n, "chat", &format!("long/{}", 1000 + n), true);
-        let mut first: Vec<Notification> = (36..=59).map(long).collect();
-        first.push(notification(200, "chat", "bob/2000", true));
-        assert!(inbox.apply(page(first), None).alert.is_empty(), "the first list alerts nothing");
-        assert_eq!(inbox.read_up_to("bob", 2000), vec![200]);
-        inbox.dismissed(200);
-        let changes = inbox.apply(page((35..=59).map(long).collect()), None);
-        assert_eq!((changes.added, changes.alert), (vec![135], vec![]), "read here: the 35th comes up from below");
-        let changes = inbox.apply(page((34..=58).map(long).collect()), None);
-        assert_eq!((changes.withdraw, changes.added, changes.alert), (vec![159], vec![134], vec![]), "dismissed elsewhere: the 34th comes up");
-        let mut shown: Vec<Notification> = (35..=58).map(long).collect();
-        shown.push(notification(201, "chat", "bob/2001", true));
-        assert_eq!(inbox.apply(page(shown), None).alert, vec![201], "a new one still alerts");
-    }
-
-    #[test]
-    fn duplicates_quiet_ones_and_the_open_conversation_do_not_alert() {
-        let mut inbox = Inbox::default();
-        inbox.apply(page(vec![]), None);
-        let changes = inbox.apply(
-            page(vec![
-                notification(3, "chat", "a/12", true),
-                notification(4, "chat", "a/12", true),
-                notification(5, "chat", "b/1", false),
-                notification(6, "chat", "open/7", true),
-                notification(7, "room", "c", true),
-            ]),
-            Some("open"),
-        );
-        assert_eq!(changes.alert, vec![3, 7]);
-        assert_eq!(inbox.for_conversation("a"), vec![3, 4]);
-    }
-
-    #[test]
-    fn the_conversation_beside_a_call_does_not_alert_either() {
-        let mut inbox = Inbox::default();
-        inbox.apply(page(vec![]), None);
-        let changes = inbox.apply_looking(page(vec![notification(3, "chat", "open/1", true), notification(4, "chat", "call/2", true), notification(5, "chat", "b/3", true)]), &["open", "call"]);
-        assert_eq!(changes.alert, vec![5], "the open one and the one in the call window's chat are looked at");
-    }
-
-    #[test]
-    fn reading_settles_what_was_read() {
-        let mut inbox = Inbox::default();
-        inbox.apply(
-            page(vec![notification(1, "chat", "a/10", true), notification(2, "chat", "a/12", true), notification(3, "room", "a", true), notification(4, "call", "a", true), notification(5, "chat", "b/9", true)]),
-            None,
-        );
-        assert_eq!(inbox.read_up_to("a", 11), vec![1, 3]);
-        assert_eq!(inbox.read_up_to("a", 12), vec![1, 2, 3]);
-        inbox.dismissed(1);
-        assert_eq!(inbox.read_up_to("a", 12), vec![2, 3]);
-    }
-
-    #[test]
-    fn a_read_marker_moved_elsewhere_names_its_notifications() {
-        let mut inbox = Inbox::default();
-        inbox.apply(
-            page(vec![
-                notification(1, "chat", "a/10", true),
-                notification(2, "chat", "a/12", true),
-                notification(3, "room", "a", true),
-                notification(4, "call", "a", true),
-                notification(5, "chat", "b/9", true),
-                reaction(6, "Ben", "👍"),
-            ]),
-            None,
-        );
-        assert_eq!(inbox.settled_by_read(&[("a".into(), 11)]), vec![1], "at or before the marker");
-        assert_eq!(inbox.settled_by_read(&[("a".into(), 12), ("b".into(), 9)]), vec![1, 2, 5]);
-        assert!(inbox.settled_by_read(&[("abc".into(), 700)]).is_empty(), "the list keeps a reaction's: Talk processes it, announced, on opening or reading to the newest message");
-        assert!(inbox.settled_by_read(&[]).is_empty());
-    }
-
-    #[test]
-    fn calls_and_other_apps_do_not_alert() {
-        let mut inbox = Inbox::default();
-        inbox.apply(page(vec![]), None);
-        let mut files = notification(9, "remote_share", "4", true);
-        files.app = "files_sharing".into();
-        let changes = inbox.apply(page(vec![notification(8, "call", "a", true), files, notification(10, "chat", "a/13", true)]), None);
-        assert_eq!(changes.alert, vec![10]);
-        assert_eq!(changes.added, vec![8, 9, 10]);
     }
 
     fn chat(sender: &str) -> Notification {
@@ -628,24 +341,6 @@ mod tests {
         assert_eq!(posted.sender.as_ref().map(|sender| sender.name.as_str()), Some("Ben"), "the reactor, for their picture");
         assert_eq!(posted.said.as_deref(), Some("Reacted with 👍 to “See you at 5”"), "under Ben's name, never the account's text alone");
         assert_eq!(posted.alert.body.as_deref(), Some("Reacted with 👍 to “See you at 5”"), "under the one-to-one conversation's name, Ben's");
-    }
-
-    #[test]
-    fn a_second_reaction_to_one_message_alerts() {
-        let mut inbox = Inbox::default();
-        inbox.apply(page(vec![]), None);
-        assert_eq!(inbox.apply(page(vec![reaction(5, "Ben", "👍")]), None).alert, vec![5]);
-        assert_eq!(inbox.apply(page(vec![reaction(5, "Ben", "👍"), reaction(6, "Cy", "🎉")]), None).alert, vec![6], "each reaction is its own");
-    }
-
-    #[test]
-    fn what_goes_from_the_server_is_withdrawn() {
-        let mut inbox = Inbox::default();
-        inbox.apply(page(vec![notification(1, "chat", "a/10", true), notification(2, "chat", "a/11", true)]), None);
-        let changes = inbox.apply(page(vec![notification(2, "chat", "a/11", true)]), None);
-        assert_eq!(changes.withdraw, vec![1]);
-        inbox.dismissed(2);
-        assert!(inbox.list().is_empty());
     }
 
     #[test]

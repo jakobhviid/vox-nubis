@@ -234,8 +234,8 @@ trusted fingerprint per host. What is accepted, and why, is SECURITY.md's "Certi
 Everything the account does while it runs, apart from how it looks, is the core's `driver::AccountDriver`, so the
 GNOME app and the Mac app run the same logic rather than two copies that drift: connecting and connecting again, the
 conversation list with its refreshes on Client Push's events and timers (`updates`), the notifications to post,
-withdraw and dismiss once read (`notifications`), the calls that ring and when a ring becomes a missed call
-(`ringing`), the status heartbeat (`presence`), this client's call and its leaves the server has not confirmed
+withdraw and dismiss once read (`store::notifications`), the calls that ring and when a ring becomes a missed call
+(`store::calls`, on `ringing`'s gate), the status heartbeat (`presence`), this client's call and its leaves the server has not confirmed
 (`calls`), and the changes made here that a list asked for before them must not undo, with every conversation's
 read state and the open timeline's newest message (`store::account_list`, `store::read`, "The store"). Each rule lives in one of those pure modules, with its tests; the
 driver only runs them.
@@ -996,7 +996,7 @@ and Client Push announces that. A read marker moved there short of the newest dr
 notifications at or before it from the server's list the next time it is read, with no Client Push event, so they
 would stay on the desktop until the next timed fetch, 15 minutes on. The conversation list does show the marker
 (`ListChanges::read_further`), so a list whose marker moved further fetches the notifications at once where it
-settles one this device holds (`Inbox::settled_by_read`, a pure rule, which moves into 3.0.0's store unchanged).
+settles one this device holds (`store::notifications::Inbox::settled_by_read`, a pure rule of the store's).
 
 **Settings answer the conversation.** Every conversation setting answers the conversation as it is after the change,
 so an app replaces what it holds rather than fetching again. Talk's reasons for a refusal are the error's message

@@ -8,7 +8,7 @@
 //! platform gives it, and tells the platform what changed through [`AccountPlatform::event`], from the runtime's
 //! threads: the platform takes each event to its own thread and renders from the driver's state
 //! ([`AccountDriver::list`], [`AccountDriver::session`]). The rules are the pure parts': [`crate::store::account_list`],
-//! [`crate::connection`], [`crate::updates`], [`crate::notifications`], [`crate::ringing`], [`crate::presence`] and
+//! [`crate::connection`], [`crate::updates`], [`crate::notifications`], [`crate::store::calls`], [`crate::presence`] and
 //! [`crate::calls`].
 //!
 //! **What stays the platform's** (ARCHITECTURE.md, "Native first on the Mac"): how a notification, a ring, a banner
@@ -29,9 +29,10 @@ use crate::store::{AccountKey, Action, Clock, ConversationKey, Intent, IntentId,
 use crate::calls::{CallControls, Generation, LeaveFailure};
 use crate::connection::{Banner, Connection};
 use crate::conversations::ConversationList;
-use crate::notifications::{posting, Alerting, Inbox, Posting};
+use crate::notifications::{posting, Alerting, Posting};
+use crate::store::notifications::Inbox;
 use crate::presence::Heartbeat;
-use crate::ringing::{Missed, RingChange, RingEnd, Ringer};
+use crate::store::calls::{Missed, RingChange, RingEnd, Rings};
 use crate::sounds::RING_CHECK_SECONDS;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -215,7 +216,7 @@ struct State {
     inbox: Inbox,
     fetching_notifications: bool,
     notifications_again: bool,
-    ringer: Ringer,
+    rings: Rings,
     calls: CallControls,
     /// The call sessions of leaves the server has not confirmed, by generation, to tell it again.
     leaves: HashMap<Generation, Client>,
@@ -386,7 +387,7 @@ impl AccountDriver {
             inbox: Inbox::default(),
             fetching_notifications: false,
             notifications_again: false,
-            ringer: Ringer::default(),
+            rings: Rings::default(),
             calls: CallControls::default(),
             leaves: HashMap::new(),
             connection: Connection::default(),
@@ -962,7 +963,7 @@ impl AccountDriver {
             // The rings, read off the list: each new call is checked before it rings (`ringing`, "The gate").
             let calling = state.calls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string());
             let own_user = state.session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default();
-            let ring_changes = state.ringer.list(list.all(), &own_user, calling.as_deref(), crate::now_seconds());
+            let ring_changes = state.rings.list(list.all(), &own_user, calling.as_deref(), crate::now_seconds());
             let mut checks = Vec::new();
             for change in ring_changes {
                 events.push(match change {
@@ -1075,7 +1076,7 @@ impl AccountDriver {
                     conversation.participant_flags = listed.participant_flags;
                 }
                 let calling = state.calls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string());
-                let change = state.ringer.checked(&conversation, &own_user, answer, account_acted, calling.as_deref(), Instant::now());
+                let change = state.rings.checked(&conversation, &own_user, answer, account_acted, calling.as_deref(), Instant::now());
                 change.map(|change| (change, alerting.rings(state.own_status, conversation.is_important)))
             };
             let Some((RingChange::Ring { conversation }, audible)) = ring else { return };
@@ -2145,10 +2146,10 @@ impl AccountDriver {
                 tokio::time::sleep(Duration::from_secs(RING_CHECK_SECONDS)).await;
                 let client = {
                     let mut state = driver.state();
-                    if !driver.current(signin) || !state.ringer.is_ringing(&token) {
+                    if !driver.current(signin) || !state.rings.is_ringing(&token) {
                         return;
                     }
-                    if let Some(change) = state.ringer.rang_out(&token, Instant::now()) {
+                    if let Some(change) = state.rings.rang_out(&token, Instant::now()) {
                         drop(state);
                         driver.tell_ring(change);
                         return;
@@ -2175,7 +2176,7 @@ impl AccountDriver {
             loop {
                 let client = {
                     let state = driver.state();
-                    if !driver.current(signin) || !state.ringer.is_ringing(&token) {
+                    if !driver.current(signin) || !state.rings.is_ringing(&token) {
                         return;
                     }
                     ring_client(&state)
@@ -2205,7 +2206,7 @@ impl AccountDriver {
         if answer == talk_api::ringing::Ringing::Stop && !self.stop_is_the_accounts(client, token).await {
             return false;
         }
-        let change = self.state().ringer.server_said(token, answer);
+        let change = self.state().rings.server_said(token, answer);
         let Some(change) = change else { return false };
         self.tell_ring(change);
         self.refresh();
@@ -2236,23 +2237,23 @@ impl AccountDriver {
 
     /// The call in `token` was answered, declined or dismissed here: it stops ringing. Whether it rang.
     pub fn stop_ringing(&self, token: &str) -> bool {
-        self.state().ringer.stop(token)
+        self.state().rings.stop(token)
     }
 
     /// The missed call of a call that rang out is done with (joined here, or opened from its notification): its
     /// end posts nothing.
     pub fn forget_missed(&self, token: &str) {
-        self.state().ringer.forget_missed(token);
+        self.state().rings.forget_missed(token);
     }
 
     /// Whether the call in `token` rang out here unanswered and goes on: its missed call's Join still joins it.
     pub fn missed_goes_on(&self, token: &str) -> bool {
-        self.state().ringer.missed_goes_on(token)
+        self.state().rings.missed_goes_on(token)
     }
 
     /// The conversations whose calls ring.
     pub fn ringing(&self) -> Vec<String> {
-        self.state().ringer.ringing()
+        self.state().rings.ringing()
     }
 
     // This client's call.

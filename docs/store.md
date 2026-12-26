@@ -1270,6 +1270,14 @@ user, as the analysis did.
 - **Lab, both apps:** the analysis's L1 to L10 (L8, ring again, newly passing); Linux and the Mac signed in as one
   user (a call rings both, answered on one, gone from the other).
 - **Risk:** medium; calls are PRINCIPLES.md, 4's. **Back out:** revert.
+- **As built** (what the design left open, decided as its reasoning points):
+  - *The notifications and the rings are store modules:* the account's `Inbox` is `store::notifications`, as it was
+    with its rules, and the words of what it posts stay in `vox_core::notifications`. The rings are `store::calls`'s
+    `Rings`, one state per conversation for its current call (`RingState`: checking, withheld, ringing, stopped here,
+    elsewhere, rang out, done), so a ring leaves ringing once by whichever path comes first; the gate and the chat's
+    rules stay pure helpers in `vox_core::ringing`, which the store calls. Keyed by the conversation's token within
+    the account, not by `RingKey`: one ring per conversation at a time, a new call starting it again, which is what
+    the call start in the key was for.
 
 ### Stage 5: targeted refresh on every event
 
