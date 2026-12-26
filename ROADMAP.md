@@ -382,6 +382,8 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
   KWin offers it, so it floats without Always on Top.
 - (Linux) **In a Flatpak a camera plugged in during a call** shows in the camera menu only the next time the camera
   turns on (the cameras are listed then).
+- (Linux) **Compact View alone in a call:** with no one else in the call, one's own tile covers the expand button;
+  once a peer joins the layout is right (seen in the voice round's lab, 2026-12-26).
 - (Linux) **With Run in Background off,** closing the main window during a call leaves the open conversation's own
   session in the call until the app quits.
 - (Linux) **The Flatpak sends no H.264:** its runtime decodes it but has no encoder the probe takes (no OpenH264).
