@@ -33,6 +33,9 @@ struct MainWindow: View {
                 goTo.run(row, typed: list.filter, filter: list.messageFilter)
             }
                 .focusSection()
+                // The minimum as the sidebar's own too: the split view alone opened it at 144 points and let it stay
+                // there, room for one favourite's tile a row (`FavoritesGrid`).
+                .frame(minWidth: 220)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 290, max: 400)
                 .toolbar(removing: .sidebarToggle)
                 .toolbar {

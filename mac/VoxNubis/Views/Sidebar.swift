@@ -249,7 +249,8 @@ struct Sidebar: View {
 
 /// The favourites as Messages shows its pinned conversations: a grid three across of round pictures filling the
 /// sidebar's width (56 points in the narrowest sidebar, to 80 in the widest, in steps of 8 so a picture is drawn again
-/// only at a few sizes), each name truncated under its picture, a one-to-one's presence dot with its mark at the
+/// only at a few sizes; a sidebar too narrow for three tiles of 56 has two, then one, at 56, so tiles never overlap),
+/// each name truncated under its picture, a one-to-one's presence dot with its mark at the
 /// picture's lower trailing edge, the unread mark at its upper leading edge (`UnreadOnPicture`), and a green handset at
 /// its upper trailing edge while a call is on, the three growing with the picture. The open one sits on a rounded
 /// rectangle behind picture and name, as Messages marks a chosen pin and as the list's rows show theirs: the accent with
@@ -286,16 +287,30 @@ struct FavoritesGrid: View {
     /// The chosen tile's rounded rectangle's corners, as Messages' pinned selection has them.
     static let selectionRadius: CGFloat = 10
 
-    /// A third of the width less the tile's inset, in steps, within the range.
+    /// Three across, as Messages' pins; fewer where three tiles of the smallest picture do not fit.
+    static let mostColumns = 3
+
+    /// How many tiles of the smallest picture fit across the width, one at least, three at most.
+    static func columns(width: CGFloat) -> Int {
+        let tile = pictureRange.lowerBound + tileInset * 2
+        let fitting = ((width - horizontalPadding * 2 + columnSpacing) / (tile + columnSpacing)).rounded(.down)
+        return min(max(Int(fitting), 1), mostColumns)
+    }
+
+    /// A third of the width less the tile's inset, in steps, within the range; the smallest with fewer than three
+    /// across, so a narrower sidebar never has larger pictures.
     static func pictureSize(width: CGFloat) -> CGFloat {
-        let column = (width - horizontalPadding * 2 - columnSpacing * 2) / 3 - tileInset * 2
+        guard columns(width: width) == mostColumns else { return pictureRange.lowerBound }
+        let across = CGFloat(mostColumns)
+        let column = (width - horizontalPadding * 2 - columnSpacing * (across - 1)) / across - tileInset * 2
         let stepped = (column / pictureStep).rounded(.down) * pictureStep
         return min(max(stepped, pictureRange.lowerBound), pictureRange.upperBound)
     }
 
     var body: some View {
         let size = Self.pictureSize(width: width)
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Self.columnSpacing), count: 3), spacing: 10) {
+        let across = Self.columns(width: width)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Self.columnSpacing), count: across), spacing: 10) {
             ForEach(favorites, id: \.token) { row in
                 tile(row, size: size)
             }

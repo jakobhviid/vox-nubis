@@ -352,7 +352,8 @@ The rows behind each are marked **gap** in the tables below.
    core's `sidebar::row_unread`; the bridge's rows take it, so the Mac has it too (unchecked on the Mac). While a
    room is open, Linux selects its main conversation's row (`sidebar::row_token`); the Mac's selection then is not
    checked.
-11. The Mac shows the favourites as Messages shows its pinned conversations: a grid three across of round pictures
+11. The Mac shows the favourites as Messages shows its pinned conversations: a grid three across (fewer, never
+   overlapping, in a sidebar too narrow for three) of round pictures
    with names, a one-to-one's presence dot with its mark at the lower right and the unread capsule at the upper right
    as an app's badge, no section headers above them or the other conversations; Archived is
    the filter's (note 15). Linux keeps titled sections, as GNOME's sidebars do, and with Show Favorites as a Grid

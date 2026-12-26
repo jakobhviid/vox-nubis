@@ -218,7 +218,10 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
 - **Favorites as a grid** at the top, with no header, as Messages on macOS 27 shows its pinned conversations (`ref-02`):
   three across, each a round picture with the name under it in 11 points. The pictures fill the sidebar's width as
   Messages' pinned ones do: a third of it less the tile's inset, 56 points in the narrowest sidebar to 80 in the
-  widest, in steps of 8 (so a picture is drawn again at a few sizes only), the marks on them growing with them. The
+  widest, in steps of 8 (so a picture is drawn again at a few sizes only), the marks on them growing with them. A
+  sidebar too narrow for three tiles of 56 with their inset has two, then one, at 56, so tiles never overlap: at its
+  narrowest (220 points, the split view's minimum, which the sidebar keeps as its own) it has two, and three from
+  about 250. The
   open one sits on a rounded rectangle (10 points, continuous corners) behind picture and name, as Messages marks a
   chosen pin and as Linux's tile is drawn: the accent, its name white and semibold and its unread mark white, while
   the list has the keyboard focus in the window in front; the system's unemphasized selection, the name in the
