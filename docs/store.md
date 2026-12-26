@@ -1497,6 +1497,10 @@ user, as the analysis did.
   - *The bridge's thread calls are the store's:* `Conversation::want_threads`, `threads`, `want_thread`,
     `unwant_thread`, `older_thread` and `thread_page`, `Account::rename_thread` and `set_thread_level`, with no
     fetch of its own. Starting a thread and replying in one are sends.
+  - *A conversation fetched alone runs the rings' list rules* (`Rings::fetched_alone`, left open by stage 5): a call's
+    start in it is checked before it rings, and its end stops the ring and tells a missed call, without waiting for
+    the next list. Nothing before the first list, which rings nothing. Test:
+    `a_conversation_fetched_alone_runs_the_lists_rules`.
   - *Left:* see ROADMAP.md, "Left open by the threads stage".
 
 After the store, in ROADMAP.md's order: MCP's Read and Act on the intents (section 10), then more than one account

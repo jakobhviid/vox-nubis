@@ -176,9 +176,6 @@ s list poll stays with Client Push too.
     list, which does not carry them; they leave at the next full list (5 minutes), or one by one where something
     marks them again. Fetching each of them alone past the budget, or a full list for a burst of notifications gone,
     is open if it shows in use.
-  - *A conversation fetched alone does not run the rings' list rules* (`Rings::list`): a call's start or end in it
-    shows on the row at once and reaches the rings at the next list (30 s) or through the ring's own checks (the call
-    notification, `notification-state` every 2 s, the ring's chat).
 - **Left open by the threads stage** (`docs/store.md`, 11, the threads stage's "As built"):
   - *Not at a start without the server:* the store reads the kept list without it
     (`a_start_without_the_server_shows_the_threads_as_last_kept`), but neither app opens a conversation before the

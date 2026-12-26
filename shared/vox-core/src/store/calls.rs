@@ -182,6 +182,16 @@ impl Rings {
         changes
     }
 
+    /// A conversation fetched alone (the planner's, `store::refresh`): the list's rules for it alone, so a call's start
+    /// is checked before it rings and its end stops the ring and tells a missed call at once, not at the next list.
+    /// Nothing before the first list, which rings nothing and says which calls are known.
+    pub fn fetched_alone(&mut self, conversation: &Conversation, own_user: &str, calling: Option<&str>, rang_at: i64) -> Vec<RingChange> {
+        if self.known.is_empty() {
+            return Vec::new();
+        }
+        self.list(std::iter::once(conversation), own_user, calling, rang_at)
+    }
+
     /// A new call notification came for `conversation` (as the list has it), for the call that started at `call`
     /// (seconds since the epoch): it rings once checked ([`RingChange::Check`]), also for a call already known and
     /// rung, which is Talk's ring again. Nothing while it rings or is checked already, or where this client is in it
@@ -772,6 +782,25 @@ mod tests {
         assert_eq!(rings(&changes), ["b"]);
         assert!(listed(&mut ringer, &[conversation("a", true), conversation("b", true)], None, now, 0).is_empty(), "announced once");
         assert_eq!(ringer.ringing(), ["b"]);
+    }
+
+    #[test]
+    fn a_conversation_fetched_alone_runs_the_lists_rules() {
+        let mut ringer = Rings::default();
+        let now = Instant::now();
+        assert!(ringer.fetched_alone(&conversation("a", true), "me", None, 0).is_empty(), "nothing before the first list");
+        assert!(ringer.ringing().is_empty());
+        listed(&mut ringer, &[conversation("a", false), conversation("b", false)], None, now, 0);
+        // A call started, seen in a fetch of the conversation alone: checked, then it rings.
+        let changes = ringer.fetched_alone(&conversation("a", true), "me", None, 10);
+        assert_eq!(checks(&changes), ["a"]);
+        let RingChange::Check { conversation: checked } = &changes[0] else { unreachable!() };
+        assert_eq!(rings(&ringer.checked(checked, "me", None, false, None, now).into_iter().collect::<Vec<_>>()), ["a"]);
+        // Its end, fetched alone: the ring stops at once, and the others are left as they are.
+        let changes = ringer.fetched_alone(&conversation("a", false), "me", None, 20);
+        assert!(matches!(&changes[..], [RingChange::Over { token, .. }, RingChange::Stopped { .. }] if token == "a"), "{changes:?}");
+        assert!(ringer.ringing().is_empty());
+        assert!(listed(&mut ringer, &[conversation("a", false), conversation("b", false)], None, now, 30).is_empty(), "the next list agrees");
     }
 
     #[test]

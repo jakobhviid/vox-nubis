@@ -2108,15 +2108,38 @@ impl AccountDriver {
             // Not answered: the next list brings it.
             Err(_) => None,
         };
-        let (changed, again, rises) = {
+        let (changed, again, rises, checks, told) = {
             let mut state = self.state();
+            let state = &mut *state;
             let changed = answer.map(|answer| (answer.is_none(), state.list.fetched_alone(&key.token, sent, answer)));
             let rises = state.list.take_rises();
-            (changed, planned && state.refresh.back(key, Instant::now()), rises)
+            // The rings' list rules for it alone: a call's start checked before it rings, its end stopping the ring.
+            let (mut checks, mut told) = (Vec::new(), None);
+            if let Some(conversation) = state.list.get(&key.token).cloned() {
+                let calling = self.calling();
+                let own_user = state.session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default();
+                let mut others = Vec::new();
+                for change in state.rings.fetched_alone(&conversation, &own_user, calling.as_deref(), crate::now_seconds()) {
+                    match change {
+                        RingChange::Check { conversation } => checks.push(conversation),
+                        other => others.push(other),
+                    }
+                }
+                if !others.is_empty() {
+                    told = calls_changed(state, others);
+                }
+            }
+            (changed, planned && state.refresh.back(key, Instant::now()), rises, checks, told)
         };
         if let Some((gone, true)) = changed {
             let removed = if gone { vec![key.token.clone()] } else { Vec::new() };
             self.tell(vec![AccountEvent::ListUpdated { removed, call_over: None }]);
+        }
+        if let Some(event) = told {
+            self.tell(vec![event]);
+        }
+        for conversation in checks {
+            self.check_ring(conversation);
         }
         if !rises.is_empty() {
             self.settle_read(&rises);

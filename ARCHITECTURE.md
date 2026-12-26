@@ -274,8 +274,10 @@ driver only runs them.
   elsewhere, without waiting on the chat or the next check; Client Push announces that. A ring is the conversation's,
   for one call at a time: the list seeing an earlier call end does not stop a ring whose call started later
   (`store::calls`, a few seconds apart by the server's clock). Where the notifications app is missing, or its list
-  cannot be read, calls ring from the list as before, through the gate. A call notification for a conversation not
-  in the list is fetched alone first (`GET /room/{token}`, 3 s at most).
+  cannot be read, calls ring from the list, through the gate. A call notification for a conversation not
+  in the list is fetched alone first (`GET /room/{token}`, 3 s at most). A conversation the planner fetches alone
+  runs the list's rules for it alone (`Rings::fetched_alone`): a call's start is checked before it rings, and its
+  end stops the ring and tells a missed call without waiting for the next list.
 - **A session left in a call does not answer the next one.** An app killed in a call leaves its session there, and
   when that call ends without it, Talk keeps the session flagged in a call for minutes, so `notification-state`
   says stop (404) for the next call at once. Before a stop ends a ring as answered elsewhere, the driver reads the
