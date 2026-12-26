@@ -1458,7 +1458,7 @@ user, as the analysis did.
   written and read, so the list shows from the cache at a start without the server; renaming a thread and its
   notification level as intents with tickets, shown at once; both apps reading it (Linux's Threads list and thread
   page in the details panel, the Mac's Threads popover, its thread pane and the toolbar's Threads count). A reply in a
-  thread stays a send, the conversation driver's.
+  thread is a `Send` of the messages lane (section 3.6).
 - **Files:** `store/threads.rs`, `store/intents.rs`, `driver.rs`, `driver/threads.rs`, `files.rs`, `conversation.rs`;
   the bridge's `threads.rs`; Linux's `threads_panel.rs`; the Mac's `ThreadPane.swift`.
 - **Tests:** `the_list_shows_from_the_cache_until_the_server_answers`;
@@ -1496,7 +1496,7 @@ user, as the analysis did.
     empty), so a title the core refuses never becomes an intent.
   - *The bridge's thread calls are the store's:* `Conversation::want_threads`, `threads`, `want_thread`,
     `unwant_thread`, `older_thread` and `thread_page`, `Account::rename_thread` and `set_thread_level`, with no
-    fetch of its own. Starting a thread and replying in one are sends.
+    fetch of its own. A reply is a `Send` intent; starting a thread is a direct write (ROADMAP.md, "Left open by sends as intents").
   - *A conversation fetched alone runs the rings' list rules* (`Rings::fetched_alone`, left open by stage 5): a call's
     start in it is checked before it rings, and its end stops the ring and tells a missed call, without waiting for
     the next list. Nothing before the first list, which rings nothing. Test:

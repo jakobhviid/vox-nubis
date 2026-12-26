@@ -170,14 +170,14 @@ s list poll stays with Client Push too.
 - **Left open by the threads stage** (`docs/store.md`, 11, the threads stage's "As built"):
   - *Not at a start without the server:* the store reads the kept list without it
     (`a_start_without_the_server_shows_the_threads_as_last_kept`), but neither app opens a conversation before the
-    first connection (below, "A conversation picked before the first connection"), so the Threads list shows from the
+    first connection (above, "A conversation picked before the first connection"), so the Threads list shows from the
     cache only once connected, or with the server cut after it.
   - *A thread's pages are not kept on disk:* without the server a pane shows what the conversation's cached runs hold
     of the thread; the newest replies of a thread whose messages were never in the timeline are not there.
   - *Followed threads* (Talk's `threads/followed`, across conversations) are not in the store; they go with "A
     Threads view across conversations" (below, "Threads").
-  - *A reply in a thread is a send,* the conversation driver's: the pane fetches the thread's newest page again
-    after the answer, rather than taking the reply from the store's outcome. It moves with sends as intents.
+  - *A reply in a thread is a `Send` of the messages lane:* the page fetches the thread's newest page again once the
+    server has it, rather than taking the message from the lane's answer (and shows no pending reply, above).
   - *The Mac's account foot before the first connection* is empty (no name, the initials' placeholder), as Linux's
     was: `AccountModel.details` comes with the connection. Linux shows the kept account's name and the picture kept
     from the last run (`AccountFiles::own_picture`); the Mac could read the same through the bridge.

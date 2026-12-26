@@ -416,7 +416,7 @@ of the core's rules; the account's driver runs it.
   are intents (`RenameThread`, `SetThreadLevel`), shown at once as pending fields and ended by the thread the server
   answers; a refusal shows the server's value again. The level waits offline (D5); a rename fails at once. Views
   draw `AccountDriver::threads` and `thread_page` and hear `ConversationEvent::Threads`. A reply in a thread is a
-  send, the conversation driver's.
+  `Send` of the messages lane, and the page takes it with the thread's newest page once the server has it.
 - **Targeted refresh** (`store::refresh`, docs/store.md, 4): a conversation is marked stale, and the planner fetches
   it alone (`GET /room/{token}`), one fetch per conversation at a time and another after it if marked again
   meanwhile; a 404 takes it out of the list, a 401 signs out, and the fetch never moves the list's cursor. Marks
