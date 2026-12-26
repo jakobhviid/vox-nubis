@@ -481,7 +481,8 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 ### Vox Nubis for AI agents (MCP), both apps, after 2.0.0
 
 Decided by the maintainer (2026-12-25): Vox Nubis gets MCP. The server, the `--mcp` bridge, the AI Agents page with its
-activity list, the Interface group, Read and Add and Remove per client are built on both apps
+activity list, the Interface group, Read, Act (its own switch, off by default, each message confirmed) and Add and
+Remove per client are built on both apps
 (ARCHITECTURE.md, "Vox Nubis for AI agents"; SPEC.md, the same). Left:
 - **Read, what is left of it:**
   - *On the store:* Read asks Talk's API each time. Once the store keeps runs and threads (docs/store.md, stages 2
@@ -491,13 +492,15 @@ activity list, the Interface group, Read and Add and Remove per client are built
     once real agents use them.
   - *Two log lines in `driver.rs`* still go to the standard error with `eprintln!` (kept out of the store's stage 1,
     which works in that file): to the `log` facade once it is merged.
-- **Act** (its own switch, off): send (into a thread too), react, mark read, set status. Each send confirmed in the
-  app ("Claude Code wants to send to Design review: ... Send / Cancel"), as clients' own confirmation (elicitation)
-  varies. An agent that reads other people's messages and can send is a path for prompt injection to leak a chat.
-  `set_setting` (Verso's) comes with it, behind the same switch, never for the AI Agents page's own settings or the
-  account's; `get_settings` reads only.
-- **The page's switch for Act:** not shown until it does something (HIG on both); the page grows it then, under Allow.
-  Read has none: it comes with the main switch.
+- **Act, what is left of it** (built on both apps, ARCHITECTURE.md, "Vox Nubis for AI agents", Act):
+  - *The activity list on disk:* each act is in this run's list and the app's log; a list kept across runs waits for
+    the store's stage 2 (docs/store.md, 10).
+  - *An agent's Mark Read leaves the desktop notifications:* the intent's answer (`Acted::withdraw`) names them, as
+    for the person's own Mark Read, but `mcp::act` drops it: the apps' tools should take them off the desktop.
+  - *The limits are a first choice* (3 sends a minute and 20 an hour, 20 other acts a minute; 50 s to answer a
+    confirmation): to adjust once real agents use them.
+  - *`set_setting`'s allowed list* (`mcp::act::SETTABLE`) grows only with settings whose apply path both apps have;
+    everything else is refused by default.
 - **Add and Remove per client, later:** Zed, Windsurf and LM Studio; VS Code's other profiles, VS Code Insiders and
   VSCodium; Codex's `CODEX_HOME` (a desktop app does not see a shell's environment). Install links (Cursor's, VS
   Code's `vscode:mcp/install`) or a Claude Desktop `.mcpb`, if the Flatpak's commands and file chooser turn out to be
@@ -513,7 +516,7 @@ activity list, the Interface group, Read and Add and Remove per client are built
   - **The activity list fills with one-call agents** where a client starts a bridge for each call (the lab's
     `mcp.py` without `+`); real agents keep one. If a client turns out to do that, the page could fold an agent's
     runs under one name.
-- **Size:** Act with confirmation moderate; meetings large, after the rest.
+- **Size:** meetings large, after the rest.
 
 ## To check
 
