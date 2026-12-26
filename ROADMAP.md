@@ -24,12 +24,16 @@ unread. What is left of a step is below under its area.
 
 2.1.0 is out as stable. Of 3.0's seven rounds, 1 to 4 are merged (round 4's Focus filter on the Mac is not built;
 "Left open by the accounts UI round" has it and the rest), and so is everything the Mac adds up to the share
-extension's pictures. Next is round 5. Left from these:
+extension's pictures. Round 5 (the confirmation kinds, one status for all with In a Call on Every Account, Talk's
+settings one for all, Go To, Spotlight and the MCP tools with every account) is on the branch `round-5`, through the
+gate, the Mac's checks and the lab rows, waiting for review. Left from these:
+- **Round 5 left:** the Mac's Go To message mode, server people and Conversations with (D43); the Focus filter and
+  the federated pairs, not started; the rest under "Left open by the accounts UI round".
 - (Mac) **The share sheet with two accounts:** the pictures beside the list per account (merged by hand when the
   share's pictures were rebased on round 4) are not tried in the lab: two accounts signed in, both accounts'
   pictures in the sheet, light and dark, and removing one account removes its folder.
-- (Lab) `lab/slot.sh start` does not link `lab/mac-vm/.env.local` into the slot, so the pool cannot reach test VM 2
-  from it (`link_env`).
+- (Lab) `lab/slot.sh start` linked `lab/mac-vm/.env.local` into slot a on 2026-12-26 (`link_env` links it where the
+  main checkout has the file); if a slot cannot reach test VM 2, look at whether the main checkout's file is there.
 - (Lab) A release build (`ci/release.sh build`) needs 15 GB free in `target/release-tmp`; the host's disk was full on
   2026-12-26 (cargo's incremental folders in the slots and `target/release-cache` were cleared, 46 GB).
 - (Lab) Erebus `docs/traps.md`: record that a guest restart shows STOPPED and fails `wait_for`, once the file's
@@ -233,6 +237,14 @@ s list poll stays with Client Push too.
   - *One account's still:* the account menu's picture (D25); Linux's Conversations with someone (Go To's action) asks
     the first account's groups; the MCP confirmation's heading names no account ("Claude Code wants to send to Design
     review", without "as Work").
+  - *Two default labels alike:* hosts with a long common start and no distinctive part (the lab's
+    `ind-vox-nc-1` and `ind-vox-nc-release-1`) shorten to look alike ("ind-vox-nc-1", "ind-vox-nc-…"; D20); the
+    person can rename them, but the default could cut where they differ.
+  - *In a Call on Every Account after a crash:* the earlier statuses are kept in memory (D34), so a crash or a kill
+    during a call leaves the other accounts busy with "In a call" until the person changes it; quitting puts them back
+    within its few seconds.
+  - *Untried in the lab:* Spotlight's items of a second account (no Spotlight search was run on the test VM), and
+    Trusted Certificates per account (the lab has no HTTPS).
   - *A certificate refused on another account* (its server, Client Push or the HPB on another host) is asked about,
     and trusted, on the first account's session (Linux's `certificates::refused`); Preferences lists and removes
     each account's own.
