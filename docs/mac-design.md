@@ -1171,14 +1171,14 @@ conversation, a sensitive conversation's without its text.
 - **A missed call** is a notification of its own ("Missed call from Bob Smith", "At 14:05") with Call Back.
 
 **What the build does** (`Notifier`, `NotificationContent`; the core's `vox_core::notifications`, `store::calls` and
-`replying` through the bridge's `AccountEvent::Notify`, `Withdraw` and `Calls`, whose changes `Account::take_calls` gives):
+`store` through the bridge's `AccountEvent::Notify`, `Withdraw` and `Calls`, whose changes `Account::take_calls` gives):
 - **Without the Communication Notifications entitlement** (a Dev build), `usernoted` turns the content type back to
   default: no sender picture, but the banner still has the sender as its title and a group's name under it, and the
   body is what was said, without "Bob: " (the core's `said`).
 - **Time-sensitive without its entitlement** is reduced to active (`usernoted`: "missing authorization").
-- **Reply** sends through the open conversation's outbox, or the core's (`vox_core::replying`) with no window; it marks
-  the conversation read. A reply that cannot go is kept in the conversation's outbox and says so in a notification
-  of its own; it goes when the conversation is opened.
+- **Reply** is the store's message intent (`Action::Send`), through the one outbox, shown at once where the
+  conversation is open; sent, it marks the conversation read. A reply that cannot go is kept in the outbox and says
+  so in a notification of its own; it goes by itself once the server answers.
 - **Call Back** opens the conversation and begins the call with its sheet. **A ring** is a time-sensitive
   notification until the panel exists, with the core's buttons: Answer and Decline for a one-to-one call, Join and
   Dismiss for a group's; Answer and Join go straight into the call. Ring in a Panel is stored and not read yet. Under

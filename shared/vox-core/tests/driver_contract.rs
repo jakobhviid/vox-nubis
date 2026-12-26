@@ -128,7 +128,10 @@ async fn sending_does_not_take_the_server_away() {
     let folder = std::env::temp_dir().join(format!("vox-driver-contract-{}", vox_core::now_seconds()));
     let files = vox_core::files::AccountFiles::new(vox_core::files::Paths::under(&folder));
     let opening = vox_core::conversation::Opening { local_previews: false, shown: true };
-    let conversation = vox_core::conversation::ConversationDriver::open(tokio::runtime::Handle::current(), Arc::new(Quiet), Arc::new(vox_core::session::PathReferences), files, &session, &token, opening);
+    // Sends go through the account's store, as in the apps.
+    let open = vox_core::conversation::OpenConversations::default();
+    driver.watch_views(open.clone());
+    let conversation = open.open(tokio::runtime::Handle::current(), Arc::new(Quiet), Arc::new(vox_core::session::PathReferences), files, &session, &token, opening);
     let started = tokio::time::Instant::now();
     let mut banners = Vec::new();
     for round in 0..12u64 {

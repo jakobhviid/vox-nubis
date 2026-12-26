@@ -1,6 +1,7 @@
 //! The open conversation while it shows (ARCHITECTURE.md, "The conversation's driver"): its [`ChatSession`] run one
-//! command at a time, waiting for new messages, the outbox sent in order with a file's upload beside the other
-//! commands, the person's changes kept against pages that crossed them, link previews, the cache of its runs of
+//! command at a time, waiting for new messages, the outbox and the person's changes to messages as the account's
+//! store has them (its messages lane, `driver::messages`: this driver hands them over and draws what it is told), the
+//! server's answers kept against pages that crossed them, link previews, the cache of its runs of
 //! messages, and the chat's signaling session for typing and for the session's state (looking or not). Every
 //! platform's timeline runs on it, so they behave alike.
 //!
@@ -24,11 +25,12 @@ use crate::drafts::Draft;
 use crate::driver::Session;
 use crate::failure::{Action, Failure, Kind};
 use crate::files::AccountFiles;
-use crate::i18n::{fill, tr};
+use crate::i18n::tr;
 use crate::links::PreviewState;
 use crate::rows::{items_of, Item};
-use crate::session::{ChatSession, FileReferences, SendOutcome};
-use crate::timeline::{Gap, GapEdge, Outgoing, OutgoingContent, OutgoingState, Timeline};
+use crate::session::{ChatSession, FileReferences};
+use crate::store::{Gesture, MessageChange, NewMessage};
+use crate::timeline::{Gap, GapEdge, Outgoing, OutgoingContent, Timeline};
 use crate::typing::Typing;
 use crate::updates::ChatWait;
 use crate::views::{ViewId, Views};
@@ -44,7 +46,8 @@ use tokio::runtime::Handle;
 const PAGE: u32 = 60;
 /// How many messages each side of one gone to are loaded ([`Command::Reveal`]).
 const AROUND: u32 = 30;
-/// How often the outbox is tried again while it holds anything.
+/// How often the cache is written at most while the timeline changes, and a conversation opened without the server
+/// asks for its messages again.
 const FLUSH_EVERY: Duration = Duration::from_secs(10);
 
 /// What the person asks of the open conversation.
@@ -104,7 +107,8 @@ pub enum ConversationEvent {
     Typing(String),
     /// A message's link preview, after [`Command::Preview`]: `None` when it has none.
     Preview { id: i64, state: Option<PreviewState> },
-    /// Something the person asked for failed: the words to show ([`crate::failure`]).
+    /// Something the person asked for failed: the words to show ([`crate::failure`]). The store's messages lane says its
+    /// failures so too, to every view of the conversation.
     Problem(String),
     /// A problem told before, a failure of the connection, is over: the server answers again. The app takes its
     /// words away where they still show.
@@ -138,18 +142,48 @@ pub enum ConversationEvent {
 }
 
 /// What the conversation's driver tells the account's store (docs/store.md, stage 4a), so no platform passes it on:
-/// each timeline before the views draw it, the read marker writing set, and that the conversation is stale. The
+/// each timeline before the views draw it, that the conversation is stale, and the person's messages and changes to
+/// messages, which the store sends (its messages lane, `driver::messages`). The
 /// account's driver gives it ([`OpenConversations`], `AccountDriver::watch_views`).
 pub trait ConversationStore: Send + Sync + 'static {
     /// The timeline changed: the store takes what it needs of it (its read state, the row's newest message, the
     /// pins, what marks the conversation stale), before any view lays it out.
     fn held(&self, token: &str, snapshot: &Snapshot);
-    /// Writing in the conversation read it up to `marker`: the server took it.
-    fn read_by_writing(&self, token: &str, marker: i64);
     /// The server refused something for what the person may do here, the chat says the conversation is gone, or the
     /// server answers again after a failure of the connection: the store fetches the conversation alone, and every
     /// view follows it ([`ConversationEvent::Changed`]).
     fn stale(&self, token: &str);
+    /// A message the person wrote here, into the conversation's outbox, the store's messages lane: shown at once and
+    /// sent in its turn. Whether the store took it.
+    fn send(&self, _token: &str, _gesture: Gesture, _message: NewMessage) -> bool {
+        false
+    }
+    /// An edit, a deletion or a reaction, into the same lane.
+    fn change(&self, _token: &str, _change: MessageChange) {}
+    /// Retry on a failed message.
+    fn retry(&self, _token: &str, _reference_id: &str) {}
+    /// Discard on a message waiting or failed.
+    fn discard(&self, _token: &str, _reference_id: &str) {}
+    /// Edit on a message waiting or failed: out of the outbox, if it has not left.
+    fn take_back(&self, _token: &str, _reference_id: &str) -> Option<Outgoing> {
+        None
+    }
+    /// The conversation's outbox and its changes to messages the server has not answered, as the store has them.
+    fn pending(&self, _token: &str) -> (Vec<Outgoing>, Vec<MessageChange>) {
+        Default::default()
+    }
+    /// Where the outbox's files are read from: the platform's references, as a conversation opens.
+    fn read_files_with(&self, _files: Arc<dyn FileReferences>) {}
+}
+
+/// What the store's messages lane hands the open timeline with its outbox: the server's answers to put in, so a sent
+/// message replaces its pending entry in one step (`OpenConversations::from_store`).
+#[derive(Clone, Debug)]
+pub enum StoreAnswer {
+    /// A message as the server has it: a send's answer, an echo found, an edit's or a deletion's answer.
+    Message(Box<talk_api::chat::Message>),
+    /// A message's reactions as the server's answer to reacting gives them: each emoji's count, and one's own.
+    Reactions { message: i64, reactions: std::collections::BTreeMap<String, u32>, own: Vec<String> },
 }
 
 /// A file made ready to queue ([`ConversationPlatform::prepare_file`]).
@@ -176,8 +210,6 @@ pub trait ConversationPlatform: Send + Sync + 'static {
         files.release(source);
         PreparedFile { source: source.to_string(), name: name.to_string(), size }
     }
-    /// A queued file was posted: what the platform made for it (a smaller copy) may go.
-    fn file_sent(&self, _source: &str) {}
 }
 
 /// What the driver is told as it opens.
@@ -228,16 +260,11 @@ enum Work {
     Typing { session: String, typing: bool },
     /// One's own typing started: the typing deadline is looked at again.
     TypingChanged,
-    /// The view closed: the task ends, once a file on its way is sent.
+    /// The store's messages lane changed: the outbox and the changes to messages to draw, and the server's answers to
+    /// put into the timeline.
+    Store { outbox: Vec<Outgoing>, changes: Vec<MessageChange>, answers: Vec<StoreAnswer> },
+    /// The view closed: the task ends.
     Close,
-}
-
-/// A file on its way, which runs beside the other commands so a reaction or an edit does not wait for it: its outbox
-/// entry's reference, the file's own reference, and the upload.
-struct Uploading {
-    reference_id: String,
-    source: String,
-    upload: std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), talk_api::files::AttachFailure>> + Send>>,
 }
 
 struct Inner {
@@ -576,6 +603,10 @@ impl OpenConversations {
         // Opened without the map held: a cached timeline tells the store as it opens (`ConversationStore::held`), and
         // the store asks which conversations are open (`OpenConversations::tokens`).
         let store = lock(&self.store).clone();
+        if let Some(store) = &store {
+            // The outbox's files are read through the platform's references, whether a conversation is open or not.
+            store.read_files_with(files.clone());
+        }
         let driver = ConversationDriver::open_with(runtime, Arc::clone(&platform), files, account_files, session, token, opening, store);
         let mut open = lock(&self.open);
         if let Some(inner) = open.get(token).and_then(Weak::upgrade).filter(|inner| inner.alive.load(Ordering::Relaxed)) {
@@ -608,6 +639,21 @@ impl OpenConversations {
     /// The conversation `token` changed in the store: every view of it hears (`ConversationEvent::Changed`).
     pub fn changed(&self, token: &str) {
         self.tell(token, ConversationEvent::Changed);
+    }
+
+    /// Every view of `token` hears `event`, where it is open: the store's messages lane says a failure, or a file's
+    /// progress, so.
+    pub fn tell_views(&self, token: &str, event: ConversationEvent) {
+        self.tell(token, event);
+    }
+
+    /// The store's messages lane of `token` changed: its open driver draws the outbox and the changes to messages as
+    /// the store has them now, with the server's answers put into its timeline first.
+    pub fn from_store(&self, token: &str, outbox: Vec<Outgoing>, changes: Vec<MessageChange>, answers: Vec<StoreAnswer>) {
+        let inner = lock(&self.open).get(token).and_then(Weak::upgrade);
+        if let Some(inner) = inner.filter(|inner| inner.alive.load(Ordering::Relaxed)) {
+            let _ = inner.commands.send(Work::Store { outbox, changes, answers });
+        }
     }
 
     fn tell(&self, token: &str, event: ConversationEvent) {
@@ -713,23 +759,20 @@ impl CommandTask {
         self.platform.tell(event, self.asker);
     }
 
-    fn save_outbox(&self) {
-        let _ = self.store.save_outbox(&self.account, self.chat.token(), self.chat.timeline().outbox());
-    }
-
     async fn run(mut self) {
         let token = self.chat.token().to_string();
-        let outbox = self.store.outbox(&self.account, &token);
-        self.chat.timeline_mut().restore_outbox(outbox);
+        // The outbox and the changes to messages as the store has them, drawn from the first snapshot on.
+        if let Some(store) = self.platform.store() {
+            let (outbox, changes) = store.pending(&token);
+            self.chat.timeline_mut().show_outbox(outbox);
+            self.chat.timeline_mut().show_changes(changes);
+        }
         let mut flush = tokio::time::interval(FLUSH_EVERY);
         // Previews asked for before their message was loaded from the server (the view shows the cache first), or
         // whose request failed: asked again once the timeline changes, rather than answered with nothing for good.
         let mut held_previews: Vec<i64> = Vec::new();
         // When the server answered the person's own changes to a message (a reaction, an edit, a deletion, a pin).
         let mut answered: HashMap<i64, Instant> = HashMap::new();
-        let mut uploading: Option<Uploading> = None;
-        // The view closed while a file was on its way: the task ends once it is sent.
-        let mut closing = false;
         let mut typing_line = String::new();
         // The words of a failure told and not yet over: the connection's, or the lobby's holding the messages back.
         let mut connection_problem: Option<String> = None;
@@ -737,12 +780,6 @@ impl CommandTask {
         // asks as each snapshot shows the gap, which would be a loop of failed requests while offline).
         let mut gap_held = false;
         loop {
-            let upload_done = async {
-                match uploading.as_mut() {
-                    Some(current) => current.upload.as_mut().await,
-                    None => std::future::pending().await,
-                }
-            };
             let typing_deadline = lock(&self.shared.typing).next_deadline();
             let typing_due = async {
                 match typing_deadline {
@@ -752,33 +789,17 @@ impl CommandTask {
             };
             enum Next {
                 Work(Work),
-                Uploaded(Result<(), talk_api::files::AttachFailure>),
                 Flush,
                 TypingDue,
             }
             let next = tokio::select! {
-                work = self.commands.recv(), if !closing => match work { Some(work) => Next::Work(work), None => break },
-                result = upload_done => Next::Uploaded(result),
+                work = self.commands.recv() => match work { Some(work) => Next::Work(work), None => break },
                 _ = flush.tick() => Next::Flush,
                 _ = typing_due => Next::TypingDue,
             };
             let mut changed = true;
             let mut filled_gap = false;
             let result: Result<(), Failure> = match next {
-                Next::Uploaded(result) => {
-                    let current = uploading.take().expect("an upload finished");
-                    let posted = result.is_ok();
-                    let outcome = self.chat.finish_upload(&current.reference_id, result);
-                    self.files.release(&current.source);
-                    if posted {
-                        self.platform.file_sent(&current.source);
-                    }
-                    match outcome {
-                        SendOutcome::Failed { reason, .. } => Err(self.not_sent(Action::SendFile, &reason)),
-                        // Posted: the queue waits for its echo.
-                        _ => Ok(()),
-                    }
-                }
                 Next::Flush => {
                     self.write_cache();
                     if std::mem::take(&mut gap_held) {
@@ -789,8 +810,8 @@ impl CommandTask {
                     let unloaded = self.chat.timeline().newest_seen().is_none() && connection_problem.is_some();
                     let result = if unloaded {
                         // Opened without the server, or in the lobby: its messages are asked for again until they come.
-                        self.person(Command::LoadLatest, &mut changed, &mut answered, &mut held_previews, &mut uploading).await
-                    } else if self.chat.timeline().outbox().is_empty() {
+                        self.person(Command::LoadLatest, &mut changed, &mut answered, &mut held_previews).await
+                    } else {
                         changed = false;
                         if connection_problem.is_some() {
                             // Nothing to send to find out: the conversation is asked for, so a failure told goes
@@ -804,8 +825,6 @@ impl CommandTask {
                             }
                         }
                         Ok(())
-                    } else {
-                        self.send_all(&mut uploading).await
                     };
                     if result.is_ok() && changed {
                         if let Some(text) = connection_problem.take() {
@@ -848,11 +867,30 @@ impl CommandTask {
                 Next::Work(Work::Close) => {
                     self.write_cache();
                     self.closed = None;
-                    if uploading.is_none() {
-                        break;
+                    break;
+                }
+                Next::Work(Work::Store { outbox, changes, answers }) => {
+                    // The server's answers first, so a sent message takes its pending entry's place in one snapshot;
+                    // a page that came before an answer and waits here keeps the answer (`apply_new_keeping`).
+                    let mut moved = false;
+                    for answer in answers {
+                        let applied = match answer {
+                            StoreAnswer::Message(message) => {
+                                if let Some(talk_api::chat::Change::Replace(parent)) = message.change() {
+                                    answered.insert(parent.id, Instant::now());
+                                }
+                                self.chat.timeline_mut().apply_message(*message)
+                            }
+                            StoreAnswer::Reactions { message, reactions, own } => {
+                                answered.insert(message, Instant::now());
+                                self.chat.timeline_mut().set_reactions(message, reactions, own)
+                            }
+                        };
+                        moved |= !applied.is_empty();
                     }
-                    closing = true;
-                    changed = false;
+                    moved |= self.chat.timeline_mut().show_outbox(outbox);
+                    moved |= self.chat.timeline_mut().show_changes(changes);
+                    changed = moved;
                     Ok(())
                 }
                 Next::Work(Work::Apply { page, received }) => {
@@ -861,9 +899,7 @@ impl CommandTask {
                     // the order they arrived, so answers older than this one matter to none after it.
                     let keep: BTreeSet<i64> = answered.iter().filter(|(_, at)| **at > received).map(|(id, _)| *id).collect();
                     answered.retain(|_, at| *at > received);
-                    let unconfirmed = self.chat.timeline().unconfirmed().len();
                     let applied = self.chat.timeline_mut().apply_new_keeping(page, &keep);
-                    self.chat.told_echoes(unconfirmed);
                     // A page may bring only a new common read, which changes one's own messages' marks.
                     changed = !applied.is_empty();
                     Ok(())
@@ -871,7 +907,7 @@ impl CommandTask {
                 Next::Work(Work::Person(command, view)) => {
                     self.asker = Some(view);
                     filled_gap = matches!(command, Command::FillGap { .. });
-                    self.person(command, &mut changed, &mut answered, &mut held_previews, &mut uploading).await
+                    self.person(command, &mut changed, &mut answered, &mut held_previews).await
                 }
             };
             if filled_gap && result.as_ref().is_err_and(|failure| failure.kind.is_some_and(Kind::is_connection)) {
@@ -887,7 +923,6 @@ impl CommandTask {
                 };
                 cursor.1 = self.chat.timeline().last_common_read();
             }
-            self.save_outbox();
             match result {
                 Err(Failure { kind: Some(Kind::SignedOut), .. }) => {
                     self.tell(ConversationEvent::SignedOut);
@@ -942,9 +977,6 @@ impl CommandTask {
                 self.tell(ConversationEvent::Typing(line));
             }
             self.asker = None;
-            if closing && uploading.is_none() {
-                break;
-            }
         }
     }
 
@@ -969,14 +1001,6 @@ impl CommandTask {
         crate::typing::line(&names)
     }
 
-    /// A message or file the outbox marked failed, with its reason (`failure::why`'s words, shown after "Not sent:"):
-    /// the sentence to tell. The conversation is fetched again, as the refusal may be the person's permissions
-    /// changing while it is open.
-    fn not_sent(&self, action: Action, reason: &str) -> Failure {
-        self.refetch();
-        fill(tr("{failed}: {why}."), &[("failed", &action.failed()), ("why", &reason)]).into()
-    }
-
     /// The conversation is stale after the server refused something for what the person may do there: the store
     /// fetches it alone, and every view follows what it says now ([`ConversationEvent::Changed`]).
     fn refetch(&self) {
@@ -993,7 +1017,6 @@ impl CommandTask {
         changed: &mut bool,
         answered: &mut HashMap<i64, Instant>,
         held_previews: &mut Vec<i64>,
-        uploading: &mut Option<Uploading>,
     ) -> Result<(), Failure> {
         match command {
             Command::LoadLatest => match self.chat.load_latest(PAGE).await {
@@ -1036,19 +1059,8 @@ impl CommandTask {
             Command::OpenThread { id, open } => self.chat.set_thread_open(id, open).await.map(|_| ()).map_err(|error| Failure::of(Action::ShowThread, &error)),
             Command::FillGap { gap, edge } => self.chat.fill_gap(gap, edge, PAGE).await.map(|_| ()).map_err(|error| Failure::of(Action::LoadMessages, &error)),
             Command::SendText { text, reply_to, reply_from } => {
-                let reference_id = self.chat.queue_text(&text, reply_to, false);
-                if let Some(token) = reply_from {
-                    self.chat.timeline_mut().set_reply_from(&reference_id, token);
-                }
-                // Kept on disk before anything goes out, so a crash or Quit loses nothing (PRINCIPLES.md, 1).
-                self.save_outbox();
-                self.tell(ConversationEvent::Timeline(snapshot(self.chat.timeline())));
-                let sent = self.send_all(uploading).await;
-                // Writing in a conversation reads it (the view jumps to the foot as it sends).
-                if let Ok(Some(marker)) = self.chat.mark_read().await {
-                    self.platform.read_by_writing(marker);
-                }
-                sent
+                let message = NewMessage::new(OutgoingContent::Text(text), reply_to, reply_from, None);
+                self.hand_over(message)
             }
             Command::SendFile { source, name, reply_to, reply_from } => {
                 let (platform, files) = (self.platform.clone(), self.files.clone());
@@ -1058,56 +1070,34 @@ impl CommandTask {
                         log::warn!("preparing a file failed: {error}");
                         Failure::from(format!("{}.", Action::SendFile.failed()))
                     })?;
-                let reference_id = self.chat.queue_file(&prepared.name, &prepared.source, prepared.size, None, reply_to);
-                if let Some(token) = reply_from {
-                    self.chat.timeline_mut().set_reply_from(&reference_id, token);
-                }
-                self.save_outbox();
-                self.tell(ConversationEvent::Timeline(snapshot(self.chat.timeline())));
-                self.send_all(uploading).await
+                let content = OutgoingContent::File { name: prepared.name, source: prepared.source, size: prepared.size, caption: None, voice: false };
+                self.hand_over(NewMessage::new(content, reply_to, reply_from, None))
             }
             Command::SendVoiceMessage { source, name, reply_to, reply_from } => {
                 let size = self.files.open(&source).ok().and_then(|path| std::fs::metadata(path).ok()).map(|metadata| metadata.len());
                 self.files.release(&source);
-                let reference_id = self.chat.queue_voice_message(&name, &source, size, reply_to);
-                if let Some(token) = reply_from {
-                    self.chat.timeline_mut().set_reply_from(&reference_id, token);
-                }
-                self.save_outbox();
-                self.tell(ConversationEvent::Timeline(snapshot(self.chat.timeline())));
-                self.send_all(uploading).await
+                let content = OutgoingContent::File { name, source, size, caption: None, voice: true };
+                self.hand_over(NewMessage::new(content, reply_to, reply_from, None))
             }
-            Command::Edit { id, text } => match self.chat.edit(id, &text).await {
-                Ok(_) => {
-                    answered.insert(id, Instant::now());
-                    Ok(())
-                }
-                Err(error @ talk_api::Error::Unauthorized { .. }) => Err(Failure::of(Action::Edit, &error)),
-                Err(error) => {
-                    let kind = Kind::of(&error);
-                    self.tell(ConversationEvent::EditFailed { id, text, reason: crate::failure::why(Action::Edit, &error) });
-                    if kind.is_refusal() {
-                        self.refetch();
-                    }
-                    Ok(())
-                }
-            },
-            Command::Delete { id } => self
-                .chat
-                .delete(id)
-                .await
-                .map(|_| {
-                    answered.insert(id, Instant::now());
-                })
-                .map_err(|error| Failure::of(Action::Delete, &error)),
-            Command::React { id, emoji } => self
-                .chat
-                .toggle_reaction(id, &emoji)
-                .await
-                .map(|_| {
-                    answered.insert(id, Instant::now());
-                })
-                .map_err(|error| Failure::of(Action::React, &error)),
+            Command::Edit { id, text } => {
+                *changed = false;
+                self.change(MessageChange::Edit { message: id, text })
+            }
+            Command::Delete { id } => {
+                *changed = false;
+                self.change(MessageChange::Delete { message: id })
+            }
+            Command::React { id, emoji } => {
+                *changed = false;
+                // Added or taken back as the timeline shows it now, the changes not answered yet among them.
+                let shown = crate::rows::items_of(self.chat.timeline());
+                let mine = crate::rows::held_messages(&shown).chain(shown.iter().filter_map(|item| match item {
+                    crate::rows::Item::ThreadReply(message) => Some(message.as_ref()),
+                    _ => None,
+                }));
+                let on = !mine.filter(|message| message.id == id).any(|message| message.reactions_self.contains(&emoji));
+                self.change(MessageChange::React { message: id, emoji, on })
+            }
             Command::Pin { id, pinned } => {
                 let result = if pinned { self.chat.pin(id, None).await } else { self.chat.unpin(id).await };
                 if result.is_ok() {
@@ -1119,22 +1109,30 @@ impl CommandTask {
                 result.map(|_| ()).map_err(|error| Failure::of(if pinned { Action::Pin } else { Action::Unpin }, &error))
             }
             Command::Retry { reference_id } => {
-                self.chat.timeline_mut().retry(&reference_id);
-                self.save_outbox();
-                self.send_all(uploading).await
-            }
-            Command::Discard { reference_id } => {
-                self.chat.timeline_mut().discard(&reference_id);
+                *changed = false;
+                if let Some(store) = self.platform.store() {
+                    store.retry(self.chat.token(), &reference_id);
+                }
                 Ok(())
             }
-            Command::TakeBack { reference_id } => match self.chat.timeline_mut().take_back(&reference_id) {
-                Some(Outgoing { content: OutgoingContent::Text(text), reply_to, reply_from, .. }) => {
-                    self.tell(ConversationEvent::TakenBack { text, reply_to, reply_from });
-                    Ok(())
+            Command::Discard { reference_id } => {
+                *changed = false;
+                if let Some(store) = self.platform.store() {
+                    store.discard(self.chat.token(), &reference_id);
                 }
-                // It left meanwhile: it is the server's now, and edited as a message once it shows.
-                _ => Err(tr("The message was sent already").to_string().into()),
-            },
+                Ok(())
+            }
+            Command::TakeBack { reference_id } => {
+                *changed = false;
+                match self.platform.store().and_then(|store| store.take_back(self.chat.token(), &reference_id)) {
+                    Some(Outgoing { content: OutgoingContent::Text(text), reply_to, reply_from, .. }) => {
+                        self.tell(ConversationEvent::TakenBack { text, reply_to, reply_from });
+                        Ok(())
+                    }
+                    // It left meanwhile: it is the server's now, and edited as a message once it shows.
+                    _ => Err(tr("The message was sent already").to_string().into()),
+                }
+            }
             Command::Preview { id } => {
                 *changed = false;
                 if self.chat.timeline().message(id).is_none() {
@@ -1150,64 +1148,24 @@ impl CommandTask {
         }
     }
 
-    /// Sends the queue in order (texts, and files read through their references) until it is empty or waits on
-    /// something. The outbox is on disk before each send, with the message about to go marked as sending, so a crash
-    /// in the middle comes back unconfirmed and is settled by its echo, never sent twice blindly. A file's upload is
-    /// started into `uploading`, and runs beside the other commands; nothing after it leaves meanwhile.
-    async fn send_all(&mut self, uploading: &mut Option<Uploading>) -> Result<(), Failure> {
-        let token = self.chat.token().to_string();
-        loop {
-            let mut saved = self.chat.timeline().outbox().to_vec();
-            if let Some(next) = self.chat.timeline().next_to_send() {
-                if let Some(entry) = saved.iter_mut().find(|outgoing| outgoing.reference_id == next.reference_id) {
-                    entry.state = OutgoingState::Sending;
-                }
+    /// A message the person wrote, into the store's outbox: shown at once in every view (the store tells this driver
+    /// its outbox) and sent in its turn, open or not.
+    fn hand_over(&self, message: NewMessage) -> Result<(), Failure> {
+        let gesture = Gesture::Key;
+        match self.platform.store() {
+            Some(store) if store.send(self.chat.token(), gesture, message) => Ok(()),
+            _ => Err(Failure::from(format!("{}.", Action::Send.failed()))),
+        }
+    }
+
+    /// An edit, a deletion or a reaction, into the store's messages lane: shown at once, sent in its turn.
+    fn change(&self, change: MessageChange) -> Result<(), Failure> {
+        match self.platform.store() {
+            Some(store) => {
+                store.change(self.chat.token(), change);
+                Ok(())
             }
-            let _ = self.store.save_outbox(&self.account, &token, &saved);
-            let outcome = self.chat.send_next().await.map_err(|error| Failure::of(Action::Send, &error));
-            self.save_outbox();
-            match outcome? {
-                SendOutcome::Sent { .. } => continue,
-                SendOutcome::Failed { reason, .. } => return Err(self.not_sent(Action::Send, &reason)),
-                // One upload at a time; the queue does not offer another while one is on its way.
-                SendOutcome::NeedsFile { .. } if uploading.is_some() => return Ok(()),
-                SendOutcome::NeedsFile { reference_id, source } => {
-                    // Streamed in chunks, never held whole, with its progress told.
-                    let (file, size) = match crate::session::open_file(self.files.as_ref(), &source).await {
-                        Ok(opened) => opened,
-                        Err(error) => {
-                            // Translators: why a file was not sent, after "Not sent:".
-                            let why = tr("the file cannot be read on this computer");
-                            self.chat.timeline_mut().set_state(&reference_id, OutgoingState::Failed { reason: why.to_string() });
-                            self.save_outbox();
-                            self.files.release(&source);
-                            log::warn!("a queued file cannot be read: {error}");
-                            return Err(fill(tr("{failed}: {why}."), &[("failed", &Action::SendFile.failed()), ("why", &why)]).into());
-                        }
-                    };
-                    let upload = match self.chat.begin_upload(&reference_id) {
-                        Ok(upload) => upload,
-                        Err(outcome) => {
-                            self.save_outbox();
-                            self.files.release(&source);
-                            return match outcome {
-                                SendOutcome::Failed { reason, .. } => Err(self.not_sent(Action::SendFile, &reason)),
-                                _ => Ok(()),
-                            };
-                        }
-                    };
-                    // Shown as sending first, so its row has the progress bar the upload fills.
-                    self.tell(ConversationEvent::Timeline(snapshot(self.chat.timeline())));
-                    let platform = self.platform.clone();
-                    let progress_reference = reference_id.clone();
-                    let progress = move |transfer: talk_api::files::Transfer| {
-                        platform.event(ConversationEvent::Progress { reference_id: progress_reference.clone(), done: transfer.done, total: transfer.total.unwrap_or(size) });
-                    };
-                    *uploading = Some(Uploading { reference_id, source, upload: Box::pin(upload.run(file, size, progress)) });
-                    return Ok(());
-                }
-                _ => return Ok(()),
-            }
+            None => Err(Failure::from(format!("{}.", Action::Edit.failed()))),
         }
     }
 }

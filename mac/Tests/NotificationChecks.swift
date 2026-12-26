@@ -78,7 +78,7 @@ struct NotificationChecks {
         let group = MissedCall(token: "abc", title: "Missed call in Design review", caller: "Bob", group: true, rangAt: 0, goesOn: true)
         expect(missedCallBody(call: group, clock: "14.05") == "Bob started it at 14.05", "a group's missed call names who started it")
 
-        // The account's calls while signed out: a reply waits, nothing rings.
+        // The account's calls while signed out: a reply is not sent, as no account keeps it; nothing rings.
         let root = FileManager.default.temporaryDirectory.appending(path: "vox-notification-checks-\(getpid())")
         defer { try? FileManager.default.removeItem(at: root) }
         let paths = AccountPaths(config: root.appending(path: "config").path, data: root.appending(path: "data").path,
@@ -87,7 +87,7 @@ struct NotificationChecks {
         do {
             let outcome = try await account.reply(token: "abc", text: "On my way")
             if case .notSent(let title, let body) = outcome {
-                expect(title.contains("was not sent") && body == "It waits in the conversation, and goes when you open it.", "the reply waits: \(title), \(body ?? "")")
+                expect(title.contains("was not sent") && body == "Not sent: the account needs to sign in again", "the reply is not sent: \(title), \(body ?? "")")
             } else {
                 expect(false, "a reply while signed out is not sent: \(outcome)")
             }

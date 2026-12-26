@@ -79,9 +79,6 @@ s list poll stays with Client Push too.
     item. The conversation's own settings (read-only, the lobby, the name) and the participants' changes are not
     intents yet: they go in as the server answers them (`AccountDriver::answer`), held against older lists; the
     design names only attendee-level changes for stage 1.
-  - *An intent's outcome goes to its caller* (`act_and_wait`), not yet into the feed (`docs/store.md`, 7.1, intents
-    and outcomes): each app words a refusal as before. Stage 4a left it there: the Mac's timeline takes its rows as a
-    wake and a take, and its other models still read the bridge's answers, so there is no feed for outcomes yet.
   - *Tags:* the list's view has a tag filter and `SetTags` is an intent, with no UI (the Show menu is fixed at its
     five choices); a tag picker is a design question for later.
   - *Linux reads the list's view on each change* (`views::rows`) and keeps its widgets per row; the feed's diffs are
@@ -123,7 +120,8 @@ s list poll stays with Client Push too.
 - **Left open by stage 3** (`docs/store.md`, 11, stage 3's "As built"):
   - *The threads' list, a thread's messages and replies are not the store's yet:* stage 3 as the design writes it
     moves the read state and the counts; the Threads list and the thread pane fetch as before, and the `threads`
-    table stays unwritten. A reply in a thread is a send (left by stage 4a, below); renaming a thread and its level are direct
+    table stays unwritten. A reply from the thread pane is a send through the outbox (sends as intents, below);
+    starting a thread (its first message with a title), renaming a thread and its level are direct
     writes with the person's ticket, not intents, so they show after the answer. Moving them into the store, with
     the list cached for an offline start, is open.
   - *Mark Unread from Here offline fails at once,* the line put back and the error said, as it waits for the
@@ -133,19 +131,26 @@ s list poll stays with Client Push too.
     fetching every conversation's threads would cost a request each). The Mac's Threads popover marks its rows from
     the open timeline's threads only.
 - **Left open by stage 4a** (`docs/store.md`, 11, stage 4a's "As built"):
-  - *Offline (D5):* the person's edits, deletions and reactions are the conversation's commands, not intents, and
-    do not wait; nothing waits across a restart, and an intent made during a start without the server fails as
-    signed out.
-  - *Not built in stage 4a:* sends as intents ("a reply is a send": the outbox and the conversation's commands are
-    the conversation's driver's, not the queue's), so a send, an edit, a deletion or a reaction does not wait
-    offline; it waits for the voice messages' send path, built beside it. The intents' outcomes in a feed (above),
-    which the stage's scope did not name, go with it. Each is a step of its own, with its checks.
+  - *Offline (D5):* only messages wait across a restart (the outbox); a state intent made during a start without the
+    server fails as signed out.
   - *The participants are kept for the run only* (`store::participants`): an open conversation's are fetched again
     after a restart, and a start without the server shows the header's count and the People page empty until it
     answers.
   - *A change in the Mac's inspector shows from its answer,* not at once as an intent: the conversation's own
     settings (name, description, the moderators' switches) are direct writes with the answer put into the store,
     as on Linux.
+- **Left open by sends as intents** (`docs/store.md`, 3.6, "As built"):
+  - *Still direct writes, shown after the answer:* starting a thread (its first message with a title), a poll, Send
+    Later, forwarding, and the Mac's details' own settings (`details.rs`, through `act_and_wait`). They do not wait
+    offline or across a restart; each could become an intent of the messages lane.
+  - *The outcomes' feed is a queue of the account's* (`AccountDriver::take_outcomes`), not yet a field of 7.1's
+    `Changes`, as there is no subscription yet. Archive (its Undo follows the answer), Leave, Delete and a new
+    one-to-one still wait for their answer on both apps.
+  - *The thread pane does not show its own pending reply:* the reply is in the outbox (the main timeline shows it
+    under the open thread), and the pane shows it once the server has it.
+  - *Not covered by a unit test:* a failure of the messages lane told to the conversation's open views rather than
+    the feed (the core's tests cover the feed's half; the lab rows cover the views'). An agent's send while the
+    server cannot be reached answers that it waits, checked in the core only.
   - *The Mac's row clock was not seen in the lab,* only the tile's: the test VM is driven over the network the
     check cuts, and blind clicks during the cut missed the row's menu. Linux's row and tile and the Mac's tile were
     seen; the Mac's row draws the same `ConversationRow.waiting`.
@@ -546,9 +551,6 @@ Remove per client are built on both apps
     confirmation): to adjust once real agents use them.
   - *`set_setting`'s allowed list* (`mcp::act::SETTABLE`) grows only with settings whose apply path both apps have;
     everything else is refused by default.
-  - *send_message's answer names no message:* the driver's send keeps Talk's answer to itself, so an agent that wants
-    to react to what it sent, or reply to it, reads the conversation again first. To give the id, the driver's send
-    would hand Talk's answer back.
 - **Add and Remove per client, later:** Zed, Windsurf and LM Studio; VS Code's other profiles, VS Code Insiders and
   VSCodium; Codex's `CODEX_HOME` (a desktop app does not see a shell's environment). Install links (Cursor's, VS
   Code's `vscode:mcp/install`) or a Claude Desktop `.mcpb`, if the Flatpak's commands and file chooser turn out to be

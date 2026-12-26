@@ -15,8 +15,9 @@ use talk_api::participants::ParticipantSource;
 use talk_api::signaling::{InternalSignal, PeerMessage};
 use talk_api::{Client, Credentials};
 use vox_core::account::Account;
-use vox_core::conversation::{Command, ConversationEvent, ConversationPlatform, ConversationStore, OpenConversations, Opening, Snapshot};
-use vox_core::driver::Session;
+use vox_core::conversation::{Command, ConversationEvent, ConversationPlatform, OpenConversations, Opening};
+use vox_core::driver::{AccountDriver, AccountEvent, AccountPlatform, Session};
+use vox_core::notifications::Alerting;
 use vox_core::files::{AccountFiles, Paths};
 use vox_core::rows::{held_messages, Item};
 use vox_core::voice_recording::FileType;
@@ -42,16 +43,31 @@ impl ConversationPlatform for Events {
     }
 }
 
-/// The account's store as the driver tells it: the read marker writing set.
-#[derive(Default)]
-struct Store(std::sync::Mutex<Option<i64>>);
+struct QuietAccount;
 
-impl ConversationStore for Store {
-    fn held(&self, _token: &str, _snapshot: &Snapshot) {}
-    fn read_by_writing(&self, _token: &str, marker: i64) {
-        *self.0.lock().unwrap() = Some(marker);
+impl AccountPlatform for QuietAccount {
+    fn event(&self, _event: AccountEvent) {}
+    fn alerting(&self) -> Alerting {
+        Alerting::default()
     }
-    fn stale(&self, _token: &str) {}
+}
+
+/// Bob's account connected as an app runs it, its files under `folder`, and the conversations it opens: sends,
+/// edits and reactions go through its store's messages lane.
+async fn connected_bob(folder: &std::path::Path) -> (AccountDriver, OpenConversations, Session, AccountFiles) {
+    let bob = env("NC_BOB_USER");
+    let account = Account { server: format!("{}/", env("NEXTCLOUD_URL").trim_end_matches('/')), login_name: bob.clone(), user_id: bob, display_name: "Bob".into(), trusted_certificates: Vec::new() };
+    let files = AccountFiles::new(Paths::under(folder));
+    // The cache is written only for the account kept.
+    files.save_account(&account).unwrap();
+    let driver = AccountDriver::new(tokio::runtime::Handle::current(), Arc::new(QuietAccount), Arc::new(vox_core::account::MemoryCredentials::default()), &vox_core::product::user_agent("contract tests"));
+    driver.keep_with(files.clone());
+    driver.read_files_with(Arc::new(vox_core::session::PathReferences));
+    let open = OpenConversations::default();
+    driver.watch_views(open.clone());
+    driver.connect(account, credentials("bob"));
+    let session = tokio::time::timeout(Duration::from_secs(20), driver.ready_session()).await.expect("in time").expect("connected");
+    (driver, open, session, files)
 }
 
 /// Waits for the first event `wanted` takes, within `seconds`.
@@ -77,13 +93,6 @@ fn message_in(event: &ConversationEvent, wanted: impl Fn(&Message) -> bool) -> O
 #[ignore]
 async fn the_driver_receives_sends_edits_reacts_reads_and_hears_typing() {
     let bob = env("NC_BOB_USER");
-    let bob_client = client("bob");
-    let session = Session {
-        account: Account { server: format!("{}/", env("NEXTCLOUD_URL").trim_end_matches('/')), login_name: bob.clone(), user_id: bob.clone(), display_name: "Bob".into(), trusted_certificates: Vec::new() },
-        capabilities: bob_client.capabilities().await.unwrap(),
-        client: bob_client,
-        network: Default::default(),
-    };
     let alice = client("alice");
     let conversation = alice
         .create_conversation(&IntentTicket::person(), &NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(format!("Conversation driver {}", vox_core::now_seconds())) })
@@ -94,13 +103,8 @@ async fn the_driver_receives_sends_edits_reacts_reads_and_hears_typing() {
     alice.send_message(&IntentTicket::person(), &token, &SendMessage { message: "Before opening".into(), ..Default::default() }).await.unwrap();
 
     let folder = std::env::temp_dir().join(format!("vox-conversation-contract-{}", vox_core::now_seconds()));
-    let files = AccountFiles::new(Paths::under(&folder));
-    // The cache is written only for the account kept.
-    files.save_account(&session.account).unwrap();
+    let (account, open, session, files) = connected_bob(&folder).await;
     let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
-    let store = Arc::new(Store::default());
-    let open = OpenConversations::default();
-    open.attach(store.clone());
     let driver = open.open(
         tokio::runtime::Handle::current(),
         Arc::new(Events(sender)),
@@ -124,11 +128,13 @@ async fn the_driver_receives_sends_edits_reacts_reads_and_hears_typing() {
         _ => None,
     })
     .await;
-    // Writing reads the conversation: the store has the marker as the message is sent, before the snapshot that shows
-    // it.
+    // Writing reads the conversation: the store marks it read up to the message sent (a consequence of the send).
     let sent = wait_for("sent", &mut events, 20, |event| message_in(event, |message| message.message == "From the driver" && message.actor_id == bob)).await;
-    let read = *store.0.lock().unwrap();
-    assert!(read.is_some_and(|marker| marker >= sent.id), "{read:?}");
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while account.conversation(&token).is_none_or(|conversation| conversation.last_read_message < sent.id) {
+        assert!(tokio::time::Instant::now() < deadline, "read up to the message written");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
 
     // Edited and reacted to, each shown from the server's answer.
     driver.send(Command::Edit { id: sent.id, text: "From the driver, edited".into() });
@@ -169,6 +175,7 @@ async fn the_driver_receives_sends_edits_reacts_reads_and_hears_typing() {
 
     alice.delete_conversation(&IntentTicket::person(), &token).await.unwrap();
     let _ = std::fs::remove_dir_all(folder);
+    // Not signed out: that would revoke the lab's shared app password.
 }
 
 /// The call window's chat beside the main window's timeline (ARCHITECTURE.md, "One conversation in two places"): one
@@ -178,13 +185,6 @@ async fn the_driver_receives_sends_edits_reacts_reads_and_hears_typing() {
 #[ignore]
 async fn two_views_of_one_conversation_share_its_driver() {
     let bob = env("NC_BOB_USER");
-    let bob_client = client("bob");
-    let session = Session {
-        account: Account { server: format!("{}/", env("NEXTCLOUD_URL").trim_end_matches('/')), login_name: bob.clone(), user_id: bob.clone(), display_name: "Bob".into(), trusted_certificates: Vec::new() },
-        capabilities: bob_client.capabilities().await.unwrap(),
-        client: bob_client,
-        network: Default::default(),
-    };
     let alice = client("alice");
     let conversation = alice
         .create_conversation(&IntentTicket::person(), &NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(format!("Two views {}", vox_core::now_seconds())) })
@@ -195,9 +195,7 @@ async fn two_views_of_one_conversation_share_its_driver() {
     alice.send_message(&IntentTicket::person(), &token, &SendMessage { message: "Before opening".into(), ..Default::default() }).await.unwrap();
 
     let folder = std::env::temp_dir().join(format!("vox-two-views-contract-{}", vox_core::now_seconds()));
-    let files = AccountFiles::new(Paths::under(&folder));
-    files.save_account(&session.account).unwrap();
-    let open = OpenConversations::default();
+    let (_account, open, session, files) = connected_bob(&folder).await;
     let opening = |shown| Opening { local_previews: false, shown };
     let (main_sender, mut main) = tokio::sync::mpsc::unbounded_channel();
     let main_view = open.open(tokio::runtime::Handle::current(), Arc::new(Events(main_sender)), Arc::new(vox_core::session::PathReferences), files.clone(), &session, &token, opening(true));
@@ -276,13 +274,6 @@ fn silent_wav(seconds: u32) -> Vec<u8> {
 #[ignore]
 async fn the_driver_sends_a_recorded_voice_message() {
     let bob = env("NC_BOB_USER");
-    let bob_client = client("bob");
-    let session = Session {
-        account: Account { server: format!("{}/", env("NEXTCLOUD_URL").trim_end_matches('/')), login_name: bob.clone(), user_id: bob.clone(), display_name: "Bob".into(), trusted_certificates: Vec::new() },
-        capabilities: bob_client.capabilities().await.unwrap(),
-        client: bob_client,
-        network: Default::default(),
-    };
     let alice = client("alice");
     let conversation = alice
         .create_conversation(&IntentTicket::person(), &NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(format!("Voice message driver {}", vox_core::now_seconds())) })
@@ -294,10 +285,8 @@ async fn the_driver_sends_a_recorded_voice_message() {
 
     let folder = std::env::temp_dir().join(format!("vox-voice-contract-{}", vox_core::now_seconds()));
     std::fs::create_dir_all(&folder).unwrap();
-    let files = AccountFiles::new(Paths::under(&folder));
+    let (_account, open, session, files) = connected_bob(&folder).await;
     let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
-    let open = OpenConversations::default();
-    open.attach(Arc::new(Store::default()));
     let driver = open.open(
         tokio::runtime::Handle::current(),
         Arc::new(Events(sender)),

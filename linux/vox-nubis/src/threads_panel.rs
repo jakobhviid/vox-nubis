@@ -648,26 +648,37 @@ fn open_thread(state: &State, thread_id: i64, title: &str) -> gtk::Entry {
                 return;
             }
             entry.set_text("");
-            let (client, token) = (state.0.clone(), state.1.clone());
             let Some(message) = vox_core::threads::reply(thread_id, &text) else { return };
-            tasks::run(async move { client.send_message(&IntentTicket::person(), &token, &message).await }, glib::clone!(
+            let Some(account) = state.3.upgrade().map(|view| view.account().clone()) else { return };
+            let Some(conversation) = account.key(&state.1) else { return };
+            // The store's outbox sends it, as a message from the composer: kept until the server has it.
+            let action = vox_core::store::Action::Send { conversation, message };
+            tasks::run(async move { account.act_and_wait(vox_core::store::Origin::Person(vox_core::store::Gesture::Key), action).await }, glib::clone!(
                 #[strong]
                 state,
                 #[weak]
                 entry,
-                move |result| match result {
-                    Ok(_) => {
-                        if let Some(open) = state.4.borrow().as_ref().and_then(OpenThread::alive) {
-                            load_thread(&state, &open, None);
+                move |result| {
+                    let failed = match result {
+                        Ok(acted) if acted.message.is_some() => {
+                            if let Some(open) = state.4.borrow().as_ref().and_then(OpenThread::alive) {
+                                load_thread(&state, &open, None);
+                            }
+                            return;
                         }
-                    }
-                    Err(error) => {
-                        // Nothing typed is lost: it goes back in the field.
-                        if entry.text().is_empty() {
-                            entry.set_text(&text);
+                        // Kept in the outbox, it goes by itself once the server answers.
+                        Ok(acted) if acted.not_sent.is_none() => return,
+                        Ok(acted) => {
+                            let why = acted.not_sent.unwrap_or_default();
+                            vox_core::i18n::fill(tr("{failed}: {why}."), &[("failed", &vox_core::failure::Action::Send.failed()), ("why", &why)])
                         }
-                        toast(&state, &vox_core::failure::say(vox_core::failure::Action::Send, &error));
+                        Err(error) => vox_core::failure::say(vox_core::failure::Action::Send, &error),
+                    };
+                    // Nothing typed is lost: it goes back in the field.
+                    if entry.text().is_empty() {
+                        entry.set_text(&text);
                     }
+                    toast(&state, &failed);
                 }
             ));
         }

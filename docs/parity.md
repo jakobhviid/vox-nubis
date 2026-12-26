@@ -27,15 +27,15 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 263 | 271 |
+| Built | 264 | 272 |
 | Partly | 1 | 7 |
 | Not built | 13 | 16 |
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 3 | 10 |
+| Of the built, unchecked | 3 | 9 |
 
-Of the 312 rows, 187 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+Of the 313 rows, 188 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 19 are **not yet** (a step brings it), 103 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 2 gap rows make the 2 items below.
 
@@ -179,6 +179,8 @@ The rows behind each are marked **gap** in the tables below.
 | Draft shown in the sidebar row | Built | Built | |
 | Outbox states, Retry, Discard | Built | Built [1] | |
 | Waiting offline, sent when back | Built | Built [1] | |
+| A message sent with its conversation closed, and after a restart (one outbox, the store's) | Built [5] | Built [5] | |
+| Edits, deletions and reactions shown at once, waiting offline, sent when back | Built [5] | Built [5] | |
 | Send later: in an hour, tomorrow 9:00 | Built [4] | Built [4] | |
 | Send later: a custom time | Built | Built | |
 | Scheduled messages list, edit, cancel | Built | Built | |
@@ -202,6 +204,10 @@ The rows behind each are marked **gap** in the tables below.
 4. Linux confirms in the core's words: "Scheduled for today at 15:00", "Scheduled for tomorrow at 09:00", or the
    date and time further off (`send_later::scheduled_for`). The bridge's `scheduled_notice` gives the Mac the same
    words; its notice still says the date and time ("Scheduled for 24 Dec 2026 at 15:00").
+5. Since the store took the outbox (docs/store.md, 3.6, "As built"), every message, edit, deletion and reaction is an
+   intent in its conversation's messages lane, run by the account's driver, so both apps behave alike by
+   construction; a reply from the Mac's notification goes the same way. A failure is said once: in the open
+   conversation, else as Linux's toast or the Mac's line at the sidebar's top.
 
 ## Files and media
 

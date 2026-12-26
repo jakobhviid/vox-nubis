@@ -224,6 +224,7 @@ pub fn account_event(event: &crate::driver::AccountEvent) -> Option<String> {
         AccountEvent::OwnStatus { .. } => return None,
         AccountEvent::LeaveAnswered { notice, .. } => format!("call: a leave told again was answered{}", if notice.is_some() { ", told" } else { "" }),
         AccountEvent::UnarchiveDefaultGiven => "the default for Unarchive on New Messages was given".to_owned(),
+        AccountEvent::Intents => "intents: outcomes to take".to_owned(),
         AccountEvent::UnarchiveDefaultAsk => "the default for Unarchive on New Messages is asked about: the account has archived conversations".to_owned(),
     })
 }

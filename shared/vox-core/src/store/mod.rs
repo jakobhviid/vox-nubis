@@ -48,6 +48,6 @@ pub mod views;
 
 pub use clock::Clock;
 pub use disk::{Disk, MemoryDisk};
-pub use intents::{Action, Gesture, Intent, IntentId, IntentState, Origin};
+pub use intents::{Action, Gesture, Intent, IntentId, IntentOutcome, IntentState, MessageChange, NewMessage, Origin};
 pub use keys::{AccountKey, ConversationKey, MessageKey, RingKey, ThreadKey};
 pub use pending::{Field, Pending};

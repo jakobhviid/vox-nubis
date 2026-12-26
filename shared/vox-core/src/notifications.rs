@@ -251,7 +251,7 @@ pub fn action_words() -> ActionWords {
 }
 
 /// What a reply typed in a notification became, where it did not go at once: the title and body of a notification
-/// that says so (`crate::replying`). `name` is the conversation's.
+/// that says so (the store's message intent, `crate::store`). `name` is the conversation's.
 pub fn reply_not_sent(name: &str, reason: Option<&str>) -> Alert {
     use crate::i18n::fill;
     // Translators: the title of a notification after a reply typed in a notification could not be sent. {name} is the
@@ -260,8 +260,8 @@ pub fn reply_not_sent(name: &str, reason: Option<&str>) -> Alert {
     let body = match reason {
         // Translators: why a reply typed in a notification was not sent; {reason} is the server's refusal in words.
         Some(reason) => fill(tr("Not sent: {reason}"), &[("reason", &reason)]),
-        // Translators: a reply typed in a notification that could not go now: it waits in the conversation.
-        None => tr("It waits in the conversation, and goes when you open it.").to_string(),
+        // Translators: a reply typed in a notification that could not go now: it waits in the outbox and goes by itself.
+        None => tr("It waits in the conversation, and goes by itself once the server answers.").to_string(),
     };
     Alert { title, body: Some(body) }
 }
@@ -417,7 +417,7 @@ mod tests {
         assert_eq!((words.reply.as_str(), words.send.as_str(), words.mark_read.as_str(), words.call_back.as_str()), ("Reply", "Send", "Mark as Read", "Call Back"));
         let waiting = reply_not_sent("Design review", None);
         assert_eq!(waiting.title, "Your reply to Design review was not sent");
-        assert_eq!(waiting.body.as_deref(), Some("It waits in the conversation, and goes when you open it."));
+        assert_eq!(waiting.body.as_deref(), Some("It waits in the conversation, and goes by itself once the server answers."));
         assert_eq!(reply_not_sent("Bob", Some("you cannot write here")).body.as_deref(), Some("Not sent: you cannot write here"));
     }
 }

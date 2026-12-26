@@ -94,10 +94,11 @@ pub fn first_message(title: &str, text: &str) -> Result<SendMessage, &'static st
     })
 }
 
-/// A reply into a thread, by its id, without quoting a message.
-pub fn reply(thread_id: i64, text: &str) -> Option<SendMessage> {
+/// A reply into a thread, by its id, without quoting a message: the message the store's outbox sends
+/// (`store::Action::Send`).
+pub fn reply(thread_id: i64, text: &str) -> Option<crate::store::NewMessage> {
     let text = text.trim();
-    (!text.is_empty()).then(|| SendMessage { message: text.to_string(), thread_id: Some(thread_id), reference_id: Some(crate::new_reference_id()), ..Default::default() })
+    (!text.is_empty()).then(|| crate::store::NewMessage::new(crate::timeline::OutgoingContent::Text(text.to_string()), None, None, Some(thread_id)))
 }
 
 /// How a thread notifies the account, as Talk offers it, in its order: Default follows the conversation's level.
@@ -341,7 +342,7 @@ mod tests {
         assert_eq!((first.message.as_str(), first.thread_title.as_deref(), first.thread_id), ("Hello", Some("Plans"), None));
         assert!(first.reference_id.is_some());
         let into = reply(42, " Sure ").unwrap();
-        assert_eq!((into.message.as_str(), into.thread_id, into.thread_title), ("Sure", Some(42), None));
+        assert_eq!((into.content, into.thread, into.reply_to), (crate::timeline::OutgoingContent::Text("Sure".into()), Some(42), None));
         assert!(reply(42, " ").is_none());
         assert_eq!(replies_line(1), "1 reply");
         assert_eq!(replies_line(3), "3 replies");

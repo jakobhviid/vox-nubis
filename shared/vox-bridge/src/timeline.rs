@@ -1010,12 +1010,6 @@ impl ConversationPlatform for Platform {
         vox_core::conversation::PreparedFile { source: source.to_string(), name: name.to_string(), size }
     }
 
-    fn file_sent(&self, source: &str) {
-        // A smaller copy the bridge made is the bridge's to remove; the rest are Swift's.
-        if !crate::settings::sent_copy_removed(source, &crate::settings::outgoing_folder(&self.inner.files.paths().data)) {
-            self.inner.keeper.file_sent(source.to_string());
-        }
-    }
 }
 
 /// The open conversation: its timeline's rows, what the person does to it, and what it tells. Made by
@@ -1128,7 +1122,7 @@ impl Account {
         // Look Up Link Previews Here, as the conversation opens (Settings, General).
         let opening = Opening { local_previews: self.settings.get().local_link_previews, shown };
         // One driver for the main window's view and the Chat inspector's, when both show this conversation.
-        let driver = self.views.open(runtime().handle().clone(), platform, Arc::new(crate::composer::ForeignReferences(files)), self.files.clone(), &session, &token, opening);
+        let driver = self.views.open(runtime().handle().clone(), platform, Arc::new(self.foreign_references(files)), self.files.clone(), &session, &token, opening);
         // The "New Messages" line as the conversation's first view placed it.
         {
             let line = driver.line(unread_from);
@@ -1144,9 +1138,7 @@ impl Account {
         // What the store has of it now (its pin, what may be done here), as a view opening beside another hears no
         // change for it; the store asks for the pins once the timeline comes, and tells every view.
         inner.follow_store();
-        let conversation = Arc::new(Conversation { driver, inner });
-        self.conversation_opened(&token, &conversation);
-        Ok(conversation)
+        Ok(Arc::new(Conversation { driver, inner }))
     }
 }
 

@@ -97,12 +97,9 @@ impl Views {
         Self { state: Mutex::new(state), store, token: token.to_string() }
     }
 
-    /// Writing read the conversation up to `marker`: the store takes it, and tells every view
-    /// ([`ConversationEvent::ReadChanged`]).
-    pub(crate) fn read_by_writing(&self, marker: i64) {
-        if let Some(store) = &self.store {
-            store.read_by_writing(&self.token, marker);
-        }
+    /// The account's store, where the conversation's driver hands the person's messages and changes to messages.
+    pub(crate) fn store(&self) -> Option<&Arc<dyn ConversationStore>> {
+        self.store.as_ref()
     }
 
     /// The conversation is stale: the store fetches it, and every view follows ([`ConversationEvent::Changed`]).
@@ -289,12 +286,6 @@ impl ConversationPlatform for Views {
             None => PreparedFile { source: source.to_string(), name: name.to_string(), size: None },
         }
     }
-
-    fn file_sent(&self, source: &str) {
-        if let Some(platform) = self.first() {
-            platform.file_sent(source);
-        }
-    }
 }
 
 #[cfg(test)]
@@ -340,9 +331,6 @@ mod tests {
     impl ConversationStore for Store {
         fn held(&self, token: &str, snapshot: &Snapshot) {
             self.0.lock().unwrap().push(format!("held {token}{}", if snapshot.cached { " cached" } else { "" }));
-        }
-        fn read_by_writing(&self, token: &str, marker: i64) {
-            self.0.lock().unwrap().push(format!("read {token} {marker}"));
         }
         fn stale(&self, token: &str) {
             self.0.lock().unwrap().push(format!("stale {token}"));
@@ -416,11 +404,10 @@ mod tests {
         let views = Views::new(main.clone(), true, "t", Some(store.clone()));
         let panel = Arc::new(Heard::default());
         views.add(panel.clone(), false);
-        // The store takes the timeline before any view hears it; the marker writing set and a refusal go to it alone.
+        // The store takes the timeline before any view hears it; a refusal goes to it alone.
         views.tell(ConversationEvent::Timeline(snapshot(true, false)), None);
-        views.read_by_writing(12);
         views.stale();
-        assert_eq!(*store.0.lock().unwrap(), ["held t cached", "read t 12", "stale t"]);
+        assert_eq!(*store.0.lock().unwrap(), ["held t cached", "stale t"]);
         assert_eq!(main.take(), ["timeline cached"], "no view passes the marker or the refusal on");
         // What the store says changed reaches both, as the core tells it (`OpenConversations`).
         views.tell(ConversationEvent::ReadChanged, None);

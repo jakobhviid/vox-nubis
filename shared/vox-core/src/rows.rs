@@ -81,13 +81,26 @@ pub fn author_name(message: &Message) -> String {
 /// The timeline's entries as items.
 pub fn items_of(timeline: &Timeline) -> Vec<Item> {
     use crate::timeline::Entry;
+    // The person's changes the server has not answered show over its messages (docs/store.md, 3.3).
+    let changes = timeline.changes();
+    let shown = |message: &Message| {
+        let mut message = message.clone();
+        crate::store::intents::apply_changes(&mut message, changes);
+        Box::new(message)
+    };
     timeline
         .entries()
         .into_iter()
         .map(|entry| match entry {
-            Entry::Message(message) => Item::Message(Box::new(message.clone())),
-            Entry::Thread(summary) => Item::Thread(Box::new(ThreadItem::from_summary(&summary))),
-            Entry::ThreadReply(message) => Item::ThreadReply(Box::new(message.clone())),
+            Entry::Message(message) => Item::Message(shown(message)),
+            Entry::Thread(summary) => {
+                let mut thread = ThreadItem::from_summary(&summary);
+                for message in &mut thread.held {
+                    crate::store::intents::apply_changes(message, changes);
+                }
+                Item::Thread(Box::new(thread))
+            }
+            Entry::ThreadReply(message) => Item::ThreadReply(shown(message)),
             Entry::Gap(gap) => Item::Gap(gap),
             Entry::Pending(outgoing) => Item::Pending(outgoing.clone()),
             Entry::ThreadPending(outgoing) => Item::ThreadPending(outgoing.clone()),

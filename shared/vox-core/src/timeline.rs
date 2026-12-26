@@ -5,10 +5,12 @@
 //! - **History** (older pages, newest first): messages as they are now, edits and reactions already in them.
 //! - **New messages** (oldest first): shown, and changes to earlier ones applied (an edit, a deletion, a reaction:
 //!   the system message's parent replaces the message), `history_cleared` drops what came before it.
-//! - **The outbox:** messages being sent. Each has a reference id; when a message with that id arrives, from the
-//!   send's answer or from anyone's timeline, it replaces the pending one (PRINCIPLES.md, 1 and 2). A send whose
-//!   outcome is unknown (the connection dropped after the request left) is **unconfirmed**, never resent blindly:
-//!   it is resent only once the server's recent messages have been checked for its echo ([`Timeline::unconfirmed`]).
+//! - **The outbox, as the store has it:** messages being sent are the account's store's (its intents' messages lane,
+//!   `store::intents`), which gives the open timeline its conversation's entries ([`Timeline::show_outbox`]) and the
+//!   changes to messages the server has not answered ([`Timeline::show_changes`]), shown over the server's messages
+//!   (`rows::items_of`). Each entry has a reference id; when a message with that id arrives, from the send's answer or
+//!   from anyone's timeline, it replaces the pending one at once (PRINCIPLES.md, 1 and 2), and the store hears of
+//!   the echo from the timeline's next snapshot.
 //! - **Runs and gaps:** a jump to a message older than those loaded (a search hit, a pinned message, a quote) loads the
 //!   messages around it ([`Timeline::apply_context`]) as a run of their own. Between two runs is a [`Gap`], shown as
 //!   such, which pages fill from either side ([`Timeline::apply_gap`]) until the runs meet. The timeline knows which
@@ -37,6 +39,9 @@ pub struct Outgoing {
     /// (`talk_api::chat::SendMessage::reply_to_token`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply_from: Option<String>,
+    /// Into a thread without quoting (an AI agent's message into a thread).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<i64>,
     pub silent: bool,
     /// When it was queued, seconds since the epoch.
     pub queued_at: i64,
@@ -44,7 +49,7 @@ pub struct Outgoing {
 }
 
 impl Outgoing {
-    /// Whether it can still be taken back to change it ([`Timeline::take_back`]): text that has not left.
+    /// Whether it can still be taken back to change it (Edit on a pending or failed message): text that has not left.
     pub fn can_take_back(&self) -> bool {
         matches!(self.content, OutgoingContent::Text(_)) && matches!(self.state, OutgoingState::Queued | OutgoingState::Failed { .. })
     }
@@ -210,7 +215,10 @@ impl Applied {
 #[derive(Clone, Debug, Default)]
 pub struct Timeline {
     messages: BTreeMap<i64, Message>,
+    /// The conversation's outbox as the account's store last gave it ([`Timeline::show_outbox`]).
     outbox: Vec<Outgoing>,
+    /// The changes to messages the server has not answered, as the store last gave them ([`Timeline::show_changes`]).
+    changes: Vec<crate::store::intents::MessageChange>,
     /// What the timeline holds all of, oldest first, never touching; empty before the first page.
     spans: Vec<Span>,
     /// The newest message id seen, shown or not: where waiting continues.
@@ -234,7 +242,7 @@ impl Timeline {
     pub fn entries(&self) -> Vec<Entry<'_>> {
         let mut gaps = self.gaps().into_iter().peekable();
         let mut entries = Vec::new();
-        let in_thread = |outgoing: &Outgoing| outgoing.reply_to.and_then(|reply_to| self.thread_for_reply(reply_to)).filter(|thread| self.open_threads.contains(thread));
+        let in_thread = |outgoing: &Outgoing| outgoing.reply_to.and_then(|reply_to| self.thread_for_reply(reply_to)).or(outgoing.thread).filter(|thread| self.open_threads.contains(thread));
         for message in self.messages.values() {
             while let Some(gap) = gaps.next_if(|gap| message.id >= gap.before) {
                 entries.push(Entry::Gap(gap));
@@ -781,88 +789,32 @@ impl Timeline {
         expired
     }
 
-    /// Queues a message; returns its reference id.
-    pub fn queue(&mut self, content: OutgoingContent, reply_to: Option<i64>, silent: bool, now: i64) -> String {
-        let reference_id = crate::new_reference_id();
-        self.outbox.push(Outgoing { reference_id: reference_id.clone(), content, reply_to, reply_from: None, silent, queued_at: now, state: OutgoingState::Queued });
-        reference_id
-    }
-
-    /// Makes a queued reply a private one: the message it answers is in the group conversation `token`.
-    pub fn set_reply_from(&mut self, reference_id: &str, token: String) {
-        if let Some(outgoing) = self.outbox.iter_mut().find(|outgoing| outgoing.reference_id == reference_id && outgoing.reply_to.is_some()) {
-            outgoing.reply_from = Some(token);
+    /// The conversation's outbox as the account's store has it now (`store::intents::Queue::outbox`), less what the
+    /// timeline holds the echo of already. Whether what shows changed.
+    pub fn show_outbox(&mut self, outbox: Vec<Outgoing>) -> bool {
+        let held: BTreeSet<&str> = self.messages.values().filter_map(|message| message.reference_id.as_deref()).collect();
+        let outbox: Vec<Outgoing> = outbox.into_iter().filter(|outgoing| !held.contains(outgoing.reference_id.as_str())).collect();
+        if outbox == self.outbox {
+            return false;
         }
+        self.outbox = outbox;
+        true
     }
 
-    /// Puts back an outbox saved before (after a restart), so nothing typed is lost.
-    pub fn restore_outbox(&mut self, outbox: Vec<Outgoing>) {
-        for mut outgoing in outbox {
-            if outgoing.state == OutgoingState::Sending {
-                // It was on its way when the app stopped: its outcome is unknown.
-                outgoing.state = OutgoingState::Unconfirmed;
-            }
-            if !self.outbox.iter().any(|known| known.reference_id == outgoing.reference_id) {
-                self.outbox.push(outgoing);
-            }
+    /// The changes to messages the server has not answered, as the store has them now
+    /// (`store::intents::Queue::message_changes`): shown over the server's messages until it answers. Whether they
+    /// changed.
+    pub fn show_changes(&mut self, changes: Vec<crate::store::intents::MessageChange>) -> bool {
+        if changes == self.changes {
+            return false;
         }
+        self.changes = changes;
+        true
     }
 
-    pub fn set_state(&mut self, reference_id: &str, state: OutgoingState) {
-        if let Some(outgoing) = self.outbox.iter_mut().find(|outgoing| outgoing.reference_id == reference_id) {
-            outgoing.state = state;
-        }
-    }
-
-    /// Marks when a pending message last left (a file's post), so its wait for the echo counts from there.
-    pub fn touch(&mut self, reference_id: &str, now: i64) {
-        if let Some(outgoing) = self.outbox.iter_mut().find(|outgoing| outgoing.reference_id == reference_id) {
-            outgoing.queued_at = now;
-        }
-    }
-
-    /// Takes a message out of the outbox: the person discarded it.
-    pub fn discard(&mut self, reference_id: &str) -> Option<Outgoing> {
-        let position = self.outbox.iter().position(|outgoing| outgoing.reference_id == reference_id)?;
-        Some(self.outbox.remove(position))
-    }
-
-    /// The next message to send: the oldest queued, so messages go in the order they were written. Nothing while one
-    /// is sending or unconfirmed, so an unconfirmed one is settled before anything overtakes it.
-    pub fn next_to_send(&self) -> Option<&Outgoing> {
-        if self.outbox.iter().any(|outgoing| matches!(outgoing.state, OutgoingState::Sending | OutgoingState::Unconfirmed)) {
-            return None;
-        }
-        self.outbox.iter().find(|outgoing| outgoing.state == OutgoingState::Queued)
-    }
-
-    /// Unconfirmed messages: to look for in the server's recent messages before sending again.
-    pub fn unconfirmed(&self) -> Vec<&Outgoing> {
-        self.outbox.iter().filter(|outgoing| outgoing.state == OutgoingState::Unconfirmed).collect()
-    }
-
-    /// After the server's recent messages were checked and these were not among them: send them again.
-    pub fn requeue_unconfirmed(&mut self) {
-        for outgoing in &mut self.outbox {
-            if outgoing.state == OutgoingState::Unconfirmed {
-                outgoing.state = OutgoingState::Queued;
-            }
-        }
-    }
-
-    /// Takes a message back out of the outbox to change it (Edit on a pending or failed message): only while it has
-    /// not left, waiting its turn or refused, so a message on its way or unconfirmed is never taken back and sent too.
-    pub fn take_back(&mut self, reference_id: &str) -> Option<Outgoing> {
-        let outgoing = self.outbox.iter().find(|outgoing| outgoing.reference_id == reference_id)?;
-        if !outgoing.can_take_back() {
-            return None;
-        }
-        self.discard(reference_id)
-    }
-
-    /// A failed message the person asked to try again.
-    pub fn retry(&mut self, reference_id: &str) {
-        self.set_state(reference_id, OutgoingState::Queued);
+    /// The changes to messages shown over the server's ([`Timeline::show_changes`]).
+    pub fn changes(&self) -> &[crate::store::intents::MessageChange] {
+        &self.changes
     }
 }
 
@@ -1490,7 +1442,7 @@ pub(crate) mod tests {
         timeline.apply_new(page(vec![in_thread(message(17, "third"), 10, 3)], Some(17)));
         assert_eq!(shown(&timeline), vec![10, -2, 13, 15, 17, 11, 14, 16]);
         // A reply on its way into the open thread waits under it, not at the foot.
-        timeline.queue(OutgoingContent::Text("mine".into()), Some(13), false, 0);
+        pending(&mut timeline, "mine", Some(13));
         assert_eq!(timeline.thread_for_reply(13), Some(10));
         assert!(matches!(timeline.entries()[5], Entry::ThreadPending(_)));
         assert!(timeline.set_thread_open(10, false));
@@ -1514,10 +1466,43 @@ pub(crate) mod tests {
         assert!(timeline.gaps().is_empty(), "a thread's history belongs to no run");
     }
 
+    /// A message the store's outbox shows in the timeline, waiting its turn: its reference id.
+    fn pending(timeline: &mut Timeline, text: &str, reply_to: Option<i64>) -> String {
+        let message = crate::store::NewMessage::new(OutgoingContent::Text(text.into()), reply_to, None, None);
+        let mut outbox = timeline.outbox().to_vec();
+        outbox.push(message.outgoing(&crate::store::IntentState::Waiting));
+        assert!(timeline.show_outbox(outbox));
+        message.reference_id
+    }
+
+    #[test]
+    fn the_stores_outbox_and_changes_show_over_the_servers_messages() {
+        use crate::store::MessageChange;
+        let mut timeline = Timeline::new();
+        timeline.apply_new(page(vec![message(50, "helo"), message(51, "gone soon"), with_reference(message(52, "mine"), "held")], Some(52)));
+        // A message whose echo the timeline holds already is not shown pending again.
+        let held = Outgoing { reference_id: "held".into(), ..crate::store::NewMessage::new(OutgoingContent::Text("mine".into()), None, None, None).outgoing(&crate::store::IntentState::Unconfirmed) };
+        assert!(!timeline.show_outbox(vec![held]));
+        let reference = pending(&mut timeline, "new", None);
+        assert_eq!(timeline.outbox().iter().map(|outgoing| outgoing.reference_id.as_str()).collect::<Vec<_>>(), [reference.as_str()]);
+        assert!(timeline.show_changes(vec![
+            MessageChange::Edit { message: 50, text: "hello".into() },
+            MessageChange::Delete { message: 51 },
+            MessageChange::React { message: 52, emoji: "👍".into(), on: true },
+        ]));
+        let items = crate::rows::items_of(&timeline);
+        let shown: Vec<&Message> = crate::rows::held_messages(&items).collect();
+        assert_eq!(shown[0].message, "hello");
+        assert!(shown[1].is_deleted());
+        assert_eq!((shown[2].reactions.get("👍"), shown[2].reactions_self.as_slice()), (Some(&1), ["👍".to_string()].as_slice()));
+        assert_eq!(timeline.message(50).unwrap().message, "helo", "the server's message stays as it is under them");
+        assert!(!timeline.show_changes(timeline.changes().to_vec()), "the same changes are no change");
+    }
+
     #[test]
     fn an_echo_confirms_its_pending_message() {
         let mut timeline = Timeline::new();
-        let reference = timeline.queue(OutgoingContent::Text("hi".into()), None, false, 0);
+        let reference = pending(&mut timeline, "hi", None);
         assert!(matches!(timeline.entries()[0], Entry::Pending(_)));
         let applied = timeline.apply_new(page(vec![with_reference(message(40, "hi"), &reference)], Some(40)));
         assert_eq!(applied.confirmed, vec![reference]);
@@ -1675,52 +1660,6 @@ pub(crate) mod tests {
         assert_eq!(applied.removed, vec![1, 2]);
         assert_eq!(applied.added, vec![3]);
         assert!(!timeline.has_older());
-    }
-
-    #[test]
-    fn messages_go_in_order_and_an_unconfirmed_one_blocks() {
-        let mut timeline = Timeline::new();
-        let first = timeline.queue(OutgoingContent::Text("1".into()), None, false, 0);
-        let second = timeline.queue(OutgoingContent::Text("2".into()), None, false, 0);
-        assert_eq!(timeline.next_to_send().unwrap().reference_id, first);
-        timeline.set_state(&first, OutgoingState::Unconfirmed);
-        assert!(timeline.next_to_send().is_none());
-        assert_eq!(timeline.unconfirmed().len(), 1);
-        timeline.requeue_unconfirmed();
-        assert_eq!(timeline.next_to_send().unwrap().reference_id, first);
-        timeline.discard(&first);
-        assert_eq!(timeline.next_to_send().unwrap().reference_id, second);
-    }
-
-    #[test]
-    fn only_text_that_has_not_left_is_taken_back() {
-        let mut timeline = Timeline::new();
-        let queued = timeline.queue(OutgoingContent::Text("queued".into()), Some(5), false, 0);
-        let sending = timeline.queue(OutgoingContent::Text("sending".into()), None, false, 0);
-        let failed = timeline.queue(OutgoingContent::Text("failed".into()), None, false, 0);
-        let file = timeline.queue(OutgoingContent::File { name: "a.png".into(), source: "/a.png".into(), size: None, caption: None, voice: false }, None, false, 0);
-        timeline.set_state(&sending, OutgoingState::Sending);
-        timeline.set_state(&failed, OutgoingState::Failed { reason: "too long".into() });
-        assert_eq!(timeline.take_back(&sending), None, "on its way: it may arrive");
-        timeline.set_state(&sending, OutgoingState::Unconfirmed);
-        assert_eq!(timeline.take_back(&sending), None, "unconfirmed: it may have arrived");
-        assert_eq!(timeline.take_back(&file), None, "a file is not text to change");
-        let taken = timeline.take_back(&queued).expect("queued");
-        assert_eq!((taken.content, taken.reply_to), (OutgoingContent::Text("queued".into()), Some(5)));
-        assert!(timeline.take_back(&failed).is_some());
-        assert_eq!(timeline.outbox().len(), 2);
-        assert_eq!(timeline.take_back("unknown"), None);
-    }
-
-    #[test]
-    fn a_restored_outbox_treats_in_flight_as_unconfirmed() {
-        let mut timeline = Timeline::new();
-        let reference = timeline.queue(OutgoingContent::Text("x".into()), None, false, 0);
-        timeline.set_state(&reference, OutgoingState::Sending);
-        let saved = serde_json::to_string(timeline.outbox()).unwrap();
-        let mut restarted = Timeline::new();
-        restarted.restore_outbox(serde_json::from_str(&saved).unwrap());
-        assert_eq!(restarted.outbox()[0].state, OutgoingState::Unconfirmed);
     }
 
     #[test]

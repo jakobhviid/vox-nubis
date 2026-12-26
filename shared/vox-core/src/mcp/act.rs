@@ -265,7 +265,8 @@ async fn send_message(request: &Request, arguments: &Value, driver: &AccountDriv
         None => text.clone(),
     };
     let key = driver.key(&conversation.token).ok_or("No account is signed in.")?;
-    let action = Action::Send { conversation: key, text, reply_to, thread };
+    let message = crate::store::NewMessage::new(crate::timeline::OutgoingContent::Text(text), reply_to, None, thread);
+    let action = Action::Send { conversation: key, message };
     // Translators: the button that sends an AI agent's message, in the dialog that asks first.
     let confirmation = hold(request, driver, action, Held::Message { conversation: named(&conversation) }, None, heading, body, tr("Send").to_owned())?;
     Ok(Prepared::Confirm(confirmation))
@@ -745,7 +746,7 @@ mod tests {
         // Without the dialog there is no other way: the store holds an agent's message until confirmed.
         let key = driver.key("design").unwrap();
         let held = Origin::Agent { agent, client: "Claude Code".into(), confirmed_by_person: false };
-        let (intent, _outcome) = driver.act_held(held, Action::Send { conversation: key, text: "Sneaky".into(), reply_to: None, thread: None });
+        let (intent, _outcome) = driver.act_held(held, Action::Send { conversation: key, message: crate::store::NewMessage::new(crate::timeline::OutgoingContent::Text("Sneaky".into()), None, None, None) });
         settle().await;
         assert_eq!(posts(), 1);
         assert!(driver.decline(intent));

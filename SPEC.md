@@ -694,6 +694,17 @@ What every app does with a conversation, as `vox-core` decides it. The apps' own
   failed upload is uploaded again.
 - Files go in their turn with the texts; a file's bytes are read from where the person picked it when its turn
   comes.
+- **Every message goes this way, whether its conversation is open or not:** typed in a conversation (a text, a reply,
+  a file, a voice message), a reply typed in a notification, and an AI agent's once the person said Send. A message
+  shows at once in its conversation, kept in the outbox until the server has it, so it goes after a restart too, with
+  the outbox's states above. Offline it waits ("Waiting to send"), however long, and goes once the server answers.
+- **Edits, deletions and reactions** show at once on the message and go in order with the messages, beside a file's
+  upload. Offline (the server out of reach) they stay shown and go once the server answers again; one still waiting
+  after 10 minutes is dropped, the message shown as the server has it and the failure said. They are not kept
+  across a restart. A reaction given and taken back before either went sends nothing; two edits of one message
+  before the first went send the second only.
+- **A failure is said once:** in its conversation where it is open (the line over the composer; an edit refused
+  puts its text back into the composer), otherwise as a toast (Linux) or the line at the sidebar's top (the Mac).
 
 ### Attachments
 
@@ -1316,7 +1327,9 @@ send messages they confirm one by one, react, mark read, set their status and ch
     Return never sends it (on Linux it answers Cancel, on the Mac nothing), Escape cancels. Unanswered after 50 seconds
     the dialog closes and nothing is sent. The agent is told which: sent, declined, or not answered. A status message
     is asked the same way ("Claude Code wants to set your status message", Set Status Message); a reaction, the read
-    marker, the status itself, clearing the status message and a setting are not.
+    marker, the status itself, clearing the status message and a setting are not. A message sent is answered with its
+    id (`message`), for the agent to react or reply to it; with the server out of reach it is kept in the outbox and
+    goes by itself, and the agent is told it waits.
   - One message waits for the person at a time: another agent's asked meanwhile is refused. All agents together may
     ask for 3 messages (and status messages) a minute and 20 an hour, declined ones counted, and act otherwise 20 times
     a minute; past that a call is refused with when to try again. A message longer than the server allows, an empty

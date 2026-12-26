@@ -1,5 +1,6 @@
-//! `vox-core`'s session against the lab server (`lab/nextcloud-server`): sending through the outbox, honest
-//! confirmation of unconfirmed messages, and link previews. Ignored in a normal `cargo test`:
+//! `vox-core`'s session and sending against the lab server (`lab/nextcloud-server`): what the outbox's messages lane
+//! sends (`vox_core::sending`), the echoes that confirm unconfirmed messages, and link previews. Ignored in a normal
+//! `cargo test`:
 //!
 //! ```sh
 //! set -a; . lab/nextcloud-server/.env.local; set +a
@@ -8,11 +9,14 @@
 
 use talk_api::IntentTicket;
 use std::time::Duration;
-use talk_api::chat::SendMessage;
+use talk_api::capabilities::TalkCapabilities;
+use talk_api::chat::{Message, SendMessage};
 use talk_api::{Client, Credentials};
 use vox_core::links::PreviewState;
-use vox_core::session::{ChatSession, SendOutcome};
-use vox_core::timeline::{Entry, OutgoingState};
+use vox_core::sending::{self, Posted};
+use vox_core::session::ChatSession;
+use vox_core::store::NewMessage;
+use vox_core::timeline::OutgoingContent;
 
 fn env(key: &str) -> String {
     std::env::var(key).unwrap_or_else(|_| panic!("{key} is not set: source lab/nextcloud-server/.env.local"))
@@ -31,94 +35,127 @@ mod extras;
 #[path = "session_contract/breakout.rs"]
 mod breakout;
 
+/// What sends for `user` in `token`, as the store's messages lane does.
+pub(crate) struct Writer {
+    client: Client,
+    talk: TalkCapabilities,
+    user_id: String,
+    token: String,
+}
+
+impl Writer {
+    /// Sends `text`, as the lane does: the message as the server answered it.
+    pub(crate) async fn send(&self, text: &str) -> (Message, String) {
+        let message = NewMessage::new(OutgoingContent::Text(text.into()), None, None, None);
+        match sending::send_text(&self.client, &self.talk, &IntentTicket::person(), &self.token, &message).await {
+            Posted::Answered(sent) => (*sent, message.reference_id),
+            other => panic!("not sent: {other:?}"),
+        }
+    }
+
+    /// Uploads and posts a file (a voice message too) from `bytes`: what it came to, and its reference id.
+    pub(crate) async fn send_file(&self, name: &str, bytes: Vec<u8>, voice: bool, progress: impl FnMut(talk_api::files::Transfer) + Send) -> (Posted, String) {
+        let size = bytes.len() as u64;
+        let content = OutgoingContent::File { name: name.into(), source: format!("test://{name}"), size: Some(size), caption: None, voice };
+        let message = NewMessage::new(content, None, None, None);
+        let upload = sending::upload(&self.client, &self.talk, &self.user_id, IntentTicket::person(), &self.token, &message).unwrap_or_else(|posted| panic!("{posted:?}"));
+        (sending::after_upload(upload.run(std::io::Cursor::new(bytes), size, progress).await), message.reference_id)
+    }
+
+    /// Whether the conversation's latest messages hold `reference_id`, looked for a few times while its echo comes.
+    pub(crate) async fn echoed(&self, reference_id: &str) -> Option<Message> {
+        for _ in 0..10 {
+            let recent = sending::recent(&self.client, &self.token).await.unwrap();
+            if let Some(echo) = recent.into_iter().find(|message| message.reference_id.as_deref() == Some(reference_id)) {
+                return Some(echo);
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+        None
+    }
+}
+
 async fn session(user: &str, token: &str) -> (ChatSession, Client) {
-    let client = Client::new(&env("NEXTCLOUD_URL"), &vox_core::product::user_agent("contract tests")).unwrap().signed_in(credentials(user));
-    let (account, _) = vox_core::account::sign_in_with(&client, credentials(user)).await.unwrap();
-    let capabilities = client.capabilities().await.unwrap();
-    let session = ChatSession::new(client.clone(), capabilities.talk.unwrap(), capabilities.reference_api, &account.user_id, token);
+    let (session, client, _) = session_writing(user, token).await;
     (session, client)
 }
 
-#[tokio::test]
-#[ignore]
-async fn a_queued_message_is_sent_confirmed_and_arrives() {
-    let token = env("NC_ROOM_GROUP");
-    let (mut alice, _) = session("alice", &token).await;
-    let (mut bob, _) = session("bob", &token).await;
-    alice.load_latest(20).await.unwrap();
-    bob.load_latest(20).await.unwrap();
-
-    let reference_id = alice.queue_text("Sent through the outbox", None, false);
-    assert!(matches!(alice.timeline().entries().last(), Some(Entry::Pending(_))));
-    let SendOutcome::Sent { message_id, .. } = alice.send_next().await.unwrap() else { panic!("not sent") };
-    assert!(alice.timeline().outbox().is_empty(), "the answer confirms it");
-
-    let applied = bob.wait_for_new(Duration::from_secs(10)).await.unwrap();
-    assert!(applied.added.contains(&message_id));
-    assert_eq!(bob.timeline().message(message_id).unwrap().reference_id.as_deref(), Some(reference_id.as_str()));
+pub(crate) async fn session_writing(user: &str, token: &str) -> (ChatSession, Client, Writer) {
+    let client = Client::new(&env("NEXTCLOUD_URL"), &vox_core::product::user_agent("contract tests")).unwrap().signed_in(credentials(user));
+    let (account, _) = vox_core::account::sign_in_with(&client, credentials(user)).await.unwrap();
+    let capabilities = client.capabilities().await.unwrap();
+    let talk = capabilities.talk.unwrap();
+    let session = ChatSession::new(client.clone(), talk.clone(), capabilities.reference_api, &account.user_id, token);
+    let writer = Writer { client: client.clone(), talk, user_id: account.user_id.clone(), token: token.to_string() };
+    (session, client, writer)
 }
 
 #[tokio::test]
 #[ignore]
-async fn an_unconfirmed_message_that_did_arrive_is_not_sent_twice() {
+async fn a_message_is_sent_confirmed_and_arrives() {
     let token = env("NC_ROOM_GROUP");
-    let (mut alice, client) = session("alice", &token).await;
-    alice.load_latest(20).await.unwrap();
+    let (_, _, alice) = session_writing("alice", &token).await;
+    let (mut bob, _) = session("bob", &token).await;
+    bob.load_latest(20).await.unwrap();
+
+    let (sent, reference_id) = alice.send("Sent through the outbox").await;
+    assert_eq!(sent.reference_id.as_deref(), Some(reference_id.as_str()), "the answer confirms it");
+
+    let applied = bob.wait_for_new(Duration::from_secs(10)).await.unwrap();
+    assert!(applied.added.contains(&sent.id));
+    assert_eq!(bob.timeline().message(sent.id).unwrap().reference_id.as_deref(), Some(reference_id.as_str()));
+}
+
+#[tokio::test]
+#[ignore]
+async fn an_unconfirmed_message_that_did_arrive_is_found_by_its_echo() {
+    let token = env("NC_ROOM_GROUP");
+    let (_, client, alice) = session_writing("alice", &token).await;
 
     // The connection "dropped" after the request left: the server has the message, the app does not know.
-    let reference_id = alice.queue_text("Did this arrive?", None, false);
-    alice.timeline_mut().set_state(&reference_id, OutgoingState::Unconfirmed);
+    let message = NewMessage::new(OutgoingContent::Text("Did this arrive?".into()), None, None, None);
     client
-        .send_message(&IntentTicket::person(), &token, &SendMessage { message: "Did this arrive?".into(), reference_id: Some(reference_id.clone()), ..Default::default() })
+        .send_message(&IntentTicket::person(), &token, &SendMessage { message: "Did this arrive?".into(), reference_id: Some(message.reference_id.clone()), ..Default::default() })
         .await
         .unwrap();
 
-    assert_eq!(alice.send_next().await.unwrap(), SendOutcome::Idle, "settled by its echo, nothing sent");
-    assert!(alice.timeline().outbox().is_empty());
-    let recent = client.history(&token, None, 20).await.unwrap();
-    let copies = recent.messages.iter().filter(|message| message.reference_id.as_deref() == Some(reference_id.as_str())).count();
+    // What the lane looks in before sending it again: the echo is there, once, so it is not sent twice.
+    let recent = sending::recent(&client, &token).await.unwrap();
+    let copies = recent.iter().filter(|echo| echo.reference_id.as_deref() == Some(message.reference_id.as_str())).count();
     assert_eq!(copies, 1);
+    assert!(alice.echoed(&message.reference_id).await.is_some());
 }
 
 #[tokio::test]
 #[ignore]
-async fn an_unconfirmed_message_that_did_not_arrive_is_sent_again() {
+async fn an_unconfirmed_message_that_did_not_arrive_is_not_found_and_goes_again() {
     let token = env("NC_ROOM_GROUP");
-    let (mut alice, _) = session("alice", &token).await;
-    alice.load_latest(20).await.unwrap();
-    let reference_id = alice.queue_text("Lost on the way", None, false);
-    alice.timeline_mut().set_state(&reference_id, OutgoingState::Unconfirmed);
-    let outcome = alice.send_next().await.unwrap();
-    assert!(matches!(outcome, SendOutcome::Sent { reference_id: sent, .. } if sent == reference_id));
+    let (_, client, alice) = session_writing("alice", &token).await;
+    let message = NewMessage::new(OutgoingContent::Text("Lost on the way".into()), None, None, None);
+    let recent = sending::recent(&client, &token).await.unwrap();
+    assert!(!recent.iter().any(|echo| echo.reference_id.as_deref() == Some(message.reference_id.as_str())));
+    let posted = sending::send_text(&client, &alice.talk, &IntentTicket::person(), &token, &message).await;
+    assert!(matches!(posted, Posted::Answered(ref sent) if sent.reference_id.as_deref() == Some(message.reference_id.as_str())), "{posted:?}");
 }
 
 #[tokio::test]
 #[ignore]
 async fn a_file_is_pending_until_its_echo() {
     let token = env("NC_ROOM_GROUP");
-    let (mut alice, _) = session("alice", &token).await;
-    alice.load_latest(5).await.unwrap();
-    let reference_id = alice.queue_file("session note.txt", "test://session-note", Some(12), Some("From the session".into()), None);
-    let outcome = alice.send_file(&reference_id, b"hello, file\n".to_vec()).await.unwrap();
-    assert!(matches!(outcome, SendOutcome::Unconfirmed { .. }), "{outcome:?}");
-    for _ in 0..5 {
-        alice.wait_for_new(Duration::from_secs(5)).await.unwrap();
-        if alice.timeline().outbox().is_empty() {
-            break;
-        }
-    }
-    assert!(alice.timeline().outbox().is_empty(), "the file's echo confirmed it");
+    let (_, _, alice) = session_writing("alice", &token).await;
+    let (posted, reference_id) = alice.send_file("session note.txt", b"hello, file\n".to_vec(), false, |_| {}).await;
+    assert!(matches!(posted, Posted::FilePosted), "{posted:?}");
+    assert!(alice.echoed(&reference_id).await.is_some(), "the file's echo confirms it");
 }
 
 #[tokio::test]
 #[ignore]
 async fn a_link_gets_its_preview() {
     let token = env("NC_ROOM_GROUP");
-    let (mut alice, _) = session("alice", &token).await;
-    alice.load_latest(5).await.unwrap();
-    alice.queue_text(&format!("Preview this: {}", env("NC_PREVIEW_URL")), None, false);
-    let SendOutcome::Sent { message_id, .. } = alice.send_next().await.unwrap() else { panic!("not sent") };
-    match alice.preview_for(message_id).await.unwrap() {
+    let (mut session, _, alice) = session_writing("alice", &token).await;
+    let (sent, _) = alice.send(&format!("Preview this: {}", env("NC_PREVIEW_URL"))).await;
+    session.load_latest(5).await.unwrap();
+    match session.preview_for(sent.id).await.unwrap() {
         Some(PreviewState::Ready(preview)) => assert_eq!(preview.title, "Vox Nubis lab page"),
         other => panic!("no preview: {other:?}"),
     }
@@ -128,24 +165,13 @@ async fn a_link_gets_its_preview() {
 #[ignore]
 async fn a_large_file_streams_in_chunks_with_progress() {
     let token = env("NC_ROOM_GROUP");
-    let (mut alice, _) = session("alice", &token).await;
-    alice.load_latest(5).await.unwrap();
+    let (_, _, alice) = session_writing("alice", &token).await;
     let size = 12 * 1024 * 1024 + 17;
     let bytes: Vec<u8> = (0..size).map(|index| (index % 251) as u8).collect();
-    let reference_id = alice.queue_file("large.bin", "test://large", Some(size as u64), None, None);
     let mut reports = Vec::new();
-    let outcome = alice
-        .send_file_stream(&reference_id, std::io::Cursor::new(bytes), size as u64, |transfer| reports.push(transfer.done))
-        .await
-        .unwrap();
-    assert!(matches!(outcome, SendOutcome::Unconfirmed { .. }), "{outcome:?}");
+    let (posted, reference_id) = alice.send_file("large.bin", bytes, false, |transfer| reports.push(transfer.done)).await;
+    assert!(matches!(posted, Posted::FilePosted), "{posted:?}");
     assert!(reports.len() >= 2, "progress after each chunk: {reports:?}");
     assert_eq!(*reports.last().unwrap(), size as u64);
-    for _ in 0..5 {
-        alice.wait_for_new(Duration::from_secs(5)).await.unwrap();
-        if alice.timeline().outbox().is_empty() {
-            break;
-        }
-    }
-    assert!(alice.timeline().outbox().is_empty(), "the file's echo confirmed it");
+    assert!(alice.echoed(&reference_id).await.is_some(), "the file's echo confirms it");
 }

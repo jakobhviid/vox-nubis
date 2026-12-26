@@ -317,7 +317,7 @@ impl ConversationView {
         let platform = Arc::new(Platform { updates, store: store.clone() });
         let opening = vox_core::conversation::Opening { local_previews: store.settings().local_link_previews, shown };
         // One driver for the main window's view and the panel's, when both show this conversation.
-        let driver = window.open_conversations.open(tasks::runtime().handle().clone(), platform, Arc::new(vox_core::session::PathReferences), store.files().clone(), &session, &token, opening);
+        let driver = window.open_conversations.open(tasks::runtime().handle().clone(), platform, Arc::new(crate::platform::SentCopies(store.outgoing_folder())), store.files().clone(), &session, &token, opening);
         // The "New Messages" line as the first view of the conversation placed it.
         let unread_from = driver.line(if conversation.unread_messages > 0 { conversation.last_read_message } else { 0 });
         // Opened again where it was left, in this session or before it (the place kept with the cache), unless unread
@@ -3481,7 +3481,7 @@ impl ConversationView {
     fn hide_pin(self: &Rc<Self>) {
         let message = self.pinned_shown.get();
         if let Some(window) = self.window.upgrade() {
-            window.act(&self.token, vox_core::store::Gesture::Click, move |conversation| vox_core::store::Action::HidePin { conversation, message }, vox_core::failure::Action::HidePin, |_, _| {});
+            window.intend(&self.token, vox_core::store::Gesture::Click, move |conversation| vox_core::store::Action::HidePin { conversation, message });
         }
     }
 
@@ -4210,17 +4210,6 @@ impl vox_core::conversation::ConversationPlatform for Platform {
         }
         let size = std::fs::metadata(&source).ok().map(|metadata| metadata.len());
         vox_core::conversation::PreparedFile { source: source.to_string_lossy().to_string(), name, size }
-    }
-
-    fn file_sent(&self, source: &str) {
-        // A picture made smaller for sending is not needed once it is sent.
-        let sent_copy = std::path::Path::new(source);
-        if sent_copy.starts_with(self.store.outgoing_folder()) {
-            let _ = std::fs::remove_file(sent_copy);
-            if let Some(folder) = sent_copy.parent() {
-                let _ = std::fs::remove_dir(folder);
-            }
-        }
     }
 }
 

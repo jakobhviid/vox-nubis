@@ -5,9 +5,9 @@
 //! - [`conversations`]: the conversation list, its order and incremental updates.
 //! - [`timeline`]: one conversation's messages as a pure state machine: pages, new messages, edits, reactions,
 //!   deletions and the outgoing queue merged into what the app shows.
-//! - [`session`]: drives a timeline against the server: loading, waiting for new messages, sending, attaching.
+//! - [`session`]: drives a timeline against the server: loading, waiting for new messages, pins, previews.
 //! - [`conversation`]: the open conversation while it shows, on [`session`]: its commands one at a time, waiting for
-//!   new messages, the outbox, previews, and the chat's signaling session for typing: what every platform's timeline
+//!   new messages, the outbox as the store gives it, previews, and the chat's signaling session for typing: what every platform's timeline
 //!   renders from.
 //! - [`rows`]: the timeline as a list's rows (days, the "New Messages" line, groups, runs, threads), each keyed, and
 //!   the changes from one layout to the next.
@@ -53,7 +53,8 @@
 //! - [`palette`]: Go To, Vox's palette: its sources over the engine (`quickpick`), the ids, and the rows' words.
 //! - [`connection`]: the connection's banner, and connecting again after a failed start.
 //! - [`ringing`]: which calls ring, and how a ring ends.
-//! - [`replying`]: a reply typed in a notification, sent through the conversation's outbox without opening it.
+//! - [`sending`]: a message's requests, for the account's driver as it runs a conversation's outbox (the store's
+//!   messages lane): posting, attaching, and what each failure means for the message.
 //! - [`presence`]: the status heartbeat.
 //! - [`i18n`]: the texts a person sees, marked for translation and looked up in the platform's catalogs.
 //! - [`background`]: what the Mac's menu bar item and Dock badge show while it runs in the background.
@@ -102,7 +103,7 @@ pub mod presence;
 pub mod product;
 pub mod reactions;
 pub mod reading_place;
-pub mod replying;
+pub mod sending;
 pub mod ringing;
 pub mod ringtones;
 pub mod rows;

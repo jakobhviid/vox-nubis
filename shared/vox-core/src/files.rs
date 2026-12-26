@@ -422,6 +422,41 @@ impl AccountFiles {
         }
     }
 
+    /// Every conversation's outbox kept for the account, each in order: read back at a start and as it connects.
+    pub fn outboxes(&self, account: &str) -> Vec<(String, Vec<Outgoing>)> {
+        let mut outboxes: Vec<(String, Vec<Outgoing>)> = Vec::new();
+        match self.disk(account) {
+            Some((disk, key)) => match disk.rows(&key, Table::Intents) {
+                Ok(rows) => {
+                    for row in rows {
+                        let Ok(outgoing) = serde_json::from_str::<Outgoing>(&row.row) else { continue };
+                        match outboxes.iter_mut().find(|(token, _)| *token == row.token) {
+                            Some((_, outbox)) => outbox.push(outgoing),
+                            None => outboxes.push((row.token, vec![outgoing])),
+                        }
+                    }
+                }
+                Err(error) => log::error!("the outboxes were not read: {error}"),
+            },
+            None => {
+                let folder = self.conversation_file(&self.paths.data, "outbox", account, "x").parent().map(Path::to_path_buf);
+                let entries = folder.and_then(|folder| std::fs::read_dir(folder).ok());
+                for entry in entries.into_iter().flatten().flatten() {
+                    let path = entry.path();
+                    if path.extension().and_then(|extension| extension.to_str()) != Some("json") {
+                        continue;
+                    }
+                    let Some(token) = path.file_stem().and_then(|stem| stem.to_str()).map(str::to_string) else { continue };
+                    let outbox: Vec<Outgoing> = read_json(&path).unwrap_or_default();
+                    if !outbox.is_empty() {
+                        outboxes.push((token, outbox));
+                    }
+                }
+            }
+        }
+        outboxes
+    }
+
     /// Keeps a conversation's outbox whole, in one transaction: on disk before each send (PRINCIPLES.md, 1).
     pub fn save_outbox(&self, account: &str, token: &str, outbox: &[Outgoing]) -> std::io::Result<()> {
         if let Some((disk, key)) = self.disk(account) {
@@ -736,9 +771,8 @@ mod tests {
         assert_eq!(drafts.len(), 2);
         files.save(&key, "token1", &Draft::default());
         assert_eq!(DraftStore::load(&files, &key, "abc/../x").unwrap().reply_to, Some(3));
-        let mut timeline = crate::timeline::Timeline::new();
-        timeline.queue(crate::timeline::OutgoingContent::Text("pending".into()), None, false, 0);
-        files.save_outbox(&key, "abc", timeline.outbox()).unwrap();
+        let pending = crate::store::NewMessage::new(crate::timeline::OutgoingContent::Text("pending".into()), None, None, None);
+        files.save_outbox(&key, "abc", &[pending.outgoing(&crate::store::IntentState::Waiting)]).unwrap();
         assert_eq!(files.outbox(&key, "abc").len(), 1);
         files.save_outbox(&key, "abc", &[]).unwrap();
         assert!(files.outbox(&key, "abc").is_empty());

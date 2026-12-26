@@ -1,7 +1,7 @@
 //! The core's models fed by real answers, each test in a conversation made for it.
 
 use talk_api::IntentTicket;
-use super::{credentials, env, session};
+use super::{credentials, env, session, session_writing};
 use std::time::Duration;
 use talk_api::chat::{MessageType, SendMessage};
 use talk_api::conversations::{ConversationType, NewConversation, ParticipantType};
@@ -11,7 +11,6 @@ use talk_api::polls::NewPoll;
 use talk_api::Client;
 use vox_core::store::notifications::Inbox;
 use vox_core::pins::Pins;
-use vox_core::session::SendOutcome;
 use vox_core::threads::ThreadList;
 
 pub(super) fn client(user: &str) -> Client {
@@ -35,12 +34,11 @@ pub(super) async fn group_with(owner: &Client, name: &str, members: &[&str]) -> 
 async fn pins_reach_the_timeline_and_the_banner_and_clearing_empties_it() {
     let alice = client("alice");
     let token = group_with(&alice, "Session pins", &["bob"]).await;
-    let (mut owner, _) = session("alice", &token).await;
+    let (mut owner, _, writer) = session_writing("alice", &token).await;
     let (mut reader, bob) = session("bob", &token).await;
-    owner.load_latest(20).await.unwrap();
     reader.load_latest(20).await.unwrap();
-    owner.queue_text("Pin this one", None, false);
-    let SendOutcome::Sent { message_id, .. } = owner.send_next().await.unwrap() else { panic!("not sent") };
+    let message_id = writer.send("Pin this one").await.0.id;
+    owner.load_latest(20).await.unwrap();
 
     let applied = owner.pin(message_id, None).await.unwrap();
     assert!(applied.changed.contains(&message_id), "the owner's timeline shows the pin at once");
@@ -71,23 +69,11 @@ async fn pins_reach_the_timeline_and_the_banner_and_clearing_empties_it() {
 async fn a_voice_message_goes_through_the_outbox() {
     let alice = client("alice");
     let token = group_with(&alice, "Session voice", &[]).await;
-    let (mut owner, _) = session("alice", &token).await;
-    owner.load_latest(5).await.unwrap();
-    let reference_id = owner.queue_voice_message("recording.mp3", "test://recording", Some(12), None);
-    let outcome = owner.send_file(&reference_id, b"ID3 recording".to_vec()).await.unwrap();
-    assert!(matches!(outcome, SendOutcome::Unconfirmed { .. }), "{outcome:?}");
-    for _ in 0..5 {
-        owner.wait_for_new(Duration::from_secs(5)).await.unwrap();
-        if owner.timeline().outbox().is_empty() {
-            break;
-        }
-    }
-    assert!(owner.timeline().outbox().is_empty(), "its echo confirmed it");
-    let echoed = owner.timeline().entries().into_iter().find_map(|entry| match entry {
-        vox_core::timeline::Entry::Message(message) if message.reference_id.as_deref() == Some(reference_id.as_str()) => Some(message.clone()),
-        _ => None,
-    });
-    assert_eq!(echoed.expect("the voice message").message_type, MessageType::VoiceMessage);
+    let (_, _, writer) = session_writing("alice", &token).await;
+    let (posted, reference_id) = writer.send_file("recording.mp3", b"ID3 recording".to_vec(), true, |_| {}).await;
+    assert!(matches!(posted, vox_core::sending::Posted::FilePosted), "{posted:?}");
+    let echoed = writer.echoed(&reference_id).await.expect("its echo confirms it");
+    assert_eq!(echoed.message_type, MessageType::VoiceMessage);
     alice.delete_conversation(&IntentTicket::person(), &token).await.unwrap();
 }
 

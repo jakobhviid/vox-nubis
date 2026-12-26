@@ -5,8 +5,8 @@
 //! **The logic stays in the core, shared with Linux:** the list's view, its sections and the row kept under Unread are
 //! `vox_core::store::views` (on `vox_core::sidebar` and `vox_core::list_filter`), and Swift takes them from a
 //! [`ListFeed`] as diffs of the rows it draws (`vox_core::store::feed`: a wake, then a take); a row's words are
-//! `vox_core::conversations` (`RowPreview`, `row_label`); the row's actions are intents ([`Account::act`],
-//! `AccountDriver::act_and_wait`), each field shown at once and the server's answer or refusal ending it. The bridge
+//! `vox_core::conversations` (`RowPreview`, `row_label`); the row's actions are intents ([`Account::act`]), each field
+//! shown at once and the server's answer or refusal ending it, a refusal said from the outcomes' feed. The bridge
 //! turns them into records Swift draws as they are.
 //!
 //! **Pictures** come as the server's bytes, for the platform to decode (ARCHITECTURE.md, "The Mac's sidebar"): ImageIO
@@ -686,8 +686,10 @@ impl Account {
     }
 
     /// An action on a conversation, as an intent: shown at once, ended by the server's answer, put back and said
-    /// where refused (the conversation is fetched again alone). Mark as Read takes its notifications off the screen;
-    /// Leave forgets where the conversation was left.
+    /// where refused (the conversation is fetched again alone). A setting or a read marker is not waited for: it
+    /// returns at once, and a refusal comes in the outcomes' feed ([`AccountEvent::Intents`], docs/store.md 7.1).
+    /// Archive (whose Undo follows the server's answer), Leave and Delete are waited for, their refusal returned.
+    /// Mark as Read takes its notifications off the screen; Leave forgets where the conversation was left.
     pub async fn act(&self, token: String, action: ListAction, gesture: ListGesture) -> Result<(), BridgeError> {
         let conversation = self.conversation_key(&token)?;
         let action = match action {
@@ -707,6 +709,10 @@ impl Account {
             ListAction::Delete => Action::DeleteConversation { conversation },
         };
         let leaving = matches!(action, Action::Leave { .. } | Action::DeleteConversation { .. });
+        if !leaving && !matches!(action, Action::SetArchived { .. }) {
+            self.driver.act(Origin::Person(gesture.into()), action);
+            return Ok(());
+        }
         let driver = self.driver.clone();
         // Mark as Read's notifications: the store takes them off the screen itself (`AccountEvent::Withdraw`).
         cancellable(None, async move { Ok(driver.act_and_wait(Origin::Person(gesture.into()), action).await?) }).await?;

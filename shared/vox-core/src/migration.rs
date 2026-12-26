@@ -256,7 +256,7 @@ mod tests {
     use crate::drafts::DraftStore;
     use crate::files::Paths;
     use crate::store::MemoryDisk;
-    use crate::timeline::{OutgoingContent, OutgoingState, Timeline};
+    use crate::timeline::{OutgoingContent, OutgoingState};
     use std::sync::Arc;
 
     fn folder() -> PathBuf {
@@ -281,19 +281,27 @@ mod tests {
     /// An outbox in the states a person may leave one in: unconfirmed, failed, one on its way as the app stopped,
     /// and one waiting.
     fn outbox() -> Vec<Outgoing> {
-        let mut timeline = Timeline::new();
         let states = [
             OutgoingState::Unconfirmed,
             OutgoingState::Failed { reason: "read-only".into() },
             OutgoingState::Sending,
             OutgoingState::Queued,
         ];
-        for (place, state) in states.into_iter().enumerate() {
-            let reference = timeline.queue(OutgoingContent::Text(format!("message {place}")), (place == 1).then_some(4), place == 2, 100 + place as i64);
-            timeline.set_state(&reference, state);
-        }
         // Each message's reference fixed, so two calls give the same outbox.
-        timeline.outbox().iter().zip(0..).map(|(outgoing, place)| Outgoing { reference_id: format!("reference-{place}"), ..outgoing.clone() }).collect()
+        states.into_iter().enumerate().map(|(place, state)| outgoing(&format!("message {place}"), place, (place == 1).then_some(4), place == 2, state)).collect()
+    }
+
+    fn outgoing(text: &str, place: usize, reply_to: Option<i64>, silent: bool, state: OutgoingState) -> Outgoing {
+        Outgoing {
+            reference_id: format!("reference-{place}"),
+            content: OutgoingContent::Text(text.into()),
+            reply_to,
+            reply_from: None,
+            thread: None,
+            silent,
+            queued_at: 100 + place as i64,
+            state,
+        }
     }
 
     fn file(root: &Path, key: &str, shelf: &str, kind: &str, token: &str) -> PathBuf {
@@ -421,9 +429,7 @@ mod tests {
         let disk = Arc::new(MemoryDisk::default());
         start(&root, &disk).outbox(&key, "room");
         // 2.0 again: it finds no outbox, and queues a message of its own; a draft too.
-        let mut timeline = Timeline::new();
-        timeline.queue(OutgoingContent::Text("from 2.0".into()), None, false, 300);
-        old.save_outbox(&key, "room", timeline.outbox()).unwrap();
+        old.save_outbox(&key, "room", &[outgoing("from 2.0", 9, None, false, OutgoingState::Queued)]).unwrap();
         old.save(&key, "room", &Draft { text: "2.0's draft".into(), ..Default::default() });
         let files = start(&root, &disk);
         let texts: Vec<OutgoingContent> = files.outbox(&key, "room").into_iter().map(|outgoing| outgoing.content).collect();

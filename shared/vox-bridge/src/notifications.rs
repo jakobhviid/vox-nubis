@@ -3,20 +3,17 @@
 //!
 //! **The rules are the core's**, Linux's own: which notifications alert and when, their words, which are withdrawn
 //! (read here or elsewhere), an important conversation's urgency, whether the sound plays (`vox_core::notifications`);
-//! which calls ring and when they become missed (`vox_core::ringing`); a reply sent through the conversation's outbox
-//! (`vox_core::replying`). The events come with the account's ([`crate::account::AccountEvent`]); Swift posts them
+//! which calls ring and when they become missed (`vox_core::ringing`); a reply sent as the store's message intent, through
+//! the outbox (`vox_core::store`). The events come with the account's ([`crate::account::AccountEvent`]); Swift posts them
 //! through `UNUserNotificationCenter` as they come.
 
-use std::sync::{Arc, Weak};
 
 use vox_core::calls::Announcement;
 use vox_core::notifications::{self as core_notifications, Posting};
-use vox_core::replying::{self, Replied};
 use vox_core::store::calls::{CallEffect, CallsChanges, Missed};
 use talk_api::conversations::Conversation as TalkConversation;
 
 use crate::account::{Account, AccountEvent};
-use crate::timeline::Conversation;
 use crate::{cancellable, BridgeError};
 
 /// A notification to post: a message (or an invitation, a reminder), as the core words it.
@@ -232,71 +229,42 @@ impl Account {
             self.listener.event(AccountEvent::Withdraw { ids });
         }
     }
-
-    /// Keeps an open conversation, so a reply to it goes through its own outbox.
-    pub(crate) fn conversation_opened(&self, token: &str, conversation: &Arc<Conversation>) {
-        let mut open = crate::timeline::locked(&self.open_conversations);
-        open.retain(|(_, kept)| kept.strong_count() > 0);
-        open.push((token.to_string(), Arc::downgrade(conversation)));
-    }
-
-    /// The conversation open in a window for `token`, if one is.
-    fn open_conversation_for(&self, token: &str) -> Option<Arc<Conversation>> {
-        let open = crate::timeline::locked(&self.open_conversations);
-        open.iter().filter(|(kept, _)| kept == token).find_map(|(_, conversation)| Weak::upgrade(conversation)).filter(|conversation| conversation.driver.is_open())
-    }
 }
 
 #[uniffi::export]
 impl Account {
-    /// Sends a reply typed in a notification to `token`: through the conversation's outbox (its own, where it is open
-    /// in a window), never lost. Sent, the conversation is read up to it on every device, and its notifications go.
+    /// Sends a reply typed in a notification to `token`: a message intent through the store's outbox, as one typed in
+    /// the conversation is (shown there at once where it is open), never lost. Sent, the conversation is read up to it
+    /// on every device (the store's Mark Read, as a consequence of the reply), and its notifications go.
     pub async fn reply(&self, token: String, text: String) -> Result<ReplyOutcome, BridgeError> {
         let text = text.trim().to_string();
         if text.is_empty() {
             return Ok(ReplyOutcome::Queued);
         }
-        if let Some(conversation) = self.open_conversation_for(&token) {
-            log::info!("a reply from a notification goes to the open conversation's outbox");
-            conversation.send_text(text, None);
-            return Ok(ReplyOutcome::Queued);
-        }
         let name = self.driver.conversation(&token).map(|conversation| conversation.display_name).unwrap_or_default();
-        let Some(session) = self.driver.session() else {
-            // Not connected: kept in the outbox all the same, for the conversation's next opening.
-            if let Some(account) = self.files.account().map(|account| account.key()) {
-                let mut timeline = vox_core::timeline::Timeline::new();
-                timeline.restore_outbox(self.files.outbox(&account, &token));
-                timeline.queue(vox_core::timeline::OutgoingContent::Text(text), None, false, vox_core::now_seconds());
-                if let Err(error) = self.files.save_outbox(&account, &token, timeline.outbox()) {
-                    log::error!("a reply could not be kept in the outbox: {error}");
-                }
-            }
-            let alert = core_notifications::reply_not_sent(&name, None);
-            return Ok(ReplyOutcome::NotSent { title: alert.title, body: alert.body });
+        let not_sent = |reason: Option<&str>| {
+            let alert = core_notifications::reply_not_sent(&name, reason);
+            Ok(ReplyOutcome::NotSent { title: alert.title, body: alert.body })
         };
-        let (files, asked) = (self.files.clone(), token.clone());
-        let replied = cancellable(None, async move { Ok(replying::reply(&session, &files, &asked, &text).await) }).await?;
-        log::info!("a reply from a notification: {replied:?}");
-        match replied {
-            Replied::Sent { message_id } => {
-                // Writing reads the conversation, as in its window: up to the reply, its notifications dismissed (the
-                // store's Mark Read, as a consequence of the reply).
-                if let Some(conversation) = self.driver.key(&token) {
-                    let origin = vox_core::store::Origin::Consequence { of: None, rule: talk_api::ConsequenceRule::ReadAfterWriting };
-                    self.driver.act(origin, vox_core::store::Action::MarkRead { conversation, up_to: message_id });
-                }
+        let Some(conversation) = self.driver.key(&token) else {
+            // No account to keep it for: signed out.
+            return not_sent(Some(&vox_core::failure::why(vox_core::failure::Action::Send, &talk_api::Error::SignedOut { what: "a reply" })));
+        };
+        let origin = vox_core::store::Origin::Person(vox_core::store::Gesture::NotificationAction);
+        let message = vox_core::store::NewMessage::new(vox_core::timeline::OutgoingContent::Text(text), None, None, None);
+        let driver = self.driver.clone();
+        let acted = cancellable(None, async move { Ok(driver.act_and_wait(origin, vox_core::store::Action::Send { conversation, message }).await) }).await?;
+        log::info!("a reply from a notification: {:?}", acted.as_ref().map(|acted| (acted.message, acted.waiting)));
+        match acted {
+            Ok(acted) if acted.message.is_some() => {
                 self.driver.list_touched();
                 Ok(ReplyOutcome::Sent)
             }
-            Replied::Waiting => {
-                let alert = core_notifications::reply_not_sent(&name, None);
-                Ok(ReplyOutcome::NotSent { title: alert.title, body: alert.body })
-            }
-            Replied::Failed { reason } => {
-                let alert = core_notifications::reply_not_sent(&name, Some(&reason));
-                Ok(ReplyOutcome::NotSent { title: alert.title, body: alert.body })
-            }
+            Ok(acted) => match acted.not_sent {
+                Some(reason) => not_sent(Some(&reason)),
+                None => not_sent(None),
+            },
+            Err(error) => not_sent(Some(&vox_core::failure::why(vox_core::failure::Action::Send, &error))),
         }
     }
 

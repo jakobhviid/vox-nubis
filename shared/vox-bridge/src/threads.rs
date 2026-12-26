@@ -196,10 +196,21 @@ impl Account {
 
     /// Replies in a thread from the thread pane. Nothing is sent for empty text.
     pub async fn reply_in_thread(&self, token: String, thread_id: i64, text: String) -> Result<(), BridgeError> {
-        let Some(reply) = threads::reply(thread_id, &text) else { return Ok(()) };
-        let session = ready_session(&self.driver).await?;
-        cancellable(None, async move { session.client.send_message(&IntentTicket::person(), &token, &reply).await.map_err(|error| worded(Action::Send, error)) }).await?;
-        log::info!("threads: replied in a thread");
+        let Some(message) = threads::reply(thread_id, &text) else { return Ok(()) };
+        ready_session(&self.driver).await?;
+        let conversation = self.driver.key(&token).ok_or_else(crate::details::not_connected)?;
+        // The store's outbox sends it, as a message from the composer: kept until the server has it.
+        let driver = self.driver.clone();
+        let origin = vox_core::store::Origin::Person(vox_core::store::Gesture::Key);
+        let acted = cancellable(None, async move {
+            driver.act_and_wait(origin, vox_core::store::Action::Send { conversation, message }).await.map_err(|error| worded(Action::Send, error))
+        })
+        .await?;
+        if let Some(why) = acted.not_sent {
+            let reason = vox_core::i18n::fill(vox_core::i18n::tr("{failed}: {why}."), &[("failed", &Action::Send.failed()), ("why", &why)]);
+            return Err(refused(&reason));
+        }
+        log::info!("threads: replied in a thread (sent {}, waiting {})", acted.message.is_some(), acted.waiting);
         Ok(())
     }
 }

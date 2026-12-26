@@ -366,7 +366,8 @@ of the core's rules; the account's driver runs it.
   until the person confirms it in the app (`AccountDriver::confirm`) or it is declined (`AccountDriver::decline`),
   which drops it unsent; nothing else releases it (`Queue::confirm`). The release is a call, not an intent of its own,
   as it writes nothing itself; the person's gesture is the dialog's Send.
-- **The driver runs them** (`AccountDriver::act`, `act_and_wait`): an intent is queued (`intents::Queue`), what it
+- **The driver runs them** (`AccountDriver::act`, `act_and_wait`; the outcome of one asked through `act`, of the
+  person or an agent, in the intents' feed, `AccountDriver::take_outcomes` after `AccountEvent::Intents`): an intent is queued (`intents::Queue`), what it
   changes shows at once, and it is sent in its lane's turn with its ticket (`Intent::ticket`). A newer one replaces
   one still waiting in its lane (two archives before the first left send only the last); Mark Read merges with Mark
   Read but never across moving the marker, a barrier. Leave, Delete, a new one-to-one and Mark Unread wait for the
@@ -382,8 +383,8 @@ of the core's rules; the account's driver runs it.
   before its time, "Waiting for the server" (`AccountDriver::waiting_for_server`, the bridge's `ConversationRow.waiting`),
   as the pending message's clock does. Kept in memory for the run, never on disk: an archive replayed hours later
   would fight what was done elsewhere meanwhile. What waits for the answer (Leave, Delete, a new one-to-one, Mark
-  Unread, Mark Unread from Here) fails at once. Unarchiving after the person wrote is an intent too, of `Origin::Consequence` (its `of` none until the send is
-  an intent itself).
+  Unread, Mark Unread from Here) fails at once. Unarchiving after the person wrote is an intent too, of `Origin::Consequence` (its `of` none: the client's
+  watcher that asks for it does not know the send's intent); reading after writing names the send it follows.
 - **Worked out, never patched** (`AccountList::worked_out`): a row shows the last server snapshot of its
   conversation, the open timeline's newest message over it, the pending fields, and the read state's count (a read
   marker the server has not taken, and the threads' replies the marker passed unseen, `store::read`), worked out
@@ -534,10 +535,11 @@ event never causes a write.
 
 The open conversation's running logic is the core's `conversation::ConversationDriver`, beside the account's driver
 and shaped like it, so both apps' timelines run the same loops: the conversation's `ChatSession` driven by one task,
-one command at a time (load, send, edit, delete, react, pin, retry, discard, take back, previews, a message gone to, a thread opened, a page into a gap); waiting for new messages (shorter
-while the window shows, given up when it shows again, `updates::ChatWait`); the outbox kept on disk before each send
-and tried again every 10 s while it holds anything; a file's upload beside the other commands, so a reaction or an
-edit does not wait for it; the person's own changes kept against a page that crossed them (`apply_new_keeping`);
+one command at a time (load, pin, previews, a message gone to, a thread opened, a page into a gap); a send, an edit,
+a deletion and a reaction handed to the store's messages lane ("The outbox, and honest sending"), and Retry,
+Discard and Take Back asked of it; the outbox and the changes not answered yet drawn as the store gives them
+(`Timeline::show_outbox`, `show_changes`); waiting for new messages (shorter
+while the window shows, given up when it shows again, `updates::ChatWait`); the person's own changes kept against a page that crossed them (`apply_new_keeping`);
 previews asked before their message was loaded, asked again after the next change; the runs cached for the next
 opening ("A cache, not a store"), and the cache shown first; and the chat's signaling session (internal or the HPB) for typing and for the
 session's state, looking or not.
@@ -552,7 +554,8 @@ session's state, looking or not.
 - **It writes into the store** (`conversation::ConversationStore`, given by the account's driver through
   `OpenConversations::attach` when the platform hands it the open conversations, `AccountDriver::watch_views`):
   each snapshot before any view hears it (the read state, the row's newest message, the pins, what marks the
-  conversation stale: `AccountDriver::timeline_held`), the read marker writing set, and that the conversation is
+  conversation stale, the echoes of messages in its outbox: `AccountDriver::timeline_held`), its sends and changes to
+  messages (`ConversationStore::send`, `change`), and that the conversation is
   stale after a refusal for what the person may do there, a 404 from its chat, or the server answering again after a
   failure of the connection. The store fetches it on its clock and tells every view `Changed`; no platform passes
   any of it on, and no view applies a conversation of its own (docs/store.md, F6).
@@ -582,7 +585,7 @@ session's state, looking or not.
 - **What stays the platform's:** what is on screen (the view tells the store, `AccountDriver::saw`, which keeps what
   has been seen and sends `MarkRead`, "The store"), where the view scrolls, and the "New Messages" line's place; a file
   as the platform's reference (`session::FileReferences`) and what it does with a picture before sending
-  (`ConversationPlatform::prepare_file`: Send Pictures Smaller on Linux) and after (`file_sent`).
+  (`ConversationPlatform::prepare_file`: Send Pictures Smaller on Linux) and after (`FileReferences::sent`).
 - **Tested** by the rows', typing's and timeline's unit tests, and `conversation_contract` against the lab's
   Nextcloud (open, a message arriving, sending with its pending state and read marker, an edit, a reaction, another
   session's typing heard and named, closing with the signaling session left and the cache written).
@@ -605,7 +608,8 @@ follows them as Linux's panel does:
   a view's own command (a problem, a toast's text, a message taken back, a message gone to, an edit refused, the page
   into a gap it scrolled to) to that view, or to the first view left when it closed, so a message taken back is never
   lost; what the app does once (signed out, a problem nobody asked about, as the outbox's retries) to the first view.
-  The store hears the timeline before any view, and the marker writing set and a refusal alone.
+  The store hears the timeline before any view, and a refusal alone; the store's messages lane tells every view
+  its outbox as it changes, and a failure of it to the views of its conversation.
 - **Shown and typing:** the conversation shows while any view shows (the shorter wait), the person looks while any
   view shows with its window's focus (the session active, `vox_core::attention`), and one's own typing is told while
   any view's composer has text.
@@ -704,8 +708,9 @@ turns it into what the apps show, as state machines with no network in them, so 
 | `talk_api::notifications`, `user_status` | Nextcloud's notifications (with their ETag), dismissing one or all; one's own status and message, the predefined ones, others' statuses, the heartbeat |
 | `talk_api::push` | Client Push (`notify_push`): its endpoints from the capabilities, the WebSocket and its handshake, its events, and a listener that connects again with a backoff |
 | `vox_core::conversations` | The list kept by token, its order, full and incremental refreshes, what a refresh removed, unread totals |
-| `vox_core::timeline` | One conversation's messages and outbox, merged: the rules below; the runs it holds and the gaps between, threads folded under their first message, its pinned messages and a thread's messages among those loaded |
-| `vox_core::session` | A timeline driven against the server: loading, waiting, the outbox sent in order, attachments and voice messages, edits, reactions, pins, clearing, read marker, previews |
+| `vox_core::timeline` | One conversation's messages, and the outbox and changes not answered yet as the store gives them, merged: the rules below; the runs it holds and the gaps between, threads folded under their first message, its pinned messages and a thread's messages among those loaded |
+| `vox_core::session` | A timeline driven against the server: loading, waiting, pins, clearing, previews; the outbox's files as the platform's references |
+| `vox_core::sending` | What the messages lane sends and what each answer means: a text, a file's upload and post (a voice message too), the echoes looked for, reactions' counts |
 | `vox_core::voice_recording` | Recording a voice message: the file's type and name, the limits, the recorder's states and its words ("Voice messages"); the format is each platform's |
 | `vox_core::conversation`, `rows`, `typing`, `labels` | The open conversation while it shows ("The conversation's driver"), its timeline as a list's keyed rows and the changes between two layouts, who is typing, and what a screen reader says for a message or a system line |
 | `vox_core::participants` | The participants in the apps' order, and what the account may do to each |
@@ -831,6 +836,24 @@ delivered; only if it is not does a text go back in the queue. A **file** is tol
 up (no message posted), it goes again by itself, three times at most; lost while its message was posted, it is
 unconfirmed and never uploaded again by itself: it waits for its echo, as uploading twice is worse than waiting. The outbox is kept in the account's database before each send ("The store"), so it outlives a restart; a message that was sending when the
 app stopped comes back unconfirmed.
+
+**The outbox is the store's messages lane** (docs/store.md, 3.6, "As built"; `driver::messages`, `sending`). Every
+message written here is an `Action::Send` intent in its conversation's messages lane: the person's from a composer
+(text, a reply, a file, a voice message), a reply typed in a notification (`Gesture::NotificationAction`), and an AI
+agent's once the person confirmed it (`Origin::Agent`), whose answer names the message's id. The account's driver
+runs every conversation's lane, open or not, so a message goes whether its conversation shows, after a restart too;
+the open timeline draws the lane (`OpenConversations::from_store`), the server's answer replacing the pending row in
+one step. One queue: there is no outbox of the conversation's own. Edits, deletions and reactions are intents in the
+same lane (`EditMessage`, `DeleteMessage`, `React`), shown at once over the server's message (`MessageChange`,
+`rows::items_of`), sent in order with the messages, a file's upload going beside them; two reactions of the same
+emoji before either left cancel out, and a newer edit of the same message carries the older. **Offline** a send waits
+for the server and never expires (PRINCIPLES.md, 1); an edit, a deletion or a reaction waits up to
+`intents::OFFLINE_LIMIT` in memory (D5) and is then dropped with its words. The lane is tried again every
+`TRY_AGAIN_EVERY` (10 s) while a message in it waits so or is unconfirmed, and with every list answered. **A failure
+is said once:** to the open views of its conversation (`ConversationEvent::Problem`, `EditFailed`), otherwise in the
+intents' feed (`AccountDriver::take_outcomes`, after `AccountEvent::Intents`), which Linux shows as a toast and the
+Mac at the sidebar's top. The outbox's files are read with the platform's references the app gives as it starts
+(`AccountDriver::read_files_with`: Linux's paths, `platform::SentCopies`; the Mac's `Account::keep_files`).
 
 **Attachments** are Talk's two-step: upload over WebDAV into the account's files, then share into the conversation,
 which posts the message. Two paths, by capability:
@@ -1768,10 +1791,9 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   - **Not chosen: cpal** (no camera, and an ALSA path below PipeWire), **PipeWire directly** (`pipewire-rs`: bindings
     to build and its own loop, for what GStreamer already gives over PipeWire).
 - **The window's work runs on a tokio runtime** and GTK awaits the results on its loop (`tasks::run`, Verso's
-  pattern). An open conversation has one task that owns its `ChatSession` and runs the view's commands one at a time,
-  a file's upload beside them (`ChatSession::begin_upload` hands out an `Upload` that owns what it needs, and
-  `finish_upload` takes its result back), so a reaction or an edit does not wait behind a large file, while the
-  outbox still sends nothing after the file until it is through; a second that waits for new messages, and a third that holds the chat's signaling session for typing; the view
+  pattern). An open conversation has one task that owns its `ChatSession` and runs the view's commands one at a time
+  (its sends, edits and reactions go to the store's messages lane, which uploads a file beside the lane's other
+  work, `sending::Upload`); a second that waits for new messages, and a third that holds the chat's signaling session for typing; the view
   draws snapshots and reuses a row while it is unchanged. The timeline is a `GtkListView` whose model holds rows
   (`message::RowObject`, a `glib::BoxedAnyObject` with what the row shows, its plan); a row's widget is built the
   first time a list item binds it and kept with the row, the list item moving it into a box of its own, so only the
@@ -2702,8 +2724,10 @@ list is in the core and shared with Linux, so the Mac renders and asks.
 - **Row actions as intents.** Favourite, archive, mark read and unread, the notifications level, leave, delete and
   the details' own settings (calls, important, sensitive) go through `Account::act` (`ListAction`, with the
   `ListGesture` that asked), and starting a one-to-one through `Account::one_to_one`: intents the driver runs ("The
-  store"), each shown at once and its refusal said at the sidebar's top. Linux's window calls the same
-  (`AccountDriver::act_and_wait`), so neither app has its own copy. Unarchiving after the person
+  store"), each shown at once and its refusal said at the sidebar's top. A setting or a read marker is not waited
+  for: its refusal comes in the intents' feed (`AccountEvent::Intents`, `Account::take_outcomes`); archive (whose
+  Undo follows the answer), Leave and Delete are waited for. Linux's window does the same (`Window::intend`, and
+  `Window::act` with `AccountDriver::act_and_wait` where it waits), so neither app has its own copy. Unarchiving after the person
   writes is the driver's too, from what the session's client posts: `talk_api::Client::on_writing` gives a client a
   watcher, which every clone carries and which each request that posts into a conversation (a message, a rich
   object, a file shared or attached, a poll) or schedules one tells once the server took it (`talk_api::Writing`);
@@ -2843,9 +2867,10 @@ them too, so a reply, an edit, a draft, Return and Escape behave the same in bot
   after typing rests and when the conversation closes. An edit leaves the draft alone and puts it back when it ends.
 - **Files the outbox reads later.** Picked, dropped and pasted files go to the outbox as references, and the core asks
   the platform to open one when its turn comes (`session::FileReferences`). The bridge's `FileKeeper` foreign trait
-  is that on the Mac (`OutgoingFiles.swift`): a file the person gave is a security-scoped bookmark (`bookmark:`), so the
-  sandbox lets the app read it again after a restart; a pasted picture with no file is written to the container
-  (`own:`, Application Support/outgoing) and deleted once the server has it (`file_sent`). The methods are
+  is that on the Mac (`OutgoingFiles.swift`), given to the account as the app starts (`Account::keep_files`) so a file
+  kept from the last run goes whether its conversation is open or not: a file the person gave is a security-scoped
+  bookmark (`bookmark:`), so the sandbox lets the app read it again after a restart; a pasted picture with no file is
+  written to the container (`own:`, Application Support/outgoing) and deleted once the server has it (`file_sent`). The methods are
   `open_file` and `release_file`: uniffi writes an `open` method's name with backticks into the C header, which does
   not compile.
 - **Mentions.** `mention_choices(query)` asks Talk's autocomplete for the conversation (eight at most) with each

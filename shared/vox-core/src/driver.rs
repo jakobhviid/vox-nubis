@@ -137,6 +137,9 @@ pub enum AccountEvent {
     /// The default is due, but the account has archived conversations, so its Off is likely chosen: nothing was
     /// changed; ask the person once, All Messages or Off (each through the app's own way of choosing the setting).
     UnarchiveDefaultAsk,
+    /// Intents ended: take their outcomes ([`AccountDriver::take_outcomes`]) and say each failure (docs/store.md, 7.1).
+    /// Told once until they are taken.
+    Intents,
 }
 
 /// What only the platform knows, and where the driver's events go.
@@ -283,6 +286,16 @@ struct State {
     /// What each open conversation's views were last told of it ([`AccountDriver::open_view`]), to tell them only
     /// when it changes ([`ConversationEvent::Changed`](crate::conversation::ConversationEvent::Changed)).
     told_views: HashMap<String, Option<OpenView>>,
+    /// The account read back at the start (`AccountDriver::restore`), before it connects: a message written then is
+    /// kept in its outbox under it.
+    kept_account: Option<AccountKey>,
+    /// Files whose upload broke off on the way, by reference id, and how often (`sending::UPLOAD_RETRIES`).
+    upload_retries: HashMap<String, u32>,
+    /// The intents' outcomes not yet taken (`AccountDriver::take_outcomes`), and whether the platform was told.
+    outcomes: Vec<crate::store::IntentOutcome>,
+    outcomes_told: bool,
+    /// The messages lanes are to be tried again shortly (`driver::messages`, `TRY_AGAIN_EVERY`).
+    trying_again: bool,
 }
 
 /// What waits for an intent's outcome ([`AccountDriver::act_and_wait`]).
@@ -293,6 +306,13 @@ type Waiter = tokio::sync::oneshot::Sender<talk_api::Result<Acted>>;
 pub struct Acted {
     /// The conversation as the server answered it, where the answer carries it (a new one-to-one's).
     pub conversation: Option<Conversation>,
+    /// A message's id, once the server has it.
+    pub message: Option<i64>,
+    /// A message that waits for the server, or for its echo to be looked for: it goes by itself, kept in the outbox.
+    pub waiting: bool,
+    /// A message refused before anything was asked (longer than the server takes, attachments not allowed): the words
+    /// shown after "Not sent:"; it stays in the outbox, failed.
+    pub not_sent: Option<String>,
 }
 
 /// Sends an intent's request, with its ticket: the conversation where the answer carries it.
@@ -320,19 +340,9 @@ async fn send(client: &Client, intent: &Intent) -> talk_api::Result<Option<Conve
             };
             client.create_conversation(&ticket, &new).await.map(Some)
         }
-        Action::Send { conversation, text, reply_to, thread } => {
-            let message = talk_api::chat::SendMessage {
-                message: text.clone(),
-                reply_to: *reply_to,
-                // A reply to a message in a thread goes into that thread: the thread is only said without one.
-                thread_id: thread.filter(|_| reply_to.is_none()),
-                reference_id: Some(crate::new_reference_id()),
-                ..Default::default()
-            };
-            client.send_message(&ticket, &conversation.token, &message).await.map(|_| None)
+        Action::Send { .. } | Action::EditMessage { .. } | Action::DeleteMessage { .. } | Action::React { .. } => {
+            unreachable!("the messages lane is `driver::messages`'s")
         }
-        Action::React { conversation, message, emoji, on: true } => client.react(&ticket, &conversation.token, *message, emoji).await.map(|_| None),
-        Action::React { conversation, message, emoji, on: false } => client.unreact(&ticket, &conversation.token, *message, emoji).await.map(|_| None),
         Action::SetStatus { status, .. } => client.set_status(&ticket, *status).await.map(|_| None),
         Action::SetStatusMessage { message: Some(message), .. } => client.set_custom_status_message(&ticket, None, message, None).await.map(|_| None),
         Action::SetStatusMessage { message: None, .. } => client.clear_status_message(&ticket).await.map(|()| None),
@@ -360,6 +370,11 @@ struct Inner {
     /// The app's store above the accounts: this client's calls (`store::calls::CallManager`). Locked after `state`,
     /// never before it.
     app: Arc<AppStore>,
+    /// Where the outbox's files are read from, once the platform gives it ([`AccountDriver::read_files_with`]).
+    file_references: Mutex<Option<Arc<dyn crate::session::FileReferences>>>,
+    /// Taken while a conversation's outbox is written or the outboxes are read back, so the disk follows the queue in
+    /// order (`driver::messages`). Taken before `state`, never after it.
+    outbox_writes: Mutex<()>,
 }
 
 /// The account's store as the open conversations' drivers tell it (`conversation::ConversationStore`), without
@@ -375,6 +390,8 @@ impl StoreLink {
 impl crate::conversation::ConversationStore for StoreLink {
     fn held(&self, token: &str, snapshot: &crate::conversation::Snapshot) {
         let Some(driver) = self.driver() else { return };
+        // A message whose echo the timeline holds is done, however it came.
+        driver.echoes_held(token, &snapshot.items);
         if driver.timeline_held(token, &snapshot.items, snapshot.read_to, snapshot.cached) {
             driver.list_touched();
         } else {
@@ -383,15 +400,55 @@ impl crate::conversation::ConversationStore for StoreLink {
         }
     }
 
-    fn read_by_writing(&self, token: &str, marker: i64) {
-        if let Some(driver) = self.driver() {
-            driver.read_by_writing(token, marker);
-        }
-    }
-
     fn stale(&self, token: &str) {
         if let Some(driver) = self.driver() {
             driver.stale(token);
+        }
+    }
+
+    fn send(&self, token: &str, gesture: Gesture, message: crate::store::NewMessage) -> bool {
+        let Some(driver) = self.driver() else { return false };
+        let Some(conversation) = driver.key(token) else { return false };
+        driver.act(Origin::Person(gesture), Action::Send { conversation, message });
+        true
+    }
+
+    fn change(&self, token: &str, change: crate::store::MessageChange) {
+        let Some(driver) = self.driver() else { return };
+        let Some(conversation) = driver.key(token) else { return };
+        let action = match change {
+            crate::store::MessageChange::Edit { message, text } => Action::EditMessage { conversation, message, text },
+            crate::store::MessageChange::Delete { message } => Action::DeleteMessage { conversation, message },
+            crate::store::MessageChange::React { message, emoji, on } => Action::React { conversation, message, emoji, on },
+        };
+        driver.act(Origin::Person(Gesture::Click), action);
+    }
+
+    fn retry(&self, token: &str, reference_id: &str) {
+        if let Some(driver) = self.driver() {
+            driver.retry_send(token, reference_id);
+        }
+    }
+
+    fn discard(&self, token: &str, reference_id: &str) {
+        if let Some(driver) = self.driver() {
+            driver.discard_send(token, reference_id);
+        }
+    }
+
+    fn take_back(&self, token: &str, reference_id: &str) -> Option<crate::timeline::Outgoing> {
+        self.driver()?.take_back_send(token, reference_id)
+    }
+
+    fn pending(&self, token: &str) -> (Vec<crate::timeline::Outgoing>, Vec<crate::store::MessageChange>) {
+        self.driver().map(|driver| driver.pending_in(token)).unwrap_or_default()
+    }
+
+    fn read_files_with(&self, files: Arc<dyn crate::session::FileReferences>) {
+        if let Some(driver) = self.driver() {
+            if driver.file_references_missing() {
+                driver.read_files_with(files);
+            }
         }
     }
 }
@@ -439,6 +496,11 @@ impl AccountDriver {
             pins: Default::default(),
             participants: Default::default(),
             told_views: HashMap::new(),
+            kept_account: None,
+            upload_retries: HashMap::new(),
+            outcomes: Vec::new(),
+            outcomes_told: false,
+            trying_again: false,
         };
         let inner = Inner {
             runtime,
@@ -452,6 +514,8 @@ impl AccountDriver {
             files: std::sync::OnceLock::new(),
             views: std::sync::OnceLock::new(),
             app: Arc::new(AppStore::default()),
+            file_references: Mutex::new(None),
+            outbox_writes: Mutex::new(()),
         };
         Self { inner: Arc::new(inner) }
     }
@@ -482,12 +546,15 @@ impl AccountDriver {
                 return;
             }
             state.scheduled_here.restore(waiting);
+            state.kept_account = Some(AccountKey::of(account));
             state.kept_reads = reads.clone();
             state.list.restore_reads(reads);
             state.kept = listed.iter().map(|conversation| (conversation.token.clone(), conversation.clone())).collect();
             let count = listed.len();
             state.list.restore(listed).then_some(count)
         };
+        let (driver, key) = (self.clone(), account.key());
+        let _ = tokio::task::spawn_blocking(move || driver.restore_outboxes(&key)).await;
         if let Some(count) = restored {
             log::info!("the cached list shows {count} conversations until the server answers");
             self.tell(vec![AccountEvent::ListUpdated { removed: Vec::new(), call_over: None }]);
@@ -731,7 +798,9 @@ impl AccountDriver {
                     state.listed = false;
                     state.unarchive_looked = false;
                     state.list.signed_in();
-                    state.intents = Queue::default();
+                    // A message written before, or in an earlier sign-in, stays in the outbox; nothing else does.
+                    state.intents = std::mem::take(&mut state.intents).carried_over();
+                    state.kept_account = Some(AccountKey::of(&session.account));
                     state.offline = false;
                     state.offline_errors.clear();
                     state.refresh.clear();
@@ -743,6 +812,11 @@ impl AccountDriver {
                 self.inner.signin.send_modify(|signin| *signin += 1);
                 self.progressed();
                 self.tell(vec![AccountEvent::Connected]);
+                let (driver, key) = (self.clone(), session.account.key());
+                self.inner.runtime.spawn_blocking(move || {
+                    driver.restore_outboxes(&key);
+                    driver.run_message_lanes();
+                });
                 self.refresh();
                 self.fetch_notifications();
                 self.follow_updates(&session);
@@ -869,6 +943,8 @@ impl AccountDriver {
             state.notifications_failing = false;
             state.scheduled_here.clear();
             state.intents = Queue::default();
+            state.kept_account = None;
+            state.outcomes.clear();
             state.offline = false;
             state.offline_errors.clear();
             state.refresh.clear();
@@ -1460,16 +1536,6 @@ impl AccountDriver {
         self.read_changed(token, row_changed);
     }
 
-    /// Writing in the conversation read it up to `marker` (`ConversationEvent::Read`): the store takes it as told
-    /// from here, and the hold of Mark Unread from Here goes.
-    pub fn read_by_writing(&self, token: &str, marker: i64) {
-        let (_, row_changed) = self.state().list.read_state(token, |reads| {
-            reads.release(token);
-            reads.answered(token, marker)
-        });
-        self.read_changed(token, row_changed);
-    }
-
     /// The open conversation's newest message: its row follows it. True when the row changed. It never unarchives
     /// the conversation, whoever wrote it: what the person sends from this app does ([`AccountDriver::wrote`]).
     pub fn timeline_newest(&self, token: &str, newest: &Message) -> bool {
@@ -1567,7 +1633,8 @@ impl AccountDriver {
 
     /// The account signed in, by its key.
     pub fn account_key(&self) -> Option<AccountKey> {
-        self.state().session.as_ref().map(|session| AccountKey::of(&session.account))
+        let state = self.state();
+        state.session.as_ref().map(|session| AccountKey::of(&session.account)).or_else(|| state.kept_account.clone())
     }
 
     /// One of the signed-in account's conversations, by its key.
@@ -1632,12 +1699,22 @@ impl AccountDriver {
             let mut state = self.state();
             let state = &mut *state;
             let id = state.intents.next_id();
-            if state.session.is_none() {
+            // A message is kept in its outbox before the account connects, to go once it has; nothing else is.
+            let kept = matches!(action, Action::Send { .. }) && state.kept_account.is_some();
+            if state.session.is_none() && !kept {
                 if let Some(waiter) = waiter {
                     let _ = waiter.send(Err(talk_api::Error::SignedOut { what }));
                 }
                 return id;
             }
+            // Kept before the account connects: its caller hears now that it waits; it goes by itself once connected.
+            let waiter = match waiter {
+                Some(waiter) if state.session.is_none() => {
+                    let _ = waiter.send(Ok(Acted { waiting: true, ..Acted::default() }));
+                    None
+                }
+                waiter => waiter,
+            };
             let (intent, replaced) = state.intents.push(Intent { id, origin, action }, waiter);
             let mut changed = state.list.change(&intent);
             match &intent.action {
@@ -1657,12 +1734,21 @@ impl AccountDriver {
         if changed {
             self.list_touched();
         }
+        if let (true, Some(key)) = (intent.action.is_message(), intent.action.conversation()) {
+            // Shown at once in its timeline, and a message on disk before anything goes (PRINCIPLES.md, 1).
+            let token = key.token.clone();
+            self.lane_changed_now(&token);
+        }
         self.run_lane(intent.action.lane());
         intent.id
     }
 
-    /// Sends the intents of one lane, one at a time, in order, until none waits there.
+    /// Sends the intents of one lane, one at a time, in order, until none waits there. A conversation's messages lane
+    /// is the outbox's (`driver::messages`).
     fn run_lane(&self, lane: Lane) {
+        if let Lane::Messages(key) = lane {
+            return self.run_messages(key, true);
+        }
         let (driver, signin) = (self.clone(), self.signin());
         self.spawn(async move {
             loop {
@@ -1764,11 +1850,7 @@ impl AccountDriver {
                     if let (Action::MarkUnread { .. } | Action::MoveReadMarker { .. } | Action::MarkUnreadFrom { .. }, None, Some(key)) = (&intent.action, &answer, &key) {
                         mark_stale(state, key.clone());
                     }
-                    // An agent's message or reaction: the row's last message and unread count follow from the server.
-                    if let (Action::Send { .. } | Action::React { .. }, Some(key)) = (&intent.action, &key) {
-                        mark_stale(state, key.clone());
-                    }
-                    Ok(Acted { conversation: answer })
+                    Ok(Acted { conversation: answer, ..Acted::default() })
                 }
                 Err(error) => {
                     state.list.intent_failed(&intent);
@@ -1798,8 +1880,11 @@ impl AccountDriver {
         if let Err(error) = &reply {
             eprintln!("vox-nubis: {} failed: {}", intent.action.what(), crate::failure::redact(&error.to_string()));
         }
-        if let Some(waiter) = waiter {
-            let _ = waiter.send(reply);
+        match waiter {
+            Some(waiter) => {
+                let _ = waiter.send(reply);
+            }
+            None => self.feed_outcome(&intent, reply.as_ref().err()),
         }
         // The status as the server has it then, shown by the apps' status menus.
         if matches!(intent.action, Action::SetStatus { .. } | Action::SetStatusMessage { .. }) {
@@ -1883,9 +1968,24 @@ impl AccountDriver {
         }
         for (queued, error) in ended {
             log::info!("{} waited too long for the server", queued.intent.action.what());
-            if let Some(waiter) = queued.waiter {
-                let what = queued.intent.action.what();
-                let _ = waiter.send(Err(error.unwrap_or(talk_api::Error::SignedOut { what })));
+            let what = queued.intent.action.what();
+            let error = error.unwrap_or(talk_api::Error::SignedOut { what });
+            if let (true, Some(key)) = (queued.intent.action.is_message(), queued.intent.action.conversation()) {
+                // An edit, a deletion or a reaction: the server's message shows again.
+                let token = key.token.clone();
+                self.lane_changed_now(&token);
+            }
+            match queued.waiter {
+                Some(waiter) => {
+                    let _ = waiter.send(Err(error));
+                }
+                None if queued.intent.action.is_message() => {
+                    // Said once: in the conversation where it is open, else in the feed.
+                    let words = crate::failure::say(queued.intent.action.failure_action(), &error);
+                    let event = crate::conversation::ConversationEvent::Problem(words.clone());
+                    self.say_failure(&queued.intent, event, words, Some(crate::failure::Kind::of(&error)));
+                }
+                None => self.feed_outcome(&queued.intent, Some(&error)),
             }
         }
         self.list_touched();
@@ -2711,6 +2811,9 @@ impl AccountDriver {
         });
     }
 }
+
+mod messages;
+pub use messages::TRY_AGAIN_EVERY;
 
 #[cfg(test)]
 mod replay;

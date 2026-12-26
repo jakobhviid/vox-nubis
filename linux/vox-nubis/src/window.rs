@@ -1784,6 +1784,14 @@ impl Window {
         ));
     }
 
+    /// An action on a conversation as an intent no one waits for (`AccountDriver::act`): the row shows it at once, the
+    /// server's answer ends it, and a refusal puts the row back and is said once from the store's feed
+    /// (`Window::intents_ended`).
+    pub fn intend(&self, token: &str, gesture: Gesture, make: impl FnOnce(ConversationKey) -> StoreAction) {
+        let Some(conversation) = self.driver.key(token) else { return };
+        self.driver.act(Origin::Person(gesture), make(conversation));
+    }
+
     /// The conversation may have changed on the server: the store fetches it alone, and the list follows.
     pub fn stale(&self, token: &str) {
         self.driver.stale(token);
@@ -1794,23 +1802,23 @@ impl Window {
     pub fn mark_read_here(self: &Rc<Self>, token: &str) {
         let Some(up_to) = self.driver.conversation(token).and_then(|conversation| conversation.last_message.as_ref().map(|message| message.id)) else { return };
         // Its notifications: the store takes them off the desktop itself (`AccountEvent::Withdraw`).
-        self.act(token, Gesture::Menu, |conversation| StoreAction::MarkRead { conversation, up_to }, Action::MarkRead, |_, _| {});
+        self.intend(token, Gesture::Menu, |conversation| StoreAction::MarkRead { conversation, up_to });
     }
 
     /// Mark as Unread, from a row's menu or the header's: the count is the server's answer.
     pub fn mark_unread_here(self: &Rc<Self>, token: &str) {
-        self.act(token, Gesture::Menu, |conversation| StoreAction::MarkUnread { conversation }, Action::MarkUnread, |_, _| {});
+        self.intend(token, Gesture::Menu, |conversation| StoreAction::MarkUnread { conversation });
     }
 
     /// Favourite or not, from a row's menu or the header's: the row moves at once, and back with a toast if the
     /// server refuses.
     pub fn set_favorite(self: &Rc<Self>, token: &str, favorite: bool) {
-        self.act(token, Gesture::Menu, |conversation| StoreAction::SetFavorite { conversation, favorite }, Action::Favorite, |_, _| {});
+        self.intend(token, Gesture::Menu, |conversation| StoreAction::SetFavorite { conversation, favorite });
     }
 
     /// The conversation's notifications, from a row's menu: shown at once, back with a toast if refused.
     pub fn set_notification_level(self: &Rc<Self>, token: &str, level: vox_core::talk_api::conversations::NotificationLevel) {
-        self.act(token, Gesture::Menu, |conversation| StoreAction::SetNotificationLevel { conversation, level }, Action::Notifications, |_, _| {});
+        self.intend(token, Gesture::Menu, |conversation| StoreAction::SetNotificationLevel { conversation, level });
     }
 
     /// Archives a conversation, or brings it back, wherever it is asked (a row's menu, the header's, the details,
@@ -2111,6 +2119,17 @@ impl Window {
             AccountEvent::LeaveAnswered { notice, .. } => self.leave_told(notice),
             AccountEvent::UnarchiveDefaultGiven => self.unarchive_default_toast(),
             AccountEvent::UnarchiveDefaultAsk => self.unarchive_default_ask(),
+            AccountEvent::Intents => self.intents_ended(),
+        }
+    }
+
+    /// Intents sent without waiting ended (the store's feed, docs/store.md 7.1): a failure is said once, in a toast;
+    /// what went shows already.
+    fn intents_ended(self: &Rc<Self>) {
+        for outcome in self.driver.take_outcomes() {
+            if let Some(failed) = outcome.failed {
+                self.toast(&failed);
+            }
         }
     }
 
@@ -3407,7 +3426,7 @@ impl Window {
     /// Puts a conversation's read marker at `marker` (Undo after Mark Unread from Here, once its view has closed), as
     /// an intent.
     pub fn move_read_marker(self: &Rc<Self>, token: &str, marker: i64) {
-        self.act(token, Gesture::Undo, |conversation| StoreAction::MoveReadMarker { conversation, to: marker }, Action::MarkUnread, |_, _| {});
+        self.intend(token, Gesture::Undo, |conversation| StoreAction::MoveReadMarker { conversation, to: marker });
     }
 
 }

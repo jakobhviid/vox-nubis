@@ -297,7 +297,7 @@ impl Details {
     /// The notifications level from Go To (1 all messages, 2 mentions, 3 off), as the panel's row sets it.
     pub fn set_notifications(self: &Rc<Self>, level: u8) {
         let level = NotificationLevel::from(level);
-        self.intend(move |conversation| StoreAction::SetNotificationLevel { conversation, level }, FailureAction::Notifications);
+        self.intend(move |conversation| StoreAction::SetNotificationLevel { conversation, level });
     }
 
     /// Delete Conversation… from Go To: the panel's own confirmation, naming the conversation, as Go To may have
@@ -346,11 +346,11 @@ impl Details {
         self.bin.root().map(|root| root.upcast())
     }
 
-    /// One's own setting in the conversation, as an intent (`Window::act`): the row and the panel show it at once, and
-    /// a refusal says why with `words` and puts it back.
-    fn intend(&self, make: impl FnOnce(vox_core::store::ConversationKey) -> StoreAction + 'static, words: FailureAction) {
+    /// One's own setting in the conversation, as an intent (`Window::intend`): the row and the panel show it at once,
+    /// and a refusal puts it back and is said once from the store's feed.
+    fn intend(&self, make: impl FnOnce(vox_core::store::ConversationKey) -> StoreAction + 'static) {
         if let Some(window) = self.window.upgrade() {
-            window.act(&self.token, Gesture::Click, make, words, |_, _| {});
+            window.intend(&self.token, Gesture::Click, make);
         }
     }
 
@@ -529,7 +529,7 @@ impl Details {
                         return;
                     }
                     let Some((_, level)) = LEVELS.get(row.selected() as usize).copied() else { return };
-                    this.intend(move |conversation| StoreAction::SetNotificationLevel { conversation, level }, FailureAction::Notifications);
+                    this.intend(move |conversation| StoreAction::SetNotificationLevel { conversation, level });
                 }
             ));
             if offers.level {
@@ -546,7 +546,7 @@ impl Details {
                             return;
                         }
                         let on = row.is_active();
-                        this.intend(move |conversation| StoreAction::SetCallNotifications { conversation, on }, FailureAction::ChangeSetting);
+                        this.intend(move |conversation| StoreAction::SetCallNotifications { conversation, on });
                     }
                 ));
                 notifications.add(&calls);
@@ -796,7 +796,7 @@ impl Details {
                     return;
                 }
                 let on = row.is_active();
-                this.intend(move |conversation| make(conversation, on), FailureAction::ChangeSetting);
+                this.intend(move |conversation| make(conversation, on));
             }
         ));
         row

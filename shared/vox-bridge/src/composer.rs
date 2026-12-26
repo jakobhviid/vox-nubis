@@ -115,12 +115,15 @@ pub trait FileKeeper: Send + Sync {
     fn file_sent(&self, reference: String);
 }
 
-/// The core's `FileReferences` over Swift's keeper.
-pub(crate) struct ForeignReferences(pub(crate) Arc<dyn FileKeeper>);
+/// The core's `FileReferences` over Swift's keeper, and the bridge's own smaller copies in `outgoing`.
+pub(crate) struct ForeignReferences {
+    pub(crate) keeper: Arc<dyn FileKeeper>,
+    pub(crate) outgoing: std::path::PathBuf,
+}
 
 impl vox_core::session::FileReferences for ForeignReferences {
     fn open(&self, reference: &str) -> std::io::Result<std::path::PathBuf> {
-        self.0.open_file(reference.to_string()).map(std::path::PathBuf::from).map_err(|error| {
+        self.keeper.open_file(reference.to_string()).map(std::path::PathBuf::from).map_err(|error| {
             // The kind Swift found (a file gone, a folder not allowed), for the core's words.
             let kind = match &error {
                 BridgeError::Failed { kind, .. } => match vox_core::failure::Kind::from(*kind) {
@@ -134,7 +137,14 @@ impl vox_core::session::FileReferences for ForeignReferences {
     }
 
     fn release(&self, reference: &str) {
-        self.0.release_file(reference.to_string());
+        self.keeper.release_file(reference.to_string());
+    }
+
+    fn sent(&self, reference: &str) {
+        // A smaller copy the bridge made is the bridge's to remove; the rest are Swift's.
+        if !crate::settings::sent_copy_removed(reference, &self.outgoing) {
+            self.keeper.file_sent(reference.to_string());
+        }
     }
 }
 

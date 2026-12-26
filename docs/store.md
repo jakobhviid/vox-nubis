@@ -462,6 +462,53 @@ where it lives (the store's queue and its table on disk, section 6) and that oth
   pending fields with it. Decision D5: today state intents fail at once offline.
 - Answer-first intents fail at once offline, as today, with the core's words.
 
+**As built** (sends and the person's changes to messages as intents, 2026-12-26; ARCHITECTURE.md, "The outbox, and
+honest sending"):
+- *One queue, run by the account's driver* (`driver::messages`): every message is an `Action::Send` intent carrying a
+  `NewMessage` (its reference id, the text or file, the reply, the thread, silent), in its conversation's messages
+  lane: the composer's (text, reply, file, voice message), a notification's reply (`Gesture::NotificationAction`; the
+  bridge's own path and `replying.rs` are gone) and an agent's once confirmed. The driver runs every conversation's
+  lane whether a view of it is open or not, so the conversation's driver keeps no outbox: it hands its sends and
+  changes over (`ConversationStore::send`, `change`) and draws what the store gives (`Timeline::show_outbox`,
+  `show_changes`, told through `OpenConversations::from_store` with the server's answers to put in, so a sent message
+  replaces its pending row in one step).
+- *The disk keeps the outbox as before* (`Outgoing` rows of the intents' table, one per conversation, written whole
+  before each request under one lock, so an older snapshot never lands over a newer one): 2.0's migration and the
+  format stay as they were, with the thread added. The queue keeps the intent's state; the disk gets the outbox's
+  state from it (`NewMessage::outgoing`, `NewMessage::kept`). Restored at a start and as the account connects, each
+  message once by its reference id; one on its way is unconfirmed, and so is one on its way at a new sign-in
+  (`Queue::carried_over`, which keeps only the sends).
+- *The outbox's rules are the module `sending`'s* (they were `session.rs`'s): a send refused at the connection waits
+  for the server (D5) and never expires; an unknown outcome is unconfirmed, and the lane looks for its echo among the
+  newest 100 messages before anything behind it goes (a text not found goes again, a file waits two minutes for its
+  echo, then fails); a refusal fails it with its words, and a failed message blocks nothing, waiting for Retry,
+  Discard or Take Back. An upload runs beside the lane: a change behind it may go meanwhile, no message overtakes it.
+  An echo the open timeline holds (`timeline_held`) confirms its message too.
+- *Edits, deletions and reactions are intents of the lane* (`EditMessage`, `DeleteMessage`, `React`), each shown over
+  the server's message until answered (`MessageChange`, applied in `rows::items_of`, so the timeline itself stays the
+  server's). A newer edit of a message carries an older one waiting; a reaction given and taken back before either
+  left cancels both (`Action::cancels`). Offline they wait (D5) and expire after `OFFLINE_LIMIT`, in memory only.
+- *Waiting looks:* a lane waiting for the server gives its row the clock (`conversations_waiting_for_server`), as a
+  state intent's does; the pending message keeps its own "Waiting to send". No look per edited message: the edit
+  shows already, and the row says something waits.
+- *The intents' outcomes in the feed* (7.1): an intent asked through `act` with no one waiting, of the person (not
+  what was seen) or of an agent, ends in the account's feed (`IntentOutcome`: the intent, its conversation, what it
+  did, and the sentence where it failed); `AccountEvent::Intents` wakes the app once until it takes them
+  (`AccountDriver::take_outcomes`, the bridge's `Account::take_outcomes`). A failure of the messages lane is said once:
+  to the open views of its conversation (`ConversationEvent::Problem`, `EditFailed`) where there are any, else in the
+  feed. Both apps' row settings and read markers now go through `act` and take their refusal from the feed (Linux's
+  toast, the Mac's line at the sidebar's top); archive (whose Undo needs the answer), Leave, Delete and a new
+  one-to-one still wait for their answer (`act_and_wait`), as 7.3 allows where the caller needs it.
+- *An agent's message* (`mcp::act`, `send_message`) is the same intent with `Origin::Agent`, held until confirmed;
+  its answer names the message's id (`Acted::message`) or says it waits (`Acted::waiting`). An `act_and_wait` on a
+  send answers once it is posted, once it waits for the server or its echo (its caller hears it waits; those queued
+  behind hear the same), or with its refusal (`Acted::not_sent`, or the error).
+- *Reading after writing* is the send's consequence, named (`Origin::Consequence { of: Some(send) }`); the old path
+  through the conversation's driver (`read_by_writing`) is gone. Writing still ends Mark Unread from Here's hold.
+- *A reply from the thread pane* (both apps) is a send with its thread (`threads::reply`, a `NewMessage`), through
+  the same lane. *Not moved:* starting a thread, a poll, Send Later and forwarding are direct writes with the
+  person's ticket, shown after the answer, as before (ROADMAP.md, "Left open by sends as intents").
+
 ## 4. Refresh
 
 ### 4.1 Stale marks
@@ -722,6 +769,10 @@ with their keys and fingerprints, as the bridge's timeline keeps the rows Swift 
 that to now at `take`. Several changes between two takes are one diff; nothing piles up. The alternative, pushing
 each change set as it happens (as `TimelineEvent` does today), needs a queue that can grow while the main thread is
 busy, and diffs that are merged or replayed in order.
+
+**As built for the intents' outcomes** (2026-12-26, section 3.6's "As built"): `IntentOutcome` in a queue of the
+account's (`AccountDriver::take_outcomes`), woken by `AccountEvent::Intents` once until taken; not yet a field of a
+`Changes` with the rest, as there is no `Subscription` yet.
 
 **Granularity: rows as drawn.** A `ConversationRow` (as `bridge/conversations.rs:103-143` has it, with the new
 thread replies and the account's label added), a timeline `Row` (`rows::layout`), a thread's row: the core makes
@@ -1227,10 +1278,10 @@ user, as the analysis did.
     wheel, a trackpad, the scroller, a key with the timeline focused, or VoiceOver, whose moves carry no event), as
     Linux's view does, and a place that ends at the foot (the "New Messages" line with every new message shown)
     follows it from then on.
-  - *The intents' outcomes in a feed are not built,* as the stage's scope did not name them: each caller still takes
-    its intent's outcome (`act_and_wait`) and words it, which both apps do the same way. A feed for them belongs with
-    sends as intents, which waits for the voice messages' send path (ROADMAP.md, "Left open by stage 4a").
-  - *Not built:* sends as intents and the intents' outcomes in a feed (ROADMAP.md, "Left open by stage 4a").
+  - *The intents' outcomes in a feed were not built* in the stage, as its scope did not name them; they were built
+    with sends as intents (section 3.6, "As built").
+  - *Not built in the stage:* sends as intents and the intents' outcomes in a feed, built after it (section 3.6,
+    "As built").
   - *Lab, both apps (GNOME 50 VM and the macOS test VM, two lab users of their own):* a moderator locking the
     conversation from another device took the composer away within seconds in the main window, and on the Mac in
     the call window's chat too (Talk ends the call for everyone as it locks, and Linux's call window closes with

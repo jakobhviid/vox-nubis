@@ -14,7 +14,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use talk_api::user_status::StatusType;
@@ -340,6 +340,18 @@ pub enum AccountEvent {
     /// The default is due but the account has archived conversations: nothing was changed, and the app asks once,
     /// All Messages or Off (Settings' own way of choosing it, `Account::set_unarchive`).
     UnarchiveDefaultAsk,
+    /// Intents sent without waiting for them ended (the feed, docs/store.md 7.1): take them
+    /// ([`Account::take_outcomes`]) and say the failures. One is outstanding until the take.
+    Intents,
+}
+
+/// How an intent sent without waiting ended ([`Account::take_outcomes`]): its number as [`Account::act`] gave it, its
+/// conversation, and, where it failed, the sentence to show.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct IntentOutcome {
+    pub intent: u64,
+    pub token: Option<String>,
+    pub failed: Option<String>,
 }
 
 /// Where the account's events go: Swift's, which takes each to the main actor in order.
@@ -512,6 +524,7 @@ impl AccountPlatform for Platform {
                 log::info!("the default for Unarchive on New Messages is asked about: the account has archived conversations");
                 AccountEvent::UnarchiveDefaultAsk
             }
+            CoreEvent::Intents => AccountEvent::Intents,
         };
         self.listener.event(event);
     }
@@ -553,9 +566,6 @@ pub struct Account {
     pub(crate) reading_places: Arc<Mutex<vox_core::reading_place::ReadingPlaces>>,
     /// The app's settings (`crate::settings`), which the timeline reads too.
     pub(crate) settings: Arc<crate::settings::SettingsKeeper>,
-    /// The conversations open in windows, by token: a reply from a notification goes through an open one's outbox
-    /// (`crate::notifications`).
-    pub(crate) open_conversations: Mutex<Vec<(String, Weak<crate::timeline::Conversation>)>>,
     /// The conversations' drivers, one each however many views show it (the main window's timeline and the call
     /// window's Chat inspector; ARCHITECTURE.md, "One conversation in two places").
     pub(crate) views: vox_core::conversation::OpenConversations,
@@ -629,7 +639,6 @@ impl Account {
             palette,
             reading_places,
             settings,
-            open_conversations: Mutex::new(Vec::new()),
             views,
             focused,
             calls,
@@ -648,6 +657,21 @@ impl Account {
         log::info!("starting with the account kept for {}", account.server);
         self.driver.start(account);
         Some(details)
+    }
+
+    /// Intents sent without waiting that ended since the last take, after [`AccountEvent::Intents`].
+    pub fn take_outcomes(&self) -> Vec<IntentOutcome> {
+        self.driver
+            .take_outcomes()
+            .into_iter()
+            .map(|outcome| IntentOutcome { intent: outcome.intent.0, token: outcome.token, failed: outcome.failed })
+            .collect()
+    }
+
+    /// Where the outbox's files are read from (the app's keeper of security-scoped bookmarks): given as the app
+    /// starts, so a file kept in the outbox goes after a restart whether its conversation is open or not.
+    pub fn keep_files(&self, keeper: Arc<dyn crate::composer::FileKeeper>) {
+        self.driver.read_files_with(Arc::new(self.foreign_references(keeper)));
     }
 
     /// The account signed in to, connected or not; none before signing in.
@@ -827,6 +851,11 @@ impl Account {
 }
 
 impl Account {
+    /// The core's file references over Swift's keeper, with the bridge's own smaller copies.
+    pub(crate) fn foreign_references(&self, keeper: Arc<dyn crate::composer::FileKeeper>) -> crate::composer::ForeignReferences {
+        crate::composer::ForeignReferences { keeper, outgoing: crate::settings::outgoing_folder(&self.files.paths().data) }
+    }
+
     fn keep(&self, account: &core_account::Account) {
         if let Err(error) = self.files.save_account(account) {
             log::error!("the trusted certificates could not be kept: {error}");

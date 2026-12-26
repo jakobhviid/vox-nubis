@@ -48,9 +48,32 @@ impl AccountPlatform for Platform {
 pub fn driver(store: Store) -> (AccountDriver, async_channel::Receiver<AccountEvent>) {
     let (events, receiver) = async_channel::unbounded();
     let files = store.files().clone();
+    let references = Arc::new(SentCopies(store.outgoing_folder()));
     let platform = Arc::new(Platform { events, store });
     let driver = AccountDriver::new(tasks::runtime().handle().clone(), platform, Arc::new(vox_linux::keyring::Keyring), &crate::window::user_agent());
     // The cached list and the messages scheduled here, kept with the account's files (docs/store.md, 6).
     driver.keep_with(files);
+    // Where the outbox's files are read from, whether their conversation is open or not.
+    driver.read_files_with(references);
     (driver, receiver)
+}
+
+/// Linux's outbox files: paths, and a picture made smaller for sending (in `.0`, the outgoing folder) removed once
+/// it is sent.
+pub struct SentCopies(pub std::path::PathBuf);
+
+impl vox_core::session::FileReferences for SentCopies {
+    fn open(&self, reference: &str) -> std::io::Result<std::path::PathBuf> {
+        Ok(std::path::PathBuf::from(reference))
+    }
+
+    fn sent(&self, reference: &str) {
+        let sent_copy = std::path::Path::new(reference);
+        if sent_copy.starts_with(&self.0) {
+            let _ = std::fs::remove_file(sent_copy);
+            if let Some(folder) = sent_copy.parent() {
+                let _ = std::fs::remove_dir(folder);
+            }
+        }
+    }
 }

@@ -8,7 +8,7 @@ use vox_core::account::Account;
 use vox_core::drafts::{Draft, DraftStore};
 use vox_core::files::AccountFiles;
 use vox_core::reading_place::ReadingPlace;
-use vox_core::timeline::{CachedRun, Outgoing, OutgoingContent, OutgoingState, Timeline};
+use vox_core::timeline::{CachedRun, Outgoing, OutgoingContent, OutgoingState};
 
 /// A folder of the test's own, under the build's temporary folder.
 fn folder(name: &str) -> PathBuf {
@@ -48,14 +48,21 @@ fn conversation(token: &str, sensitive: bool) -> Conversation {
 
 /// An outbox of three, in the states a person may leave one in.
 fn outbox() -> Vec<Outgoing> {
-    let mut timeline = Timeline::new();
-    let first = timeline.queue(OutgoingContent::Text("first".into()), None, false, 10);
-    let second = timeline.queue(OutgoingContent::Text("second".into()), Some(4), true, 11);
-    let third = timeline.queue(OutgoingContent::Text("third".into()), None, false, 12);
-    timeline.set_state(&first, OutgoingState::Unconfirmed);
-    timeline.set_state(&second, OutgoingState::Failed { reason: "read-only".into() });
-    let _ = third;
-    timeline.outbox().to_vec()
+    let outgoing = |text: &str, reply_to, silent, queued_at, state| Outgoing {
+        reference_id: vox_core::new_reference_id(),
+        content: OutgoingContent::Text(text.into()),
+        reply_to,
+        reply_from: None,
+        thread: None,
+        silent,
+        queued_at,
+        state,
+    };
+    vec![
+        outgoing("first", None, false, 10, OutgoingState::Unconfirmed),
+        outgoing("second", Some(4), true, 11, OutgoingState::Failed { reason: "read-only".into() }),
+        outgoing("third", None, false, 12, OutgoingState::Queued),
+    ]
 }
 
 fn texts(outbox: &[Outgoing]) -> Vec<(String, OutgoingState)> {

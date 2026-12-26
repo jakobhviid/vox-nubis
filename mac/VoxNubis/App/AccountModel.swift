@@ -90,6 +90,8 @@ final class AccountModel {
 
     /// Starts with what was kept, and watches the network and whether the app is in use.
     func start() {
+        // The outbox's files, read whether their conversation is open or not (a file kept from the last run).
+        account.keepFiles(keeper: OutgoingFiles.shared)
         details = account.start()
         phase = details == nil ? .signIn : .signedIn
         if let details { list.signedIn(key: details.key) }
@@ -356,6 +358,14 @@ final class AccountModel {
         case .unarchiveDefaultAsk:
             unarchiveNote = .ask
             Log.app.info("account: the default for Unarchive on New Messages is asked about; the sidebar asks")
+        case .intents:
+            // What was asked without waiting ended: a refusal is said once, at the sidebar's top, as the row's own
+            // actions say theirs; what went shows already.
+            for outcome in account.takeOutcomes() {
+                guard let failed = outcome.failed else { continue }
+                list.failure = failed
+                Log.app.info("account: intent \(outcome.intent, privacy: .public) failed")
+            }
         }
     }
 
