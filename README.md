@@ -17,8 +17,8 @@ Nextcloud 35.x with Talk 25, and Nextcloud 34.0.7 with Talk 24.0.11. When Nextcl
 36.x and the latest 35.x. This is where support starts, not a promise of when it ends. What works today:
 
 - **Chat on GNOME:** sign-in through the browser, the conversation list with notifications, rich messages (mentions,
-  replies, files with previews, link previews, reactions, polls, pinned messages), sending with an outbox that never
-  loses or doubles a message, attachments, editing and deleting, typing indicators, search, conversation settings and
+  replies, files with previews, link previews, reactions, polls, pinned messages), sending with an outbox that keeps
+  what you send offline and across a restart, attachments, editing and deleting, typing indicators, search, conversation settings and
   participants.
 - **Calls:** audio and video, with Talk's own web client too, over Talk's internal signaling and its High Performance
   Backend, through TURN when nothing else gets through; echo cancellation (WebRTC's AEC3) always on, and noise
