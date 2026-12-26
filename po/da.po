@@ -50,6 +50,7 @@ msgstr "Kamera"
 #: linux/vox-linux/src/tray.rs:152
 #: linux/vox-linux/src/tray.rs:174
 #: linux/vox-nubis/src/call_window.rs:497
+#: shared/vox-core/src/background.rs:88
 msgid "Call: {name}"
 msgstr "Opkald: {name}"
 
@@ -819,7 +820,7 @@ msgstr "Næste side (Page Down)"
 #. the subtitle of a call's window while it joins.
 #. The green toolbar button while joining a call.
 #: linux/vox-nubis/src/call_window.rs:557
-#: mac/VoxNubis/App/CallModel.swift:480
+#: mac/VoxNubis/App/CallModel.swift:486
 #: mac/VoxNubis/Views/CallBar.swift:126
 #: mac/VoxNubis/Views/CallWindow.swift:228
 msgid "Joining"
@@ -882,13 +883,13 @@ msgstr "Kompakt visning"
 
 #. The call window's subtitle before one has joined the call.
 #: linux/vox-nubis/src/call_window.rs:662
-#: mac/VoxNubis/App/CallModel.swift:479
+#: mac/VoxNubis/App/CallModel.swift:485
 msgid "Not Joined Yet"
 msgstr "Ikke med endnu"
 
 #. The call window's subtitle when the call could not be joined.
 #: linux/vox-nubis/src/call_window.rs:793
-#: mac/VoxNubis/App/CallModel.swift:481
+#: mac/VoxNubis/App/CallModel.swift:487
 msgid "Could not join"
 msgstr "Kunne ikke deltage"
 
@@ -936,8 +937,8 @@ msgstr "Del skærm"
 #: linux/vox-nubis/src/message.rs:1143
 #: shared/vox-core/src/labels.rs:63
 #: shared/vox-core/src/reactions.rs:59
-#: mac/VoxNubis/App/CallModel.swift:618
-#: mac/VoxNubis/App/CallModel.swift:715
+#: mac/VoxNubis/App/CallModel.swift:624
+#: mac/VoxNubis/App/CallModel.swift:721
 #: mac/VoxNubis/Views/CallWindow.swift:829
 #: mac/VoxNubis/Views/CallWindow.swift:833
 #: mac/VoxNubis/Views/ThreadPane.swift:490
@@ -1119,7 +1120,7 @@ msgstr "Slå lyden fra eller til i opkaldet"
 #. a toast in a call when one speaks while muted.
 #. The notice in the call window when one speaks while muted.
 #: linux/vox-nubis/src/call_window.rs:2405
-#: mac/VoxNubis/App/CallModel.swift:426
+#: mac/VoxNubis/App/CallModel.swift:432
 #: mac/VoxNubis/Views/CallWindow.swift:433
 msgid "You are muted"
 msgstr "Din lyd er slået fra"
@@ -1133,7 +1134,7 @@ msgstr "Genopretter forbindelse…"
 
 #. The call window's subtitle while the call connects again.
 #: linux/vox-nubis/src/call_window.rs:2578
-#: mac/VoxNubis/App/CallModel.swift:484
+#: mac/VoxNubis/App/CallModel.swift:490
 msgid "Reconnecting"
 msgstr "Genopretter forbindelse"
 
@@ -1152,7 +1153,7 @@ msgstr "En moderator har slået din lyd fra"
 #. the subtitle of a call's window after the call ended.
 #. The call window's subtitle once the call ended.
 #: linux/vox-nubis/src/call_window.rs:2708
-#: mac/VoxNubis/App/CallModel.swift:482
+#: mac/VoxNubis/App/CallModel.swift:488
 msgid "Ended"
 msgstr "Afsluttet"
 
@@ -1162,7 +1163,7 @@ msgstr "Afsluttet"
 #: linux/vox-nubis/src/call_window.rs:2879
 #: linux/vox-nubis/src/conversation.rs:3833
 #: linux/vox-nubis/src/viewer.rs:247
-#: mac/VoxNubis/App/CallModel.swift:676
+#: mac/VoxNubis/App/CallModel.swift:682
 #: mac/VoxNubis/App/Find.swift:51
 msgid "{position} of {count}"
 msgstr "{position} af {count}"
@@ -1218,7 +1219,7 @@ msgstr "Gæst"
 
 #. The call window's subtitle while nobody else is in the call.
 #: linux/vox-nubis/src/call_window.rs:3381
-#: mac/VoxNubis/App/CallModel.swift:485
+#: mac/VoxNubis/App/CallModel.swift:491
 msgid "Waiting for Others"
 msgstr "Venter på andre"
 
@@ -1226,7 +1227,7 @@ msgstr "Venter på andre"
 #. The call window's subtitle while the call connects.
 #: linux/vox-nubis/src/call_window.rs:3381
 #: linux/vox-nubis/src/window.rs:624
-#: mac/VoxNubis/App/CallModel.swift:486
+#: mac/VoxNubis/App/CallModel.swift:492
 msgid "Connecting"
 msgstr "Opretter forbindelse"
 
@@ -2710,7 +2711,7 @@ msgstr[1] "Videresend til {count}"
 #. the title of the dialog that rings for a call.
 #. The title of the panel that rings for a call.
 #: linux/vox-nubis/src/incoming_call.rs:54
-#: mac/VoxNubis/Views/IncomingCallPanel.swift:74
+#: mac/VoxNubis/Views/IncomingCallPanel.swift:75
 msgid "Incoming Call"
 msgstr "Indgående opkald"
 
@@ -5105,8 +5106,13 @@ msgid_plural "New Messages in {count} Conversations"
 msgstr[0] "Nye beskeder i {count} samtale"
 msgstr[1] "Nye beskeder i {count} samtaler"
 
+#. the menu bar item's line for the call one is in, on the Mac: {name} is the conversation's name, {length} how long the call has run (12:04).
+#: shared/vox-core/src/background.rs:91
+msgid "Call: {name} · {length}"
+msgstr "Opkald: {name} · {length}"
+
 #. the last item of the top bar icon's menu. {app} is Vox Nubis.
-#: shared/vox-core/src/background.rs:86
+#: shared/vox-core/src/background.rs:98
 msgid "Quit {app}"
 msgstr "Afslut {app}"
 
@@ -7620,31 +7626,31 @@ msgid "Time of Day"
 msgstr "Tid på døgnet"
 
 #. What VoiceOver says when one's own microphone is turned on in a call.
-#: mac/VoxNubis/App/CallModel.swift:320
+#: mac/VoxNubis/App/CallModel.swift:326
 msgid "Unmuted"
 msgstr "Lyd slået til"
 
 #. The call window's subtitle: how long the call has run (12:34) and how many are in it, oneself included.
-#: mac/VoxNubis/App/CallModel.swift:491
+#: mac/VoxNubis/App/CallModel.swift:497
 msgid "{length} · {count} person"
 msgid_plural "{length} · {count} people"
 msgstr[0] "{length} · {count} person"
 msgstr[1] "{length} · {count} personer"
 
 #. In the call window, when the camera is not allowed: where macOS allows it, as its System Settings names the places.
-#: mac/VoxNubis/App/CallModel.swift:510
+#: mac/VoxNubis/App/CallModel.swift:516
 msgid "The camera is not allowed: System Settings, Privacy & Security, Camera"
 msgstr "Kameraet er ikke tilladt: Systemindstillinger, Anonymitet & sikkerhed, Kamera"
 
 #. In the call window, when the camera was asked for and the Mac has none.
 #. Settings, Audio and Video, where the camera's preview would be.
-#: mac/VoxNubis/App/CallModel.swift:537
+#: mac/VoxNubis/App/CallModel.swift:543
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:66
 msgid "No camera connected"
 msgstr "Intet kamera tilsluttet"
 
 #. In the call window, when the camera stopped by itself.
-#: mac/VoxNubis/App/CallModel.swift:538
+#: mac/VoxNubis/App/CallModel.swift:544
 msgid "The camera stopped: it may have been unplugged or taken by another app"
 msgstr "Kameraet stoppede: det kan være taget ud eller i brug i en anden app"
 
@@ -8537,7 +8543,7 @@ msgid "Show Actions"
 msgstr "Vis handlinger"
 
 #. The small line in the panel that rings for a call, as a notification names its app.
-#: mac/VoxNubis/Views/IncomingCallPanel.swift:106
+#: mac/VoxNubis/Views/IncomingCallPanel.swift:107
 msgid "Vox Nubis · Call"
 msgstr "Vox Nubis · Opkald"
 

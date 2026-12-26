@@ -41,9 +41,11 @@ struct MenuBarItem: Scene {
     }
 }
 
-/// The menu: a ringing call and the call this client is in come above it with calls (step 12); Open Vox Nubis, and
-/// "New Messages in 3 Conversations" while some alert (opening the newest); Status as radio items with Set Status
-/// Message…; Settings… and Quit Vox Nubis.
+/// The menu: a ringing call ("Bob is calling" with Answer, Answer with Video and Decline) and the call this client is
+/// in ("Call: Design review · 12:04" with Show Call, Mute and Leave Call), each followed by a divider; Open Vox Nubis,
+/// and "New Messages in 3 Conversations" while some alert (opening the newest); Status as radio items with Set Status
+/// Message…; Settings… and Quit Vox Nubis. The call rows' words are the core's (`Account.background`,
+/// `backgroundCallLine`, the Go To commands' titles).
 private struct MenuBarMenu: View {
     let model: AppModel
     @Environment(\.openWindow) private var openWindow
@@ -52,8 +54,22 @@ private struct MenuBarMenu: View {
     var body: some View {
         let view = Background.shared.view
         let account = model.account
-        // Step 12: "Bob Smith is calling" with Answer, Answer with Video and Decline; "Call: Design review · 12:04" with
-        // Show Call, Mute and Leave Call; each followed by a divider.
+        let calls = CallModel.shared
+        if let ring = view.ringing {
+            Text(ring.title)
+            Button(ring.answer) { answer(ring.token, video: false) }
+            Button(ring.answerWithVideo) { answer(ring.token, video: true) }
+            Button(ring.decline) { decline(ring.token) }
+            Divider()
+        }
+        if let call = view.call {
+            Text(backgroundCallLine(name: call.name, seconds: calls.connectedAt.map { UInt64(max(0, Date().timeIntervalSince($0))) }))
+            Button(MenuCommand.title("show-call")) { calls.showCall() }
+            Button(MenuCommand.title(calls.muted ? "unmute" : "mute")) { calls.setMuted(!calls.muted) }
+                .disabled(calls.stage != .inCall)
+            Button(MenuCommand.title("leave-call")) { calls.hangUp() }
+            Divider()
+        }
         Button(view.openTitle) { Background.shared.showMain(openWindow) }
         if let first = view.firstUnread, !view.newMessagesTitle.isEmpty {
             Button(view.newMessagesTitle) { openConversation(first) }
@@ -73,6 +89,23 @@ private struct MenuBarMenu: View {
             openSettings()
         }
         Button(view.quitTitle) { NSApp.terminate(nil) }
+    }
+
+    /// Answers the ringing call, as the incoming call panel's Answer does: the call's window opens with it.
+    private func answer(_ token: String, video: Bool) {
+        Log.app.info("notifications: answered from the menu bar item, video \(video, privacy: .public)")
+        IncomingCallPanel.shared.hide(token)
+        Notifier.shared.withdrawRing(token)
+        CallModel.shared.begin(token, entry: .answer, video: video)
+    }
+
+    /// Stops the ring here, as the incoming call panel's Decline does.
+    private func decline(_ token: String) {
+        IncomingCallPanel.shared.hide(token)
+        Notifier.shared.withdrawRing(token)
+        let rang = model.account.account.stopRinging(token: token)
+        Log.app.info("notifications: declined from the menu bar item, it rang \(rang, privacy: .public)")
+        Background.shared.refresh()
     }
 
     /// Opens a conversation in the main window, or brings forward the window of its own it is open in.

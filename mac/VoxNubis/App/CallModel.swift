@@ -31,8 +31,14 @@ final class CallModel {
     }
 
     private(set) var stage = Stage.idle {
-        // A restart for an update may wait for the call to end (`UpdateRestart`).
-        didSet { if stage != oldValue { UpdateRestart.callChanged() } }
+        // A restart for an update may wait for the call to end (`UpdateRestart`); the menu bar item's badge and rows
+        // follow the call.
+        didSet {
+            if stage != oldValue {
+                UpdateRestart.callChanged()
+                Background.shared.refresh()
+            }
+        }
     }
     private(set) var token: String?
     private(set) var generation: UInt64 = 0

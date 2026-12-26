@@ -58,6 +58,7 @@ final class IncomingCallPanel {
         Notifier.shared.withdrawRing(token)
         let rang = AppModel.shared.account.account.stopRinging(token: token)
         Log.app.info("notifications: declined in the panel, it rang \(rang, privacy: .public)")
+        Background.shared.refresh()
     }
 
     private func make() -> NSPanel {

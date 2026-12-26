@@ -27,6 +27,8 @@ final class Background {
 
     /// The count last given to the Dock, so it is set only when it changes.
     @ObservationIgnored private var badgeShown: Int?
+    /// The Dock icon's bounce for the ringing call, until it stops ringing (0: the app was active, so none).
+    @ObservationIgnored private var ringAttention: Int?
     /// The windows that appear are closed: this launch is a login's, until the person asks for a window or a few
     /// seconds pass (windows restored by the system come a moment after the launch).
     @ObservationIgnored private var quietUntil: Date?
@@ -149,11 +151,19 @@ final class Background {
 
     // MARK: The badge and the menu bar item
 
-    /// Reads the count again (each list update, signing in and out) and gives the Dock its badge.
+    /// Reads the count, the ring and the call again (each list update, signing in and out, a ring's start and end, a
+    /// change of this client's call) and gives the Dock its badge; a call ringing bounces the Dock icon until it stops,
+    /// while another app is in front (`requestUserAttention(.criticalRequest)`).
     func refresh() {
         let read = account.background()
         if read != view { view = read }
         showBadge(Int(read.unreadConversations))
+        if read.ringing != nil, ringAttention == nil {
+            ringAttention = NSApp.requestUserAttention(.criticalRequest)
+        } else if read.ringing == nil, let attention = ringAttention {
+            NSApp.cancelUserAttentionRequest(attention)
+            ringAttention = nil
+        }
     }
 
     /// The Dock icon's badge through the notification centre, so System Settings' Badges switch for the app applies.

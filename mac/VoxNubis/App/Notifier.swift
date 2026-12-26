@@ -213,6 +213,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             IncomingCallPanel.shared.hide(token)
             let rang = account.account.stopRinging(token: token)
             Log.app.info("notifications: the ring stopped here, it rang \(rang, privacy: .public)")
+            Background.shared.refresh()
         case NotificationContent.Action.answer, NotificationContent.Action.answerWithVideo:
             // Joined at once, as the caller waits: no sheet before joining (unless the recording's consent is asked).
             await whenConnected()

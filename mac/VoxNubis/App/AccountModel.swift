@@ -344,8 +344,10 @@ final class AccountModel {
             Notifier.shared.withdraw(ids)
         case .ringing(let call):
             Notifier.shared.ring(call)
+            Background.shared.refresh()
         case .ringEnded(let token, let missed):
             Notifier.shared.ringEnded(token, missed: missed)
+            Background.shared.refresh()
         case .callNotice(let text):
             notice = text
             Log.app.info("account: a call's notice")

@@ -2986,7 +2986,10 @@ windows and does what the design says with them:
   bar item, or as one becomes key.
 - **What counts is the core's** (`vox_core::background`): the conversations whose unread messages alert, as Linux's
   top bar icon marks them, give the Dock's badge and the menu bar item's dot and New Messages item, read again with
-  each list update. The menu's words come from the core too (the Mac's Swift strings are not translated yet).
+  each list update. So do the call's badges and rows: `Account.background` reads the driver's ringer (the first
+  ringing conversation in the list, with its announcement's words) and its call controls (the call this client is in
+  or joining), as Linux's `tray_view` does, and Swift reads it again as a ring starts and ends and as the call's stage
+  changes. The menu's words come from the core too.
 - **The open conversation is kept across launches** in the app's defaults, as Messages keeps its own, whatever the
   system's window restoration does; conversation windows come back only with the system's.
 

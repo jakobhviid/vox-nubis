@@ -1,6 +1,7 @@
 //! Running in the background on the Mac (ROADMAP.md, M3, step 10; docs/mac-design.md, "Running in the background"):
 //! what the menu bar item and the Dock icon's badge show, and the menu's words. What counts is the core's
-//! (`vox_core::background`, the count Linux's top bar icon marks); Swift draws it as it comes.
+//! (`vox_core::background`, the count Linux's top bar icon marks), and so are the call rows' words: the ring's from the
+//! core's announcement, the call's line from `background::call_line`; Swift draws it as it comes.
 
 use vox_core::background::{self as core_background, Badge};
 
@@ -26,6 +27,25 @@ impl From<Badge> for MenuBarBadge {
     }
 }
 
+/// A call ringing here, as the menu bar item's menu offers it: "Bob is calling" with Answer, Answer with Video and
+/// Decline (Join, Join with Video and Dismiss for a group's call).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct BackgroundRing {
+    pub token: String,
+    pub title: String,
+    pub answer: String,
+    pub answer_with_video: String,
+    pub decline: String,
+}
+
+/// The call this client is in or joining, as the menu bar item's menu offers it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct BackgroundCall {
+    pub token: String,
+    /// The conversation's name, for its line (`background_call_line`).
+    pub name: String,
+}
+
 /// What the menu bar item and the Dock icon show, with the menu's words in the person's language.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct BackgroundView {
@@ -40,6 +60,17 @@ pub struct BackgroundView {
     pub new_messages_title: String,
     /// "Quit Vox Nubis".
     pub quit_title: String,
+    /// A call ringing here, the first if several do: the badge says so, the Dock icon bounces, the menu offers it.
+    pub ringing: Option<BackgroundRing>,
+    /// The call this client is in or joining.
+    pub call: Option<BackgroundCall>,
+}
+
+/// The menu bar item's line for the call this client is in, with how long it has run once connected: "Call: Design
+/// review · 12:04", or "Call: Design review".
+#[uniffi::export]
+pub fn background_call_line(name: String, seconds: Option<u64>) -> String {
+    core_background::call_line(&name, seconds.map(vox_core::mini_call::length).as_deref())
 }
 
 impl From<core_background::Background> for BackgroundView {
@@ -52,17 +83,39 @@ impl From<core_background::Background> for BackgroundView {
             open_title: core_background::open_title(),
             new_messages_title: if count == 0 { String::new() } else { core_background::new_messages_title(count) },
             quit_title: core_background::quit_title(),
+            ringing: None,
+            call: None,
         }
     }
 }
 
 #[uniffi::export]
 impl Account {
-    /// What the menu bar item and the Dock icon show now, read again with each `ListUpdated`. The call badges wait
-    /// for calls on the Mac (step 12): until then no call rings or is joined here as the menu would show it.
+    /// What the menu bar item and the Dock icon show now, read again with each `ListUpdated`, each ring's start and
+    /// end and each change of this client's call: the call ringing here (the core's ringer, the first in the list if
+    /// several ring) and the call this client is in or joining (`CallControls`), with the badge for the most pressing.
     pub fn background(&self) -> BackgroundView {
         let list = self.driver.list();
-        core_background::background(&list, false, false).into()
+        let ringing_tokens = self.driver.ringing();
+        let ringing = list.all().find(|conversation| ringing_tokens.contains(&conversation.token)).map(|conversation| {
+            let announcement = vox_core::calls::announce(conversation);
+            let (answer, answer_with_video, decline) = announcement.buttons();
+            BackgroundRing {
+                token: conversation.token.clone(),
+                title: announcement.notification_title(),
+                answer: answer.to_string(),
+                answer_with_video: answer_with_video.to_string(),
+                decline: decline.to_string(),
+            }
+        });
+        let call = self
+            .driver
+            .calls(|controls| controls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string()))
+            .and_then(|token| list.get(&token).map(|conversation| BackgroundCall { name: conversation.display_name.clone(), token }));
+        let mut view = BackgroundView::from(core_background::background(&list, ringing.is_some(), call.is_some()));
+        view.ringing = ringing;
+        view.call = call;
+        view
     }
 }
 
@@ -78,5 +131,12 @@ mod tests {
         assert_eq!((view.open_title.as_str(), view.quit_title.as_str()), ("Open Vox Nubis", "Quit Vox Nubis"));
         let none = BackgroundView::from(core_background::Background { unread_conversations: 0, first_unread: None, badge: Badge::None });
         assert_eq!((none.new_messages_title.as_str(), none.badge), ("", MenuBarBadge::None));
+        assert_eq!((none.ringing, none.call), (None, None));
+    }
+
+    #[test]
+    fn the_call_line_has_the_length_once_known() {
+        assert_eq!(background_call_line("Design review".into(), Some(724)), "Call: Design review · 12:04");
+        assert_eq!(background_call_line("Design review".into(), None), "Call: Design review");
     }
 }

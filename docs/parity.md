@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 258 | 261 |
-| Partly | 1 | 10 |
+| Built | 258 | 262 |
+| Partly | 1 | 9 |
 | Not built | 15 | 20 |
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 9 |
 
-Of the 309 rows, 178 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-24 are **not yet** (a step brings it), 102 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
+Of the 309 rows, 179 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+23 are **not yet** (a step brings it), 102 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
 ### The gaps, with a recommendation
@@ -709,7 +709,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Closing the window keeps it running | Built (a setting) | Built [1] | on purpose |
 | The first close's notification | Built | N/A | on purpose |
 | Top bar icon or menu bar item | Built (on) | Built (on) | |
-| Its badges and menu | Built | Partly [2] | not yet (step 12) |
+| Its badges and menu | Built | Built [2] | |
 | Unread count on the Dock or launcher | Built [3] | Built [3] | |
 | Starting at login, hidden | Built | Built | |
 | Stay in the Dock without a Window | N/A | Built | on purpose |
@@ -719,9 +719,13 @@ Both take what notifies from the core (`vox_core::notifications`).
    Linux quits with its window. The main window comes back with its conversation from the Dock icon, ⌘0, the menu bar
    item or opening the app again. Automatic termination, which SwiftUI turns on, is off for the run, so macOS does not
    end the app while no window shows.
-2. The unread dot and the menu (Open Vox Nubis, New Messages in N Conversations, Status, Set Status Message…,
-   Settings…, Quit); a ringing call and the call this client is in, with their badges and rows, come with step 12's
-   second half.
+2. The same badges, the most pressing first (a call ringing, the call this client is in, unread messages that alert),
+   and the same menu: a ringing call with Answer (Join) and Decline (Dismiss), the Mac adding Answer with Video; the
+   call this client is in with Mute, Show Call and Leave Call, its line on the Mac with the call's length ("Call:
+   Design review · 12:04"); then Open Vox Nubis, New Messages in N Conversations, Status, Set Status Message…,
+   Settings… (Linux: Preferences…) and Quit. The ring and the call are the core's on both (its ringer, its call
+   controls), the words its announcement's and `background::call_line`'s. The Mac's Dock icon bounces while a call
+   rings with another app in front, and carries no call badge: its one badge is the count.
 3. The count of conversations whose unread messages alert, a breakout room's in its main conversation, the core's
    (`vox_core::background`), which both apps' menus also say ("New Messages in 3 Conversations"). Linux's is Unity's
    launcher count, which Ubuntu's dock, Dash to Dock and KDE Plasma's task manager show; GNOME's own dash shows none.

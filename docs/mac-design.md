@@ -1108,7 +1108,12 @@ With one account nothing of this shows.
   as a count), through `UNUserNotificationCenter.setBadgeCount`, so the system's Badges switch for the app applies
   (unverified that `NSDockTile`'s own badge would not respect it). macOS is asked once signed in, for badges, alerts
   and sounds together, as it asks only once; a badge set before the answer does not show, so it is set again after. A ringing call bounces the icon until answered or
-  stopped (`requestUserAttention(.criticalRequest)`) while another app is in front.
+  stopped (`requestUserAttention(.criticalRequest)`) while another app is in front. A call this client is in shows on
+  the menu bar item and in its menu, not on the Dock icon: the Dock's one badge is the count, which the system's
+  Badges switch governs, and the call has its windows. The ring and the call in the menu bar item are the core's
+  (`Account.background`: its ringer, its call controls), read again as a ring starts and stops and as the call's
+  state changes; the rows' words are the core's too (the announcement's buttons, `background::call_line` with
+  `mini_call::length`).
 - **Open at Login** registers the app with `SMAppService` (macOS 13 and later), shown in System Settings, Login Items,
   under its name; it is offered once after the first sign-in (above, "Other parts") and never turned on unasked.
   Settings shows when macOS wants it approved ("Allow in Login Items Settings…",
