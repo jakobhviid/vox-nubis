@@ -43,7 +43,7 @@ use vox_call::audio::{EchoCancellation, Processing};
 use vox_call::call::{Call, CallEvent, CallOptions, Participant, Receive};
 use vox_call::controller::PeerKey;
 use vox_core::call_basics::{self, HandToast, MutedNotice, PushToTalk, Recording, RaisedHands};
-use vox_core::call_layout::{self, Arrangement, LayoutChoice, LayoutState, StripPlacement, StripSide, TileKind};
+use vox_core::call_layout::{self, Arrangement, LayoutChoice, LayoutState, StripPlacement, StripSide, TileAction, TileKind};
 use vox_core::calls::Generation;
 use vox_core::talk_api::conversations::Conversation;
 use vox_linux::media::DeviceKind;
@@ -136,7 +136,7 @@ struct Tile {
 }
 
 /// What a tile's menu item does, given the tile's key.
-type TileAction = fn(&Rc<CallWindow>, &str);
+type TileHandler = fn(&Rc<CallWindow>, &str);
 
 /// A device changed during the call, for the media thread.
 enum AudioSwitch {
@@ -504,7 +504,9 @@ impl CallWindow {
         let own_tile = tile(OWN, &fill(tr("{name} (you)"), &[("name", &session.account.display_name)]), 48);
         let settings = parent.store.settings();
         let account_key = session.account.key();
-        let layout = LayoutState::new(parent.store.call_layout(&account_key, &conversation.token), StripPlacement::parse(&settings.call_strip));
+        let mut layout = LayoutState::new(parent.store.call_layout(&account_key, &conversation.token), StripPlacement::parse(&settings.call_strip));
+        // Fewer tiles to a page of the grid, for a check of the pages with few people (WORKFLOWS.md, "Try it against the lab").
+        layout.page_size = std::env::var("VOX_NUBIS_CALL_PAGE_SIZE").ok().and_then(|size| size.parse().ok()).unwrap_or(0);
         let chosen = |name: &str| (!name.is_empty()).then(|| name.to_string());
         let this = Rc::new(CallWindow {
             window,
@@ -651,7 +653,7 @@ impl CallWindow {
         let talk = session.talk();
         // The reactions the server takes in a call, else Talk's own list.
         let reactions = call_basics::reactions(&talk.config);
-        this.build(video, talk.config.pointer("/call/live-transcription").and_then(|value| value.as_bool()).unwrap_or(false), &reactions);
+        this.build(video, call_basics::live_transcription(&talk.config), &reactions);
         this.wire_tile(&this.own_tile);
         parent.load_conversation_avatar(&conversation, &this.waiting_avatar);
         this.load_avatar(&this.own_tile, &session.account.user_id);
@@ -1448,7 +1450,7 @@ impl CallWindow {
             self.actions.add_action(&action);
         }
         // A tile's menu, by the tile's key: onto the stage and back, pin and unpin, a share in a window of its own.
-        let tile_actions: [(&str, TileAction); 3] = [
+        let tile_actions: [(&str, TileHandler); 3] = [
             ("stage", |this, key| {
                 this.layout.borrow_mut().click(key);
                 this.arrange();
@@ -2608,13 +2610,9 @@ impl CallWindow {
             CallEvent::Transcript { speaker, text, .. } => {
                 if self.transcription_button.is_active() {
                     let tiles = self.tiles.borrow();
-                    let name = match tiles.get(&speaker) {
-                        Some(tile) => tile.name.label().to_string(),
-                        // Translators: oneself, before the caption of what one said in a call's live transcription.
-                        None if *self.own_session.borrow() == speaker => tr("You").to_string(),
-                        None => String::new(),
-                    };
-                    self.caption.set_label(&if name.is_empty() { text } else { format!("{name}: {text}") });
+                    let name = tiles.get(&speaker).map(|tile| tile.name.label().to_string());
+                    let own = name.is_none() && *self.own_session.borrow() == speaker;
+                    self.caption.set_label(&call_basics::caption(name.as_deref(), own, &text));
                     self.caption.set_visible(true);
                 }
             }
@@ -2978,25 +2976,31 @@ impl CallWindow {
         self.arrange();
     }
 
-    /// A tile's menu for its state now.
+    /// A tile's menu for its state now: what it offers is the core's (`LayoutState::tile_menu`).
     fn tile_menu(&self, key: &str) -> gio::Menu {
         let layout = self.layout.borrow();
         let menu = gio::Menu::new();
         let target = key.to_variant();
-        let staged = layout.focused() == Some(key);
-        // On the stage by itself (the share shown, the speaker), it has nowhere to be put.
-        let on_stage = matches!(&*self.arranged.borrow(), Some(Arrangement::Stage { stage, .. }) if stage == key);
-        if staged || !on_stage {
-            // Translators: items of a tile's menu in a call: the stage is the large place in the middle of the call.
-            menu.append_item(&crate::menus::item(if staged { tr("Back to Layout") } else { tr("Put on Stage") }, "call.stage", Some(&target)));
-        }
-        if key == OWN {
-            menu.append(Some(tr("Hide My Video")), Some("call.hide-own"));
+        let kind = if key == OWN {
+            TileKind::Own
         } else if key.starts_with("screen:") {
-            menu.append_item(&crate::menus::item(tr("Open in New Window"), "call.pop-out", Some(&target)));
+            TileKind::Screen
         } else {
-            // Translators: pinning a tile keeps it on the stage of the call, for oneself alone.
-            menu.append_item(&crate::menus::item(if layout.pinned() == Some(key) { tr("Unpin") } else { tr("Pin for Me") }, "call.pin", Some(&target)));
+            TileKind::Person
+        };
+        let Some(arranged) = self.arranged.borrow().clone() else { return menu };
+        for action in layout.tile_menu(&arranged, key, kind) {
+            let name = match action {
+                TileAction::PutOnStage | TileAction::BackToLayout => "call.stage",
+                TileAction::HideMyVideo => "call.hide-own",
+                TileAction::OpenInNewWindow => "call.pop-out",
+                TileAction::PinForMe | TileAction::Unpin => "call.pin",
+            };
+            if action == TileAction::HideMyVideo {
+                menu.append(Some(action.label()), Some(name));
+            } else {
+                menu.append_item(&crate::menus::item(action.label(), name, Some(&target)));
+            }
         }
         menu
     }

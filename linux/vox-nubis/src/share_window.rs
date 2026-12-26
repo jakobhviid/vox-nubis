@@ -6,10 +6,9 @@ use adw::prelude::*;
 use gtk::{gdk, glib};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use vox_core::call_basics;
 use vox_core::i18n::tr;
 
-/// The zoom's steps, as a share of the screen's own pixels.
-const STEPS: [f64; 8] = [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0];
 
 pub struct ShareWindow {
     window: adw::Window,
@@ -37,8 +36,7 @@ impl ShareWindow {
         // Translators: tooltips of the buttons that zoom a shared screen in its own window, with their keys.
         let zoom_out = gtk::Button::builder().icon_name("zoom-out-symbolic").tooltip_text(tr("Zoom Out (Ctrl+−)")).build();
         let zoom_in = gtk::Button::builder().icon_name("zoom-in-symbolic").tooltip_text(tr("Zoom In (Ctrl++)")).build();
-        // Translators: a button that fits a shared screen to its window; it shows the zoom's percentage otherwise.
-        let zoom_label = gtk::Button::builder().label(tr("Fit")).tooltip_text(tr("Fit to Window (Ctrl+0)")).css_classes(["flat", "numeric"]).width_request(64).build();
+        let zoom_label = gtk::Button::builder().label(call_basics::zoom_label(None)).tooltip_text(tr("Fit to Window (Ctrl+0)")).css_classes(["flat", "numeric"]).width_request(64).build();
         let zoom = gtk::Box::builder().css_classes(["linked"]).build();
         zoom.append(&zoom_out);
         zoom.append(&zoom_label);
@@ -158,7 +156,7 @@ impl ShareWindow {
             move |gesture, delta| {
                 let Some(this) = weak.upgrade() else { return };
                 let centre = gesture.bounding_box_center().unwrap_or((0.0, 0.0));
-                let scale = (pinch_start.get() * delta).clamp(this.fit_scale(), *STEPS.last().expect("steps"));
+                let scale = (pinch_start.get() * delta).clamp(this.fit_scale(), *call_basics::ZOOM_STEPS.last().expect("steps"));
                 this.set_zoom(Some(scale).filter(|scale| *scale > this.fit_scale() * 1.01), Some(centre));
             }
         ));
@@ -251,12 +249,7 @@ impl ShareWindow {
 
     /// One step in or out, about a point of the view (else its centre); out past the fit is the fit.
     fn step(&self, inwards: bool, about: Option<(f64, f64)>) {
-        let (now, fit) = (self.scale(), self.fit_scale());
-        let next = match inwards {
-            true => STEPS.iter().copied().find(|step| *step > now * 1.01).or(self.zoom.get()),
-            false => STEPS.iter().rev().copied().find(|step| *step < now * 0.99).filter(|step| *step > fit * 1.01),
-        };
-        self.set_zoom(next, about);
+        self.set_zoom(call_basics::zoom_step(self.scale(), self.fit_scale(), self.zoom.get(), inwards), about);
     }
 
     /// Zooms to `zoom` (`None` fits), keeping the point `about` (in the view; else its centre) where it is.
@@ -294,14 +287,14 @@ impl ShareWindow {
                 self.picture.set_content_fit(gtk::ContentFit::Contain);
                 self.picture.set_size_request((width * zoom).round() as i32, (height * zoom).round() as i32);
                 self.picture.set_cursor_from_name(Some("grab"));
-                self.zoom_label.set_label(&format!("{}%", (zoom * 100.0).round()));
+                self.zoom_label.set_label(&call_basics::zoom_label(Some(zoom)));
             }
             _ => {
                 self.picture.set_can_shrink(true);
                 self.picture.set_content_fit(gtk::ContentFit::Contain);
                 self.picture.set_size_request(-1, -1);
                 self.picture.set_cursor(None);
-                self.zoom_label.set_label(tr("Fit"));
+                self.zoom_label.set_label(&call_basics::zoom_label(None));
             }
         }
     }

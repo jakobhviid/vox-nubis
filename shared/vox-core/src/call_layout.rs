@@ -25,6 +25,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::tr;
 use crate::mini_call::ActiveSpeaker;
 
 /// At most this many tiles on a page of the grid: four by four, past which a face is too small to read.
@@ -335,6 +336,27 @@ impl LayoutState {
         }
     }
 
+    /// What a tile's menu offers now, in its order (DESIGN.md, "The call window"): Put on Stage, or Back to Layout
+    /// while it is there by a click (neither on the tile the layout itself puts on the stage), then Hide My Video on
+    /// one's own tile, Open in New Window on a shared screen, and Pin for Me or Unpin on another person's.
+    pub fn tile_menu(&self, arrangement: &Arrangement, key: &str, kind: TileKind) -> Vec<TileAction> {
+        let mut menu = Vec::new();
+        let staged = self.focused() == Some(key);
+        let on_stage = matches!(arrangement, Arrangement::Stage { stage, .. } if stage == key);
+        if staged {
+            menu.push(TileAction::BackToLayout);
+        } else if !on_stage {
+            menu.push(TileAction::PutOnStage);
+        }
+        menu.push(match kind {
+            TileKind::Own => TileAction::HideMyVideo,
+            TileKind::Screen => TileAction::OpenInNewWindow,
+            TileKind::Person if self.pinned() == Some(key) => TileAction::Unpin,
+            TileKind::Person => TileAction::PinForMe,
+        });
+        menu
+    }
+
     /// Tiles to a page of the grid: [`PAGE_SIZE`], unless [`LayoutState::page_size`] says fewer.
     pub fn page_size(&self) -> usize {
         if self.page_size == 0 { PAGE_SIZE } else { self.page_size.min(PAGE_SIZE) }
@@ -501,6 +523,38 @@ impl LayoutState {
             Arrangement::Stage { stage, .. } if stage == key => Layer::High,
             Arrangement::Stage { strip, .. } if strip.iter().any(|tile| tile == key) => Layer::Low,
             _ => Layer::Paused,
+        }
+    }
+}
+
+/// An item of a tile's menu ([`LayoutState::tile_menu`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TileAction {
+    /// Onto the stage, as a click puts it ([`LayoutState::click`]).
+    PutOnStage,
+    /// Off the stage again, back to the layout (a click on it does the same).
+    BackToLayout,
+    /// One's own tile hidden, to oneself ([`LayoutState::hide_own`]).
+    HideMyVideo,
+    /// A shared screen in a window of its own ([`LayoutState::pop_out`]).
+    OpenInNewWindow,
+    /// A person pinned for oneself, or unpinned ([`LayoutState::toggle_pin`]).
+    PinForMe,
+    Unpin,
+}
+
+impl TileAction {
+    /// The item's words.
+    pub fn label(self) -> &'static str {
+        match self {
+            // Translators: items of a tile's menu in a call: the stage is the large place in the middle of the call.
+            Self::PutOnStage => tr("Put on Stage"),
+            Self::BackToLayout => tr("Back to Layout"),
+            Self::HideMyVideo => tr("Hide My Video"),
+            Self::OpenInNewWindow => tr("Open in New Window"),
+            // Translators: pinning a tile keeps it on the stage of the call, for oneself alone.
+            Self::PinForMe => tr("Pin for Me"),
+            Self::Unpin => tr("Unpin"),
         }
     }
 }
@@ -684,6 +738,23 @@ mod tests {
         tiles.retain(|tile| tile.key != "screen:p01");
         assert_eq!(stage(&arrange(&mut state, &tiles)).0, "screen:p02");
         assert!(!state.next_share(&people(3)), "no share");
+    }
+
+    #[test]
+    fn a_tiles_menu_offers_what_its_tile_can_do() {
+        let mut state = LayoutState::default();
+        let tiles = [own(), person("p01"), person("p02"), screen("screen:p02")];
+        let shared = arrange(&mut state, &tiles);
+        // The share is on the stage by the layout: nowhere to put it, only its window.
+        assert_eq!(state.tile_menu(&shared, "screen:p02", TileKind::Screen), [TileAction::OpenInNewWindow]);
+        assert_eq!(state.tile_menu(&shared, "p01", TileKind::Person), [TileAction::PutOnStage, TileAction::PinForMe]);
+        assert_eq!(state.tile_menu(&shared, "own", TileKind::Own), [TileAction::PutOnStage, TileAction::HideMyVideo]);
+        state.click("p01");
+        state.toggle_pin("p01");
+        let clicked = arrange(&mut state, &tiles);
+        assert_eq!(state.tile_menu(&clicked, "p01", TileKind::Person), [TileAction::BackToLayout, TileAction::Unpin]);
+        assert_eq!(TileAction::Unpin.label(), "Unpin");
+        assert_eq!(TileAction::OpenInNewWindow.label(), "Open in New Window");
     }
 
     #[test]

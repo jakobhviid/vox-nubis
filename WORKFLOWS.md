@@ -185,6 +185,9 @@ VOX_NUBIS_SERVER=$NEXTCLOUD_URL VOX_NUBIS_LOGIN=$NC_ALICE_USER VOX_NUBIS_APP_PAS
   VOX_NUBIS_CREDENTIAL_FILE=/tmp/vox-credential cargo run -p vox-nubis
 ```
 
+`VOX_NUBIS_CALL_PAGE_SIZE=2` makes a page of a call's grid hold two tiles instead of sixteen, for a check of the
+grid's pages with few people (the Mac's Dev build takes `-callPageSize 2`).
+
 A second participant for calls is the `peer` example: it joins a call, sends a tone (and with `--video` colour
 bars) and prints what it heard and saw as one line of JSON: with video, each stream's codec and encoder or decoder,
 and how many pictures kept the bars' colours. With `--follow` it follows the HPB's `switchto` (breakout rooms

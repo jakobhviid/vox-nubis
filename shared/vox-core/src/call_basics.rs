@@ -18,6 +18,10 @@
 //! - **The controls over video** ([`controls_hide`]): they hide a while after the pointer last moved, only over video
 //!   and while nothing holds them up.
 //! - **Reactions** ([`reactions`]): the emoji the server takes in a call, and what a screen reader hears of one.
+//! - **Live transcription** ([`live_transcription`], [`caption`]): whether the server offers it, and its latest line
+//!   as the call window shows it.
+//! - **A shared screen's zoom** ([`zoom_step`], [`zoom_label`]): the steps a share in a window of its own zooms by,
+//!   and what its zoom says.
 //!
 //! The apps feed them what happened, with the time in milliseconds of a clock of their own, and show what they say.
 
@@ -335,6 +339,46 @@ pub fn reaction_spoken(name: &str, emoji: &str) -> String {
     fill(tr("{name} reacted with {emoji}"), &[("name", &name), ("emoji", &emoji)])
 }
 
+/// Whether the server offers live transcription in its calls (its Talk capabilities' `config`, `call =>
+/// live-transcription`): the call window's switch shows only then.
+pub fn live_transcription(config: &serde_json::Value) -> bool {
+    config.pointer("/call/live-transcription").and_then(serde_json::Value::as_bool).unwrap_or(false)
+}
+
+/// A line of live transcription as the call window shows it: who said it and what ("Bob: Good morning"; "You: ..."
+/// for one's own, `own`), the text alone while the speaker's name is not known.
+pub fn caption(speaker: Option<&str>, own: bool, text: &str) -> String {
+    // Translators: oneself, before the caption of what one said in a call's live transcription.
+    let name = if own { Some(tr("You")) } else { speaker.filter(|name| !name.trim().is_empty()) };
+    match name {
+        // Translators: a line of a call's live transcription: who spoke, and what they said.
+        Some(name) => fill(tr("{name}: {text}"), &[("name", &name), ("text", &text)]),
+        None => text.to_string(),
+    }
+}
+
+/// The steps a shared screen in a window of its own zooms by, as a share of the screen's own pixels.
+pub const ZOOM_STEPS: [f64; 8] = [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0];
+
+/// The zoom one step in or out from `now` (the scale shown), where `fit` is the scale that fits the window: `None`
+/// fits it again. Out past the fit is the fit; in past the last step stays at `zoom`, the zoom chosen (`None` while
+/// fitted).
+pub fn zoom_step(now: f64, fit: f64, zoom: Option<f64>, inwards: bool) -> Option<f64> {
+    match inwards {
+        true => ZOOM_STEPS.iter().copied().find(|step| *step > now * 1.01).or(zoom),
+        false => ZOOM_STEPS.iter().rev().copied().find(|step| *step < now * 0.99).filter(|step| *step > fit * 1.01),
+    }
+}
+
+/// What a shared screen's zoom says: "Fit" while fitted (pressing it fits again), else its percentage ("150%").
+pub fn zoom_label(zoom: Option<f64>) -> String {
+    match zoom {
+        // Translators: a button that fits a shared screen to its window; it shows the zoom's percentage otherwise.
+        None => tr("Fit").to_string(),
+        Some(zoom) => format!("{}%", (zoom * 100.0).round()),
+    }
+}
+
 /// Push to talk: while a key is held in the call's window, a muted microphone is on, and letting go (or the window
 /// losing the focus) mutes it again. A key held while the microphone is on does nothing, and the key repeating
 /// while held is one press.
@@ -495,6 +539,30 @@ pub fn controls_float(video: bool, pages: bool, strip_below: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn live_transcription_is_offered_where_the_server_says_and_its_lines_name_the_speaker() {
+        assert!(live_transcription(&serde_json::json!({"call": {"live-transcription": true}})));
+        assert!(!live_transcription(&serde_json::json!({"call": {}})));
+        assert_eq!(caption(Some("Bob"), false, "Good morning"), "Bob: Good morning");
+        assert_eq!(caption(Some("Bob"), true, "Hello"), "You: Hello");
+        assert_eq!(caption(None, false, "Hello"), "Hello");
+        assert_eq!(caption(Some(" "), false, "Hello"), "Hello");
+    }
+
+    #[test]
+    fn a_shared_screen_zooms_by_steps_from_the_fit() {
+        // Fitted at 0.8: in goes to the next step past it, out from there comes back to the fit.
+        assert_eq!(zoom_step(0.8, 0.8, None, true), Some(1.0));
+        assert_eq!(zoom_step(1.0, 0.8, Some(1.0), false), None);
+        assert_eq!(zoom_step(2.0, 0.8, Some(2.0), false), Some(1.5));
+        // At the last step, in stays there.
+        assert_eq!(zoom_step(4.0, 0.8, Some(4.0), true), Some(4.0));
+        // Out never goes below the fit: from 0.5 with the fit at 0.3, the next step (0.25) is past it, so it fits.
+        assert_eq!(zoom_step(0.5, 0.3, Some(0.5), false), None);
+        assert_eq!(zoom_label(None), "Fit");
+        assert_eq!(zoom_label(Some(1.5)), "150%");
+    }
 
     #[test]
     fn a_recording_shows_every_state_and_each_change_is_said() {
