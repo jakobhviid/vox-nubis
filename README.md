@@ -18,7 +18,8 @@ Nextcloud 35.x with Talk 25, and Nextcloud 34.0.7 with Talk 24.0.11. When Nextcl
 
 - **Chat on GNOME:** sign-in through the browser, the conversation list with notifications, rich messages (mentions,
   replies, files with previews, link previews, reactions, polls, pinned messages), sending with an outbox that keeps
-  what you send offline and across a restart, attachments, editing and deleting, typing indicators, search, conversation settings and
+  what you send offline and across a restart (before sending again, it looks for a message among the conversation's
+  last 100, so one that landed before 100 newer ones could go twice), attachments, editing and deleting, typing indicators, search, conversation settings and
   participants.
 - **Calls:** audio and video, with Talk's own web client too, over Talk's internal signaling and its High Performance
   Backend, through TURN when nothing else gets through; echo cancellation (WebRTC's AEC3) always on, and noise
@@ -28,6 +29,10 @@ Nextcloud 35.x with Talk 25, and Nextcloud 34.0.7 with Talk 24.0.11. When Nextcl
 - **The Mac,** from 1.2.0, on the same Rust core: chat drawn as the Mac's own apps draw it, calls with CallKit's
   ringing panel, notifications you answer from, VoiceOver, and Danish as on GNOME. [docs/parity.md](docs/parity.md) lists what each app has and why where they differ.
 - **Searching from the desktop:** GNOME's search and Plasma's KRunner find conversations and people.
+- **AI agents,** off until you switch them on: an agent on your computer (Claude Code, Codex and others) can then read
+  every conversation but those marked sensitive, and with Allow Acting for You send messages, react, set your status
+  and change a few settings, each message and Do Not Disturb shown to you first. Words in others' messages can steer
+  an agent that reads them; SECURITY.md says what it may see and do.
 
 ## Why
 

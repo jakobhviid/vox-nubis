@@ -26,15 +26,16 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
   one's host, SHA-256 fingerprint, subject and expiry) in `$XDG_CONFIG_HOME/vox-nubis/account.json`.
 - **Each account's database,** two SQLite files (SPEC.md, "What it keeps"). In
   `$XDG_DATA_HOME/vox-nubis/<account>/state.sqlite3`: drafts, unsent messages, Grid or Speaker View per conversation,
-  the Manual order and the messages scheduled from this computer. In
-  `$XDG_CACHE_HOME/vox-nubis/<account>/cache.sqlite3`: **a cache** of the conversation list, each conversation's messages last seen (at most three runs of 100) and the
+  the Manual order, the messages scheduled from this computer, and which thread replies were seen. In
+  `$XDG_CACHE_HOME/vox-nubis/<account>/cache.sqlite3`: **a cache** of the conversation list (each conversation as Talk
+  lists it, its last message with it: none for a sensitive one, which Talk leaves out), each conversation's messages last seen (at most three runs of 100) and the
   place it was left at, and an index of those messages' words for searching without the server, for a fast start and
   reading offline (only ever a copy of what the server has). A conversation you marked sensitive is kept out of the
   index; one not opened for 90 days loses its cached messages. On the Mac both are in the app's container. Both are
   readable only by you (0600, in folders 0700), SQLite's `-wal` and `-shm` beside them too; the cache is written with
   `secure_delete`, so text freed while you are signed in is overwritten. Signing out deletes them. In a Flatpak
   these folders are under `~/.var/app/dev.hviid.VoxNubis/`.
-- **2.0's files, renamed:** the first start of 3.0 moves 2.0's drafts, unsent messages, call layouts and cache into
+- **2.0's files, renamed:** the first start of 2.1 moves 2.0's drafts, unsent messages, call layouts and cache into
   the database and renames each file to `<name>.migrated`, same folders, same mode, kept through 3.x so 2.0 can
   have them back (WORKFLOWS.md). Signing out deletes them with the rest.
 - **What the desktop's search is told** (Linux): while signed in, the app answers GNOME Shell's search and KRunner on
@@ -111,8 +112,11 @@ Beyond what you do in it, Vox Nubis writes to your account on the server:
 
 ## The Mac's entitlements
 
-The Mac app is sandboxed (`mac/Config/VoxNubis.entitlements`): the network, the camera and microphone, the files you
-pick, Downloads, its App Group and its Keychain group, a temporary exception for Sparkle's installer services (which a
+The Mac app is sandboxed (`mac/Config/VoxNubis.entitlements`): the network as a client (the server, Client Push,
+a call's signaling and media) and as a server (a call's media: WebRTC binds the UDP sockets it receives on), the
+camera and microphone, the files you pick, Downloads, its App Group and its Keychain group, communication
+notifications (a message's notification shows its sender, above) and time-sensitive ones (an incoming call's, and
+an important conversation's message, which a Focus lets through where it allows them), a temporary exception for Sparkle's installer services (which a
 sandboxed app reaches by name) and one more for Add and Remove per client,
 `com.apple.security.temporary-exception.files.home-relative-path.read-write`, which a Developer ID app may carry (the
 App Store would refuse it). It names files, never folders, relative to your home folder, three for each agent's

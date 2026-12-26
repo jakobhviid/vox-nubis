@@ -1024,9 +1024,11 @@ folders only they can open; on the Mac, in the app's container):
 
 - **What must survive,** in the data folder (`$XDG_DATA_HOME/vox-nubis/<account>/state.sqlite3` on Linux): unsent
   messages and their states, written before anything is sent; drafts with the message they reply to; Grid or
-  Speaker View per conversation; the Manual order; the messages scheduled from this computer, until Talk posts them.
+  Speaker View per conversation; the Manual order; the messages scheduled from this computer, until Talk posts them;
+  which replies in each conversation's threads were seen, while one is not.
 - **What may go,** in the cache folder (`$XDG_CACHE_HOME/vox-nubis/<account>/cache.sqlite3`): the conversation list
-  as the server last gave it, each conversation's cached runs of messages and where it was left, and the index Go
+  as the server last gave it (each conversation with its last message, as the list shows it; a sensitive one's only
+  where the server sends it), each conversation's cached runs of messages and where it was left, and the index Go
   To's message mode searches without the server. A sensitive conversation's messages are not in the index. A
   conversation not opened for 90 days loses its cached messages at the next start; the list keeps it. The system
   may empty the cache folder (the Mac's Caches): the next start is like a first sign-in's, with nothing typed lost.

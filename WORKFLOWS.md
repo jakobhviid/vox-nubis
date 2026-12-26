@@ -245,14 +245,16 @@ With the app closed, `sqlite3 -readonly state.sqlite3 'SELECT token, item, row F
 (`drafts`, `call_layouts`, `manual_order` and `scheduled_here` the same way). Deleting `cache.sqlite3` and its `-wal`
 and `-shm` costs only a fetch.
 
-The first start of 3.0 moves 2.0's files in and renames each to `<name>.migrated`, beside where it was. Where that
+The first start of 2.1 moves 2.0's files in and renames each to `<name>.migrated`, beside where it was. Where that
 fails, the log says "the account's database is not used in this run, the files are: ..." and the app runs on the
-files; the next start tries again.
+files, the database left as it was before; the next start tries again.
 
-Going back to 2.0.0 needs nothing: 2.0.0 ignores the database and the renamed files, and starts without the drafts
-and the outbox that moved. What it writes then, 3.0 moves in at its next start, the outbox merged by each message's
-reference. To give 2.0.0 what moved, quit, rename the files back **and delete the account's two databases** (else
-3.0 would send again what 2.0.0 sends from the outbox), then start 2.0.0:
+Going back to 2.0.0 needs nothing to start it: 2.0.0 ignores the database and the renamed files, so it starts without
+the drafts, the unsent messages, the cache and the call layouts that moved, and without anything 2.1 wrote since. What
+it writes then, 2.1 moves in at its next start, the outbox merged by each message's reference. To give 2.0.0 what
+moved, quit, rename the files back **and delete the account's two databases** (else 2.1 would send again what 2.0.0
+sends from the outbox), then start 2.0.0. Deleting the databases deletes what 2.1 kept since, messages still unsent in
+2.1 among it: let 2.1 send them first.
 
 ```sh
 for folder in ~/.local/share/vox-nubis/<account> ~/.cache/vox-nubis/<account>; do
@@ -261,5 +263,5 @@ for folder in ~/.local/share/vox-nubis/<account> ~/.cache/vox-nubis/<account>; d
 done
 ```
 
-2.0.0 then has what it had when 3.0 moved it, not what changed in 3.0 since; starting 3.0 again moves it in afresh. The
+2.0.0 then has what it had when 2.1 moved it, not what changed in 2.1 since; starting 2.1 again moves it in afresh. The
 renamed files are kept through 3.x; the first release after deletes them (ROADMAP.md).
