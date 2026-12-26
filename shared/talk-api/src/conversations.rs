@@ -13,6 +13,17 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) const BASE: &str = "ocs/v2.php/apps/spreed/api/v4";
 
+/// A conversation's `lastMessage` ([`Conversation::last_message`]): as [`object_or_empty`], with a proxy's missing
+/// `id` and `token` taken as 0 and empty, so the conversation is not left out of the list for want of them.
+fn last_message<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Option<Message>, D::Error> {
+    let mut value = serde_json::Value::deserialize(deserializer)?;
+    if let Some(object) = value.as_object_mut() {
+        object.entry("id").or_insert(serde_json::Value::from(0));
+        object.entry("token").or_insert(serde_json::Value::from(""));
+    }
+    object_or_empty(value).map_err(serde::de::Error::custom)
+}
+
 impl Client {
     /// The account's conversations. With `modified_since` (the last list's
     /// [`modified_before`](ConversationList::modified_before)), only those with activity since; Talk warns that this
@@ -416,8 +427,10 @@ pub struct Conversation {
     /// The last message everyone with public read status has read: the "read" mark on one's own messages.
     #[serde(default)]
     pub last_common_read_message: i64,
-    /// `[]` when there is none; never carries `parent` or `reactionsSelf`.
-    #[serde(default, deserialize_with = "object_or_empty")]
+    /// `[]` when there is none; never carries `parent` or `reactionsSelf`. A federated conversation's copy on the
+    /// invited account's server (a proxy) names neither the message's `id` nor its `token` (Talk 24 and 25): read
+    /// with `id` 0 and an empty token, the rest as the host's.
+    #[serde(default, deserialize_with = "last_message")]
     pub last_message: Option<Message>,
     /// Seconds after which messages expire; 0 when they do not.
     #[serde(default)]
@@ -633,6 +646,23 @@ mod tests {
         assert_eq!(tokens, vec!["rwnyzu5q", "nulls"]);
         assert_eq!(list.0[1].description, "");
         assert_eq!(list.0[1].notifications(), NotificationLevel::Default);
+    }
+
+    #[test]
+    fn reads_a_proxys_copy_whose_last_message_has_no_id() {
+        // A federated conversation as the invited account's server lists it (Talk 25.0.10): its last message names
+        // neither its id nor its token.
+        let mut proxy: serde_json::Value = serde_json::from_str(TALK_25_ONE_TO_ONE).unwrap();
+        proxy["token"] = "zq3cja4g".into();
+        proxy["remoteServer"] = "http://cloud.example.org".into();
+        proxy["remoteToken"] = "jougsmda".into();
+        proxy["lastMessage"] = serde_json::json!({"actorType": "federated_users", "actorId": "cat@http://cloud.example.org", "actorDisplayName": "Cat",
+            "timestamp": 1798318093, "expirationTimestamp": 0, "messageType": "comment", "systemMessage": "", "message": "Row check", "messageParameters": []});
+        let list: crate::serde_lenient::EachOrSkip<Conversation> = crate::serde_lenient::from_value(serde_json::json!([proxy])).unwrap();
+        assert_eq!(list.0.len(), 1, "the proxy's copy is listed");
+        let last = list.0[0].last_message.as_ref().unwrap();
+        assert_eq!((last.id, last.token.as_str(), last.message.as_str()), (0, "", "Row check"));
+        assert_eq!((list.0[0].remote_server.as_deref(), list.0[0].remote_token.as_deref()), (Some("http://cloud.example.org"), Some("jougsmda")));
     }
 
     #[test]

@@ -794,7 +794,8 @@ impl Account {
             ListAction::Notifications { level } => Action::SetNotificationLevel { conversation, level: level.into() },
             ListAction::CallNotifications { on } => Action::SetCallNotifications { conversation, on },
             ListAction::MarkRead => {
-                let Some(up_to) = self.driver.conversation(&token).and_then(|conversation| conversation.last_message.map(|message| message.id)) else { return Ok(()) };
+                // A proxy's copy of a federated conversation does not name its last message's id (0): nothing to mark up to.
+                let Some(up_to) = self.driver.conversation(&token).and_then(|conversation| conversation.last_message.map(|message| message.id)).filter(|id| *id > 0) else { return Ok(()) };
                 Action::MarkRead { conversation, up_to }
             }
             ListAction::MarkUnread => Action::MarkUnread { conversation },

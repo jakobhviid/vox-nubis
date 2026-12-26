@@ -273,6 +273,14 @@ s list poll stays with Client Push too.
   - *Linux's Read and Write As* is in the conversation menu as the view opens: a pair formed while it is open (an
     invitation accepted meanwhile) shows the choice once the conversation is opened again.
   - *A quiet copy's notification* shows its own account's label, though it opens the shown copy.
+  - *Mark as Read from the list on an invited server's copy* (a proxy) does nothing: Talk names no id for a proxy's
+    last message, and the row's Mark as Read marks up to it. Opening the conversation reads it. Talk's `POST
+    chat/{token}/read` without `lastReadMessage` (reading to the newest) would do, with the store's marker rules
+    taught a read to an unknown id.
+  - *Linux, the other identity's label on a message drawn before its account connected* (the timeline opened from
+    the cache at a start): the account's name shows in place of its label until the row is drawn again.
+  - *The MCP interface tool `list_conversations` on Linux* lists the first account's rows of the sidebar, without
+    their account; `list_all_conversations` (Read) has every account's.
 - **The rest of the plan, below, is the agreed scope the design follows.**
 
 Why: many of the bugs fixed in the

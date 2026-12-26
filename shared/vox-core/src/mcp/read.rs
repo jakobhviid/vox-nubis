@@ -131,9 +131,10 @@ pub async fn answer(request: &Request, tool: &str, arguments: &Value, driver: &A
     let named = arguments.get("account").and_then(Value::as_str).is_some_and(|account| !account.is_empty());
     let has = |name: &str| arguments.get(name).is_some_and(|value| !value.is_null() && value.as_str() != Some(""));
     let outcome = match tool {
-        // Every account's, each item saying whose.
+        // Every account's, each item saying whose; a federated pair's quiet copies left out, as the list shows them.
         "list_all_conversations" if !named => {
-            let lists: Vec<(String, std::sync::Arc<ConversationList>)> = driver.app().drivers().into_iter().map(|(key, account)| (key.to_string(), account.list())).collect();
+            let app = driver.app();
+            let lists: Vec<(String, std::sync::Arc<ConversationList>)> = app.drivers().into_iter().map(|(key, account)| (key.to_string(), app.shown_list(&key).unwrap_or_else(|| account.list()))).collect();
             let lists: Vec<(String, &ConversationList)> = lists.iter().map(|(key, list)| (key.clone(), list.as_ref())).collect();
             list_all_conversations(arguments, &lists, room)
         }

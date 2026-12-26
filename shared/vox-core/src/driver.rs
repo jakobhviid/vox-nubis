@@ -2787,7 +2787,7 @@ impl AccountDriver {
     fn follow_ring_chat(&self, token: String) {
         let (driver, signin) = (self.clone(), self.signin());
         self.spawn(async move {
-            let Some(mut after) = driver.state().list.list().get(&token).and_then(|conversation| conversation.last_message.as_ref().map(|message| message.id)) else {
+            let Some(mut after) = driver.state().list.list().get(&token).and_then(|conversation| conversation.last_message.as_ref().map(|message| message.id)).filter(|id| *id > 0) else {
                 return;
             };
             loop {

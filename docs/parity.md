@@ -33,7 +33,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | N/A | 38 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 8 | 16 |
+| Of the built, unchecked | 6 | 14 |
 
 Of the 332 rows, 193 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 18 are **not yet** (a step brings it), 118 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
@@ -747,8 +747,8 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Spotlight with every account's conversations | N/A | Built (unchecked) | on purpose: Spotlight is the Mac's; GNOME's search provider already folds every account |
 | The MCP tools with every account (`account`, each answer naming it) | Built | Built | |
 | New Conversation "As" an account | Built | Built | |
-| Two of one's accounts in one conversation (federation): one row, unread and alerts once, read on both | Built (unchecked) | Built (unchecked) | |
-| Read and Write As, the copy of such a conversation | Built (unchecked) | Built (unchecked) | on purpose: the header's conversation menu on GNOME, the menu bar's Conversation menu on the Mac |
+| Two of one's accounts in one conversation (federation): one row, unread and alerts once, read on both | Built | Built | |
+| Read and Write As, the copy of such a conversation | Built | Built | on purpose: the header's conversation menu on GNOME, the menu bar's Conversation menu on the Mac |
 | One's other account's messages as one's own, with its label | Built (unchecked) | Built (unchecked) | on purpose: the label before the time on GNOME, over the bubble on the Mac, whose bubbles show no time |
 | Focus filter per account | N/A | Not built | on purpose: GNOME has no Focus; not yet on the Mac (ROADMAP.md, "Left open by the accounts UI round") |
 

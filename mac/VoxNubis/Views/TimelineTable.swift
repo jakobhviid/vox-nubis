@@ -304,13 +304,14 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
     private var marks: (read: Int64?, delivered: Int64?)?
 
     /// One's own newest message everyone has read (Read under it), and one's own newest if nobody has read it yet
-    /// (Delivered under it), as Messages marks them; Talk's common read is what it tells (`lastCommonRead`).
+    /// (Delivered under it), as Messages marks them; Talk's common read is what it tells (`lastCommonRead`). A message
+    /// sent as one's other account (a federated pair, `sentAs`) is not this account's own: it takes no mark.
     private func ownMarks() -> (read: Int64?, delivered: Int64?) {
         if let marks { return marks }
         var newest: Int64?
         var read: Int64?
         for row in model.rows.reversed() {
-            guard let message = row.content.lastMessage, message.own, !message.deleted else { continue }
+            guard let message = row.content.lastMessage, message.own, message.sentAs == nil, !message.deleted else { continue }
             if newest == nil { newest = message.id }
             guard let common = model.lastCommonRead else { break }
             if message.id <= common {

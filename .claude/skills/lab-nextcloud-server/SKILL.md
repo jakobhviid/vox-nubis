@@ -207,6 +207,40 @@ and forwards it unchanged to every subscriber, and sends REMB, starting low and 
 conversation of alice's with bob and carol. A call adds system messages ("You started a call") to the history, and
 the seeded conversations' histories are what the chat's contract tests assert. `up.sh` puts everything back.
 
+## Federation between two servers
+
+For a federated conversation (`docs/store.md`, 9, the pairs of one conversation seen from two accounts): two servers,
+`ind-vox-nc-1` and a second one, `NC_INSTANCE=ind-vox-nc-release-1 NC_PORT=8380` for `up.sh` and `seed.sh` (its env
+file `.env.ind-vox-nc-release-1.local`). The lab leaves federation off: turn it on for the check and off after, on
+both (`occ` in the app container: `incus exec --project lab <instance> --cwd /opt/nc -- docker compose exec -T -u
+www-data app php occ ...`):
+
+```sh
+occ config:app:set spreed federation_enabled --value=yes
+occ config:system:set ocm_signed_request_disabled --value=true --type=boolean   # two Nextcloud 35s over HTTP
+# after the check:
+occ config:app:delete spreed federation_enabled
+occ config:system:delete ocm_signed_request_disabled
+```
+
+1. **Every request on either server goes to the instance's own name** (`Host: ind-vox-nc-1.incus:8280`, or
+   `http://ind-vox-nc-1.incus:8280` from a VM): a server names itself, in cloud ids, invitations and notifications, by
+   the host a request came in on. Through the tunnel, curl needs `-H "Host: <instance>.incus:<port>"`; this host
+   resolves only the names in its `/etc/hosts` (`tunnel.sh open` warns about a missing one). A request on
+   `127.0.0.1` makes the other side answer `RESOURCE_NOT_FOUND`, and the host then drops the federated participant.
+2. **Invite** from the host: a group conversation of a user there (`POST /api/v4/room`), then `POST
+   /api/v4/room/<token>/participants` with `newParticipant` the other server's user as a cloud id with its scheme
+   (`ann@http://ind-vox-nc-release-1.incus:8380`; without one Talk puts `https://` before it) and `source`
+   `federated_users`.
+3. **Accept** on the invited server, as that user: `GET /api/v1/federation/invitation` lists it (`remoteServerUrl`,
+   `remoteToken`, `localToken`), `POST /api/v1/federation/invitation/<id>` accepts it, and the conversation is in the
+   user's list as a copy of its own (`remoteServer`, `remoteToken`).
+4. **Post** to either copy through the instance's own name, as in 1. A mention of the invited user is
+   `@"federated_user/ann@http://ind-vox-nc-release-1.incus:8380"`.
+
+A client signed in to both servers as two accounts then sees the pair. Lab users made for it (`browser-peer.sh
+users`, on each server) are dropped after, which ends their part in it.
+
 ## The browser peer
 
 Headless Chromium in Talk's own web client, in a container in the instance (on its network), joining a call with
