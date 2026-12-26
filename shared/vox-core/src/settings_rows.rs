@@ -202,6 +202,7 @@ setting_ids! {
     ForgetGoTo = "forget-go-to",
     AiAgents = "ai-agents",
     AiAgentsInterface = "ai-agents-interface",
+    AiAgentsAct = "ai-agents-act",
 }
 
 /// A setting Go To finds: its id, page, title, keywords and platforms.
@@ -736,6 +737,20 @@ pub const ROWS: &[SettingRow] = &[
         mac_title: None,
         group: None,
         keywords: None,
+        platforms: BOTH,
+        shown: Shown::Always,
+    },
+    SettingRow {
+        id: SettingId::AiAgentsAct,
+        page: Page::Agents,
+        // Translators: a switch in Preferences, AI Agents: an AI agent may act for the person (send messages, each one
+        // confirmed first; react; mark conversations read; set the status; change Vox Nubis's settings).
+        title: to_translate("Allow Acting for You"),
+        plasma_title: None,
+        mac_title: None,
+        group: None,
+        // Translators: words that find Allow Acting for You in Go To, comma separated, as for Sign Out….
+        keywords: Some(crate::to_translate_in!("keywords", "send, react, status")),
         platforms: BOTH,
         shown: Shown::Always,
     },

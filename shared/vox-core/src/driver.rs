@@ -1944,6 +1944,21 @@ impl AccountDriver {
 mod replay;
 
 #[cfg(test)]
+impl AccountDriver {
+    /// Signs the driver in with `session` (its client watched, as connecting does) and these conversations, for
+    /// tests elsewhere in the core that need the intents' queue (`mcp::act`).
+    pub(crate) fn signed_in_for_test(&self, mut session: Session, conversations: Vec<Conversation>) {
+        session.client = self.watching(session.client.clone());
+        let mut state = self.state();
+        state.session = Some(session);
+        state.listed = true;
+        for conversation in conversations {
+            state.list.answer(conversation);
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

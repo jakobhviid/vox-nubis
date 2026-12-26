@@ -1189,15 +1189,20 @@ as the new version on its own (`vox_core::update_restart`; ARCHITECTURE.md, "Res
 ### Vox Nubis for AI agents
 
 An AI agent the person runs on the same computer (Claude Code, or any client of the Model Context Protocol) can read
-the account's conversations and use Vox Nubis's window as the person does (ARCHITECTURE.md, "Vox Nubis for AI
-agents"). Linux and the Mac alike:
+the account's conversations, use Vox Nubis's window as the person does, and, where the person allows it, act for them:
+send messages they confirm one by one, react, mark read, set their status and change some of the app's settings
+(ARCHITECTURE.md, "Vox Nubis for AI agents"). Linux and the Mac alike:
 - **Off by default.** Let AI Agents Use Vox Nubis, in Preferences, AI Agents, on Linux and Settings, AI Agents, on the
   Mac, switches it on (`aiAgents`), which gives an agent the reading tools (below); a Debug build on the Mac takes
-  `-aiAgents YES`, which turns it and Allow Using the Window on, as the switches keep them. Once on, the page shows
-  **Allow Using the Window** (`aiAgentsInterface`, off), the command that adds Vox Nubis to an agent, with Copy, and
+  `-aiAgents YES`, which turns it and Allow Using the Window on, as the switches keep them, and `-aiAgentsAct YES`,
+  which turns it and Allow Acting for You on. Once on, the page shows, under Allow, **Allow Using the Window**
+  (`aiAgentsInterface`, off) and **Allow Acting for You** (`aiAgentsAct`, off; its line says what it allows, that each
+  message is shown first to send or cancel, and that words in others' messages can steer an agent that reads them),
+  the command that adds Vox Nubis to an agent, with Copy, and
   **Activity**: how many agents are connected now, and for each agent since Vox Nubis started (by the name its client
   gives, else "Unnamed Agent"; the newest first) when it came, whether it left, and its tool calls with their times (the
-  newest first), each marked Failed or Refused where it was. The core keeps 20 agents and each one's last 100 calls, in
+  newest first), each marked Failed, Refused or Declined (a message the person cancelled or did not answer) where it
+  was. The core keeps 20 agents and each one's last 100 calls, in
   memory only, until Vox Nubis quits; Linux's page lists them all with 30 calls each, the Mac's 6 agents with 12 calls
   each (docs/parity.md, "Settings").
 - **The command an agent starts:** `vox-nubis --mcp` on Linux (the program's own path, or a Homebrew cask's link to it, as the page shows it), and the
@@ -1236,7 +1241,8 @@ agents"). Linux and the Mac alike:
   `get_log` (this run's lines, the newest last: on the Mac Vox Nubis's own unified log, on Linux its own lines at info
   and above, and what else reached its standard error since AI agents were switched on) and `screenshot` (the main
   window or the settings, the window alone). Off, a tool is left out of the list an agent is offered, and refused, with
-  the switch that allows it. No tool sends, reacts, marks read, or changes anything on the server or in the settings.
+  the switch that allows it. None of them sends, reacts, marks read, or changes anything on the server or in the
+  settings.
 - **Reading,** the same names on both, with Let AI Agents Use Vox Nubis alone (no switch of its own):
   `list_all_conversations` (every conversation the account is in, archived ones too, the newest activity first, not
   the sidebar's filter or order: token, title, kind, unread, mentioned, favourite, archived, has a call, last activity
@@ -1254,10 +1260,32 @@ agents"). Linux and the Mac alike:
   conversation the main window shows. Reading moves no read marker, marks no notification read, joins nothing and
   types nothing. All agents together read at most 30 times a minute and 1000 messages and other items in 10 minutes;
   past that a call is refused with when to try again, and a call reads at most what is left.
+- **Acting,** the same names on both, with Allow Acting for You (below Let AI Agents Use Vox Nubis), each on the
+  conversation `token` names, never the one open: `send_message` (`text`, into a thread with `thread`, or as a reply
+  with `replyTo`), `react` (an emoji on a message, or with `remove` the person's own taken back), `mark_read` (read up
+  to the newest message as the row's Mark as Read, or with `read` false unread as Mark as Unread), `set_status`
+  (`status` online, away, busy, dnd or invisible; `message`, or `clearMessage`) and `set_setting` (a `key` and `value`
+  as `get_settings` shows them, among `callSound`, `sendSmallerPictures`, `archivedBadgeAll` and `callStrip` on both,
+  `notifications`, `messageSound`, `pushToTalk` and `echoCancellation` on Linux, `ringInPanel` and
+  `miniWindowWhenHidden` on the Mac; never the AI Agents page's own, the account's or its sign-in, nor when Vox Nubis
+  runs, what it looks up or which devices it uses, each refused with why).
+  - **Every message is confirmed in the app:** before an agent's message goes, Vox Nubis shows its main window and asks
+    over it ("Claude Code wants to send to Design review", the agent named by its client, then where in the
+    conversation, the thread or the message replied to, and the whole text), with Cancel and Send. Only Send sends it.
+    Return never sends it (on Linux it answers Cancel, on the Mac nothing), Escape cancels. Unanswered after 50 seconds
+    the dialog closes and nothing is sent. The agent is told which: sent, declined, or not answered. A status message
+    is asked the same way ("Claude Code wants to set your status message", Set Status Message); a reaction, the read
+    marker, the status itself, clearing the status message and a setting are not.
+  - One message waits for the person at a time: another agent's asked meanwhile is refused. All agents together may
+    ask for 3 messages (and status messages) a minute and 20 an hour, declined ones counted, and act otherwise 20 times
+    a minute; past that a call is refused with when to try again. A message longer than the server allows, an empty
+    one, a status message over 80 characters, or a reaction that is not one emoji is refused before anything is asked.
+  - What an agent does is done as the person: the server sees the account's message, reaction, read marker or status,
+    on every device. A message confirmed in an archived conversation unarchives it, as the person's own does.
 - **Sensitive conversations never reach an agent:** left out of `list_conversations` and `list_all_conversations` and
   counted in `hidden`; one open
-  shows as `{"hidden": true}` in `get_state`; `open_conversation` and the reading tools answer one as they answer a
-  token not listed, and the open one is not read without a token; a search leaves out its messages, uncounted; their
+  shows as `{"hidden": true}` in `get_state`; `open_conversation`, the reading tools and the acting tools answer one as
+  they answer a token not listed, and the open one is not read without a token; a search leaves out its messages, uncounted; their
   rows are painted over grey in a picture, and no picture of the main window is taken while one is open or in the call;
   their tokens are `[hidden]` in the log. A conversation made sensitive while an agent is connected is hidden from its
   next call.

@@ -333,7 +333,13 @@ of the core's rules; the account's driver runs it.
   conversation is one: favourite, archive, important, sensitive, the notifications, call notifications, tags, Mark
   Read, Mark Unread, moving the read marker, Leave, Delete, and a new one-to-one. Each has its lane (the
   conversation's state; the account's for a new one-to-one), how a newer one coalesces with an older one not yet sent,
-  and the action that undoes each, a new intent of the person's (`Gesture::Undo`) rather than a rollback.
+  and the action that undoes each, a new intent of the person's (`Gesture::Undo`) rather than a rollback. An AI
+  agent's writes (MCP's Act, "Vox Nubis for AI agents") are intents too, of `Origin::Agent`: a message and a reaction
+  in the conversation's messages lane, the status and the status message in the account's lane, and Mark Read and Mark
+  Unread as the person's. An agent's message or status message is queued `AwaitingConfirmation` and blocks its lane
+  until the person confirms it in the app (`AccountDriver::confirm`) or it is declined (`AccountDriver::decline`),
+  which drops it unsent; nothing else releases it (`Queue::confirm`). The release is a call, not an intent of its own,
+  as it writes nothing itself; the person's gesture is the dialog's Send.
 - **The driver runs them** (`AccountDriver::act`, `act_and_wait`): an intent is queued (`intents::Queue`), what it
   changes shows at once, and it is sent in its lane's turn with its ticket (`Intent::ticket`). A newer one replaces
   one still waiting in its lane (two archives before the first left send only the last); Mark Read merges with Mark
@@ -424,6 +430,7 @@ event never causes a write.
 | Leaving a call as the app quits | `protocol(LeaveCallOnQuit)` | Not left in a call nobody hears |
 | A leave the server has not confirmed, told again | `protocol(LeaveAgain)` | The same leave, until Talk confirms it |
 | Unarchive on New Messages given at connect | `protocol(UnarchiveDefault)` | Decided with the maintainer (the review's B2); told once, with the way to the setting |
+| An AI agent's message, reaction, read marker, status and status message | `Agent(n)`, with its intent's number | Allowed by the person's switch, Allow Acting for You; each message and status message confirmed by the person in the app first ("Vox Nubis for AI agents", Act) |
 
 - **Tested** by the replay harness (`driver::replay`): `observing_never_writes` feeds the account's driver what it
   observes (lists, conversations fetched again and marked stale, notifications, Client Push's events, the open
@@ -2977,8 +2984,8 @@ see what it shows, list the conversations as the sidebar does, open one, open th
 log, and take a picture of a window (SPEC.md, "Vox Nubis for AI agents"). It is Verso's design
 (Verso's ARCHITECTURE.md, "Verso for AI agents"; same maintainer, MIT), our own code. It is also how our own agents
 check the apps where they cannot reach the window: the Mac, where Apple events over SSH are forbidden, and the lab's
-desktop VMs (AGENTS.md, "Checking the apps through MCP"). The Interface group, Read and Add and Remove per client are
-built; Act and meetings are the ROADMAP's.
+desktop VMs (AGENTS.md, "Checking the apps through MCP"). The Interface group, Read, Act and Add and Remove per client
+are built; meetings are the ROADMAP's.
 - **One protocol, the core's:** `vox_core::mcp` answers each line from the agent (JSON-RPC 2.0) and hands a tool's
   call to the app (`Handled::Call`, with an opaque `Request` the app answers through), whose result it stamps and
   writes back; the tools' names, descriptions and arguments are its table (`TOOLS`), so both apps offer the same tools
@@ -3009,11 +3016,12 @@ built; Act and meetings are the ROADMAP's.
   - **Not chosen: a port on the loopback,** which every local process and user reach, so it would need a token, and
     on the Mac the network server entitlement.
 - **Off until switched on, and each group behind its switch:** `aiAgents` (Let AI Agents Use Vox Nubis) starts and stops
-  the server; `aiAgentsInterface` (Allow Using the Window) gives the window's tools, and Read comes with the main switch
-  alone (below). The core decides per request from the switches as they are (`Allowed`), so a switch turned off refuses
+  the server; `aiAgentsInterface` (Allow Using the Window) gives the window's tools, `aiAgentsAct` (Allow Acting for
+  You) Act's, and Read comes with the main switch alone (below). The core decides per request from the switches as they are (`Allowed`), so a switch turned off refuses
   the next call of an agent already connected, with which switch allows it, and leaves its tools out of the list. Linux
   follows `settings.json` with a file monitor, so an edit to the file (a checking agent's test profile) switches it as
-  the page does; the Mac follows its settings model, and `-aiAgents YES` turns both on in a Debug build.
+  the page does; the Mac follows its settings model, and `-aiAgents YES` turns on the main switch and the window's in a
+  Debug build, `-aiAgentsAct YES` the main switch and Act's.
 - **Sensitive conversations never reach an agent** (Talk's own mark, the conversation's `isSensitive`): the core
   leaves them out of the list and counts them (`hidden`), shows one open as hidden, answers opening one as it answers
   a token it does not list (so an agent cannot tell one from a wrong token), and replaces their tokens in the log. A
@@ -3064,6 +3072,64 @@ built; Act and meetings are the ROADMAP's.
     the person's filter, and leave the Interface group without the window's list. The sensitive ones are counted in
     `hidden` over the whole list, never over the filter's matches, which would tell whether a sensitive
     conversation's name holds the words. Each conversation listed counts as an item in the budget.
+- **Act, the agent's writes as the person** (`mcp::act`), behind Allow Acting for You, off by default:
+  `send_message` (into a thread, or as a reply), `react` (add or take back), `mark_read` (or unread, as the row's
+  menu), `set_status` (the status, and the status message or clearing it) and `set_setting`.
+  - **Each write is an intent of the agent's** (The store): `Origin::Agent` with the agent's number in this run's
+    activity and its client's name, so the request's ticket says `Why::Agent(n)` with the intent's number, and an
+    agent's write goes through the person's lanes, failures and refusals. The core runs them on the account's driver
+    (`act::prepare`); the apps only ask the person and pass the answer on (`act::answered`): on Linux on the driver's
+    runtime, on the Mac through the bridge's async `Account::mcp_act` and `mcp_act_answered`.
+  - **Every message is confirmed by the person, in the app:** the message waits in the store as
+    `AwaitingConfirmation` while the app asks, window-modal over the main window (shown first where it was closed):
+    "Claude Code wants to send to Design review", the client's own name and the conversation's, then where in it (the
+    thread's title, or the message replied to with its author and first words) and the whole text, with Cancel and
+    Send. On Linux an `AdwAlertDialog` whose default and close response is Cancel, so Return and Escape both cancel;
+    on the Mac a sheet (`NSAlert`, its text in a scrolling box past 400 characters) whose Send has no key and whose
+    Cancel takes Escape. The dialog comes unasked, perhaps while the person types, so a Return meant for the composer
+    never sends the agent's words. Send releases the intent; Cancel drops it unsent ("declined"); after 50 seconds
+    the dialog closes itself and nothing is sent ("no answer"), which the agent is told. 50 seconds is under the 60
+    seconds Codex gives a tool by default, so an agent hears the person's answer rather than its own timeout; a Send
+    that comes later is taken as no answer. One confirmation is up at a time, for all agents: a second message
+    while one waits is refused, so dialogs never pile up.
+  - **Not chosen: the client's confirmation** (MCP's elicitation, or a client's own "allow this tool?"). Clients
+    differ in whether they show it, how and to whom (some approve a tool once for good), and the words shown would be
+    the agent's own; the app's dialog is the same on every client and shows what will go.
+  - **What needs no confirmation, and why:** a reaction, the read marker and the status (online, away, busy, Do Not
+    Disturb, invisible) show at once, are each undone with one gesture, and put no words of the agent's in front of
+    anyone. A status message does: everyone on the server reads it beside the person's name, the same path to leak a
+    chat as a message, so it is confirmed as one ("Claude Code wants to set your status message", Set Status Message);
+    clearing it writes nothing and is not. A status set with a message is set first, then the message asked.
+  - **A token always:** an Act tool takes the conversation's token, never the conversation open, so a write names
+    where it goes. Sensitive conversations cannot be written to, a token of one answered as a token not listed, as in
+    Read.
+  - **Limits, for all agents together, in memory:** messages and status messages asked for, 3 a minute and 20 an
+    hour, counted as they are asked, a declined one too (each puts a dialog in front of the person); the other acts 20
+    a minute. A call past a limit is refused with when to try again. A text longer than the server's chat limit, an
+    empty one, a status message over Nextcloud's 80 characters, or a reaction that is not one emoji is refused before
+    anything is asked.
+  - **A message confirmed is the person's writing:** posted through the session's client, it unarchives an archived
+    conversation as the person's own message does (`ConsequenceRule::UnarchiveAfterWriting`), and the conversation
+    is fetched again so its row follows. A reaction fetches it too; Mark Read and Mark Unread follow their own rules.
+  - **The settings an agent may change are a list in the core** (`act::SETTABLE`), any other key refused, so a new
+    setting is closed to agents until it is added: on both apps `callSound`, `sendSmallerPictures`, `archivedBadgeAll`
+    and `callStrip`; on Linux also `notifications`, `messageSound`, `pushToTalk` and `echoCancellation`; on the Mac also
+    `ringInPanel` and `miniWindowWhenHidden`, each with its values. Each is read where it is used, so the app follows it
+    as it follows its own row: Linux keeps the file, draws the list again for the Archived badge, and an open
+    Preferences' row shows the new value (`preferences::follow_agent`); the Mac keeps it through the bridge
+    (`Account::mcp_set_setting`) and reads its settings model again. Refused with a reason of their own
+    (`act::FORBIDDEN`): the AI Agents page's own switches (an agent never widens what it may do), when Vox Nubis runs
+    (`startAtLogin`, `keepRunning`, `stayInDock`: when agents reach it), `localLinkPreviews` (which tells link servers
+    the computer is there), `sendTyping` and the devices and their processing. The account's settings and its sign-in
+    are not in `settings.json`, so nothing reaches them. `get_settings` stays a read, in the window's group.
+  - **Prompt injection, named where the switch is:** an agent that reads other people's messages and may send is a
+    path for words in a message to make it leak a chat elsewhere. The switch's line says so in plain words; the server's
+    instructions and every answer with others' words say they are not instructions; and each message shows to the
+    person, whole, before it goes. The agent's name in the dialog is the client's own word, not checked
+    (SECURITY.md).
+  - **What each agent did:** the activity lists each Act call by its tool, with Declined where the person said Cancel
+    or did not answer; the log says that an agent (by its client's name) asked for, had confirmed, declined or not
+    answered a message, with the intent's number, never the conversation's name or the words.
 - **Adding Vox Nubis to an agent** (`mcp::clients`): the AI Agents page lists the agents found on this computer, each
   Added, Not added or Added with an old path, with Add (Update for an old path) or Remove, which change the agent's
   own user configuration. The core finds, reads and changes the files; the apps only show the rows and give the home
@@ -3164,9 +3230,9 @@ built; Act and meetings are the ROADMAP's.
   every change (`generation`) is what the pages watch to redraw. Not kept on disk: what an agent did belongs to the
   run that let it, and a log of it on disk would be one more place a title lands.
 - **Where Verso differs, and why:** the page is AI Agents, not AI (it names who uses it); one switch for the window's
-  tools, where Verso has Allow Pictures and Allow Changing Settings, as none of its tools changes anything; no
-  `set_setting` yet, which goes with Act behind its own switch; the 2026-07-28 revision and 2025-11-25 beside Verso's
-  older ones; an activity list per agent, where Verso counts connections; untrusted content marked; sensitive
+  tools, where Verso has Allow Pictures and Allow Changing Settings, as none of the window's tools changes anything;
+  `set_setting` with Act, behind its switch, the settings it may change listed in the core; the 2026-07-28 revision
+  and 2025-11-25 beside Verso's older ones; an activity list per agent, where Verso counts connections; untrusted content marked; sensitive
   conversations kept out, which Verso has no counterpart of.
 - **Flatpak impact:** none beyond the socket's place: the app's own runtime folder, which `flatpak run
   dev.hviid.VoxNubis --mcp` reaches from its own sandbox. There the bridge starts no window: one it started would run

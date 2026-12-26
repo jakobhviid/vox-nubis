@@ -189,6 +189,7 @@ struct AgentsSettings: View {
         case .running: tr("Running", comment: "Beside a call in Settings, AI Agents: the app is still running it.")
         case .failed: tr("Failed", comment: "Beside a call in Settings, AI Agents: the tool could not do what it was asked.")
         case .refused: tr("Refused", comment: "Beside a call in Settings, AI Agents: a switch on the tab kept the tool from the agent.")
+        case .declined: tr("Declined", comment: "Beside a call in Settings, AI Agents: the person said Cancel to the message the agent asked to send, or did not answer, and nothing was sent.")
         }
     }
 

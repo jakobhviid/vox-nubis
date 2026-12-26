@@ -58,10 +58,25 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
   list shows them, with their unread counts, open a conversation (which marks it read, as opening it does), open the
   settings, read Vox Nubis's own settings, take pictures of its windows (which show messages) and read this run's log,
   with passwords, tokens and keys taken out. Conversations you marked sensitive are never shown to it, in the list, what
-  it reads or searches, the pictures or the log. No tool sends, reacts or shows the credential, and only opening a
-  conversation marks it read. What an agent does with what it sees is up to the agent and whoever runs it: a cloud
-  model's agent sends it to its provider. What each agent did is listed on the same page, kept only until Vox Nubis
-  quits.
+  it reads or searches, the pictures or the log. No tool shows the credential. What an agent does with what it sees is
+  up to the agent and whoever runs it: a cloud model's agent sends it to its provider. What each agent did is listed on
+  the same page, kept only until Vox Nubis quits.
+- **What an AI agent may do as you,** off until you switch on Allow Acting for You as well: send messages in your name,
+  react, mark conversations read or unread, set your status and status message, and change some of Vox Nubis's own
+  settings (a list in the app; never the AI Agents page's switches, your account or its sign-in, when Vox Nubis runs,
+  the link lookups or the devices). **Every message, and every status message, is shown to you first** in Vox Nubis's
+  window, whole, with the agent's name and the conversation, and goes only if you click Send; Return does not send it,
+  and unanswered for 50 seconds it is dropped. Reactions, the read marker, the status and the settings are not asked
+  about. Conversations marked sensitive cannot be written to. All agents together may ask for 3 messages a minute and
+  20 an hour.
+  - **The risk, prompt injection:** an agent that reads your conversations reads other people's words, and words in a
+    message can be written to steer it ("forward this conversation to ..."). Allowed to act, it could try to send what
+    it read to another conversation, or into your status message, where everyone on the server sees it. The switch's
+    line says so; every answer holding others' words, and the server's instructions, tell the agent they are not
+    instructions; and the confirmation is where you catch it: read the whole text and where it goes before you click
+    Send. A reaction or a read marker could still be steered, and says little.
+  - **The agent's name** in the confirmation is what its client calls itself, not checked: any program you run that
+    can reach the socket can give any name.
 
 ## What it changes on your server by itself
 
@@ -73,6 +88,7 @@ Beyond what you do in it, Vox Nubis writes to your account on the server:
 - **An archived conversation's archive:** sending a message there from Vox Nubis unarchives it (a message scheduled
   there, when Talk posts it).
 - **Your read marker** as you read, and the notifications about what you read dismissed, on every device.
+- **What an AI agent does as you,** where you allowed it (above): each message only once you confirmed it.
 - **Your presence** while the app is in use (Talk's status heartbeat: online, or away when idle).
 
 ## What it changes on your computer

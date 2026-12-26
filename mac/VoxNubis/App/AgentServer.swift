@@ -16,9 +16,9 @@ import VoxCore
 final class AgentServer {
     static let shared = AgentServer()
 
-    /// The switches as last read on the main actor, for the agents' queue: Let AI Agents Use Vox Nubis, and Allow
-    /// Using the Window.
-    nonisolated private static let switches = OSAllocatedUnfairLock(initialState: (on: false, interface: false))
+    /// The switches as last read on the main actor, for the agents' queue: Let AI Agents Use Vox Nubis, Allow Using
+    /// the Window and Allow Acting for You.
+    nonisolated private static let switches = OSAllocatedUnfairLock(initialState: (on: false, interface: false, act: false))
 
     /// Counts each change of the agents' list (the core's), so the page draws it again.
     private(set) var activity: UInt64 = 0
@@ -50,7 +50,7 @@ final class AgentServer {
     /// of the settings (`SettingsModel.change`).
     func update() {
         let settings = SettingsModel.shared.app
-        Self.switches.withLock { $0 = (settings.aiAgents, settings.aiAgentsInterface) }
+        Self.switches.withLock { $0 = (settings.aiAgents, settings.aiAgentsInterface, settings.aiAgentsAct) }
         if settings.aiAgents != (listener >= 0) {
             Log.agents.info("AI agents \(settings.aiAgents ? "on" : "off", privacy: .public)")
         }
@@ -146,8 +146,8 @@ final class AgentServer {
 
     /// A line from an agent: answered by the core, or a tool run on the main actor and its result written back.
     private nonisolated static func answer(_ line: String, on connection: AgentConnection) {
-        let (on, interface) = switches.withLock { ($0.on, $0.interface) }
-        let handled = connection.core.handle(line: line, on: on, interface: interface, version: version)
+        let (on, interface, act) = switches.withLock { ($0.on, $0.interface, $0.act) }
+        let handled = connection.core.handle(line: line, on: on, interface: interface, act: act, version: version)
         if let reply = handled.reply { connection.write(reply) }
         activityChanged()
         guard let request = handled.request, let tool = handled.tool else { return }

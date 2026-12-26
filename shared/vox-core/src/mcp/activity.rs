@@ -29,6 +29,8 @@ pub enum Outcome {
     Failed,
     /// A switch on the page keeps the tool from agents.
     Refused,
+    /// The person said Cancel to what the agent asked to send, or did not answer in time (`mcp::act`).
+    Declined,
 }
 
 /// A tool's call.
@@ -135,6 +137,11 @@ impl Activity {
         self.agents.iter().rev().cloned().collect()
     }
 
+    /// The client's name of the agent `id`, empty while it has not said.
+    pub fn name(&self, id: u64) -> Option<String> {
+        self.agents.iter().find(|agent| agent.id == id).map(|agent| agent.name.clone())
+    }
+
     /// How many are connected now.
     pub fn connected_count(&self) -> usize {
         self.agents.iter().filter(|agent| agent.connected).count()
@@ -178,6 +185,11 @@ pub fn agents() -> Vec<Agent> {
     with(|activity| activity.agents())
 }
 
+/// The client's name of the agent `id` (empty while it has not said), none for an agent not kept.
+pub fn name(id: u64) -> Option<String> {
+    with(|activity| activity.name(id))
+}
+
 /// How many agents are connected now.
 pub fn connected_count() -> usize {
     with(|activity| activity.connected_count())
@@ -211,6 +223,7 @@ mod tests {
         assert_eq!(agents[1].version, "2.1");
         assert_eq!(agents[1].calls, [Call { tool: "get_state".into(), at: 102, outcome: Outcome::Done }, Call { tool: "screenshot".into(), at: 103, outcome: Outcome::Refused }]);
         assert_eq!(activity.connected_count(), 1);
+        assert_eq!((activity.name(claude).as_deref(), activity.name(999)), (Some("Claude Code"), None));
     }
 
     #[test]

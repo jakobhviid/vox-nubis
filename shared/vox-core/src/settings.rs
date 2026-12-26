@@ -163,6 +163,9 @@ pub struct Settings {
     pub ai_agents: bool,
     /// AI Agents' Allow Using the Window: the Interface tools (`vox_core::mcp::Group::Interface`). Off by default.
     pub ai_agents_interface: bool,
+    /// AI Agents' Allow Acting for You: the Act tools (`vox_core::mcp::Group::Act`), each message confirmed in the app.
+    /// Off by default.
+    pub ai_agents_act: bool,
 }
 
 impl Settings {
@@ -262,6 +265,7 @@ impl Default for Settings {
             told_always_on_top: false,
             ai_agents: false,
             ai_agents_interface: false,
+            ai_agents_act: false,
         }
     }
 }

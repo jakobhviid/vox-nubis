@@ -206,6 +206,9 @@ fn show_activity(group: &adw::PreferencesGroup, shown: &Rc<RefCell<Vec<gtk::Widg
                 Outcome::Failed => Some(tr("Failed")),
                 // Translators: beside a call in Preferences, AI Agents: a switch on the page kept the tool from the agent.
                 Outcome::Refused => Some(tr("Refused")),
+                // Translators: beside a call in Preferences, AI Agents: the person said Cancel to the message the agent
+                // asked to send, or did not answer, and nothing was sent.
+                Outcome::Declined => Some(tr("Declined")),
             };
             if let Some(outcome) = outcome {
                 line.add_suffix(&gtk::Label::builder().label(outcome).css_classes(["dim-label"]).build());

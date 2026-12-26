@@ -2,12 +2,14 @@
 //! hands each line from an agent's connection to its [`McpConnection`] and writes back the line it gets, or runs the
 //! tool it names and writes back its result, made here. What the tools tell of the app (the state, the sidebar's
 //! list, the settings, the log) is made by the core from what Swift gives, so both apps answer alike and a sensitive
-//! conversation never reaches an agent.
+//! conversation never reaches an agent. Read's and Act's tools are the core's from the account ([`Account::mcp_read`],
+//! [`Account::mcp_act`]); a message an agent asks to send comes back as an [`McpConfirmation`] for Swift's sheet, whose
+//! answer goes to [`Account::mcp_act_answered`].
 
 use std::sync::Mutex;
 
 use serde_json::Value;
-use vox_core::mcp::{self, activity, clients, views, Allowed, Connection, Handled, Request};
+use vox_core::mcp::{self, act, activity, clients, views, Allowed, Connection, Handled, Request};
 
 use crate::account::Account;
 
@@ -34,11 +36,11 @@ impl McpConnection {
         McpConnection { connection: Mutex::new(Connection::new()) }
     }
 
-    /// The answer to a line from the agent: `on` is Let AI Agents Use Vox Nubis, `interface` Allow Using the Window;
-    /// `version` the app's.
-    pub fn handle(&self, line: String, on: bool, interface: bool, version: String) -> McpHandled {
+    /// The answer to a line from the agent: `on` is Let AI Agents Use Vox Nubis, `interface` Allow Using the Window,
+    /// `act` Allow Acting for You; `version` the app's.
+    pub fn handle(&self, line: String, on: bool, interface: bool, act: bool, version: String) -> McpHandled {
         let mut connection = self.connection.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        match connection.handle(&line, Allowed { on, interface }, &version) {
+        match connection.handle(&line, Allowed { on, interface, act }, &version) {
             Handled::Reply(reply) => McpHandled { reply: Some(reply), request: None, tool: None, arguments: None },
             Handled::Call { request, tool, arguments } => McpHandled { reply: None, request: Some(request.encode()), tool: Some(tool), arguments: Some(arguments) },
             Handled::Nothing => McpHandled { reply: None, request: None, tool: None, arguments: None },
@@ -83,6 +85,40 @@ pub fn mcp_log(lines: Vec<String>, count: u32, hidden: Vec<String>) -> String {
 #[uniffi::export]
 pub fn mcp_is_read(tool: String) -> bool {
     mcp::is_read(&tool)
+}
+
+/// Whether `tool` is one of Act's that the core runs from the account ([`Account::mcp_act`]); `set_setting` is not, and
+/// goes to [`Account::mcp_set_setting`].
+#[uniffi::export]
+pub fn mcp_is_act(tool: String) -> bool {
+    mcp::is_act(&tool)
+}
+
+/// What the Mac asks before an agent's message (or status message) goes: a sheet on the main window with `heading`,
+/// `body` (where it goes, then the whole text), Cancel and `confirm`; answered through [`Account::mcp_act_answered`]
+/// with `id`, or as not answered after `wait_seconds`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct McpConfirmation {
+    pub id: u64,
+    pub heading: String,
+    pub body: String,
+    pub confirm: String,
+    pub wait_seconds: u32,
+}
+
+/// An Act tool's call: its `result` line, or a `confirmation` to ask the person first.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct McpActed {
+    pub result: Option<String>,
+    pub confirmation: Option<McpConfirmation>,
+}
+
+/// The person's answer to an [`McpConfirmation`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum McpAnswer {
+    Confirmed,
+    Declined,
+    NoAnswer,
 }
 
 /// The app started serving agents: answers in the next seconds wait for the account to load
@@ -150,6 +186,8 @@ pub enum McpOutcome {
     Done,
     Failed,
     Refused,
+    /// The person said Cancel to what the agent asked to send, or did not answer.
+    Declined,
 }
 
 /// A tool's call, as the page lists it.
@@ -193,6 +231,7 @@ impl From<activity::Agent> for McpAgent {
                         activity::Outcome::Done => McpOutcome::Done,
                         activity::Outcome::Failed => McpOutcome::Failed,
                         activity::Outcome::Refused => McpOutcome::Refused,
+                        activity::Outcome::Declined => McpOutcome::Declined,
                     },
                 })
                 .collect(),
@@ -273,6 +312,52 @@ impl Account {
         answered.unwrap_or_else(|_| Request::decode(&request).text("Reading failed inside Vox Nubis.", true))
     }
 
+    /// An Act tool's call for `request` (`vox_core::mcp::act`): `arguments` as the agent gave them. Done or refused
+    /// (`result`), or a confirmation for the sheet: the agent's message waits in the store until
+    /// [`Account::mcp_act_answered`] says the person's answer.
+    pub async fn mcp_act(&self, request: String, tool: String, arguments: String) -> McpActed {
+        let driver = self.driver.clone();
+        let arguments: Value = serde_json::from_str(&arguments).unwrap_or_else(|_| serde_json::json!({}));
+        let acting = Request::decode(&request);
+        let prepared = crate::cancellable(None, async move { Ok(act::prepare(&acting, &tool, &arguments, &driver).await) }).await;
+        match prepared {
+            Ok(act::Prepared::Answered(line)) => McpActed { result: Some(line), confirmation: None },
+            Ok(act::Prepared::Confirm(asked)) => McpActed {
+                result: None,
+                confirmation: Some(McpConfirmation { id: asked.id, heading: asked.heading, body: asked.body, confirm: asked.confirm, wait_seconds: asked.wait.as_secs() as u32 }),
+            },
+            Err(_) => McpActed { result: Some(Request::decode(&request).text("Acting failed inside Vox Nubis.", true)), confirmation: None },
+        }
+    }
+
+    /// The person's answer to the confirmation `id`: the result line of the call it was for, once the message is sent
+    /// or dropped; none where it no longer waits.
+    pub async fn mcp_act_answered(&self, id: u64, answer: McpAnswer) -> Option<String> {
+        let answer = match answer {
+            McpAnswer::Confirmed => act::Answer::Confirmed,
+            McpAnswer::Declined => act::Answer::Declined,
+            McpAnswer::NoAnswer => act::Answer::NoAnswer,
+        };
+        crate::cancellable(None, async move { Ok(act::answered(id, answer).await) }).await.ok().flatten()
+    }
+
+    /// `set_setting` for `request` (`vox_core::mcp::act::set_setting`): the setting changed and kept, or why not.
+    /// Swift reads the settings again after, as its rows show them.
+    pub fn mcp_set_setting(&self, request: String, arguments: String) -> String {
+        let request = Request::decode(&request);
+        let arguments: Value = serde_json::from_str(&arguments).unwrap_or_else(|_| serde_json::json!({}));
+        match act::set_setting(&arguments, &self.settings.get(), vox_core::settings_rows::Platform::Mac) {
+            Ok((changed, words)) => {
+                if self.settings.change(|settings| *settings = changed) {
+                    request.text(&words, false)
+                } else {
+                    request.text("The settings could not be kept.", true)
+                }
+            }
+            Err(refusal) => request.text(&refusal, true),
+        }
+    }
+
     /// `list_conversations`' data, as JSON: `shown`, the tokens the sidebar lists now in its order; `open` the one
     /// open.
     pub fn mcp_conversations(&self, shown: Vec<String>, open: Option<String>, offset: u32, limit: u32) -> String {
@@ -326,14 +411,14 @@ mod tests {
     #[test]
     fn a_line_comes_back_as_a_reply_or_a_call_and_a_call_as_its_result() {
         let connection = McpConnection::new();
-        let listed = connection.handle(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#.into(), true, true, "2.1.0".into());
+        let listed = connection.handle(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#.into(), true, true, false, "2.1.0".into());
         assert!(listed.reply.unwrap().contains("get_state") && listed.request.is_none());
-        let call = connection.handle(r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_log","arguments":{"lines":5}}}"#.into(), true, true, "2.1.0".into());
+        let call = connection.handle(r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_log","arguments":{"lines":5}}}"#.into(), true, true, false, "2.1.0".into());
         assert_eq!(call.tool.as_deref(), Some("get_log"));
         let result: Value = serde_json::from_str(&mcp_data_result(call.request.unwrap(), r#"{"open":null}"#.into(), true)).unwrap();
         assert_eq!(result["id"], 2);
         assert_eq!(result["result"]["content"][0]["text"], mcp::UNTRUSTED);
-        let off = connection.handle(r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_state"}}"#.into(), false, true, "2.1.0".into());
+        let off = connection.handle(r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_state"}}"#.into(), false, true, false, "2.1.0".into());
         assert!(off.reply.unwrap().contains("Let AI Agents Use Vox Nubis"));
         assert!(mcp_agents().iter().any(|agent| agent.calls.iter().any(|call| call.tool == "get_log" && call.outcome == McpOutcome::Done)));
         assert_eq!(mcp_log(vec!["one".into(), "two".into()], 1, Vec::new()).lines().last(), Some("two"));

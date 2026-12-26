@@ -72,7 +72,7 @@ pub fn socket_path() -> PathBuf {
 /// What the AI Agents page allows, from `settings.json` as it is now.
 pub fn allowed() -> Allowed {
     let settings = Store::new().settings();
-    Allowed { on: settings.ai_agents, interface: settings.ai_agents_interface }
+    Allowed { on: settings.ai_agents, interface: settings.ai_agents_interface, act: settings.ai_agents_act }
 }
 
 /// The program an agent starts to reach Vox Nubis, as this build of it is installed: in the Flatpak `flatpak run`;

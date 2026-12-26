@@ -159,9 +159,10 @@ pub struct AppSettings {
     pub mini_window_corner: MiniCorner,
     pub mini_window_width: i32,
     pub mini_window_display: String,
-    /// AI Agents: Let AI Agents Use Vox Nubis, and Allow Using the Window (`vox_core::mcp`).
+    /// AI Agents: Let AI Agents Use Vox Nubis, Allow Using the Window and Allow Acting for You (`vox_core::mcp`).
     pub ai_agents: bool,
     pub ai_agents_interface: bool,
+    pub ai_agents_act: bool,
 }
 
 /// A corner of the screen for the mini window (`vox_core::mini_call::Corner`).
@@ -226,6 +227,7 @@ impl From<&Settings> for AppSettings {
             mini_window_display: settings.mini_window_display.clone(),
             ai_agents: settings.ai_agents,
             ai_agents_interface: settings.ai_agents_interface,
+            ai_agents_act: settings.ai_agents_act,
         }
     }
 }
@@ -264,6 +266,7 @@ impl AppSettings {
         settings.mini_window_display = self.mini_window_display.clone();
         settings.ai_agents = self.ai_agents;
         settings.ai_agents_interface = self.ai_agents_interface;
+        settings.ai_agents_act = self.ai_agents_act;
     }
 }
 

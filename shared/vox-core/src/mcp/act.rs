@@ -1,0 +1,818 @@
+//! Act (ARCHITECTURE.md, "Vox Nubis for AI agents", Act): what an agent does as the person, behind Allow Acting for
+//! You: a message (`send_message`), a reaction (`react`), the read marker (`mark_read`), the account's status
+//! (`set_status`), and the app's own settings (`set_setting`).
+//!
+//! - **Every write is an intent of the agent's:** `Origin::Agent` with the agent's number in the activity and its
+//!   client's name, so the request's ticket names it (`Why::Agent`), and the store's lanes, failures and log are the
+//!   person's own. Nothing here writes to the server itself.
+//! - **Every message is confirmed by the person in the app:** a message, and a status message (words everyone on the
+//!   server reads beside the person's name), wait in the store as `AwaitingConfirmation` while the app asks ("Claude
+//!   Code wants to send to Design review", the whole text, Send or Cancel); only the person's Send releases it
+//!   ([`answered`]). Declined, or not answered in [`CONFIRM_WAIT`], it goes unsent. One waits at a time. The client's
+//!   own confirmation (MCP's elicitation) is not used: clients differ in whether and how they show it.
+//! - **Sensitive conversations cannot be written to:** a token of one is answered as a token not listed, as Read does.
+//! - **Limits, for all agents together:** messages asked for, [`SENDS_PER_MINUTE`] a minute and [`SENDS_PER_HOUR`] an
+//!   hour (a declined one counts: each is a dialog put in front of the person); the other acts [`ACTS_PER_MINUTE`] a
+//!   minute.
+//! - **The settings an agent may change are listed here,** [`SETTABLE`]; any other key is refused. Never the AI
+//!   Agents page's own, the account's or its sign-in, nor what decides when Vox Nubis runs, what it looks up from this
+//!   computer or which devices it uses ([`FORBIDDEN`] says why for those).
+
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+use talk_api::conversations::Conversation;
+use talk_api::user_status::StatusType;
+
+use super::{activity, Request};
+use crate::driver::{AccountDriver, Acted, Session};
+use crate::i18n::{fill, tr};
+use crate::settings::Settings;
+use crate::settings_rows::Platform;
+use crate::store::intents::{Action, IntentId, Origin};
+
+/// Act's tools, by name: each in [`super::TOOLS`] with [`super::Group::Act`].
+pub const TOOL_NAMES: [&str; 5] = ["send_message", "react", "mark_read", "set_status", "set_setting"];
+
+/// How long the app waits for the person's answer to a message an agent asked to send. Under the 60 seconds Codex
+/// gives a tool by default, so the agent hears "not answered" rather than its own timeout.
+pub const CONFIRM_WAIT: Duration = Duration::from_secs(50);
+/// A confirmation the app never answered (it ended its wait and did not say) is dropped after this.
+const FORGOTTEN_AFTER: Duration = Duration::from_secs(60);
+
+/// Messages (and status messages) asked for, all agents together.
+pub const SENDS_PER_MINUTE: usize = 3;
+pub const SENDS_PER_HOUR: usize = 20;
+/// Reactions, read markers, statuses and settings, all agents together.
+pub const ACTS_PER_MINUTE: usize = 20;
+
+/// The longest status message Nextcloud keeps, in characters.
+pub const STATUS_MESSAGE_LONGEST: usize = 80;
+/// The longest reaction, in characters: an emoji, with its joiners and modifiers.
+const EMOJI_LONGEST: usize = 16;
+
+const MINUTE: Duration = Duration::from_secs(60);
+const HOUR: Duration = Duration::from_secs(3600);
+
+/// When calls were made lately, against limits of so many in a window.
+#[derive(Debug, Default)]
+pub struct Rate {
+    asked: VecDeque<Instant>,
+}
+
+impl Rate {
+    /// A call, counted, where each limit (`count` in `window`) has room; or why not, with when to try again.
+    pub fn admit(&mut self, now: Instant, limits: &[(usize, Duration)], what: &str) -> Result<(), String> {
+        let longest = limits.iter().map(|(_, window)| *window).max().unwrap_or(MINUTE);
+        while self.asked.front().is_some_and(|at| now.duration_since(*at) >= longest) {
+            self.asked.pop_front();
+        }
+        for (count, window) in limits {
+            let within: Vec<&Instant> = self.asked.iter().filter(|at| now.duration_since(**at) < *window).collect();
+            if within.len() >= *count {
+                let oldest = within.first().map_or(Duration::ZERO, |at| now.duration_since(**at));
+                let wait = window.saturating_sub(oldest).as_secs().max(1);
+                let per = if *window >= HOUR { "an hour" } else { "a minute" };
+                return Err(format!("{what} is limited to {count} {per} for all agents together: try again in {wait} seconds."));
+            }
+        }
+        self.asked.push_back(now);
+        Ok(())
+    }
+}
+
+static SENDS: Mutex<Rate> = Mutex::new(Rate { asked: VecDeque::new() });
+static ACTS: Mutex<Rate> = Mutex::new(Rate { asked: VecDeque::new() });
+
+fn admit_send() -> Result<(), String> {
+    SENDS.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).admit(Instant::now(), &[(SENDS_PER_MINUTE, MINUTE), (SENDS_PER_HOUR, HOUR)], "Sending")
+}
+
+fn admit_act() -> Result<(), String> {
+    ACTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).admit(Instant::now(), &[(ACTS_PER_MINUTE, MINUTE)], "Acting")
+}
+
+/// What the app asks the person before an agent's message goes: a window-modal dialog (a sheet on the Mac), with
+/// `heading`, `body` (what it is in, where it goes, then the whole text), Cancel and `confirm`, which answers
+/// [`answered`] with this `id`, or [`Answer::NoAnswer`] after `wait`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Confirmation {
+    pub id: u64,
+    pub heading: String,
+    pub body: String,
+    pub confirm: String,
+    pub wait: Duration,
+}
+
+/// An act's call, prepared: answered already (done, or refused), or waiting for the person.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Prepared {
+    Answered(String),
+    Confirm(Confirmation),
+}
+
+/// The person's answer to a [`Confirmation`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+    /// Send (or Set Status Message): the person's gesture, which releases the intent.
+    Confirmed,
+    Declined,
+    /// The wait ran out with the dialog still up: the app closed it.
+    NoAnswer,
+}
+
+/// What an agent's held intent is, for the words of its answer.
+#[derive(Debug)]
+enum Held {
+    Message { conversation: Value },
+    StatusMessage,
+}
+
+/// The one confirmation waiting: its intent in the store, the outcome it ends with, the call it answers, and what the
+/// call did already (a status set before its message).
+struct Waiting {
+    id: u64,
+    request: Request,
+    intent: IntentId,
+    outcome: tokio::sync::oneshot::Receiver<talk_api::Result<Acted>>,
+    driver: AccountDriver,
+    asked: Instant,
+    held: Held,
+    done: Option<String>,
+    client: String,
+}
+
+static WAITING: Mutex<Option<Waiting>> = Mutex::new(None);
+static NEXT: AtomicU64 = AtomicU64::new(1);
+
+fn waiting() -> std::sync::MutexGuard<'static, Option<Waiting>> {
+    WAITING.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Takes the confirmation waiting slot for a new one, or says why not: one is up already. One the app forgot is
+/// dropped unsent.
+fn slot_free(slot: &mut Option<Waiting>) -> Result<(), String> {
+    if let Some(waiting) = slot.as_ref() {
+        if waiting.asked.elapsed() < FORGOTTEN_AFTER {
+            return Err("Another message waits for the person's answer in Vox Nubis: ask again once it is answered.".to_owned());
+        }
+        if let Some(forgotten) = slot.take() {
+            forgotten.driver.decline(forgotten.intent);
+            log::warn!("AI agents: a confirmation was not answered by the app, and nothing was sent");
+        }
+    }
+    Ok(())
+}
+
+/// The agent's name as the person reads it in the dialog: its client's own, or "An AI agent".
+fn agent_name(request: &Request) -> String {
+    match request.agent().and_then(activity::name).filter(|name| !name.is_empty()) {
+        Some(name) => name,
+        // Translators: in the dialog that asks before an AI agent's message is sent, where the agent gave no name:
+        // "An AI agent wants to send to Design review".
+        None => tr("An AI agent").to_owned(),
+    }
+}
+
+fn origin(request: &Request) -> Origin {
+    let client = request.agent().and_then(activity::name).unwrap_or_default();
+    Origin::Agent { agent: request.agent().unwrap_or(0), client, confirmed_by_person: false }
+}
+
+fn failed(what: &str, error: &talk_api::Error) -> String {
+    format!("{what} failed: {}", crate::failure::redact(&error.to_string()))
+}
+
+fn named(conversation: &Conversation) -> Value {
+    json!({ "token": conversation.token, "title": conversation.display_name })
+}
+
+fn whole(arguments: &Value, name: &str) -> Result<Option<i64>, String> {
+    match arguments.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => value.as_i64().filter(|id| *id > 0).map(Some).ok_or_else(|| format!("{name} is a message's id, a whole number.")),
+    }
+}
+
+/// The conversation `token` an agent may write to: never a sensitive one, answered as a token not listed.
+fn writable(driver: &AccountDriver, arguments: &Value) -> Result<Conversation, String> {
+    let token = arguments.get("token").and_then(Value::as_str).filter(|token| !token.is_empty()).ok_or("token is the conversation's, from list_all_conversations.")?;
+    let list = driver.list();
+    super::views::openable(&list, token).cloned()
+}
+
+/// Runs Act's tool `tool` (one [`super::is_act`] names) with its `arguments` for `request`, on the driver's runtime:
+/// done or refused, or a [`Confirmation`] for the app to ask, whose answer goes to [`answered`].
+pub async fn prepare(request: &Request, tool: &str, arguments: &Value, driver: &AccountDriver) -> Prepared {
+    let refuse = |words: &str| Prepared::Answered(request.text(words, true));
+    let Some(session) = super::first_state(driver).await else {
+        return refuse("No account is signed in, or it cannot reach its server now.");
+    };
+    let outcome = match tool {
+        "send_message" => send_message(request, arguments, driver, &session).await,
+        "react" => react(request, arguments, driver).await,
+        "mark_read" => mark_read(request, arguments, driver).await,
+        "set_status" => set_status(request, arguments, driver, &session).await,
+        other => Err(format!("Vox Nubis has no acting tool {other}.")),
+    };
+    outcome.unwrap_or_else(|words| refuse(&words))
+}
+
+async fn send_message(request: &Request, arguments: &Value, driver: &AccountDriver, session: &Session) -> Result<Prepared, String> {
+    let conversation = writable(driver, arguments)?;
+    let text = arguments.get("text").and_then(Value::as_str).unwrap_or_default().trim().to_owned();
+    if text.is_empty() {
+        return Err("text is the message, and cannot be empty.".to_owned());
+    }
+    let longest = session.talk().chat.max_length;
+    if text.chars().count() > longest {
+        return Err(format!("text is longer than this server takes: {longest} characters at most."));
+    }
+    let reply_to = whole(arguments, "replyTo")?;
+    let thread = whole(arguments, "thread")?;
+    // Where it goes, for the person: the thread's title, or the message replied to, its author and its words.
+    let mut context = None;
+    if let Some(thread) = thread.filter(|_| reply_to.is_none()) {
+        if !session.talk().has("threads") {
+            return Err("This server has no threads.".to_owned());
+        }
+        let info = session.client.thread(&conversation.token, thread).await.map_err(|error| failed(&format!("Finding the thread {thread}"), &error))?;
+        let title = if info.thread.title.trim().is_empty() { thread.to_string() } else { info.thread.title.clone() };
+        // Translators: in the dialog that asks before an AI agent's message is sent, above its text, where it goes into
+        // a thread. {thread} is the thread's title.
+        context = Some(fill(tr("In the thread {thread}"), &[("thread", &title)]));
+    }
+    if let Some(reply_to) = reply_to {
+        let page = session.client.message_context(&conversation.token, reply_to, 1).await.map_err(|error| failed("Finding the message replied to", &error))?;
+        let Some(quoted) = page.messages.iter().find(|message| message.id == reply_to && message.is_visible()) else {
+            return Err(format!("No message {reply_to} is in this conversation."));
+        };
+        let words = talk_api::rich::plain_text(&quoted.message, &quoted.message_parameters);
+        let words: String = words.chars().take(120).collect();
+        // Translators: in the dialog that asks before an AI agent's message is sent, above its text, where it replies
+        // to a message. {author} is who wrote that message, {words} its first words.
+        context = Some(fill(tr("A reply to {author}: {words}"), &[("author", &quoted.actor_display_name), ("words", &words)]));
+    }
+    let name = agent_name(request);
+    // Translators: the heading of the dialog that asks before an AI agent's message is sent. {agent} is the agent's
+    // name (Claude Code), {conversation} the conversation's.
+    let heading = fill(tr("{agent} wants to send to {conversation}"), &[("agent", &name), ("conversation", &conversation.display_name)]);
+    let body = match context {
+        Some(context) => format!("{context}\n\n{text}"),
+        None => text.clone(),
+    };
+    let key = driver.key(&conversation.token).ok_or("No account is signed in.")?;
+    let action = Action::Send { conversation: key, text, reply_to, thread };
+    // Translators: the button that sends an AI agent's message, in the dialog that asks first.
+    let confirmation = hold(request, driver, action, Held::Message { conversation: named(&conversation) }, None, heading, body, tr("Send").to_owned())?;
+    Ok(Prepared::Confirm(confirmation))
+}
+
+/// Puts `action` in the store awaiting the person's confirmation, as the one waiting; or why not.
+#[allow(clippy::too_many_arguments)]
+fn hold(request: &Request, driver: &AccountDriver, action: Action, held: Held, done: Option<String>, heading: String, body: String, confirm: String) -> Result<Confirmation, String> {
+    let mut slot = waiting();
+    slot_free(&mut slot)?;
+    admit_send()?;
+    let origin = origin(request);
+    let client = match &origin {
+        Origin::Agent { client, .. } => client.clone(),
+        _ => String::new(),
+    };
+    let what = action.what();
+    let (intent, outcome) = driver.act_held(origin, action);
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    log::info!("AI agents: {} asked for {what}, waiting for the person (intent {})", if client.is_empty() { "an agent" } else { client.as_str() }, intent.0);
+    *slot = Some(Waiting { id, request: request.clone(), intent, outcome, driver: driver.clone(), asked: Instant::now(), held, done, client });
+    Ok(Confirmation { id, heading, body, confirm, wait: CONFIRM_WAIT })
+}
+
+/// The person's answer to the confirmation `id`: the result line of the call it was for, once its intent is sent or
+/// dropped. None where no confirmation `id` waits (answered already, or dropped).
+pub async fn answered(id: u64, answer: Answer) -> Option<String> {
+    let waiting = {
+        let mut slot = waiting();
+        if slot.as_ref().is_none_or(|waiting| waiting.id != id) {
+            return None;
+        }
+        slot.take()?
+    };
+    let who = if waiting.client.is_empty() { "an agent" } else { waiting.client.as_str() };
+    // A Send that comes after the wait ran out is no answer: the agent was told nothing would go.
+    let answer = if answer == Answer::Confirmed && waiting.asked.elapsed() > CONFIRM_WAIT + Duration::from_secs(2) { Answer::NoAnswer } else { answer };
+    let request = &waiting.request;
+    let nothing = match &waiting.held {
+        Held::Message { .. } => "nothing was sent",
+        Held::StatusMessage => "the status message was not set",
+    };
+    let before = waiting.done.as_deref().map(|done| format!("{done} ")).unwrap_or_default();
+    match answer {
+        Answer::Declined | Answer::NoAnswer => {
+            waiting.driver.decline(waiting.intent);
+            let words = if answer == Answer::Declined {
+                log::info!("AI agents: the person declined what {who} asked (intent {})", waiting.intent.0);
+                format!("{before}The person declined in Vox Nubis: {nothing}.")
+            } else {
+                log::info!("AI agents: the person did not answer {who} (intent {})", waiting.intent.0);
+                format!("{before}The person did not answer in Vox Nubis within {} seconds: {nothing}.", CONFIRM_WAIT.as_secs())
+            };
+            Some(request.declined(&words))
+        }
+        Answer::Confirmed => {
+            if !waiting.driver.confirm(waiting.intent) {
+                return Some(request.text(&format!("{before}It was no longer waiting (signed out meanwhile): {nothing}."), true));
+            }
+            log::info!("AI agents: the person confirmed what {who} asked (intent {})", waiting.intent.0);
+            let what = waiting.held_what();
+            let Waiting { outcome, held, .. } = waiting;
+            Some(match outcome.await {
+                Ok(Ok(_)) => match &held {
+                    Held::Message { conversation } => request.data(&json!({ "sent": true, "conversation": conversation, "confirmedByPerson": true }), true),
+                    Held::StatusMessage => request.text(&format!("{before}The person confirmed it: the status message is set."), false),
+                },
+                Ok(Err(error)) => request.text(&format!("{before}{}", failed(what, &error)), true),
+                Err(_) => request.text(&format!("{before}Signed out meanwhile: {nothing}."), true),
+            })
+        }
+    }
+}
+
+impl Waiting {
+    fn held_what(&self) -> &'static str {
+        match self.held {
+            Held::Message { .. } => "Sending the message",
+            Held::StatusMessage => "Setting the status message",
+        }
+    }
+}
+
+async fn react(request: &Request, arguments: &Value, driver: &AccountDriver) -> Result<Prepared, String> {
+    let conversation = writable(driver, arguments)?;
+    let message = whole(arguments, "message")?.ok_or("message is the id of the message reacted to.")?;
+    let emoji = arguments.get("emoji").and_then(Value::as_str).unwrap_or_default().trim().to_owned();
+    if emoji.is_empty() || emoji.chars().count() > EMOJI_LONGEST || emoji.chars().any(|letter| letter.is_ascii_alphanumeric() || letter.is_whitespace()) {
+        return Err("emoji is one emoji.".to_owned());
+    }
+    let remove = arguments.get("remove").and_then(Value::as_bool).unwrap_or(false);
+    admit_act()?;
+    let key = driver.key(&conversation.token).ok_or("No account is signed in.")?;
+    let action = Action::React { conversation: key, message, emoji: emoji.clone(), on: !remove };
+    match driver.act_and_wait(origin(request), action).await {
+        Ok(_) => Ok(Prepared::Answered(request.data(&json!({ "conversation": named(&conversation), "message": message, "emoji": emoji, "reacted": !remove }), true))),
+        Err(error) => Err(failed(if remove { "Taking the reaction back" } else { "Reacting" }, &error)),
+    }
+}
+
+async fn mark_read(request: &Request, arguments: &Value, driver: &AccountDriver) -> Result<Prepared, String> {
+    let conversation = writable(driver, arguments)?;
+    let read = arguments.get("read").and_then(Value::as_bool).unwrap_or(true);
+    let key = driver.key(&conversation.token).ok_or("No account is signed in.")?;
+    let action = if read {
+        let newest = conversation.last_message.as_ref().map(|message| message.id).filter(|id| *id > 0).unwrap_or(conversation.last_read_message);
+        if newest <= 0 {
+            return Err("The conversation has no messages to mark read.".to_owned());
+        }
+        Action::MarkRead { conversation: key, up_to: newest }
+    } else {
+        Action::MarkUnread { conversation: key }
+    };
+    admit_act()?;
+    match driver.act_and_wait(origin(request), action).await {
+        Ok(_) => Ok(Prepared::Answered(request.data(&json!({ "conversation": named(&conversation), "read": read }), true))),
+        Err(error) => Err(failed(if read { "Marking read" } else { "Marking unread" }, &error)),
+    }
+}
+
+async fn set_status(request: &Request, arguments: &Value, driver: &AccountDriver, session: &Session) -> Result<Prepared, String> {
+    if session.capabilities.user_status.is_none() {
+        return Err("This server has no statuses.".to_owned());
+    }
+    let status = match arguments.get("status").and_then(Value::as_str) {
+        None => None,
+        Some("online") => Some(StatusType::Online),
+        Some("away") => Some(StatusType::Away),
+        Some("busy") => Some(StatusType::Busy),
+        Some("dnd") => Some(StatusType::Dnd),
+        Some("invisible") => Some(StatusType::Invisible),
+        Some(other) => return Err(format!("status {other} is not one: online, away, busy, dnd or invisible.")),
+    };
+    let message = arguments.get("message").and_then(Value::as_str).map(str::trim).filter(|message| !message.is_empty()).map(str::to_owned);
+    let clear = arguments.get("clearMessage").and_then(Value::as_bool).unwrap_or(false);
+    if message.is_some() && clear {
+        return Err("Give message or clearMessage, not both.".to_owned());
+    }
+    if status.is_none() && message.is_none() && !clear {
+        return Err("Give status, message or clearMessage.".to_owned());
+    }
+    if message.as_ref().is_some_and(|message| message.chars().count() > STATUS_MESSAGE_LONGEST) {
+        return Err(format!("message is {STATUS_MESSAGE_LONGEST} characters at most."));
+    }
+    let account = driver.account_key().ok_or("No account is signed in.")?;
+    let mut done = Vec::new();
+    if let Some(status) = status {
+        admit_act()?;
+        driver.act_and_wait(origin(request), Action::SetStatus { account: account.clone(), status }).await.map_err(|error| failed("Setting the status", &error))?;
+        done.push(format!("The status is {}.", arguments["status"].as_str().unwrap_or_default()));
+    }
+    if clear {
+        admit_act()?;
+        driver.act_and_wait(origin(request), Action::SetStatusMessage { account: account.clone(), message: None }).await.map_err(|error| failed("Clearing the status message", &error))?;
+        done.push("The status message is cleared.".to_owned());
+    }
+    let done = (!done.is_empty()).then(|| done.join(" "));
+    let Some(message) = message else {
+        return Ok(Prepared::Answered(request.text(done.as_deref().unwrap_or_default(), false)));
+    };
+    let name = agent_name(request);
+    // Translators: the heading of the dialog that asks before an AI agent sets the person's status message, the words
+    // everyone sees beside their name. {agent} is the agent's name (Claude Code).
+    let heading = fill(tr("{agent} wants to set your status message"), &[("agent", &name)]);
+    // Translators: the button that sets the status message an AI agent asked for, in the dialog that asks first.
+    let confirm = tr("Set Status Message").to_owned();
+    let action = Action::SetStatusMessage { account, message: Some(message.clone()) };
+    match hold(request, driver, action, Held::StatusMessage, done.clone(), heading, message, confirm) {
+        Ok(confirmation) => Ok(Prepared::Confirm(confirmation)),
+        Err(why) => Err(match done {
+            Some(done) => format!("{done} The status message was not asked for: {why}"),
+            None => why,
+        }),
+    }
+}
+
+/// A setting an agent may change: its key in `settings.json` (as `get_settings` shows it), its values, and where.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Settable {
+    pub key: &'static str,
+    pub kind: Kind,
+    pub platforms: &'static [Platform],
+}
+
+/// A settable setting's values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Switch,
+    Choice(&'static [&'static str]),
+}
+
+const BOTH: &[Platform] = &[Platform::Linux, Platform::Mac];
+const LINUX: &[Platform] = &[Platform::Linux];
+const MAC: &[Platform] = &[Platform::Mac];
+const SOUNDS: &[&str] = &["always", "unless-dnd", "never"];
+
+/// The settings an agent may change, and only these (default deny): how the app notifies and sounds, how pictures go
+/// out, the Archived badge, a call's layout and its microphone's processing. Each is read where it is used, so the app
+/// follows it as from its own row.
+pub const SETTABLE: &[Settable] = &[
+    Settable { key: "callSound", kind: Kind::Choice(SOUNDS), platforms: BOTH },
+    Settable { key: "sendSmallerPictures", kind: Kind::Switch, platforms: BOTH },
+    Settable { key: "archivedBadgeAll", kind: Kind::Switch, platforms: BOTH },
+    Settable { key: "callStrip", kind: Kind::Choice(&["auto", "side", "below"]), platforms: BOTH },
+    Settable { key: "notifications", kind: Kind::Switch, platforms: LINUX },
+    Settable { key: "messageSound", kind: Kind::Choice(SOUNDS), platforms: LINUX },
+    Settable { key: "pushToTalk", kind: Kind::Switch, platforms: LINUX },
+    Settable { key: "echoCancellation", kind: Kind::Switch, platforms: LINUX },
+    Settable { key: "ringInPanel", kind: Kind::Switch, platforms: MAC },
+    Settable { key: "miniWindowWhenHidden", kind: Kind::Switch, platforms: MAC },
+];
+
+/// Settings an agent asks for that are refused with a reason of their own: the person's alone, or what a prompt
+/// injected into a message would want changed.
+pub const FORBIDDEN: &[(&[&str], &str)] = &[
+    (&["aiAgents", "aiAgentsInterface", "aiAgentsAct"], "The AI Agents page's own settings are the person's to change, in Vox Nubis's settings."),
+    (&["startAtLogin", "keepRunning", "stayInDock"], "When Vox Nubis runs decides when agents reach it: the person's to change."),
+    (&["localLinkPreviews"], "Looking up links from this computer tells their servers it is here: the person's to change."),
+    (&["sendTyping"], "What others see of the person is theirs to change."),
+    (&["microphone", "speakers", "camera", "noiseSuppression"], "Which devices a call uses is the person's to change."),
+];
+
+/// The setting `key` an agent may change on `platform`.
+pub fn settable(key: &str, platform: Platform) -> Option<&'static Settable> {
+    SETTABLE.iter().find(|setting| setting.key == key && setting.platforms.contains(&platform))
+}
+
+/// `set_setting`: `settings` with `key` changed to `value` (`arguments`), and the words to answer with; or why not.
+/// The app keeps the settings and applies them as its own row does, and answers through [`Request::text`].
+pub fn set_setting(arguments: &Value, settings: &Settings, platform: Platform) -> Result<(Settings, String), String> {
+    let key = arguments.get("key").and_then(Value::as_str).unwrap_or_default();
+    if let Some((_, why)) = FORBIDDEN.iter().find(|(keys, _)| keys.contains(&key)) {
+        return Err(format!("{key}: {why}"));
+    }
+    let Some(setting) = settable(key, platform) else {
+        let keys: Vec<&str> = SETTABLE.iter().filter(|setting| setting.platforms.contains(&platform)).map(|setting| setting.key).collect();
+        return Err(format!("{key} is not a setting an agent may change. These are: {}.", keys.join(", ")));
+    };
+    let value = match (setting.kind, arguments.get("value")) {
+        (Kind::Switch, Some(Value::Bool(on))) => json!(on),
+        (Kind::Switch, Some(Value::String(word))) => match word.to_ascii_lowercase().as_str() {
+            "true" | "on" | "1" => json!(true),
+            "false" | "off" | "0" => json!(false),
+            _ => return Err(format!("{key} is true or false.")),
+        },
+        (Kind::Choice(choices), Some(Value::String(word))) if choices.contains(&word.as_str()) => json!(word),
+        (Kind::Choice(choices), _) => return Err(format!("{key} is one of {}.", choices.join(", "))),
+        (Kind::Switch, _) => return Err(format!("{key} is true or false.")),
+    };
+    admit_act()?;
+    let Ok(Value::Object(mut all)) = serde_json::to_value(settings) else { return Err("The settings could not be read.".to_owned()) };
+    if !all.contains_key(key) {
+        return Err(format!("{key} is not among the settings."));
+    }
+    all.insert(key.to_owned(), value.clone());
+    let changed: Settings = serde_json::from_value(Value::Object(all)).map_err(|error| format!("{key} could not be set: {error}"))?;
+    log::info!("AI agents: an agent set {key}");
+    Ok((changed, format!("{key} is {value}.")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex as StdMutex};
+    use talk_api::capabilities::{Capabilities, TalkCapabilities};
+    use talk_api::{Client, Credentials, IntentTicket, Why};
+
+    #[test]
+    fn the_rates_hold_a_minute_and_an_hour() {
+        let start = Instant::now();
+        let mut rate = Rate::default();
+        let limits = [(SENDS_PER_MINUTE, MINUTE), (SENDS_PER_HOUR, HOUR)];
+        for _ in 0..SENDS_PER_MINUTE {
+            assert_eq!(rate.admit(start, &limits, "Sending"), Ok(()));
+        }
+        let refused = rate.admit(start, &limits, "Sending").unwrap_err();
+        assert!(refused.contains("3 a minute") && refused.contains("60 seconds"), "{refused}");
+        // Minutes on, the hour's limit holds.
+        let mut at = start;
+        for _ in 0..(SENDS_PER_HOUR - SENDS_PER_MINUTE) {
+            at += Duration::from_secs(61);
+            rate.admit(at, &limits, "Sending").unwrap();
+        }
+        at += Duration::from_secs(61);
+        assert!(rate.admit(at, &limits, "Sending").unwrap_err().contains("20 an hour"));
+        assert_eq!(rate.admit(start + HOUR + Duration::from_secs(1300), &limits, "Sending"), Ok(()));
+    }
+
+    #[test]
+    fn only_the_listed_settings_change_and_never_the_pages_own() {
+        let settings = Settings::default();
+        let (changed, words) = set_setting(&json!({ "key": "callSound", "value": "never" }), &settings, Platform::Linux).unwrap();
+        assert_eq!((changed.call_sound.as_str(), words.as_str()), ("never", "callSound is \"never\"."));
+        let (changed, _) = set_setting(&json!({ "key": "sendSmallerPictures", "value": "off" }), &settings, Platform::Mac).unwrap();
+        assert!(!changed.send_smaller_pictures);
+        let (changed, _) = set_setting(&json!({ "key": "archivedBadgeAll", "value": true }), &settings, Platform::Mac).unwrap();
+        assert!(changed.archived_badge_all && changed == Settings { archived_badge_all: true, ..settings.clone() }, "nothing else changes");
+        // The page's own, the running of the app, links, devices: refused, each with why.
+        for key in ["aiAgents", "aiAgentsInterface", "aiAgentsAct", "startAtLogin", "keepRunning", "localLinkPreviews", "camera", "sendTyping"] {
+            let refused = set_setting(&json!({ "key": key, "value": true }), &settings, Platform::Linux).unwrap_err();
+            assert!(refused.contains("person"), "{key}: {refused}");
+        }
+        // Default deny: a key not listed, or one of the other platform's, or a value that is not one.
+        assert!(set_setting(&json!({ "key": "windowWidth", "value": "1" }), &settings, Platform::Linux).unwrap_err().contains("These are: callSound"));
+        assert!(set_setting(&json!({ "key": "ringInPanel", "value": true }), &settings, Platform::Linux).is_err());
+        assert!(set_setting(&json!({ "key": "notifications", "value": true }), &settings, Platform::Mac).is_err());
+        assert!(set_setting(&json!({ "key": "callStrip", "value": "top" }), &settings, Platform::Linux).unwrap_err().contains("auto, side, below"));
+        assert!(set_setting(&json!({ "key": "pushToTalk", "value": "maybe" }), &settings, Platform::Linux).is_err());
+        // Every listed key is a setting, its values the ones the app reads, and the tool's description names it.
+        let description = super::super::TOOLS.iter().find(|tool| tool.name == "set_setting").unwrap().description;
+        let Value::Object(all) = serde_json::to_value(&settings).unwrap() else { panic!() };
+        for setting in SETTABLE {
+            assert!(all.contains_key(setting.key), "{}", setting.key);
+            assert!(description.contains(setting.key), "{}", setting.key);
+            assert!(FORBIDDEN.iter().all(|(keys, _)| !keys.contains(&setting.key)), "{}", setting.key);
+        }
+        assert!(SOUNDS.iter().all(|key| crate::sounds::SoundChoice::parse(key).key() == *key));
+        assert!(["auto", "side", "below"].iter().all(|key| crate::call_layout::StripPlacement::parse(key).key() == *key));
+    }
+
+    fn conversation_json(token: &str, name: &str, sensitive: bool) -> Value {
+        json!({ "id": 1, "token": token, "type": 2, "displayName": name, "participantType": 3, "lastActivity": 10, "isSensitive": sensitive,
+            "lastReadMessage": 11, "unreadMessages": 2, "lastMessage": { "id": 29, "token": token, "actorType": "users", "actorId": "ben", "actorDisplayName": "Ben", "timestamp": 29, "message": "x", "messageParameters": [], "systemMessage": "", "messageType": "comment" } })
+    }
+
+    /// A server that notes each request (method and path) and answers a message, a reaction, a read marker and a
+    /// status; a thread and a message's context for the confirmation's words.
+    async fn serve(noted: Arc<StdMutex<Vec<String>>>) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let noted = noted.clone();
+                tokio::spawn(async move {
+                    let mut request = [0u8; 8192];
+                    let read = socket.read(&mut request).await.unwrap_or(0);
+                    let head = String::from_utf8_lossy(&request[..read]);
+                    let line = head.lines().next().unwrap_or_default().split(' ').take(2).collect::<Vec<_>>().join(" ");
+                    let line = line.split('?').next().unwrap_or_default().to_owned();
+                    noted.lock().unwrap().push(line.clone());
+                    let chat = "/ocs/v2.php/apps/spreed/api/v1/chat/design";
+                    let message = json!({ "id": 30, "token": "design", "actorType": "users", "actorId": "ann", "actorDisplayName": "Ann", "timestamp": 30, "message": "Hi", "messageParameters": [], "systemMessage": "", "messageType": "comment" });
+                    let status = json!({ "userId": "ann", "status": "away", "message": null, "icon": null, "clearAt": null, "messageId": null, "messageIsPredefined": false, "statusIsUserDefined": true });
+                    let (code, data) = match line.as_str() {
+                        _ if line == format!("POST {chat}") => (201, message),
+                        "GET /ocs/v2.php/apps/spreed/api/v4/room/design" => (200, conversation_json("design", "Design review", false)),
+                        _ if line == format!("GET {chat}/threads/7") => (200, json!({ "thread": { "id": 7, "roomToken": "design", "title": "Budget", "lastMessageId": 9, "lastActivity": 9, "numReplies": 1 }, "attendee": { "notificationLevel": 0 }, "first": null, "last": null })),
+                        _ if line == format!("GET {chat}/12/context") => (200, json!([{ "id": 12, "token": "design", "actorType": "users", "actorId": "ben", "actorDisplayName": "Ben", "timestamp": 12, "message": "Lunch at noon?", "messageParameters": [], "systemMessage": "", "messageType": "comment" }])),
+                        "POST /ocs/v2.php/apps/spreed/api/v1/reaction/design/12" | "DELETE /ocs/v2.php/apps/spreed/api/v1/reaction/design/12" => (200, json!({ "👍": [] })),
+                        _ if line == format!("POST {chat}/read") || line == format!("DELETE {chat}/read") => (200, json!(null)),
+                        "PUT /ocs/v2.php/apps/user_status/api/v1/user_status/status" | "PUT /ocs/v2.php/apps/user_status/api/v1/user_status/message/custom" => (200, status),
+                        _ => (404, json!({})),
+                    };
+                    let body = json!({ "ocs": { "meta": { "status": "ok", "statuscode": code }, "data": data } }).to_string();
+                    let answer = format!("HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                    let _ = socket.write_all(answer.as_bytes()).await;
+                });
+            }
+        });
+        address
+    }
+
+    struct Quiet;
+
+    impl crate::driver::AccountPlatform for Quiet {
+        fn event(&self, _event: crate::driver::AccountEvent) {}
+        fn alerting(&self) -> crate::notifications::Alerting {
+            crate::notifications::Alerting::default()
+        }
+    }
+
+    /// A driver signed in as ann, with Design review and a sensitive Salaries 2027, each write's ticket noted.
+    fn driver(server: &str, tickets: Arc<StdMutex<Vec<IntentTicket>>>) -> AccountDriver {
+        let driver = AccountDriver::new(tokio::runtime::Handle::current(), Arc::new(Quiet), Arc::new(crate::account::MemoryCredentials::default()), "test");
+        let client = Client::new(server, "test").unwrap().signed_in(Credentials { login_name: "ann".into(), app_password: "none".into() });
+        let client = client.on_tickets(move |ticket| tickets.lock().unwrap().push(*ticket));
+        let talk = TalkCapabilities {
+            version: "22.0.0".into(),
+            features: ["threads".to_string()].into(),
+            chat: talk_api::capabilities::ChatConfig { max_length: 40, read_privacy_private: false, typing_privacy_private: false },
+            attachments: talk_api::capabilities::AttachmentsConfig { allowed: true, folder: "/Talk".into(), conversation_subfolders: false },
+            config: json!({}),
+        };
+        let server_version = talk_api::capabilities::ServerVersion { major: 32, minor: 0, micro: 0, string: "32.0.0".into() };
+        let user_status = Some(talk_api::capabilities::UserStatusSupport { emoji: true, busy: true });
+        let capabilities = Capabilities { server: server_version, talk: Some(talk), reference_api: false, push: None, user_status };
+        let account = crate::account::Account { server: server.into(), login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), trusted_certificates: Vec::new() };
+        let conversation = |token: &str, name: &str, sensitive: bool| -> Conversation { serde_json::from_value(conversation_json(token, name, sensitive)).unwrap() };
+        driver.signed_in_for_test(
+            Session { account, client, capabilities, network: Default::default() },
+            vec![conversation("design", "Design review", false), conversation("hr", "Salaries 2027", true)],
+        );
+        driver
+    }
+
+    /// A call of `tool` by an agent named Claude Code, as the protocol hands it on.
+    fn call(tool: &str, arguments: Value) -> (Request, Value) {
+        let mut connection = super::super::Connection::new();
+        let on = super::super::Allowed { on: true, interface: false, act: true };
+        connection.handle(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","clientInfo":{"name":"claude-code","title":"Claude Code"}}}"#, on, "0");
+        let line = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": tool, "arguments": arguments } }).to_string();
+        let super::super::Handled::Call { request, arguments, .. } = connection.handle(&line, on, "0") else { panic!("not a call") };
+        // The connection stays open for the activity: an agent gone is still listed by name.
+        std::mem::forget(connection);
+        (request, serde_json::from_str(&arguments).unwrap())
+    }
+
+    fn result(line: &str) -> Value {
+        serde_json::from_str::<Value>(line).unwrap()["result"].clone()
+    }
+
+    fn words(line: &str) -> String {
+        result(line)["content"].as_array().unwrap().iter().filter_map(|item| item["text"].as_str()).collect::<Vec<_>>().join(" ")
+    }
+
+    async fn settle() {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+
+    /// Every test that holds a confirmation, one at a time: there is one slot. Each starts with the limits' counts
+    /// empty, as they are for all agents together in a run.
+    static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+    fn fresh_limits() {
+        *SENDS.lock().unwrap() = Rate::default();
+        *ACTS.lock().unwrap() = Rate::default();
+    }
+
+    #[tokio::test]
+    async fn an_agents_message_goes_only_once_the_person_says_send() {
+        let _one = ONE_AT_A_TIME.lock().await;
+        fresh_limits();
+        let (noted, tickets) = (Arc::new(StdMutex::new(Vec::new())), Arc::new(StdMutex::new(Vec::new())));
+        let server = serve(noted.clone()).await;
+        let driver = driver(&server, tickets.clone());
+        let posts = || noted.lock().unwrap().iter().filter(|line| line.starts_with("POST") && line.contains("/chat/")).count();
+
+        // Asked: the dialog's words name the agent and the conversation, and hold the whole text; nothing is posted.
+        let (request, arguments) = call("send_message", json!({ "token": "design", "text": "The plan is ready" }));
+        let Prepared::Confirm(asked) = prepare(&request, "send_message", &arguments, &driver).await else { panic!("not asked") };
+        assert_eq!((asked.heading.as_str(), asked.body.as_str(), asked.wait), ("Claude Code wants to send to Design review", "The plan is ready", CONFIRM_WAIT));
+        settle().await;
+        assert_eq!(posts(), 0, "nothing goes before the person answers");
+        // A second message while one waits: refused, not asked.
+        let (second, arguments_second) = call("send_message", json!({ "token": "design", "text": "Again" }));
+        let Prepared::Answered(busy) = prepare(&second, "send_message", &arguments_second, &driver).await else { panic!() };
+        assert!(words(&busy).contains("waits for the person"), "{busy}");
+        // Send: posted once, with the agent's ticket, which says the person confirmed it in the activity's terms.
+        let sent = answered(asked.id, Answer::Confirmed).await.unwrap();
+        assert_eq!(result(&sent)["isError"], false, "{sent}");
+        assert!(sent.contains("confirmedByPerson"));
+        assert_eq!(posts(), 1);
+        assert!(answered(asked.id, Answer::Confirmed).await.is_none(), "answered once");
+        let agent = request.agent().unwrap();
+        assert!(tickets.lock().unwrap().iter().all(|ticket| ticket.why() == Why::Agent(agent) && ticket.intent().is_some()), "{:?}", tickets.lock().unwrap());
+
+        // Cancel: nothing posted, the activity says declined.
+        let (request, arguments) = call("send_message", json!({ "token": "design", "text": "Not this", "thread": 7 }));
+        let Prepared::Confirm(asked) = prepare(&request, "send_message", &arguments, &driver).await else { panic!() };
+        assert_eq!(asked.body, "In the thread Budget\n\nNot this");
+        let declined = answered(asked.id, Answer::Declined).await.unwrap();
+        assert!(words(&declined).contains("declined") && result(&declined)["isError"] == true);
+        let agent_calls = |agent: u64| activity::agents().into_iter().find(|listed| listed.id == agent).unwrap().calls;
+        assert_eq!(agent_calls(request.agent().unwrap())[0].outcome, activity::Outcome::Declined);
+        // No answer in time: nothing posted either.
+        let (request, arguments) = call("send_message", json!({ "token": "design", "text": "Nor this", "replyTo": 12 }));
+        let Prepared::Confirm(asked) = prepare(&request, "send_message", &arguments, &driver).await else { panic!() };
+        assert_eq!(asked.body, "A reply to Ben: Lunch at noon?\n\nNor this");
+        assert!(words(&answered(asked.id, Answer::NoAnswer).await.unwrap()).contains("did not answer"));
+        settle().await;
+        assert_eq!(posts(), 1, "declined and unanswered messages are never posted");
+
+        // Without the dialog there is no other way: the store holds an agent's message until confirmed.
+        let key = driver.key("design").unwrap();
+        let held = Origin::Agent { agent, client: "Claude Code".into(), confirmed_by_person: false };
+        let (intent, _outcome) = driver.act_held(held, Action::Send { conversation: key, text: "Sneaky".into(), reply_to: None, thread: None });
+        settle().await;
+        assert_eq!(posts(), 1);
+        assert!(driver.decline(intent));
+
+        // A sensitive conversation, an empty or too long text: refused before anything is asked.
+        for arguments in [json!({ "token": "hr", "text": "Hi" }), json!({ "token": "design", "text": " " }), json!({ "token": "design", "text": "x".repeat(41) })] {
+            let (request, arguments) = call("send_message", arguments);
+            assert!(matches!(prepare(&request, "send_message", &arguments, &driver).await, Prepared::Answered(_)));
+        }
+        let (request, arguments) = call("send_message", json!({ "token": "hr", "text": "Hi" }));
+        let Prepared::Answered(hidden) = prepare(&request, "send_message", &arguments, &driver).await else { panic!() };
+        assert!(words(&hidden).contains("No conversation hr is listed"), "as a token not listed");
+        driver.sign_out();
+    }
+
+    #[tokio::test]
+    async fn reactions_read_markers_and_the_status_are_the_agents_intents() {
+        let _one = ONE_AT_A_TIME.lock().await;
+        fresh_limits();
+        let (noted, tickets) = (Arc::new(StdMutex::new(Vec::new())), Arc::new(StdMutex::new(Vec::new())));
+        let server = serve(noted.clone()).await;
+        let driver = driver(&server, tickets.clone());
+        let run = |tool: &'static str, arguments: Value| {
+            let driver = driver.clone();
+            async move {
+                let (request, arguments) = call(tool, arguments);
+                (request.clone(), prepare(&request, tool, &arguments, &driver).await)
+            }
+        };
+        let (request, reacted) = run("react", json!({ "token": "design", "message": 12, "emoji": "👍" })).await;
+        let Prepared::Answered(reacted) = reacted else { panic!("a reaction is not confirmed") };
+        assert_eq!(result(&reacted)["isError"], false, "{reacted}");
+        let (_, unreacted) = run("react", json!({ "token": "design", "message": 12, "emoji": "👍", "remove": true })).await;
+        assert!(matches!(unreacted, Prepared::Answered(ref line) if result(line)["isError"] == false));
+        let (_, refused) = run("react", json!({ "token": "design", "message": 12, "emoji": "thumbs up" })).await;
+        assert!(matches!(refused, Prepared::Answered(ref line) if result(line)["isError"] == true));
+        let (_, read) = run("mark_read", json!({ "token": "design" })).await;
+        assert!(matches!(read, Prepared::Answered(ref line) if result(line)["isError"] == false), "{read:?}");
+        let (_, unread) = run("mark_read", json!({ "token": "design", "read": false })).await;
+        assert!(matches!(unread, Prepared::Answered(ref line) if result(line)["isError"] == false));
+        let (_, status) = run("set_status", json!({ "status": "away" })).await;
+        assert!(matches!(status, Prepared::Answered(ref line) if words(line) == "The status is away."), "{status:?}");
+        // A status message is words others read: confirmed first, after the status itself is set.
+        let (_, asked) = run("set_status", json!({ "status": "dnd", "message": "In a meeting" })).await;
+        let Prepared::Confirm(asked) = asked else { panic!("a status message is confirmed") };
+        assert_eq!((asked.heading.as_str(), asked.body.as_str()), ("Claude Code wants to set your status message", "In a meeting"));
+        let set = answered(asked.id, Answer::Confirmed).await.unwrap();
+        assert!(words(&set).starts_with("The status is dnd.") && words(&set).contains("status message is set"), "{set}");
+        let (_, sensitive) = run("mark_read", json!({ "token": "hr" })).await;
+        assert!(matches!(sensitive, Prepared::Answered(ref line) if words(line).contains("No conversation hr")));
+        settle().await;
+        let writes: Vec<String> = noted.lock().unwrap().iter().filter(|line| !line.starts_with("GET")).cloned().collect();
+        assert_eq!(
+            writes,
+            [
+                "POST /ocs/v2.php/apps/spreed/api/v1/reaction/design/12",
+                "DELETE /ocs/v2.php/apps/spreed/api/v1/reaction/design/12",
+                "POST /ocs/v2.php/apps/spreed/api/v1/chat/design/read",
+                "DELETE /ocs/v2.php/apps/spreed/api/v1/chat/design/read",
+                "PUT /ocs/v2.php/apps/user_status/api/v1/user_status/status",
+                "PUT /ocs/v2.php/apps/user_status/api/v1/user_status/status",
+                "PUT /ocs/v2.php/apps/user_status/api/v1/user_status/message/custom",
+            ]
+        );
+        // Each write carries an agent's ticket with its intent's number: the store sent it, for an agent.
+        let tickets = tickets.lock().unwrap();
+        assert_eq!(tickets.len(), writes.len(), "{tickets:?}");
+        assert!(tickets.iter().all(|ticket| matches!(ticket.why(), Why::Agent(_)) && ticket.intent().is_some()), "{tickets:?}");
+        assert!(tickets.iter().any(|ticket| ticket.why() == Why::Agent(request.agent().unwrap())));
+        drop(tickets);
+        driver.sign_out();
+    }
+}
