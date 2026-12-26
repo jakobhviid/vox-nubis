@@ -14,8 +14,9 @@ pub enum Why {
     /// The read marker following what the person has seen on screen while the window is in use (SPEC.md, "The
     /// read marker"): the person's act, by looking.
     Seen,
-    /// An agent, through MCP's Act. Reserved: nothing sends it yet.
-    Agent,
+    /// An AI agent, through MCP's Act (`vox_core::mcp::act`): the agent's number in this run's activity, so the
+    /// write names who asked for it. A message is sent only once the person confirmed it in the app.
+    Agent(u64),
     /// A consequence of something the person did, by one of the listed rules.
     Consequence(ConsequenceRule),
     /// What the protocol needs, not a change of state the person sees.
@@ -119,5 +120,7 @@ mod tests {
         let unarchive = IntentTicket::consequence(ConsequenceRule::UnarchiveAfterWriting);
         assert!(!unarchive.is_the_persons());
         assert_eq!(IntentTicket::for_intent(7, Why::Person).intent(), Some(7));
+        let agent = IntentTicket::for_intent(8, Why::Agent(3));
+        assert_eq!((agent.why(), agent.intent(), agent.is_the_persons()), (Why::Agent(3), Some(8), false));
     }
 }

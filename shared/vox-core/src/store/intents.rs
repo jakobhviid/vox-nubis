@@ -6,6 +6,10 @@
 //! conversation, and starting a one-to-one. The account's driver runs them (`AccountDriver::act`): the fields each
 //! one changes show at once as pending ([`Action::pending`]), and its request carries the ticket the intent gives
 //! ([`Intent::ticket`]). The rest of the design's table comes with the stages that move each write into the store.
+//!
+//! MCP's Act (`mcp::act`) adds an agent's writes: a message, a reaction, the account's status and status message. A
+//! message or a status message from an agent waits in [`IntentState::AwaitingConfirmation`] until the person confirms
+//! it in the app ([`Queue::confirm`]), and blocks its lane meanwhile; nothing else releases it.
 
 use super::clock::Clock;
 use super::keys::{AccountKey, ConversationKey};
@@ -30,6 +34,12 @@ impl Intent {
     pub fn ticket(&self) -> IntentTicket {
         IntentTicket::for_intent(self.id.0, self.origin.why())
     }
+
+    /// Whether it waits for the person's confirmation before it may go: an agent's message or status message not yet
+    /// confirmed.
+    pub fn awaits_confirmation(&self) -> bool {
+        matches!(self.origin, Origin::Agent { confirmed_by_person: false, .. }) && self.action.needs_confirmation()
+    }
 }
 
 /// Where an intent stands.
@@ -53,9 +63,10 @@ pub enum IntentState {
 pub enum Origin {
     /// The person did it, with this kind of gesture.
     Person(Gesture),
-    /// An agent, through MCP's Act, confirmed by the person where the action needs it. Reserved: MCP's Act comes
-    /// after the store.
-    Agent { client: String, confirmed_by_person: bool },
+    /// An AI agent, through MCP's Act: its number in this run's activity (`mcp::activity`) and its client's name,
+    /// and whether the person confirmed it, which a message and a status message need before they go
+    /// ([`Action::needs_confirmation`]).
+    Agent { agent: u64, client: String, confirmed_by_person: bool },
     /// A consequence of something the person did, by one of the listed rules: `of` the intent it follows, none
     /// while what it follows is not an intent yet (a message sent, until stage 4a moves sends into the store).
     Consequence { of: Option<IntentId>, rule: ConsequenceRule },
@@ -69,7 +80,7 @@ impl Origin {
         match self {
             Origin::Person(Gesture::Seen) => Why::Seen,
             Origin::Person(_) => Why::Person,
-            Origin::Agent { .. } => Why::Agent,
+            Origin::Agent { agent, .. } => Why::Agent(*agent),
             Origin::Consequence { rule, .. } => Why::Consequence(*rule),
             Origin::Protocol(write) => Why::Protocol(*write),
         }
@@ -118,6 +129,16 @@ pub enum Action {
     /// The one-to-one with a user on the account's server: the one there is, or a new one (Talk answers the one
     /// there is).
     StartOneToOne { account: AccountKey, user_id: String },
+    /// A message: `reply_to` quotes a message (one in a thread goes into that thread), `thread` posts into a thread
+    /// without quoting. An agent's (MCP's `send_message`); the person's own still go through the conversation's outbox
+    /// until stage 4a moves them here.
+    Send { conversation: ConversationKey, text: String, reply_to: Option<i64>, thread: Option<i64> },
+    /// A reaction added to a message (`on`) or taken back. An agent's (MCP's `react`).
+    React { conversation: ConversationKey, message: i64, emoji: String, on: bool },
+    /// The account's status. An agent's (MCP's `set_status`); the person's goes through `AccountDriver::set_status`.
+    SetStatus { account: AccountKey, status: talk_api::user_status::StatusType },
+    /// The account's status message, words everyone on the server sees beside the person's name; none clears it.
+    SetStatusMessage { account: AccountKey, message: Option<String> },
 }
 
 /// Where an intent waits its turn: intents in one lane go in order; lanes go side by side.
@@ -207,24 +228,34 @@ impl Action {
             | Action::MoveReadMarker { conversation, .. }
             | Action::MarkUnread { conversation }
             | Action::Leave { conversation }
-            | Action::DeleteConversation { conversation } => Some(conversation),
-            Action::StartOneToOne { .. } => None,
+            | Action::DeleteConversation { conversation }
+            | Action::Send { conversation, .. }
+            | Action::React { conversation, .. } => Some(conversation),
+            Action::StartOneToOne { .. } | Action::SetStatus { .. } | Action::SetStatusMessage { .. } => None,
         }
     }
 
     /// The account it is on.
     pub fn account(&self) -> &AccountKey {
         match self {
-            Action::StartOneToOne { account, .. } => account,
+            Action::StartOneToOne { account, .. } | Action::SetStatus { account, .. } | Action::SetStatusMessage { account, .. } => account,
             other => &other.conversation().expect("on a conversation").account,
         }
     }
 
     pub fn lane(&self) -> Lane {
-        match self.conversation() {
-            Some(conversation) => Lane::State(conversation.clone()),
-            None => Lane::Account(self.account().clone()),
+        match (self, self.conversation()) {
+            (Action::Send { .. } | Action::React { .. }, Some(conversation)) => Lane::Messages(conversation.clone()),
+            (_, Some(conversation)) => Lane::State(conversation.clone()),
+            (_, None) => Lane::Account(self.account().clone()),
         }
+    }
+
+    /// Whether an agent's intent of this kind waits for the person's confirmation in the app before it goes: words
+    /// others read as the person's, a message or a status message (ARCHITECTURE.md, "Vox Nubis for AI agents", Act).
+    /// Clearing the status message writes no words, and needs none.
+    pub fn needs_confirmation(&self) -> bool {
+        matches!(self, Action::Send { .. } | Action::SetStatusMessage { message: Some(_), .. })
     }
 
     /// What it does, in a few words, for the log and a signed-out error ("archiving").
@@ -243,6 +274,11 @@ impl Action {
             Action::Leave { .. } => "leaving",
             Action::DeleteConversation { .. } => "deleting the conversation",
             Action::StartOneToOne { .. } => "starting a conversation",
+            Action::Send { .. } => "sending a message",
+            Action::React { on: true, .. } => "reacting",
+            Action::React { on: false, .. } => "taking a reaction back",
+            Action::SetStatus { .. } => "the status",
+            Action::SetStatusMessage { .. } => "the status message",
         }
     }
 
@@ -265,9 +301,15 @@ impl Action {
             Action::SetCallNotifications { on, .. } => vec![(F::CallNotifications, V::Level(u8::from(*on)))],
             Action::SetTags { tag_ids, .. } => vec![(F::Tags, V::Tags(tag_ids.clone()))],
             Action::MarkRead { up_to, .. } => vec![(F::ReadMarker, V::Marker(*up_to))],
-            Action::MoveReadMarker { .. } | Action::MarkUnread { .. } | Action::Leave { .. } | Action::DeleteConversation { .. } | Action::StartOneToOne { .. } => {
-                Vec::new()
-            }
+            Action::MoveReadMarker { .. }
+            | Action::MarkUnread { .. }
+            | Action::Leave { .. }
+            | Action::DeleteConversation { .. }
+            | Action::StartOneToOne { .. }
+            | Action::Send { .. }
+            | Action::React { .. }
+            | Action::SetStatus { .. }
+            | Action::SetStatusMessage { .. } => Vec::new(),
         }
     }
 
@@ -309,7 +351,13 @@ impl Action {
             Action::MarkRead { .. } | Action::MoveReadMarker { .. } | Action::MarkUnread { .. } => {
                 Some(Action::MoveReadMarker { conversation, to: before.last_read_message })
             }
-            Action::Leave { .. } | Action::DeleteConversation { .. } | Action::StartOneToOne { .. } => None,
+            Action::Leave { .. }
+            | Action::DeleteConversation { .. }
+            | Action::StartOneToOne { .. }
+            | Action::Send { .. }
+            | Action::React { .. }
+            | Action::SetStatus { .. }
+            | Action::SetStatusMessage { .. } => None,
         }
     }
 }
@@ -364,8 +412,33 @@ impl<W> Queue<W> {
                 replaced.push(self.entries.remove(index));
             }
         }
-        self.entries.push(Queued { intent: intent.clone(), state: IntentState::Waiting, waiter });
+        let state = if intent.awaits_confirmation() { IntentState::AwaitingConfirmation } else { IntentState::Waiting };
+        self.entries.push(Queued { intent: intent.clone(), state, waiter });
         (intent, replaced)
+    }
+
+    /// The person confirmed the agent's intent awaiting it, in the app: it waits its turn from now, and says it was
+    /// confirmed. Whether there was one.
+    pub fn confirm(&mut self, intent: IntentId) -> bool {
+        let Some(queued) = self.entries.iter_mut().find(|queued| queued.intent.id == intent && queued.state == IntentState::AwaitingConfirmation) else {
+            return false;
+        };
+        if let Origin::Agent { confirmed_by_person, .. } = &mut queued.intent.origin {
+            *confirmed_by_person = true;
+        }
+        queued.state = IntentState::Waiting;
+        true
+    }
+
+    /// The intent awaiting confirmation, declined or not answered: out of the queue unsent, with what waits for it.
+    pub fn decline(&mut self, intent: IntentId) -> Option<Queued<W>> {
+        let index = self.entries.iter().position(|queued| queued.intent.id == intent && queued.state == IntentState::AwaitingConfirmation)?;
+        Some(self.entries.remove(index))
+    }
+
+    /// The intent as it stands in the queue now (its origin says whether the person confirmed it).
+    pub fn get(&self, intent: IntentId) -> Option<&Queued<W>> {
+        self.entries.iter().find(|queued| queued.intent.id == intent)
     }
 
     /// The next intent to send in `lane`: the oldest waiting, unless one there is on its way.
@@ -506,12 +579,50 @@ mod tests {
     }
 
     #[test]
+    fn an_agents_message_waits_for_the_persons_confirmation_and_blocks_its_lane() {
+        let mut queue: Queue<()> = Queue::default();
+        let agent = |confirmed| Origin::Agent { agent: 2, client: "Claude Code".into(), confirmed_by_person: confirmed };
+        let send = Action::Send { conversation: key("a"), text: "Hi".into(), reply_to: None, thread: None };
+        let lane = Lane::Messages(key("a"));
+        assert_eq!(send.lane(), lane);
+        let id = queue.next_id();
+        let (held, _) = queue.push(Intent { id, origin: agent(false), action: send.clone() }, None);
+        assert_eq!(queue.get(held.id).map(|queued| queued.state.clone()), Some(IntentState::AwaitingConfirmation));
+        assert_eq!(queue.next(&lane), None, "nothing goes before the person says Send");
+        // A reaction behind it in the messages' lane waits too: their order is kept.
+        let id = queue.next_id();
+        queue.push(Intent { id, origin: agent(false), action: Action::React { conversation: key("a"), message: 3, emoji: "👍".into(), on: true } }, None);
+        assert_eq!(queue.next(&lane), None);
+        assert!(queue.confirm(held.id));
+        let released = queue.next(&lane).unwrap();
+        assert_eq!(released.id, held.id);
+        assert_eq!(released.origin, agent(true), "it says the person confirmed it");
+        assert!(!queue.confirm(held.id), "confirmed once");
+        assert!(queue.decline(held.id).is_none(), "a confirmed message is not declined");
+        // Declined: out unsent.
+        let id = queue.next_id();
+        let (other, _) = queue.push(Intent { id, origin: agent(false), action: Action::Send { conversation: key("b"), text: "Hi".into(), reply_to: None, thread: Some(7) } }, None);
+        assert!(queue.decline(other.id).is_some());
+        assert_eq!(queue.next(&Lane::Messages(key("b"))), None);
+        // What needs no confirmation goes at once; the person's own never waits.
+        let reaction = Action::React { conversation: key("c"), message: 3, emoji: "👍".into(), on: false };
+        assert!(!reaction.needs_confirmation());
+        let status = Action::SetStatusMessage { account: key("c").account, message: Some("Out".into()) };
+        assert!(status.needs_confirmation() && !Action::SetStatusMessage { account: key("c").account, message: None }.needs_confirmation());
+        assert_eq!(status.lane(), Lane::Account(key("c").account));
+        let id = queue.next_id();
+        queue.push(Intent { id, origin: agent(false), action: reaction }, None);
+        assert_eq!(queue.next(&Lane::Messages(key("c"))).map(|intent| intent.id), Some(id));
+        assert!(!Intent { id, origin: Origin::Person(Gesture::Key), action: send }.awaits_confirmation());
+    }
+
+    #[test]
     fn each_origin_gives_its_kind_of_leave() {
         let intent = |origin| Intent { id: IntentId(4), origin, action: Action::MarkUnread { conversation: key("a") } };
         assert_eq!(intent(Origin::Person(Gesture::Menu)).ticket(), IntentTicket::for_intent(4, Why::Person));
         assert_eq!(intent(Origin::Person(Gesture::Seen)).ticket().why(), Why::Seen);
-        let agent = Origin::Agent { client: "an agent".into(), confirmed_by_person: false };
-        assert_eq!(intent(agent).ticket().why(), Why::Agent);
+        let agent = Origin::Agent { agent: 5, client: "an agent".into(), confirmed_by_person: false };
+        assert_eq!(intent(agent).ticket(), IntentTicket::for_intent(4, Why::Agent(5)), "the write names the agent");
         let consequence = Origin::Consequence { of: Some(IntentId(3)), rule: ConsequenceRule::UnarchiveAfterWriting };
         assert_eq!(intent(consequence).ticket().why(), Why::Consequence(ConsequenceRule::UnarchiveAfterWriting));
         assert_eq!(intent(Origin::Protocol(ProtocolWrite::StatusHeartbeat)).ticket().intent(), Some(4));

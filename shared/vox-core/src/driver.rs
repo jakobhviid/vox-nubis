@@ -287,6 +287,22 @@ async fn send(client: &Client, intent: &Intent) -> talk_api::Result<Option<Conve
             };
             client.create_conversation(&ticket, &new).await.map(Some)
         }
+        Action::Send { conversation, text, reply_to, thread } => {
+            let message = talk_api::chat::SendMessage {
+                message: text.clone(),
+                reply_to: *reply_to,
+                // A reply to a message in a thread goes into that thread: the thread is only said without one.
+                thread_id: thread.filter(|_| reply_to.is_none()),
+                reference_id: Some(crate::new_reference_id()),
+                ..Default::default()
+            };
+            client.send_message(&ticket, &conversation.token, &message).await.map(|_| None)
+        }
+        Action::React { conversation, message, emoji, on: true } => client.react(&ticket, &conversation.token, *message, emoji).await.map(|_| None),
+        Action::React { conversation, message, emoji, on: false } => client.unreact(&ticket, &conversation.token, *message, emoji).await.map(|_| None),
+        Action::SetStatus { status, .. } => client.set_status(&ticket, *status).await.map(|_| None),
+        Action::SetStatusMessage { message: Some(message), .. } => client.set_custom_status_message(&ticket, None, message, None).await.map(|_| None),
+        Action::SetStatusMessage { message: None, .. } => client.clear_status_message(&ticket).await.map(|()| None),
     }
 }
 
@@ -1162,6 +1178,40 @@ impl AccountDriver {
         receiver.await.unwrap_or(Err(talk_api::Error::SignedOut { what }))
     }
 
+    /// Queues an agent's intent that waits for the person's confirmation in the app (`Action::needs_confirmation`):
+    /// nothing is sent until [`AccountDriver::confirm`] releases it, and [`AccountDriver::decline`] drops it unsent.
+    /// Its number, and its outcome to wait for once released.
+    pub fn act_held(&self, origin: Origin, action: Action) -> (IntentId, tokio::sync::oneshot::Receiver<talk_api::Result<Acted>>) {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        let id = self.queue(origin, action, Some(sender));
+        (id, receiver)
+    }
+
+    /// The person confirmed the intent awaiting it (Send in the app's dialog): it goes in its lane's turn. Whether it
+    /// was waiting for that.
+    pub fn confirm(&self, intent: IntentId) -> bool {
+        let lane = {
+            let mut state = self.state();
+            if !state.intents.confirm(intent) {
+                return false;
+            }
+            state.intents.get(intent).map(|queued| queued.intent.action.lane())
+        };
+        if let Some(lane) = lane {
+            self.run_lane(lane);
+        }
+        true
+    }
+
+    /// The person declined the intent awaiting confirmation, or did not answer: it goes unsent, and what waits behind
+    /// it in its lane goes on. Whether it was waiting.
+    pub fn decline(&self, intent: IntentId) -> bool {
+        let declined = self.state().intents.decline(intent);
+        let Some(declined) = declined else { return false };
+        self.run_lane(declined.intent.action.lane());
+        true
+    }
+
     fn queue(&self, origin: Origin, action: Action, waiter: Option<Waiter>) -> IntentId {
         let what = action.what();
         let (intent, replaced, changed) = {
@@ -1275,6 +1325,10 @@ impl AccountDriver {
                     if let (Action::MarkUnread { .. } | Action::MoveReadMarker { .. }, None, Some(key)) = (&intent.action, &answer, &key) {
                         state.refresh.mark(key.clone());
                     }
+                    // An agent's message or reaction: the row's last message and unread count follow from the server.
+                    if let (Action::Send { .. } | Action::React { .. }, Some(key)) = (&intent.action, &key) {
+                        state.refresh.mark(key.clone());
+                    }
                     Ok(Acted { conversation: answer, withdraw })
                 }
                 Err(error) => {
@@ -1292,6 +1346,10 @@ impl AccountDriver {
         }
         if let Some(waiter) = waiter {
             let _ = waiter.send(reply);
+        }
+        // The status as the server has it then, shown by the apps' status menus.
+        if matches!(intent.action, Action::SetStatus { .. } | Action::SetStatusMessage { .. }) {
+            self.refresh_own_status();
         }
         self.tell(vec![AccountEvent::ListUpdated { removed, call_over: None }]);
         self.plan_refresh();
