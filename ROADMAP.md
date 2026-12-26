@@ -361,8 +361,6 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 ### Calls
 
 - (both) **End-to-end encrypted calls** (`call-end-to-end-encryption`, Olm and frame keys), HPB only.
-- (both) **After a Decline, a call started again at once** does not ring until the list has seen the first end (the
-  core's rule; it rang after about 50 s).
 - (both) **A call following breakout rooms on the internal signaling** moves at the list's next refresh: on the Mac's
   test VM 20 to 60 s after the moderator opened or closed them (Client Push brings no change of the parent), on GNOME
   within 10 to 30 s. Talk's web client is no faster there (it offers a button). Asking for the parent while in a

@@ -1316,6 +1316,12 @@ user, as the analysis did.
     `held_over`. One held call at most. The take's `waiting` is `ring_look` not being a ring. The held call's media
     (microphone and camera off, no video received) and the call window's "On hold" are the interface step's, with
     the intents `AnswerHolding`, `AnswerEnding` and `Resume` (section 8.4), not built.
+  - *Lab, 2026-12-26* (GNOME 50 VM and the Mac's test VM, one user on both): L1 to L10 pass on both, L8 (ring again
+    after Dismiss) newly. A call rings both and answered on either is gone from the other within 3 s; a missed call
+    shows on both; Decline on one leaves the other ringing; a call started again at once after a Decline rings at once
+    on both (it rang after about 50 s before, ROADMAP's item is gone); the Mac starting a call never rings Linux. L9
+    needs the window a minute without the focus: a message sent sooner makes no notification, as with Talk web. A
+    call during a call rings with today's look; the take says it waits, which nothing draws yet.
 
 ### Stage 5: targeted refresh on every event
 

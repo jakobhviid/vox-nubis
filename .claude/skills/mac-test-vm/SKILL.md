@@ -194,8 +194,6 @@ Seen on macOS 27.2.1:
 - **A browser peer's large test camera lags behind:** a 1920x1080 camera over TURN on TCP, through the tunnel and the
   SSH forward, builds a queue, so its pictures (and a share started after) arrive minutes late, even after it left.
   Give peers `--camera 640x360@15`.
-- **A call started again right after a Decline does not ring** until the list has seen the declined call end (the
-  core's rule; about 50 s on the lab).
 - **ScreenCaptureKit's picker** is the system's: Share Entire Screen at the top right of the screen shares the display;
   the menu bar's sharing item shows while it runs.
 - **The Dock shows recent apps and no running dots,** so a tile does not say whether the app is in the Dock: `lsappinfo
