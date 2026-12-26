@@ -238,10 +238,12 @@ struct AgentCover: ViewModifier {
     }
 }
 
-/// Asks the person before an agent's message (or status message) goes (the core's `act::Confirmation`): a sheet on
-/// the main window, shown first where it was closed, with the agent's name and where it goes, the whole text, Send and
-/// Cancel. Return sends nothing: the sheet comes unasked, perhaps while the person is typing, so Send takes a click
-/// (or Space on it), and Escape cancels. After the wait it closes itself, as not answered.
+/// Asks the person before an agent's message, status message or Do Not Disturb goes (the core's `act::Confirmation`):
+/// a sheet on the main window, shown first where it was closed, with the agent's name and where it goes, the whole
+/// text, Send and Cancel. The sheet comes unasked, perhaps while the person is typing, so no key sends: Return does
+/// nothing, Escape cancels, and with Keyboard navigation on the focus starts on Cancel, so a Space meant for the
+/// composer cancels; Send takes a click, or Tab to it and Space, as on Linux. After the wait it closes itself, as not
+/// answered.
 @MainActor enum AgentConfirmation {
     /// Longer texts go in a scrolling box under the heading, so the sheet stays on the screen.
     private static let longest = 400
@@ -281,11 +283,19 @@ struct AgentCover: ViewModifier {
         confirm.keyEquivalent = ""
         let cancel = alert.addButton(withTitle: tr("Cancel", comment: "The button that keeps an AI agent's message from being sent, in the sheet that asks first."))
         cancel.keyEquivalent = "\u{1b}"
+        // NSAlert starts the keyboard's focus on its first button, Send: on Cancel instead.
+        alert.layout()
+        alert.window.initialFirstResponder = cancel
         let timer = Task { @MainActor in
             try? await Task.sleep(for: .seconds(Int(asked.waitSeconds)))
             if !Task.isCancelled, alert.window.isVisible { window.endSheet(alert.window, returnCode: .abort) }
         }
+        let shown = Task { @MainActor in
+            await Task.yield()
+            alert.window.makeFirstResponder(cancel)
+        }
         let response = await alert.beginSheetModal(for: window)
+        shown.cancel()
         timer.cancel()
         switch response {
         case .alertFirstButtonReturn: return .confirmed

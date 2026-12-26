@@ -39,6 +39,7 @@ cases = {
     'calls': [app('CallAudio'), app('Devices'), app('LaunchArguments'), 'Tests/CallChecks.swift'],
     'video': [app('VideoToolboxCoders'), 'Tests/VideoChecks.swift'],
     'translations': ['Tests/TranslationChecks.swift'],
+    'agents': [app('AgentConnection'), 'Tests/AgentChecks.swift'],
 }
 
 # The checks run more than once, each time with these launch arguments; the others run once, with none. The texts in
@@ -46,7 +47,7 @@ cases = {
 runs = {'translations': [['-AppleLanguages', '(da)'], ['-AppleLanguages', '(en)']], 'version': [['-AppleLanguages', '(en)']]}
 
 # The checks that link the shared core.
-with_core = {'version', 'bridge', 'account', 'statuses', 'list', 'timeline', 'composer', 'palette', 'playing', 'details', 'sheets', 'threads-polls', 'settings', 'app-icon', 'background', 'notifications', 'calls', 'video', 'translations'}
+with_core = {'version', 'bridge', 'account', 'statuses', 'list', 'timeline', 'composer', 'palette', 'playing', 'details', 'sheets', 'threads-polls', 'settings', 'app-icon', 'background', 'notifications', 'calls', 'video', 'translations', 'agents'}
 bridge = repo / 'build'
 core = out / 'core'
 # VoxCore loaded whole: an object file only a conformance needs (BridgeError's LocalizedError) is otherwise left out.

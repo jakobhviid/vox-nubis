@@ -3296,7 +3296,11 @@ are built; meetings are the ROADMAP's.
 - **Off until switched on, and each group behind its switch:** `aiAgents` (Let AI Agents Use Vox Nubis) starts and stops
   the server; `aiAgentsInterface` (Allow Using the Window) gives the window's tools, `aiAgentsAct` (Allow Acting for
   You) Act's, and Read comes with the main switch alone (below). The core decides per request from the switches as they are (`Allowed`), so a switch turned off refuses
-  the next call of an agent already connected, with which switch allows it, and leaves its tools out of the list. Linux
+  the next call of an agent already connected, with which switch allows it, and leaves its tools out of the list. A
+  call is checked as it runs, not only as its line is read: Linux reads an agent's next line only once it answered
+  the last, so the two are one; the Mac reads lines as they come and runs each agent's calls in turn, so a call queued
+  behind one waiting for the person (a message's sheet) is checked again as it comes to its turn
+  (`Request::refused_now`, `AgentConnection.call`), and refused if the person turned its switch off meanwhile. Linux
   follows `settings.json` with a file monitor, so an edit to the file (a checking agent's test profile) switches it as
   the page does; the Mac follows its settings model, and `-aiAgents YES` turns on the main switch and the window's in a
   Debug build, `-aiAgentsAct YES` the main switch and Act's.
@@ -3363,8 +3367,9 @@ are built; meetings are the ROADMAP's.
     "Claude Code wants to send to Design review", the client's own name and the conversation's, then where in it (the
     thread's title, or the message replied to with its author and first words) and the whole text, with Cancel and
     Send. On Linux an `AdwAlertDialog` whose default and close response is Cancel, so Return and Escape both cancel;
-    on the Mac a sheet (`NSAlert`, its text in a scrolling box past 400 characters) whose Send has no key and whose
-    Cancel takes Escape. The dialog comes unasked, perhaps while the person types, so a Return meant for the composer
+    on the Mac a sheet (`NSAlert`, its text in a scrolling box past 400 characters) whose Send has no key, whose
+    Cancel takes Escape, and whose keyboard focus starts on Cancel (NSAlert's own starts on its first button, Send, so
+    with Keyboard navigation on a Space would send). The dialog comes unasked, perhaps while the person types, so a Return meant for the composer
     never sends the agent's words. Send releases the intent; Cancel drops it unsent ("declined"); after 50 seconds
     the dialog closes itself and nothing is sent ("no answer"), which the agent is told. 50 seconds is under the 60
     seconds Codex gives a tool by default, so an agent hears the person's answer rather than its own timeout; a Send

@@ -81,6 +81,14 @@ pub fn mcp_log(lines: Vec<String>, count: u32, hidden: Vec<String>) -> String {
     mcp::log::text(&lines, count as usize, &hidden)
 }
 
+/// A queued call's refusal where the switches as they are now (`on`, `interface`, `act`, as for
+/// [`McpConnection::handle`]) no longer allow `tool`: checked as the call comes to its turn, so what the person turned
+/// off while it waited behind others does not run. None where it may run.
+#[uniffi::export]
+pub fn mcp_refused_now(request: String, tool: String, on: bool, interface: bool, act: bool) -> Option<String> {
+    Request::decode(&request).refused_now(&tool, Allowed { on, interface, act })
+}
+
 /// Whether `tool` is one of Read's, which the core answers itself ([`Account::mcp_read`]).
 #[uniffi::export]
 pub fn mcp_is_read(tool: String) -> bool {

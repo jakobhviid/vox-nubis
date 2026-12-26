@@ -346,6 +346,18 @@ impl Request {
         self.finish(vec![picture, text(words)], false)
     }
 
+    /// Where a call queued behind others (the Mac runs an agent's calls in turn) may no longer run as it comes to its
+    /// turn, the person having turned its switch off meanwhile: its refusal, which the activity shows as refused.
+    /// None where `allowed` still allows `tool`. Linux reads an agent's next line only once it has answered the last,
+    /// so its check as a line is read is this check.
+    pub fn refused_now(&self, tool: &str, allowed: Allowed) -> Option<String> {
+        let group = TOOLS.iter().find(|known| known.name == tool).map_or(Group::Act, |known| known.group);
+        if allowed.allows(group) {
+            return None;
+        }
+        Some(self.end(vec![text(refused(allowed, group))], true, activity::Outcome::Refused))
+    }
+
     fn finish(&self, content: Vec<Value>, failed: bool) -> String {
         self.end(content, failed, if failed { activity::Outcome::Failed } else { activity::Outcome::Done })
     }
@@ -765,6 +777,32 @@ mod tests {
         serving();
         assert!(first_state(&driver).await.is_none());
         assert!(started.elapsed() >= FIRST_STATE_WAIT && started.elapsed() < FIRST_STATE_WAIT + Duration::from_secs(1), "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn a_queued_call_is_refused_as_it_comes_to_its_turn_once_its_switch_is_off() {
+        let mut connection = Connection::new();
+        let calls: Vec<Request> = (0..3)
+            .map(|id| {
+                let line = format!(r#"{{"jsonrpc":"2.0","id":{id},"method":"tools/call","params":{{"name":"react","arguments":{{}}}}}}"#);
+                let Handled::Call { request, .. } = connection.handle(&line, ON, "0") else { panic!("handed to the app") };
+                request
+            })
+            .collect();
+        // Still allowed: it runs.
+        assert_eq!(calls[0].refused_now("react", ON), None);
+        // Allow Acting for You turned off while it waited: refused with the switch, as refused in the activity.
+        let off = calls[1].refused_now("react", Allowed { on: true, interface: true, act: false }).unwrap();
+        let refusal: Value = serde_json::from_str(&off).unwrap();
+        assert_eq!((refusal["id"].as_i64(), refusal["result"]["isError"].as_bool()), (Some(1), Some(true)));
+        assert!(off.contains("Allow Acting for You"), "{off}");
+        // AI agents turned off: every group, the window's and reading too.
+        for (request, tool) in [(&calls[2], "react"), (&calls[2], "screenshot"), (&calls[2], "read_messages")] {
+            assert!(request.refused_now(tool, Allowed::default()).unwrap().contains("Let AI Agents Use Vox Nubis"));
+        }
+        assert!(calls[2].refused_now("screenshot", Allowed { on: true, interface: false, act: true }).unwrap().contains("Allow Using the Window"));
+        let agent = activity::agents().into_iter().find(|listed| listed.id == connection.agent()).unwrap();
+        assert_eq!(agent.calls.iter().filter(|call| call.outcome == activity::Outcome::Refused).count(), 2, "{:?}", agent.calls);
     }
 
     #[test]
