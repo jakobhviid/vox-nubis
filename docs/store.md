@@ -1193,6 +1193,12 @@ user, as the analysis did.
     and their take sees rows at least as new. Not a `store::feed` subscription: Linux lays its rows out in its own
     view (`rows::layout`), so the bridge is the one place that diffs; the rows, laid out from the conversation's
     driver's snapshots, are not store entities yet.
+  - *Opening a conversation holds nothing the store waits for:* a cached timeline tells the store as the
+    conversation opens (`ConversationStore::held`), and the store asks which conversations are open
+    (`OpenConversations::tokens`); `OpenConversations::open` held its map across the opening, so a conversation
+    opened from its cache hung the app. Seen on the Mac test VM at a restart with the conversation selected; the
+    driver is opened with the map let go, and a second view that opened it meanwhile joins that one
+    (`a_conversation_opens_again_from_its_cache`).
   - *Not built:* the details' cached reads, Linux's `participants` and `settings_seen`, sends as intents and the
     intents' outcomes in a feed (ROADMAP.md, "Left open by stage 4a").
   - *Lab, both apps (GNOME 50 VM and the macOS test VM, two lab users of their own):* a moderator locking the

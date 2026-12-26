@@ -567,16 +567,29 @@ impl OpenConversations {
         token: &str,
         opening: Opening,
     ) -> ConversationDriver {
-        let mut open = lock(&self.open);
-        open.retain(|_, inner| inner.upgrade().is_some_and(|inner| inner.alive.load(Ordering::Relaxed)));
-        if let Some(inner) = open.get(token).and_then(Weak::upgrade) {
-            drop(open);
-            return ConversationDriver::joined(inner, platform, opening.shown);
+        let shown = opening.shown;
+        if let Some(inner) = self.alive(token) {
+            return ConversationDriver::joined(inner, platform, shown);
         }
+        // Opened without the map held: a cached timeline tells the store as it opens (`ConversationStore::held`), and
+        // the store asks which conversations are open (`OpenConversations::tokens`).
         let store = lock(&self.store).clone();
-        let driver = ConversationDriver::open_with(runtime, platform, files, account_files, session, token, opening, store);
+        let driver = ConversationDriver::open_with(runtime, Arc::clone(&platform), files, account_files, session, token, opening, store);
+        let mut open = lock(&self.open);
+        if let Some(inner) = open.get(token).and_then(Weak::upgrade).filter(|inner| inner.alive.load(Ordering::Relaxed)) {
+            // Another view opened it meanwhile: this one joins it, and the driver opened here closes as it drops.
+            drop(open);
+            return ConversationDriver::joined(inner, platform, shown);
+        }
         open.insert(token.to_string(), Arc::downgrade(&driver.view.inner));
         driver
+    }
+
+    /// The driver open for `token`, where one is; the closed ones are forgotten.
+    fn alive(&self, token: &str) -> Option<Arc<Inner>> {
+        let mut open = lock(&self.open);
+        open.retain(|_, inner| inner.upgrade().is_some_and(|inner| inner.alive.load(Ordering::Relaxed)));
+        open.get(token).and_then(Weak::upgrade)
     }
 
     /// The account's store, which the drivers opened from now on tell what they learn. Given once, by the account's

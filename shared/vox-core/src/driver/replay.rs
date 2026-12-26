@@ -797,6 +797,40 @@ impl Replay {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_conversation_opens_again_from_its_cache() {
+    let replay = Replay::new(&["a"]).await;
+    replay.run(&Step::List).await;
+    let open = replay.open.clone();
+    let (view, heard) = replay.open_view(&open, "a");
+    replay.quiet().await;
+    assert!(heard.heard("timeline"));
+    drop(view);
+    replay.quiet().await;
+    // The conversation's timeline as kept on the device, from an earlier look.
+    let folder = std::env::temp_dir().join(format!("vox-replay-{}-{}", std::process::id(), replay.world.lock().unwrap().id()));
+    let paths = crate::files::Paths::under(&folder);
+    let session = replay.driver.session().unwrap();
+    let kept = replay.message("a").unwrap();
+    let file = crate::files::AccountFiles::new(paths.clone()).conversation_file(&paths.cache, "timeline", &session.account.key(), "a");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, crate::files::timeline_cache(&[crate::timeline::CachedRun { from: kept.id, to: i64::MAX, messages: vec![kept] }])).unwrap();
+    // Opened again, the cached timeline tells the store as it opens, and the store asks which conversations are open:
+    // the opening holds nothing the store waits for.
+    let (sender, opened) = std::sync::mpsc::channel();
+    let (handle, open_there) = (Handle::current(), open.clone());
+    std::thread::spawn(move || {
+        let heard = Arc::new(Heard::default());
+        let files = crate::files::AccountFiles::new(crate::files::Paths::under(&folder));
+        let opening = crate::conversation::Opening { local_previews: false, shown: true };
+        let view = open_there.open(handle, heard.clone(), Arc::new(crate::session::PathReferences), files, &session, "a", opening);
+        let _ = sender.send((view, heard));
+    });
+    let (_view, heard) = opened.recv_timeout(Duration::from_secs(10)).expect("the conversation opens");
+    assert!(heard.0.lock().unwrap().first().is_some_and(|first| first == "timeline"), "the cached timeline shows first");
+    assert!(open.is_open("a"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_refused_action_updates_here_in_every_view() {
     let replay = Replay::new(&["a"]).await;
     replay.run(&Step::List).await;
