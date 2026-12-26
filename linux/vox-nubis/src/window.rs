@@ -115,6 +115,9 @@ pub struct Window {
     /// The account at the sidebar's foot: its name, and its status with the status message.
     account_name: gtk::Label,
     account_status: gtk::Label,
+    /// Each account's status as its server last told it (status, message, whether it has statuses), by key: the
+    /// foot's line names those that differ (`vox_core::statuses::line_for_all`).
+    statuses: RefCell<std::collections::HashMap<String, Told>>,
     /// Who is signed in, at the top of the account's menu: their name alone, with one account.
     account_card_name: gtk::Label,
     toasts: adw::ToastOverlay,
@@ -197,6 +200,7 @@ impl Window {
         let content = adw::NavigationPage::builder().title(product::NAME).child(&empty_content()).build();
         let toasts = adw::ToastOverlay::new();
         let app_store = vox_core::store::app::AppStore::new();
+        app_store.set_in_call_for_all(store.settings().in_call_for_all);
         let (first, events) = account_entry(&app_store, &store);
         let this = Rc::new(Window {
             window: window.clone(),
@@ -207,6 +211,7 @@ impl Window {
             account_avatar: adw::Avatar::new(32, None, true),
             account_dot: util::status_dot(),
             account_name: gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build(),
+            statuses: RefCell::default(),
             account_status: gtk::Label::builder().label(vox_core::statuses::Own::Connecting.line()).xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption", "dim-label"]).build(),
             account_card_name: gtk::Label::builder().xalign(0.0).css_classes(["heading"]).build(),
             toasts,
@@ -1157,8 +1162,16 @@ impl Window {
             return None;
         }
         let answer = call.leave_answered(&vox_core::driver::LEAVE_ON_QUIT);
+        // The other accounts shown in the call get their earlier status back in the same few seconds.
+        let driver = self.call_driver();
+        let statuses = driver.key(&token).map(|key| driver.app().call_ended(key));
         Some(async move {
-            let _ = tokio::join!(AccountDriver::leave_through_call(&vox_core::driver::LEAVE_ON_QUIT, &client, &token, answer), call.ended());
+            let statuses = async move {
+                if let Some(statuses) = statuses {
+                    statuses.await;
+                }
+            };
+            let _ = tokio::join!(AccountDriver::leave_through_call(&vox_core::driver::LEAVE_ON_QUIT, &client, &token, answer), call.ended(), statuses);
             drop(call);
         })
     }
@@ -1733,6 +1746,36 @@ impl Window {
         util::show_dot(&self.account_dot, own.dot());
     }
 
+    /// The foot's status with every account (SPEC.md, "More than one account"): the status for all, from the first
+    /// account that takes part, as the dot and the menu's mark, and beneath the name the accounts whose status differs
+    /// by their label ("Online · Work: Away"), set elsewhere or kept as their own.
+    fn show_status_for_all(&self) {
+        use vox_core::statuses::{self, Own, Part};
+        let labels = self.labels();
+        let settings = self.store.settings();
+        let parts: Vec<Part> = {
+            let told = self.statuses.borrow();
+            self.entries()
+                .iter()
+                .filter_map(|entry| {
+                    let key = entry.driver.account_key()?;
+                    let (status, message, offered) = told.get(key.as_str()).cloned().unwrap_or((entry.driver.own_status(), None, entry.driver.statuses_offered()));
+                    let session = entry.driver.session();
+                    let label = labels.of(&key).text;
+                    let label = if label.is_empty() { session.as_ref().map(|session| session.account.display_name.clone()).unwrap_or_default() } else { label };
+                    let takes_part = offered && settings.account(key.as_str()).status_override().is_none();
+                    Some(Part { label, takes_part, own: Own::new(session.is_some(), offered, status, message.as_deref()) })
+                })
+                .collect()
+        };
+        let Some(shown) = parts.get(statuses::shown(&parts)) else { return };
+        self.account_status.set_label(&statuses::line_for_all(&parts));
+        util::show_dot(&self.account_dot, shown.own.dot());
+        if let Some(action) = self.window.application().and_then(|app| app.lookup_action("status")) {
+            action.change_state(&shown.own.key().unwrap_or_default().to_variant());
+        }
+    }
+
     /// Starts at login, or no longer (`vox_linux::autostart`): the entry outside a sandbox, the Background portal in
     /// a Flatpak. A refusal turns the setting back off and says so.
     pub fn apply_start_at_login(self: &Rc<Self>, enabled: bool) {
@@ -2191,10 +2234,13 @@ impl Window {
         let signed_in: Vec<String> = self.drivers().iter().filter_map(AccountDriver::account_key).map(|key| key.to_string()).collect();
         let accounts: Vec<Account> = self.store.files().accounts().into_iter().filter(|account| signed_in.contains(&account.key())).collect();
         let labels = vox_core::accounts::labels(&accounts, &self.store.settings().accounts);
-        if *self.labels.borrow() == labels {
+        let same = *self.labels.borrow() == labels;
+        *self.labels.borrow_mut() = labels;
+        // An account's own lasting status, or one added or removed: the foot's line follows.
+        self.show_status_for_all();
+        if same {
             return;
         }
-        *self.labels.borrow_mut() = labels;
         self.render_list();
         if let Some(view) = self.open_view() {
             view.follow_store();
@@ -2374,8 +2420,13 @@ impl Window {
             AccountEvent::Withdraw(ids) => self.withdraw_notifications(driver, &ids),
             AccountEvent::Calls => self.draw_calls(driver),
             AccountEvent::OwnStatus { status, message, offered, .. } => {
+                if let Some(key) = driver.account_key() {
+                    self.statuses.borrow_mut().insert(key.to_string(), (status, message.clone(), offered));
+                }
                 if first {
                     self.own_status_changed(status, message.as_deref(), offered);
+                } else {
+                    self.show_status_for_all();
                 }
             }
             AccountEvent::LeaveAnswered { notice, .. } => self.leave_told(notice),
@@ -2566,10 +2617,8 @@ impl Window {
     fn own_status_changed(&self, status: Option<vox_core::talk_api::user_status::StatusType>, message: Option<&str>, offered: bool) {
         let own = vox_core::statuses::Own::new(true, offered, status, message);
         self.show_own_status(&own);
+        self.show_status_for_all();
         let app = self.window.application();
-        if let Some(action) = app.as_ref().and_then(|app| app.lookup_action("status")) {
-            action.change_state(&own.key().unwrap_or_default().to_variant());
-        }
         for name in ["status", "status-message"] {
             if let Some(action) = app.as_ref().and_then(|app| app.lookup_action(name)).and_then(|action| action.downcast::<gio::SimpleAction>().ok()) {
                 action.set_enabled(offered);
@@ -4052,6 +4101,9 @@ fn empty_content() -> gtk::Widget {
     // Its own header bar, as a conversation has: the window's minimize, maximize and close buttons are in it.
     with_bare_header(&page)
 }
+
+/// An account's status as its server told it: the status, its message, and whether the server has statuses.
+type Told = (Option<vox_core::talk_api::user_status::StatusType>, Option<String>, bool);
 
 /// The app's own styles: unread badges, mentions, message bubbles, and the presence dots' colours from the core's
 /// palette (`vox_core::statuses::css`), the Mac's too.

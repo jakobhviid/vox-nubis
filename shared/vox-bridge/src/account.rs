@@ -300,6 +300,41 @@ pub fn own_status_line(connected: bool, offered: bool, status: Option<Status>, m
     vox_core::statuses::Own::new(connected, offered, status.map(StatusType::from), message.as_deref()).line()
 }
 
+/// One account's status for the sidebar's foot with more than one account (`vox_core::statuses::Part`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct StatusPart {
+    /// Its label, or its user's name where its label is empty.
+    pub label: String,
+    /// It takes the status for all: its server has statuses and it keeps no status of its own.
+    pub takes_part: bool,
+    pub connected: bool,
+    pub offered: bool,
+    pub status: Option<Status>,
+    pub message: Option<String>,
+}
+
+/// The foot with more than one account: which account it speaks for (`shown`, an index into the parts: its status is
+/// the dot and the menu's mark) and the line beneath one's name, naming the accounts whose status differs ("Online ·
+/// Work: Away"; `vox_core::statuses::line_for_all`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct StatusForAll {
+    pub shown: u32,
+    pub line: String,
+}
+
+#[uniffi::export]
+pub fn own_status_for_all(parts: Vec<StatusPart>) -> StatusForAll {
+    let parts: Vec<vox_core::statuses::Part> = parts
+        .into_iter()
+        .map(|part| vox_core::statuses::Part {
+            label: part.label,
+            takes_part: part.takes_part,
+            own: vox_core::statuses::Own::new(part.connected, part.offered, part.status.map(StatusType::from), part.message.as_deref()),
+        })
+        .collect();
+    StatusForAll { shown: vox_core::statuses::shown(&parts) as u32, line: vox_core::statuses::line_for_all(&parts) }
+}
+
 /// What the account tells the app (`vox_core::driver::AccountEvent`): what sign-in, the account, the list and the
 /// notifications need, and what this client's own call needs beside its own updates (`crate::calls`).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]

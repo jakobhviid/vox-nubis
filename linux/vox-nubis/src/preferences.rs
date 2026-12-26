@@ -392,6 +392,30 @@ fn account_page(window: &Rc<Window>) -> adw::PreferencesPage {
         account.add(&add);
     }
     page.add(&account);
+    if window.session().is_some() {
+        // Translators: a group in Preferences, Account, over how one's status goes to every account.
+        let status = adw::PreferencesGroup::builder().title(tr("Status")).build();
+        let in_call = searchable(
+            adw::SwitchRow::builder()
+                // Translators: the line under In a Call on Every Account in Preferences, Account.
+                .subtitle(tr("While you are in a call on one account, your other accounts show In a call too, and get their earlier status back after."))
+                .active(window.store.settings().in_call_for_all)
+                .build(),
+            SettingId::InCallForAll,
+        );
+        in_call.connect_active_notify(glib::clone!(
+            #[weak]
+            window,
+            move |row| {
+                let mut settings = window.store.settings();
+                settings.in_call_for_all = row.is_active();
+                let _ = window.store.save_settings(&settings);
+                window.app.set_in_call_for_all(row.is_active());
+            }
+        ));
+        status.add(&in_call);
+        page.add(&status);
+    }
     if let Some(certificates) = crate::certificates::preferences_group(window) {
         page.add(&certificates);
     }

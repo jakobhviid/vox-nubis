@@ -1117,9 +1117,22 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
 - **Each account's settings:** its label and colour, a lasting status (Same as Other Accounts, Away, Busy, Do Not
   Disturb, Invisible: a status set for all leaves an account with its own alone, D16), and Remove Account…. The status
   the account menu sets goes to every account (docs/store.md, 9).
+- **One status for all:** the status set in Vox Nubis (the account menu, the Mac's app menu and Settings, Go To's
+  commands, an agent's `set_status`) goes to every account but those keeping a status of their own and those whose
+  server has statuses off; a status set elsewhere (Talk's web client, a phone) is not fought, and the next one set
+  here goes to all again. The account menu at the sidebar's foot speaks for the status for all: its dot and its mark
+  are the first account's that takes part, and the line beneath the name adds each account whose status differs, by
+  its label ("Online · Work: Away"). The picture and the name are the first account's. The status message stays on
+  the account it is set on.
+- **In a Call on Every Account** (Preferences, Account, Status on Linux; Settings, Accounts on the Mac; on by
+  default, `inCallForAll`): while this client is in a call on one account, every other account that takes part in the
+  status for all and shows online or away shows "In a call" too, as Talk shows the call's own account (busy, with
+  Talk's message "In a call"), so work contacts read "busy" during a private call and nothing more. After the call,
+  and on quitting during one, each gets its earlier status and message back, but only if it still shows "In a call":
+  a status changed meanwhile, here or elsewhere, stays. Busy, Do Not Disturb and Invisible are left as they are.
 - **What stays one account's** for now (ROADMAP.md, "Left open by the accounts UI round"): message search and the
-  people the server finds in Go To, the MCP tools, the account menu's picture and status line, and on the Mac
-  Spotlight's items and Go To's places, which are the first account's.
+  people the server finds in Go To, the MCP tools, the account menu's picture, and on the Mac Spotlight's items and
+  Go To's places, which are the first account's.
 
 ### Notifications
 

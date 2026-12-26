@@ -3,15 +3,18 @@ import VoxCore
 
 /// The account at the sidebar's foot (docs/mac-design.md, "The sidebar"), as Linux and Verso have it: picture, name,
 /// status, and a menu: Status (as radio items), Set Status Message…, Settings…. A shortcut to what the app menu has;
-/// Sign Out is in Settings, Accounts, only.
+/// Sign Out is in Settings, Accounts, only. With more than one account the status is the status for all: the foot
+/// speaks for the first account that takes part (its dot and the menu's mark), and its line names the accounts whose
+/// status differs ("Online · Work: Away", the core's `ownStatusForAll`); the picture and name stay the first account's.
 struct AccountFoot: View {
     let account: AccountModel
     @Environment(\.colorScheme) private var colorScheme
     @State private var picture: Pictures.Drawn?
 
     var body: some View {
+        let shown = forAll.shown
         Menu {
-            StatusPicker(account: account)
+            StatusPicker(account: shown)
             Button(MenuCommand.title("status-message")) { account.editingStatusMessage = true }
                 .disabled(!account.canSetStatus)
             Divider()
@@ -19,7 +22,7 @@ struct AccountFoot: View {
         } label: {
             HStack(spacing: 8) {
                 PictureCircle(drawn: picture, fallback: .initials(account.details?.displayName ?? ""), size: 28)
-                    .presence(ownStatusDot(connected: account.connected, status: account.status), size: 9)
+                    .presence(ownStatusDot(connected: shown.connected, status: shown.status), size: 9)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(account.details?.displayName ?? "").lineLimit(1)
                     Text(statusLine).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -51,9 +54,24 @@ struct AccountFoot: View {
     }
 
     /// The core's line: "Connecting…" before the first connection, "No status yet" until the server tells one, never
-    /// Online before it is known.
-    private var statusLine: String {
-        ownStatusLine(connected: account.connected, offered: account.statusesOffered, status: account.status, message: account.statusMessage)
+    /// Online before it is known; with more than one account, the accounts that differ after it.
+    private var statusLine: String { forAll.line }
+
+    /// The account the foot speaks for, and its line (`ownStatusForAll` with more than one account).
+    private var forAll: (shown: AccountModel, line: String) {
+        let model = AppModel.shared
+        let accounts = model.accounts
+        guard accounts.count > 1 else {
+            return (account, ownStatusLine(connected: account.connected, offered: account.statusesOffered, status: account.status, message: account.statusMessage))
+        }
+        let parts = accounts.map { each in
+            let key = each.details?.key ?? each.keptKey ?? ""
+            let keepsItsOwn = !key.isEmpty && model.app.accountSettings(key: key).status != nil
+            return StatusPart(label: model.label(forKey: key)?.text ?? each.details?.displayName ?? "", takesPart: each.statusesOffered && !keepsItsOwn,
+                              connected: each.connected, offered: each.statusesOffered, status: each.status, message: each.statusMessage)
+        }
+        let found = ownStatusForAll(parts: parts)
+        return (accounts[min(Int(found.shown), accounts.count - 1)], found.line)
     }
 }
 

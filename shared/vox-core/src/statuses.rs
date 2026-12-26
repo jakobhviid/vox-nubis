@@ -249,9 +249,67 @@ impl Own {
     }
 }
 
+/// One account's status, for the sidebar's foot with more than one account (SPEC.md, "More than one account").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Part {
+    /// Its label ("Work"), or its user's name where its label is empty.
+    pub label: String,
+    /// Whether it takes the status for all: its server has statuses, and it keeps no status of its own.
+    pub takes_part: bool,
+    pub own: Own,
+}
+
+/// Which account the foot speaks for with more than one account: the first that takes the status for all, else the
+/// first. Its status is the menu's mark and the dot; with one account, that account.
+pub fn shown(parts: &[Part]) -> usize {
+    parts.iter().position(|part| part.takes_part).unwrap_or(0)
+}
+
+/// The line beneath one's name with more than one account: the shown account's ("Online", "Away · In a meeting"),
+/// then each other account whose status is another, by its label ("Online · Work: Away"), as a status set elsewhere
+/// or an account's own lasting status leaves it. With one account, its line.
+pub fn line_for_all(parts: &[Part]) -> String {
+    let Some(first) = parts.get(shown(parts)) else { return Own::Connecting.line() };
+    let mut line = first.own.line();
+    let Own::Known { status: shown_status, .. } = &first.own else { return line };
+    for part in parts {
+        if let Own::Known { status, .. } = &part.own {
+            if status != shown_status {
+                // Translators: beneath one's name at the sidebar's foot, after the status, for another account whose
+                // status differs: {label} is the account's label ("Work"), {status} its status ("Away").
+                let other = fill(tr("{label}: {status}"), &[("label", &part.label), ("status", &words(*status))]);
+                // Translators: beneath one's name at the sidebar's foot: {status} is the status ("Away"), {message} the
+                // status message.
+                line = fill(tr("{status} · {message}"), &[("status", &line), ("message", &other)]);
+            }
+        }
+    }
+    line
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_foot_speaks_for_the_status_for_all_and_names_the_accounts_that_differ() {
+        let part = |label: &str, takes_part: bool, own: Own| Part { label: label.into(), takes_part, own };
+        let known = |status| Own::Known { status, message: None };
+        // All alike: the status alone.
+        let alike = [part("Home", true, known(StatusType::Online)), part("Work", true, known(StatusType::Online))];
+        assert_eq!((shown(&alike), line_for_all(&alike).as_str()), (0, "Online"));
+        // Set elsewhere on one, or an account's own lasting status: named by its label.
+        let differ = [part("Home", true, Own::Known { status: StatusType::Online, message: Some("At my desk".into()) }), part("Work", false, known(StatusType::Away))];
+        assert_eq!(line_for_all(&differ), "Online · At my desk · Work: Away");
+        // The first keeps a status of its own: the foot speaks for the second, which takes the status for all.
+        let first_own = [part("Home", false, known(StatusType::Dnd)), part("Work", true, known(StatusType::Busy))];
+        assert_eq!((shown(&first_own), line_for_all(&first_own).as_str()), (1, "Busy · Home: Do Not Disturb"));
+        // A server without statuses, or one not connected yet, says nothing of its own.
+        let quiet = [part("Home", true, known(StatusType::Away)), part("Work", false, Own::NotOffered), part("Lab", true, Own::Connecting)];
+        assert_eq!(line_for_all(&quiet), "Away");
+        // One account: its own line.
+        assert_eq!(line_for_all(&[part("", true, Own::NotKnown)]), "No status yet");
+    }
 
     #[test]
     fn every_status_has_words_and_unknown_ones_are_another_status() {

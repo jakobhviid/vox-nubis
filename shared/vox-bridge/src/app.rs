@@ -85,8 +85,10 @@ impl VoxApp {
         let files = AccountFiles::with_disk(paths.clone(), Arc::new(vox_disk::SqliteDisk::new(paths)));
         let settings = crate::settings::SettingsKeeper::open(&files.paths().config);
         let palette = crate::palette::PaletteShared::open(&files.paths().data);
+        let store = AppStore::new();
+        store.set_in_call_for_all(settings.get().in_call_for_all);
         Arc::new(Self {
-            store: AppStore::new(),
+            store,
             files,
             settings,
             palette,

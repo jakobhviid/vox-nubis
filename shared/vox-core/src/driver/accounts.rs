@@ -337,3 +337,92 @@ fn the_accounts_and_their_labels_come_back_after_a_restart() {
     assert!(forgotten.accounts.is_empty() && forgotten.account_filter.is_empty());
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// A fake server that keeps one account's status as Nextcloud does: the status, and a predefined message's id or
+/// words of one's own; each write noted.
+async fn serve_status(start: &str) -> (String, Arc<StdMutex<(String, Option<String>, Option<String>)>>, Arc<StdMutex<Vec<String>>>) {
+    let state = Arc::new(StdMutex::new((start.to_owned(), None::<String>, None::<String>)));
+    let noted = Arc::new(StdMutex::new(Vec::new()));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}/", listener.local_addr().unwrap());
+    let (kept, kept_noted) = (state.clone(), noted.clone());
+    tokio::spawn(async move {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let (state, noted) = (kept.clone(), kept_noted.clone());
+            tokio::spawn(async move {
+                let mut request = [0u8; 8192];
+                let read = socket.read(&mut request).await.unwrap_or(0);
+                let whole = String::from_utf8_lossy(&request[..read]).to_string();
+                let line = whole.lines().next().unwrap_or_default().split(' ').take(2).collect::<Vec<_>>().join(" ");
+                let line = line.split('?').next().unwrap_or_default().to_owned();
+                let body = whole.split("\r\n\r\n").nth(1).unwrap_or_default().to_owned();
+                let field = |name: &str| -> Option<String> {
+                    let value: serde_json::Value = serde_json::from_str(&body).ok()?;
+                    value.get(name).and_then(|value| value.as_str()).map(str::to_owned)
+                };
+                let status_path = "/ocs/v2.php/apps/user_status/api/v1/user_status";
+                {
+                    let mut state = state.lock().unwrap();
+                    if line == format!("PUT {status_path}/status") {
+                        state.0 = field("statusType").unwrap_or_default();
+                    } else if line == format!("PUT {status_path}/message/predefined") {
+                        (state.1, state.2) = (field("messageId"), None);
+                    } else if line == format!("PUT {status_path}/message/custom") {
+                        (state.1, state.2) = (None, field("message"));
+                    } else if line == format!("DELETE {status_path}/message") {
+                        (state.1, state.2) = (None, None);
+                    }
+                }
+                if !line.starts_with("GET") {
+                    noted.lock().unwrap().push(line.clone());
+                }
+                let (status, id, words) = state.lock().unwrap().clone();
+                let own = json!({ "userId": "ann", "status": status, "messageId": id, "messageIsPredefined": id.is_some(), "message": words, "statusIsUserDefined": true });
+                let data = if line.starts_with(&format!("GET {status_path}")) || line.contains("/user_status/") { own } else if line.starts_with("GET /ocs/v2.php/apps/spreed/api/v4/room") { json!([]) } else { json!(null) };
+                let body = json!({ "ocs": { "meta": { "status": "ok", "statuscode": 200 }, "data": data } }).to_string();
+                let answer = format!("HTTP/1.1 200 X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                let _ = socket.write_all(answer.as_bytes()).await;
+            });
+        }
+    });
+    (address, state, noted)
+}
+
+#[tokio::test]
+async fn in_a_call_every_account_shows_it_and_gets_its_earlier_status_back_unless_it_changed() {
+    let (work_server, _, at_work) = serve_status("online").await;
+    let (home_server, home, at_home) = serve_status("away").await;
+    let (lab_server, lab, at_lab) = serve_status("dnd").await;
+    let app = AppStore::new();
+    let work = signed_in(&app, &work_server, "ann", &[]);
+    let home_driver = signed_in(&app, &home_server, "annie", &[]);
+    let lab_driver = signed_in(&app, &lab_server, "ann", &[]);
+    let call = work.account_key().unwrap().conversation("t");
+    // A call on work: home shows "In a call"; work is Talk's to set; lab's Do Not Disturb says more, and stays.
+    app.clone().call_began(call.clone()).await;
+    assert_eq!(home.lock().unwrap().clone(), ("busy".to_owned(), Some("call".to_owned()), None));
+    assert!(at_work.lock().unwrap().is_empty(), "the call's own account is left to Talk");
+    assert_eq!((lab.lock().unwrap().0.as_str(), at_lab.lock().unwrap().len()), ("dnd", 0));
+    // After the call: away again, the call's message gone.
+    app.clone().call_ended(call.clone()).await;
+    assert_eq!(home.lock().unwrap().clone(), ("away".to_owned(), None, None));
+    let writes = at_home.lock().unwrap().len();
+    // Changed during the call (the person, or elsewhere): it stays.
+    app.clone().call_began(call.clone()).await;
+    *home.lock().unwrap() = ("online".to_owned(), None, Some("Lunch".to_owned()));
+    app.clone().call_ended(call.clone()).await;
+    assert_eq!(home.lock().unwrap().clone(), ("online".to_owned(), None, Some("Lunch".to_owned())));
+    assert_eq!(at_home.lock().unwrap().len(), writes + 2, "set for the call (status and message), never put back");
+    // An account with a lasting status of its own takes no part, and nothing at all with the setting off.
+    app.set_status_override(&home_driver.account_key().unwrap(), Some(StatusType::Away));
+    app.clone().call_began(call.clone()).await;
+    app.clone().call_ended(call.clone()).await;
+    app.set_status_override(&home_driver.account_key().unwrap(), None);
+    app.set_in_call_for_all(false);
+    app.clone().call_began(call.clone()).await;
+    assert_eq!(at_home.lock().unwrap().len(), writes + 2);
+    for driver in [work, home_driver, lab_driver] {
+        driver.sign_out();
+    }
+}

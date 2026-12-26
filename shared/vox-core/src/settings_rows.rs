@@ -169,6 +169,7 @@ macro_rules! setting_ids {
 
 setting_ids! {
     SignOut = "sign-out",
+    InCallForAll = "in-call-for-all",
     TrustedCertificates = "trusted-certificates",
     RunInBackground = "run-in-background",
     StartAtLogin = "start-at-login",
@@ -293,6 +294,20 @@ pub const ROWS: &[SettingRow] = &[
         // Translators: words that find a setting in Go To (the palette), comma separated: at most three, each a word
         // people use for it and at least three letters, never another setting's name. Here: Sign Out….
         keywords: Some(crate::to_translate_in!("keywords", "log out, logout")),
+        platforms: BOTH,
+        shown: Shown::SignedIn,
+    },
+    SettingRow {
+        id: SettingId::InCallForAll,
+        page: Page::Account,
+        // Translators: a switch in Preferences, Account: while the person is in a call on one account, their other
+        // accounts show "In a call" too.
+        title: to_translate("In a Call on Every Account"),
+        plasma_title: None,
+        mac_title: None,
+        group: None,
+        // Translators: words that find In a Call on Every Account in Go To, comma separated, as for Sign Out….
+        keywords: Some(crate::to_translate_in!("keywords", "meeting, presence")),
         platforms: BOTH,
         shown: Shown::SignedIn,
     },

@@ -35,6 +35,10 @@ pub enum ConsequenceRule {
     /// The read marker moved to the newest message after the person sent one, from the conversation or a
     /// notification's reply: sending a message reads the whole conversation.
     ReadAfterWriting,
+    /// While this client is in a call on one account, the other accounts shown in a call too (busy, "In a call"), as
+    /// Talk shows the call's own account; and after it, the earlier status put back where nothing changed it meanwhile
+    /// (SPEC.md, "More than one account"; the setting In a Call on Every Account).
+    InCallForAll,
 }
 
 /// The protocol's writes: presence and sessions, not state the person changes.

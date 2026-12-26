@@ -117,6 +117,9 @@ Beyond what you do in it, Vox Nubis writes to your account on the server:
 - **Your read marker** as you read, and the notifications about what you read dismissed, on every device.
 - **What an AI agent does as you,** where you allowed it (above): each message to others only once you confirmed it.
 - **Your presence** while the app is in use (Talk's status heartbeat: online, or away when idle).
+- **Your other accounts' status during a call,** with more than one account and In a Call on Every Account on (the
+  default): busy with Talk's "In a call" on each other account showing online or away, and its earlier status put
+  back after where you did not change it meanwhile. It says only that you are in a call, never on which account.
 
 ## What it changes on your computer
 

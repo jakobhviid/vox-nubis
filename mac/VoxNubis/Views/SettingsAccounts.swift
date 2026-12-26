@@ -184,6 +184,11 @@ struct AccountsSettings: View {
                     Text(account.statusMessage.flatMap { $0.isEmpty ? nil : [account.statusIcon, $0].compactMap { $0 }.joined(separator: " ") } ?? tr("None", comment: "Settings, Accounts: the status message row while there is none."))
                 }
             }
+            Section {
+                SettingToggle(title: settings.title("in-call-for-all"),
+                              line: tr("While you are in a call on one account, your other accounts show In a call too, and get their earlier status back after.", comment: "Settings, Accounts, under In a Call on Every Account."),
+                              isOn: Binding(get: { settings.app.inCallForAll }, set: { on in settings.change { $0.inCallForAll = on } }))
+            }
             if !settings.certificates.isEmpty {
                 Section {
                     ForEach(settings.certificates, id: \.host) { certificate in

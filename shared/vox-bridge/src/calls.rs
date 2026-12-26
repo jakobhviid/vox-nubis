@@ -1626,8 +1626,16 @@ impl Account {
         }
         let answer = running.call.leave_answered(&vox_core::driver::LEAVE_ON_QUIT);
         let (call, client, token) = (running.call.clone(), running.client.clone(), running.token.clone());
+        // The other accounts shown in the call get their earlier status back in the same few seconds.
+        let key = vox_core::store::AccountKey::from_kept(running.account_key.clone()).conversation(&token);
+        let statuses = Some(self.driver.app().call_ended(key));
         let _ = cancellable(None, async move {
-            let _ = tokio::time::timeout(Duration::from_secs(3), async { tokio::join!(AccountDriver::leave_through_call(&vox_core::driver::LEAVE_ON_QUIT, &client, &token, answer), call.ended()) }).await;
+            let statuses = async move {
+                if let Some(statuses) = statuses {
+                    statuses.await;
+                }
+            };
+            let _ = tokio::time::timeout(Duration::from_secs(3), async { tokio::join!(AccountDriver::leave_through_call(&vox_core::driver::LEAVE_ON_QUIT, &client, &token, answer), call.ended(), statuses) }).await;
             log::info!("call: left on quitting");
             Ok(())
         })

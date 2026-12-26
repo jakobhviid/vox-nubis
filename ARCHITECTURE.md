@@ -472,7 +472,19 @@ of the core's rules; the account's driver runs it.
   those that failed (`AppStore::set_status`, `set_talk_setting`; an account's lasting status override is skipped).
   Whose messages are one's own is `store::identities`: `Own::is_mine` holds one's user and one's other accounts as
   `federated_users`, `Own::is_account` this account's user alone (what it may edit or delete); no view compares an
-  actor with the session's user. Both apps hold one account through it today.
+  actor with the session's user. Both apps hold every account through it.
+- **In a call on every account** (`store::in_call`, the setting In a Call on Every Account, on by default): as this
+  client's call is up (`AccountDriver::call_joined`) the other accounts the status for all reaches, each showing online
+  or away, are set busy with Talk's own predefined message `call` ("In a call"), what Talk sets on the call's own
+  account, which is left to Talk; each one's earlier status (its kind and its message, predefined or the person's
+  words with their emoji and clearing time) is kept in memory. As the call is left (`AccountDriver::leaving`, and on
+  quitting) each gets it back, but only while it still shows busy with `call`: anything else was set meanwhile, here
+  or elsewhere, and is not fought. A status chosen to say more (busy, do not disturb, invisible), a lasting status of
+  the account's own and a server without statuses take no part. The writes are intents (`Action::SetWholeStatus`) of
+  the consequence `InCallForAll`, started by the person's call, never by watching state. **Not chosen:** a custom
+  message of Vox Nubis's own ("In a call on Work"), which would tell work contacts which account the call is on, and
+  which Talk's own clients would not render as theirs; and keeping the earlier statuses on disk, as a restart in a
+  call is rare and the status set elsewhere afterwards wins anyway.
 - **The rings and the call manager** (`store::calls`, stage 4b): each conversation's ring as one state the apps draw
   ("The apps draw the rings from the store"), and in the app's store the `CallManager`, keyed by `ConversationKey`:
   this client's call (`CallControls`, which the apps reach by token through `calls::AccountCalls`) and its
@@ -542,6 +554,7 @@ event never causes a write.
 | A call's own session: joining the conversation for it, its signaling messages, joining again after its connection came back, letting it go | `protocol(CallSession)` | The protocol of a call the person joined (its join and leave carry the person's ticket) |
 | The status heartbeat | `protocol(StatusHeartbeat)` | Presence |
 | Leaving a call as the app quits | `protocol(LeaveCallOnQuit)` | Not left in a call nobody hears |
+| The other accounts shown in a call while this client is in one, and each one's earlier status put back after where nothing changed it | `consequence(InCallForAll)` | The person's call, with the setting In a Call on Every Account on (SPEC.md, "More than one account") |
 | A leave the server has not confirmed, told again | `protocol(LeaveAgain)` | The same leave, until Talk confirms it |
 | Unarchive on New Messages given at connect | `protocol(UnarchiveDefault)` | Decided with the maintainer (the review's B2); told once, with the way to the setting |
 | An AI agent's message, reaction, read marker, status and status message | `Agent(n)`, with its intent's number | Allowed by the person's switch, Allow Acting for You; each message (but to Note to self) and status message confirmed by the person in the app first, Do Not Disturb confirmed first or allowed the agent for good ("Vox Nubis for AI agents", Act) |

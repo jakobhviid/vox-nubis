@@ -739,6 +739,8 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Account labels (row, header, composer, notifications, Go To, call window) | Built (unchecked) | Built (unchecked) | on purpose: the Mac puts the label after a notification's sender, as macOS shows no subtitle there, and before its incoming call panel's "Vox Nubis · Call"; Go To's places and Spotlight are the first account's on the Mac (ROADMAP.md) |
 | The account filter | Built | Built | |
 | An account's settings (label, colour, lasting status, Remove) | Built | Built | on purpose: a dialog from Preferences on GNOME, the account's page in Settings, Accounts on the Mac |
+| One status for all: the foot's line names the accounts that differ | Built (unchecked) | Built (unchecked) | |
+| In a Call on Every Account (the setting, on by default) | Built (unchecked) | Built (unchecked) | on purpose: Preferences' Account page on GNOME, each account's details in Settings, Accounts on the Mac (docs/store.md, D36) |
 | New Conversation "As" an account | Built | Built | |
 | Focus filter per account | N/A | Not built | on purpose: GNOME has no Focus; not yet on the Mac (ROADMAP.md, "Left open by the accounts UI round") |
 

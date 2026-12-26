@@ -209,8 +209,6 @@ s list poll stays with Client Push too.
   - *No undo for a level or a rename:* the design's table names "the level before" as the undo; no app offers one,
     and the bell and the rename field are where it is changed back.
 - **Left open by the accounts stage** (`docs/store.md`, 11, the accounts stage's "As built"):
-  - *Being in a call shows every account in a call* (the setting, on by default) is not built: the call manager does
-    not yet tell the status fan-out.
   - *Account-scoped comparisons left as the account's user:* the mention list leaving oneself out
     (`composer::mention_choices`), the participants one may add (`details::already_in`), Go To's people and its found
     messages' actions (`palette::sources`, `palette::messages::actions`), and Linux's palette and call window, compare
@@ -233,7 +231,7 @@ s list poll stays with Client Push too.
     fetched through the first; Settings' Trusted Certificates and Talk's settings are the first account's; another
     account's Unarchive on New Messages note is not shown.
   - *One account's still:* Go To's message search, the people the server finds and a found message's actions, the
-    MCP tools (`mcp/`), and the account menu's picture and status line (D25, D26). Linux's Preferences pages other
+    MCP tools (`mcp/`), and the account menu's picture (D25, D26). Linux's Preferences pages other
     than Account (Talk's settings, Privacy, Trusted Certificates) show the first account's server's.
   - *Manual order across accounts:* each account keeps its own (D18); a row dragged onto another account's row
     stays where it was, with nothing said.

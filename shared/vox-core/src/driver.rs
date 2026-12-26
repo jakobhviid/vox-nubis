@@ -379,6 +379,16 @@ async fn send_for_conversation(client: &Client, intent: &Intent, ticket: IntentT
         Action::SetStatus { status, .. } => client.set_status(&ticket, *status).await.map(|_| None),
         Action::SetStatusMessage { message: Some(message), .. } => client.set_custom_status_message(&ticket, None, message, None).await.map(|_| None),
         Action::SetStatusMessage { message: None, .. } => client.clear_status_message(&ticket).await.map(|()| None),
+        Action::SetWholeStatus { status, message, .. } => {
+            use crate::store::in_call::KeptMessage;
+            client.set_status(&ticket, *status).await?;
+            match message {
+                KeptMessage::None => client.clear_status_message(&ticket).await,
+                KeptMessage::Predefined { id, clear_at } => client.set_predefined_status_message(&ticket, id, *clear_at).await.map(|_| ()),
+                KeptMessage::Custom { icon, text, clear_at } => client.set_custom_status_message(&ticket, icon.as_deref(), text, *clear_at).await.map(|_| ()),
+            }
+            .map(|()| None)
+        }
         Action::SetTalkSetting { setting, .. } => client.set_talk_setting(&ticket, setting.clone()).await.map(|()| None),
         Action::RenameThread { .. } | Action::SetThreadLevel { .. } => Ok(None),
     }
@@ -1923,7 +1933,7 @@ impl AccountDriver {
                 waiter => waiter,
             };
             // A status on its way: an own status asked for before it is out of date when it answers.
-            if matches!(action, Action::SetStatus { .. } | Action::SetStatusMessage { .. }) {
+            if matches!(action, Action::SetStatus { .. } | Action::SetStatusMessage { .. } | Action::SetWholeStatus { .. }) {
                 state.status_asked += 1;
             }
             let (intent, replaced) = state.intents.push(Intent { id, origin, action }, waiter);
@@ -2114,7 +2124,7 @@ impl AccountDriver {
             self.threads_changed(&key.token);
         }
         // The status as the server has it then, shown by the apps' status menus.
-        if matches!(intent.action, Action::SetStatus { .. } | Action::SetStatusMessage { .. }) {
+        if matches!(intent.action, Action::SetStatus { .. } | Action::SetStatusMessage { .. } | Action::SetWholeStatus { .. }) {
             self.refresh_own_status();
         }
         self.tell(vec![AccountEvent::ListUpdated { removed, call_over: None }]);
@@ -2870,7 +2880,17 @@ impl AccountDriver {
     /// was hung up or replaced meanwhile: the call that arrived must then be left.
     pub fn call_joined(&self, generation: Generation) -> bool {
         let now = self.state().list.clock();
-        self.app_calls().controls().joined(generation, now)
+        let (joined, key) = {
+            let mut manager = self.app_calls();
+            let joined = manager.controls().joined(generation, now);
+            (joined, manager.controls().current().map(|(key, _, _)| key.clone()))
+        };
+        // In a call on every account: the other accounts show it too (`store::in_call`).
+        if let (true, Some(key)) = (joined, key) {
+            let app = self.app();
+            self.spawn(app.call_began(key));
+        }
+        joined
     }
 
     /// A leave of the call of `generation` in `token` goes to the server over the call's own session (`client`),
@@ -2878,6 +2898,8 @@ impl AccountDriver {
     pub fn leaving(&self, generation: Generation, token: &str, client: Client, over_hpb: bool) {
         let key = self.account_key().unwrap_or_else(|| AccountKey::from_kept("")).conversation(token);
         self.app_calls().leaving(generation, &key, client, over_hpb);
+        // The other accounts shown in this call get their earlier status back.
+        self.spawn(self.app().call_ended(key));
     }
 
     /// Tells the server this client left the call in `token` over the call's own session, within [`LEAVE_DEADLINE`]

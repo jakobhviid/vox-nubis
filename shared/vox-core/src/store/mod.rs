@@ -39,6 +39,7 @@ pub mod clock;
 pub mod disk;
 pub mod feed;
 pub mod identities;
+pub mod in_call;
 pub mod intents;
 pub mod keys;
 pub mod notifications;

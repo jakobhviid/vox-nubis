@@ -177,6 +177,9 @@ pub enum Action {
     SetStatus { account: AccountKey, status: talk_api::user_status::StatusType },
     /// The account's status message, words everyone on the server sees beside the person's name; none clears it.
     SetStatusMessage { account: AccountKey, message: Option<String> },
+    /// A whole status at once, its kind and its message: another account shown in a call while this client is in one,
+    /// and its earlier status put back after (`store::in_call`, a consequence of the person's call).
+    SetWholeStatus { account: AccountKey, status: talk_api::user_status::StatusType, message: super::in_call::KeptMessage },
     /// One of the account's Talk settings (sharing one's read status or typing, Unarchive on New Messages): shown
     /// after the answer, as the capabilities carry it. The person's, from Preferences, for every account at once
     /// (`store::app::AppStore::set_talk_setting`).
@@ -414,14 +417,18 @@ impl Action {
             | Action::React { conversation, .. }
             | Action::RenameThread { conversation, .. }
             | Action::SetThreadLevel { conversation, .. } => Some(conversation),
-            Action::StartOneToOne { .. } | Action::SetStatus { .. } | Action::SetStatusMessage { .. } | Action::SetTalkSetting { .. } => None,
+            Action::StartOneToOne { .. } | Action::SetStatus { .. } | Action::SetStatusMessage { .. } | Action::SetWholeStatus { .. } | Action::SetTalkSetting { .. } => None,
         }
     }
 
     /// The account it is on.
     pub fn account(&self) -> &AccountKey {
         match self {
-            Action::StartOneToOne { account, .. } | Action::SetStatus { account, .. } | Action::SetStatusMessage { account, .. } | Action::SetTalkSetting { account, .. } => account,
+            Action::StartOneToOne { account, .. }
+            | Action::SetStatus { account, .. }
+            | Action::SetStatusMessage { account, .. }
+            | Action::SetWholeStatus { account, .. }
+            | Action::SetTalkSetting { account, .. } => account,
             other => &other.conversation().expect("on a conversation").account,
         }
     }
@@ -489,7 +496,7 @@ impl Action {
             Action::DeleteMessage { .. } => "deleting a message",
             Action::React { on: true, .. } => "reacting",
             Action::React { on: false, .. } => "taking a reaction back",
-            Action::SetStatus { .. } => "the status",
+            Action::SetStatus { .. } | Action::SetWholeStatus { .. } => "the status",
             Action::SetStatusMessage { .. } => "the status message",
             Action::SetTalkSetting { .. } => "a setting",
             Action::RenameThread { .. } => "renaming a thread",
@@ -547,6 +554,7 @@ impl Action {
             | Action::React { .. }
             | Action::SetStatus { .. }
             | Action::SetStatusMessage { .. }
+            | Action::SetWholeStatus { .. }
             | Action::SetTalkSetting { .. }
             | Action::RenameThread { .. }
             | Action::SetThreadLevel { .. } => Vec::new(),
@@ -622,6 +630,7 @@ impl Action {
             | Action::React { .. }
             | Action::SetStatus { .. }
             | Action::SetStatusMessage { .. }
+            | Action::SetWholeStatus { .. }
             | Action::SetTalkSetting { .. }
             | Action::RenameThread { .. }
             | Action::SetThreadLevel { .. } => None,
@@ -1014,7 +1023,7 @@ impl Action {
             Action::EditMessage { .. } => Words::Edit,
             Action::DeleteMessage { .. } => Words::Delete,
             Action::React { .. } => Words::React,
-            Action::SetStatus { .. } | Action::SetStatusMessage { message: Some(_), .. } => Words::SetStatus,
+            Action::SetStatus { .. } | Action::SetWholeStatus { .. } | Action::SetStatusMessage { message: Some(_), .. } => Words::SetStatus,
             Action::SetStatusMessage { message: None, .. } => Words::ClearStatus,
             Action::SetTalkSetting { .. } => Words::ChangePreference,
             Action::RenameThread { .. } => Words::RenameThread,

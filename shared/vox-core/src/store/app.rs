@@ -51,6 +51,10 @@ pub struct AppStore {
     status_overrides: Mutex<HashMap<AccountKey, StatusType>>,
     /// The merged list's feeds, woken as any account's list changes.
     watchers: Mutex<Vec<Watcher>>,
+    /// This client's call, and the other accounts it shows in a call (`store::in_call`).
+    in_call: Mutex<super::in_call::InCall>,
+    /// The setting In a Call on Every Account turned off (it is on by default).
+    in_call_off: std::sync::atomic::AtomicBool,
 }
 
 impl std::fmt::Debug for AppStore {
@@ -194,6 +198,27 @@ impl AppStore {
         });
         let targets = self.drivers().into_iter().filter(|(key, driver)| only.as_ref().is_none_or(|only| only == key) && driver.has_talk_setting(&setting));
         fan_out(targets.map(|(key, driver)| (driver, Action::SetTalkSetting { account: key, setting: setting.clone() })).collect(), origin).await
+    }
+
+    /// The setting In a Call on Every Account (`Settings::in_call_for_all`), as the app keeps it.
+    pub fn set_in_call_for_all(&self, on: bool) {
+        self.in_call_off.store(!on, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// This client's call in `key` is up: with the setting on, the other accounts show "In a call" (`store::in_call`).
+    pub async fn call_began(self: Arc<Self>, key: ConversationKey) {
+        if self.in_call_off.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+        let app = self.clone();
+        super::in_call::began(app, &self.in_call, key).await;
+    }
+
+    /// This client left its call in `key`: the accounts it showed in a call get their earlier status back, where
+    /// nothing changed it meanwhile.
+    pub async fn call_ended(self: Arc<Self>, key: ConversationKey) {
+        let app = self.clone();
+        super::in_call::ended(app, &self.in_call, key).await;
     }
 
     /// Account `key`'s lasting status (`None`: it takes the status for all again).

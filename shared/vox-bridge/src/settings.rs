@@ -162,6 +162,8 @@ pub struct AppSettings {
     pub ai_agents: bool,
     pub ai_agents_interface: bool,
     pub ai_agents_act: bool,
+    /// Settings, Accounts, In a Call on Every Account (`vox_core::store::in_call`).
+    pub in_call_for_all: bool,
 }
 
 /// A corner of the screen for the mini window (`vox_core::mini_call::Corner`).
@@ -227,6 +229,7 @@ impl From<&Settings> for AppSettings {
             ai_agents: settings.ai_agents,
             ai_agents_interface: settings.ai_agents_interface,
             ai_agents_act: settings.ai_agents_act,
+            in_call_for_all: settings.in_call_for_all,
         }
     }
 }
@@ -266,6 +269,7 @@ impl AppSettings {
         settings.ai_agents = self.ai_agents;
         settings.ai_agents_interface = self.ai_agents_interface;
         settings.ai_agents_act = self.ai_agents_act;
+        settings.in_call_for_all = self.in_call_for_all;
     }
 }
 
@@ -473,6 +477,7 @@ impl Account {
 
     /// Keeps the app's settings; false when they could not be written (they hold until the app quits).
     pub fn save_settings(&self, settings: AppSettings) -> bool {
+        self.driver.app().set_in_call_for_all(settings.in_call_for_all);
         self.settings.change(|kept| settings.apply(kept))
     }
 

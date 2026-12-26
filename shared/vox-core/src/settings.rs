@@ -178,6 +178,9 @@ pub struct Settings {
     /// What the person allowed an agent for good (Always Allow, `mcp::act`'s second kind): each agent by the name its
     /// client gives, and the action (`mcp::act::ALLOWABLE`). Listed on the AI Agents page, where each is taken back.
     pub ai_agents_allowed: Vec<AgentAllowance>,
+    /// In a Call on Every Account: while this client is in a call on one account, the other accounts show "In a call"
+    /// too, and get their earlier status back after where nothing changed it (`store::in_call`). On by default.
+    pub in_call_for_all: bool,
     /// Each account's own settings, by account key (`accounts::AccountSettings`): its label and colour, its lasting
     /// status, and its server's name. An account removed takes its entry with it.
     pub accounts: std::collections::HashMap<String, crate::accounts::AccountSettings>,
@@ -346,6 +349,7 @@ impl Default for Settings {
             ai_agents_interface: false,
             ai_agents_act: false,
             ai_agents_allowed: Vec::new(),
+            in_call_for_all: true,
             accounts: Default::default(),
             account_filter: String::new(),
             last_account: String::new(),
