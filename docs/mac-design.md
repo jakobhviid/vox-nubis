@@ -1049,7 +1049,8 @@ the build differs from the above: Trusted Certificates are rows (host,
 subject, expiry, fingerprint) each with Remove, not a table; the account's colour is not there (one account); Notifications says "Not asked
 yet" before the app has asked; the camera's preview says "No camera connected" without one; and Privacy also has
 **Forget What Go To Has Learned** (Forget…, which asks first), shown while signed out too. The window takes each tab's
-measured height, in the tab's animated transaction.
+measured height, in the tab's animated transaction, up to 760 points; AI Agents scrolls past that, as its activity list
+grows with each agent.
 
 Why tabs and not a sidebar: Verso's Settings, which the maintainer holds up, is tabs, and Apple's own apps use tabs up
 to about eight pages; seven fit. Accounts is a list inside its tab, as in Mail, so a second account adds no tab. A sidebar, as System Settings has, is for when pages grow past that, as Verso plans

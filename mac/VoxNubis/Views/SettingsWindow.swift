@@ -32,7 +32,7 @@ struct SettingsWindow: View {
                 .tabItem { Label(settings.tab(.appearance), systemImage: "paintpalette") }.tag("appearance")
             page("privacy") { PrivacySettings(model: model) }
                 .tabItem { Label(settings.tab(.privacy), systemImage: "hand.raised") }.tag("privacy")
-            page("agents") { AgentsSettings() }
+            page("agents", scrolls: true) { AgentsSettings() }
                 .tabItem { Label(settings.tab(.aiAgents), systemImage: "sparkles") }.tag("agents")
         }
         .frame(width: 640, height: heights[tab] ?? 420, alignment: .top)
@@ -40,9 +40,11 @@ struct SettingsWindow: View {
         .onChange(of: tab) { settings.problem = nil }
     }
 
-    /// A tab's form at its own height, measured, which the window takes.
-    private func page(_ key: String, @ViewBuilder content: () -> some View) -> some View {
-        content()
+    /// A tab's form at its own height, measured, which the window takes, up to 760 points. A tab that `scrolls` (AI
+    /// Agents, whose activity list grows with each agent) scrolls past that, where another would be cut off.
+    @ViewBuilder
+    private func page(_ key: String, scrolls: Bool = false, @ViewBuilder content: () -> some View) -> some View {
+        let measured = content()
             .formStyle(.grouped)
             .scrollDisabled(true)
             // A form at its full height never scrolls under the tabs: no edge effect behind them.
@@ -53,7 +55,13 @@ struct SettingsWindow: View {
                 // A tab measured the first time, or grown by a row, animates too; the window's first height does not.
                 if heights.isEmpty { heights[key] = fitted } else { withAnimation(SettingsWindow.resizing) { heights[key] = fitted } }
             }
-            .frame(maxHeight: .infinity, alignment: .top)
+        if scrolls {
+            ScrollView { measured }
+                .scrollEdgeEffectHidden(true, for: .top)
+                .frame(maxHeight: .infinity, alignment: .top)
+        } else {
+            measured.frame(maxHeight: .infinity, alignment: .top)
+        }
     }
 }
 
