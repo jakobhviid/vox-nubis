@@ -19,11 +19,13 @@
 	<key>NSFocusStatusUsageDescription</key>
 	<string>Vox Nubis rings quietly while a Focus is on, as you choose in its Settings.</string>
 	<!-- A message's notification names its sender as a communication notification (docs/mac-design.md,
-	     "Notifications"), and a missed call's Call Back will start a call. -->
+	     "Notifications"), a missed call's Call Back will start a call, and Handoff offers the open conversation. -->
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>INSendMessageIntent</string>
 		<string>INStartCallIntent</string>
+		<!-- Handoff's activity: the open conversation (Handoff.swift). -->
+		<string>$(VOX_IDENTITY).conversation</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Vox Nubis connects to your Nextcloud server, which may be on your local network.</string>

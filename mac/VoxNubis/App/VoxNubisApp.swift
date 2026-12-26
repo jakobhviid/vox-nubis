@@ -129,6 +129,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SendTo.shared.receive(files)
     }
 
+    /// An activity continued on this Mac: a Handoff from another (Handoff.swift).
+    func application(_ application: NSApplication, continue userActivity: NSUserActivity,
+                     restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void) -> Bool {
+        Handoff.continued(userActivity)
+    }
+
     /// Closing the last window does not quit, as Messages and Mail run on with no window (docs/mac-design.md,
     /// "Running in the background"): messages notify and calls ring as with the window open.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

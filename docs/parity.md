@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 265 | 274 |
+| Built | 265 | 275 |
 | Partly | 1 | 7 |
-| Not built | 13 | 16 |
+| Not built | 13 | 15 |
 | N/A | 36 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 10 |
 
 Of the 315 rows, 188 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-20 are **not yet** (a step brings it), 104 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
+19 are **not yet** (a step brings it), 105 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 2 gap rows make the 2 items below.
 
 ### The gaps, with a recommendation
@@ -915,7 +915,7 @@ Each platform's own; a row only one platform can have is N/A on the other.
 | Files dropped on the Dock icon: Send To | N/A | Built [3] | on purpose |
 | Spotlight: conversations | N/A | Not built | not yet (step 13) |
 | Share extension | N/A | Not built | not yet (step 13) |
-| Handoff | N/A | Not built | not yet (step 13) |
+| Handoff | N/A | Built [4] | on purpose |
 | Quick Look | N/A | Built | on purpose |
 | Login item helper | N/A | Built | on purpose |
 | App Intents, Focus filter, widgets | N/A | Not built | not yet (after the release) |
@@ -932,6 +932,9 @@ Each platform's own; a row only one platform can have is N/A on the other.
 3. A card in Go To's look picks the conversation, and the files wait on its composer's shelf (SPEC.md, "The Mac's own
    integration"). GNOME's dash opens a dropped file only with an app that registers the file's type, which a chat
    app has no business claiming for every file; on Linux files are dropped on the window or a conversation's row.
+4. The key window's conversation, with its Talk link, not offered for a sensitive one (SPEC.md, "The Mac's own
+   integration"). Checked on the test VM up to the system making it the item to advertise; continuing it on another
+   device needs real hardware (ROADMAP.md). GNOME has no Handoff.
 
 ## AI agents (MCP)
 

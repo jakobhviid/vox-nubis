@@ -1236,6 +1236,12 @@ as the new version on its own (`vox_core::update_restart`; ARCHITECTURE.md, "Res
   the files waiting on its composer's shelf, as pasted files wait, and Return sends them. Escape or a click outside
   lets them go, and nothing is sent. Signed out, the window shows the sign-in page. A folder is not taken. Vox Nubis
   never becomes a file's default app: it accepts any file dropped on it, at the rank that opens nothing by itself.
+- **Handoff:** the conversation shown in the key window (the main window's or its own) is the Mac's current activity,
+  with its name, its account and token, and its Talk link as the web address once the account is connected. Another
+  device signed in to the same Apple account can continue it: Vox Nubis there opens the conversation when it is
+  signed in to the same account, else the browser opens Talk's web app at the link. A conversation marked sensitive
+  is not offered, so its name never shows on other devices, and no window offers one while none is open. The
+  activity is never indexed for Spotlight.
 
 ### Statuses
 

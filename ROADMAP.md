@@ -555,7 +555,7 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### What the Mac adds (M3 step 13)
 
-- (Mac) The share extension, Spotlight's conversations, Handoff's link, Translate; later
+- (Mac) The share extension, Spotlight's conversations, Translate; later
   App Intents with the Focus filter, and widgets. The share extension has no target or entitlements of its own
   in `mac/project.yml` yet, and nothing indexes conversations for Spotlight (no Core Spotlight); README.md names
   neither until they ship.
@@ -677,6 +677,9 @@ Built, not yet seen where it matters.
   screen picker without the Screen Recording permission, what `INFocusStatusCenter` reports and whether it asks, the
   Dock badge with System Settings' Badges switch, context menus' icons on macOS 27.
 - "Describe an Emoji" in the Character Viewer (the VM, without Apple Intelligence, shows "Search").
+- Handoff continued on another device: Safari on an iPhone or iPad opening the conversation's link, and Vox Nubis on a
+  second Mac opening it (the test VM has no Bluetooth and no Apple account, so it makes the activity current and
+  stops at advertising it).
 
 ### On the macOS test VM
 

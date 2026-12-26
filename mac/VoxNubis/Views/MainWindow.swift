@@ -228,6 +228,8 @@ struct ConversationDetail: View {
                     .toolbar(removing: .title)
             }
         }
+        // Handoff: the conversation in the key window is the current activity, with its Talk link.
+        .background(HandoffActivity(row: row))
         .onReceive(NotificationCenter.default.publisher(for: .showThreads)) { note in
             if let row, row.here.threads, note.object as? String == row.token { threadsShown = true }
         }
