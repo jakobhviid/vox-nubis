@@ -500,7 +500,7 @@ wherever something marks it stale.
 | `notify_notification` | Notifications | Push names nothing (section 1.4); the notifications' diff marks conversations |
 | `notify_activity` | List | Names nothing |
 | A read marker that rose in any snapshot (list, room, answer) | Notifications, and withdraws locally at once | Fix 4 (section 4.5) |
-| The HPB's `roomlist`: `invite`, `update` / `disinvite` | The conversation / the conversation (removed on 404) | Only with an account-level HPB session, decision D8 |
+| The HPB's `roomlist`: `invite`, `update` / `disinvite` | The conversation / the conversation (removed on 404) | Only with an account-level HPB session, decision D8: not built in 3.0 |
 | The window comes back after a minute | Full list | As today (`due_on_return`) |
 | The network comes back; push connects or drops | List and notifications | As today (`updates::Schedule`) |
 | Timers | List every 30 s (5 min offline); full list every 5 min; notifications every 15 min with push, 30 s without | As today: a group message without a mention, and a conversation that went, are heard no other way |
@@ -1340,6 +1340,42 @@ user, as the analysis did.
   lab (`--hpb`) and D8, a rename elsewhere.
 - **Risk:** low to medium (more requests if coalescing is wrong: watch the request counts in the log on the lab).
   **Back out:** revert.
+- **As built** (what the design left open, decided as its reasoning points):
+  - *The planner is pure and owns its timer's deadline* (`store::refresh::Refresh`): `mark(key, at_once, now)`,
+    `plan(now)` giving the rooms to fetch alone, or a list, and the time to plan again, `woke` when the driver's one
+    timer fires, `back` when a fetch comes back (due again at once where it was marked meanwhile). Marks gather from
+    the first for `GATHER` (250 ms); a mark of the conversation open in the main window is due at once, and takes
+    what gathered with it. More than `ROOMS_AT_MOST` (four) due together plan one incremental list and nothing on its
+    way; the list's own single flight follows a list on its way. The open timeline's own marks are due at once
+    (whichever view shows it is being looked at); the ring's chat's only where it is the open one.
+  - *The notifications' diff names the conversations* (`InboxChanges::stale`): added after the first list, or gone,
+    each once per list. Not one dismissed here (Mark Read takes it from the inbox first), nor one a read marker
+    settled (`Inbox::settled_by_read` remembers them until the server drops them): the snapshot that showed the
+    marker had the conversation. A call's for a conversation the list lacks is fetched for its ring
+    (`ring_unlisted`), not through the planner, which would fetch it a second time.
+  - *Client Push's notification event fetches the notifications alone* (`updates::Schedule::push_event`), so the
+    list keeps its 30 s timer; an activity event still fetches the list, as it names nothing either and Talk sends one
+    at a call's end.
+  - *Paths replaced:* the list fetched after a ring the server stopped (`ask_ring`): the conversation is fetched
+    alone.
+  - *The ring's chat marks too* (`AccountDriver::chat_arrived`): a call's end read there, or someone else's message
+    while the list has it archived, as the open timeline's messages do.
+  - *Request counts, the lab's Apache log* (one Linux app, no conversation open, Client Push, four minutes: a
+    mention, a message in a one-to-one, that one read on another device, five mentions in five conversations at
+    once, a conversation deleted elsewhere with a notification about it, a group message without a mention): before
+    (develop 1b0b345) 34 requests and 140 KB, 12 lists, 7 notifications lists, no conversation alone; after, 31
+    requests and 118 KB, 9 lists (eight on the timer and one for the five), 6 notifications lists, 5 conversations
+    alone. Before, each notification event fetched the list beside the notifications, and a list on its way fetched
+    another after it, three in one second once. The status, read after each list, fell from 13 to 10.
+  - *Lab, Linux (GNOME 50 VM, three lab users of its own, Client Push):* a mention's row showed its @ together with
+    the notification, both within 2 s of the message (the conversation fetched alone the second the notifications
+    came), and a read on another device took it away within 2 s; a conversation deleted elsewhere, with a mention
+    and an invitation from it shown, left the list within 2 s while another stayed open (before, at the next full
+    list, up to five minutes); five conversations mentioned at once showed their @ within 2 s from one list and no
+    conversation alone, and read elsewhere lost them the same way. Each held for the 40 s looked at, the list's timer
+    at its 30 s throughout.
+  - *D8 stays (a)* (section 12): no account-level signaling session, so a rename elsewhere still waits for its
+    system message in an open conversation, the 30 s list, or the 5 min full list where it posts none.
 
 After the store, in ROADMAP.md's order: MCP's Read and Act on the intents (section 10), then more than one account
 (section 9).
@@ -1358,7 +1394,7 @@ reasoning.
 | D5 | State intents while offline | (a) fail at once, as today; (b) shown pending and kept in memory up to 10 minutes or the run; (c) kept on disk across restarts | (b): the person's change shows and goes when it can; on disk, an archive replayed hours later would fight what was done elsewhere meanwhile. Sends stay on disk (PRINCIPLES.md, 1). Edits, deletions and reactions: (b) too |
 | D6 | Which intents show before the answer | (a) attendee changes (favourite, archive, important, sensitive, levels, tags, read marks) at once, room settings and participants after the answer; (b) all after the answer | (a): what is the person's own shows at once; what a moderator changes for everyone is refused often enough to wait for |
 | D7 | The feed's shape | (a) a wake, then a take of diffs from what was delivered; (b) pushed change sets in order | (a): coalesces by itself, no queue to grow, the same for Swift and GTK (section 7) |
-| D8 | The HPB's room list events | (a) not in 3.0; (b) an account-level signaling session where the HPB runs, for `roomlist` events | (a) for 3.0: a second always-open connection costs battery, and the events miss attendee changes and messages; measure its cost on the HPB lab before (b) |
+| D8 | The HPB's room list events | (a) not in 3.0; (b) an account-level signaling session where the HPB runs, for `roomlist` events | (a) for 3.0: a second always-open connection costs battery, and the events miss attendee changes and messages; measure its cost on the HPB lab before (b). Kept by stage 5: what the events would bring sooner (a rename or a lobby change that posts no message, a conversation one was added to or removed from without a notification) is rare, the planner already fetches what the notifications name, and an HPB-only path would make the two kinds of server differ. The measurement (the session's keepalives and reconnections over a day on the HPB lab, against the requests it saves) is the next step, in ROADMAP.md |
 | D9 | Sensitive conversations | (a) cached as today, left out of the search index and of agents; (b) not cached at all | (a): the cache is what makes them open at once; Talk's "sensitive" hides previews, it does not forbid keeping |
 | D10 | 2.1's "A cached conversation list" on Linux | (a) built in the store's stage 2 for both apps; (b) built on files in 2.1 | (a): built once, on the layer that stays, and the Mac gets it too |
 | D11 | The non-person writes | The list in section 5 | Confirm it; anything not on it is a bug. Stage 0 added two the apps already made, accepted 2026-12-25: sending a message reads the conversation (`ReadAfterWriting`), and a joined call's own session (`CallSession`) |

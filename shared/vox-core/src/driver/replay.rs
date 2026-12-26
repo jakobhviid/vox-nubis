@@ -354,13 +354,14 @@ impl Replay {
         self.quiet().await;
     }
 
-    /// Waits until the server has heard nothing for a moment: what the step started has asked what it asks.
+    /// Waits until the server has heard nothing for a moment and no stale mark is gathering (`store::refresh`): what
+    /// the step started has asked what it asks.
     async fn quiet(&self) {
         let deadline = Instant::now() + Duration::from_secs(2);
         let mut seen = usize::MAX;
         while Instant::now() < deadline {
             let now = self.requests.lock().unwrap().len();
-            if now == seen {
+            if now == seen && !self.driver.state().refresh.is_waiting() {
                 return;
             }
             seen = now;

@@ -9,8 +9,9 @@
 //!   mention, notifies nobody, so only the list shows it.
 //! - The notifications are fetched every 30 seconds without Client Push (the server has none, or the connection is
 //!   down), and every 15 minutes with it, as push is best effort.
-//! - A notification event (one created, processed or dismissed) fetches the notifications and the conversation list,
-//!   as a mention, a message in a one-to-one, an invitation and a call all notify; an activity event fetches the
+//! - A notification event (one created, processed or dismissed) fetches the notifications alone: their diff names the
+//!   conversations a mention, a message in a one-to-one, an invitation, a call or a read elsewhere changed, and the
+//!   store fetches those alone (`store::refresh`), so the list keeps its timer. An activity event fetches the
 //!   conversation list; file events and apps' own messages fetch nothing. What an event fetches waits a full
 //!   interval for its next timed fetch.
 //! - Connecting, or connecting again, fetches both at once, for what happened while there was no connection; so
@@ -148,7 +149,7 @@ impl Schedule {
     /// What an event from Client Push fetches.
     pub fn push_event(&mut self, event: &PushEvent, now: Instant) -> Fetch {
         let fetch = match event {
-            PushEvent::Notification => Fetch::BOTH,
+            PushEvent::Notification => Fetch::NOTIFICATIONS,
             PushEvent::Activity => Fetch::CONVERSATIONS,
             PushEvent::Files(_) | PushEvent::Custom { .. } => Fetch::NOTHING,
         };
@@ -400,13 +401,39 @@ mod tests {
         assert_eq!(schedule.source(), Source::Push);
         assert_eq!(schedule.due(start + POLL_INTERVAL), Fetch::CONVERSATIONS, "a group message without a mention notifies nobody");
         let event = start + Duration::from_secs(40);
-        assert_eq!(schedule.push_event(&PushEvent::Notification, event), Fetch::BOTH);
-        assert_eq!(schedule.due(start + POLL_INTERVAL * 2), Fetch::NOTHING, "the event's fetch was the list's");
-        assert_eq!(schedule.due(event + POLL_INTERVAL), Fetch::CONVERSATIONS);
+        assert_eq!(schedule.push_event(&PushEvent::Notification, event), Fetch::NOTIFICATIONS, "their diff names the conversations");
         assert_eq!(schedule.push_event(&PushEvent::Activity, event), Fetch::CONVERSATIONS);
+        assert_eq!(schedule.due(event + POLL_INTERVAL), Fetch::CONVERSATIONS, "the activity's fetch was the list's");
         assert_eq!(schedule.push_event(&PushEvent::Files(None), event), Fetch::NOTHING);
         assert_eq!(schedule.push_event(&PushEvent::Custom { kind: "app_message".into(), body: None }, event), Fetch::NOTHING);
         assert!(schedule.due(event + PUSH_INTERVAL).notifications, "the safety check");
+    }
+
+    #[test]
+    fn the_polls_keep_their_intervals() {
+        // Notification events, however many, fetch the notifications and leave the list's timer as it was: every 30
+        // seconds with Client Push, as a group message without a mention notifies nobody; the notifications' own
+        // safety check stays at 15 minutes.
+        let start = Instant::now();
+        let mut schedule = Schedule::new(start);
+        schedule.push_connected(start);
+        let mut lists = Vec::new();
+        let mut notifications = 0;
+        for second in 1..=PUSH_INTERVAL.as_secs() {
+            let now = start + Duration::from_secs(second);
+            if second % 7 == 0 {
+                assert_eq!(schedule.push_event(&PushEvent::Notification, now), Fetch::NOTIFICATIONS);
+            }
+            let due = schedule.due(now);
+            if due.conversations {
+                lists.push(second);
+            }
+            notifications += usize::from(due.notifications);
+        }
+        assert_eq!(lists.len() as u64, PUSH_INTERVAL.as_secs() / POLL_INTERVAL.as_secs());
+        assert!(lists.windows(2).all(|pair| pair[1] - pair[0] == POLL_INTERVAL.as_secs()), "{lists:?}");
+        assert_eq!(notifications, 0, "the events' fetches moved the safety check past the quarter hour");
+        assert!(schedule.due(start + PUSH_INTERVAL + Duration::from_secs(7 * 128)).notifications);
     }
 
     #[test]

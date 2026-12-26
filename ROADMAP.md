@@ -69,7 +69,7 @@ the non-person writes as listed; rings from the call notification, Decline local
 pair; messages of a conversation unopened for 90 days dropped from the cache). Stages 0 (the groundwork), 1 (the
 list and archive state), 2 (one persistence layer) and 3 (read state and threads) are in (ARCHITECTURE.md, "The
 store"), and stages 4a (the apps' derived state) and 4b (rings, notifications, the call manager) as far as their
-"As built" says, with what they left below; stage 5 (targeted refresh) is next. Where this section and the design differ,
+"As built" says, and stage 5 (targeted refresh), with what they left below. Where this section and the design differ,
 the design is the later word: Client Push names no conversation (only the notifications list's diff does), and the 30
 s list poll stays with Client Push too.
 - **Left open by stages 0 and 1, for the stages that follow:**
@@ -84,8 +84,6 @@ s list poll stays with Client Push too.
     wake and a take, and its other models still read the bridge's answers, so there is no feed for outcomes yet.
   - *Tags:* the list's view has a tag filter and `SetTags` is an intent, with no UI (the Show menu is fixed at its
     five choices); a tag picker is a design question for later.
-  - *Targeted refresh's budget* (four rooms in a burst, then a list) and the quarter-second coalescing are stage 5's;
-    stage 1 fetches each stale conversation alone, one at a time each.
   - *Linux reads the list's view on each change* (`views::rows`) and keeps its widgets per row; the feed's diffs are
     the Mac's. Linux could take them too when its sidebar moves to a `GListModel`.
   - *`observing_never_writes` covers the account's driver and, since stage 4a, an open conversation's* (the
@@ -162,6 +160,19 @@ s list poll stays with Client Push too.
   - *The call's chat read-only on Linux is not seen:* Talk ends the call for everyone when a moderator locks the
     conversation, and Linux's call window closes with the call, so only the main window shows the composer gone
     (the Mac's call window stays with The Call Ended, and its chat drew read-only and back).
+- **Left open by stage 5** (`docs/store.md`, 11, stage 5's "As built"):
+  - *D8, the HPB's room list events, not built* (kept at (a)): measure on the HPB lab (`up.sh --hpb`) what a
+    signaling session per account costs over a day (its keepalives, reconnections, the wakeups on a laptop) against
+    the requests and the delay it saves (a rename or a lobby timer that posts no message waits for the 5 min full
+    list, a conversation one was added to without a notification for the 30 s list), then decide (b) with the
+    maintainer. The `roomlist` events are parsed (`talk_api::hpb`) and used nowhere.
+  - *An incremental list cannot say what went:* five conversations deleted at once with notifications plan one
+    list, which does not carry them; they leave at the next full list (5 minutes), or one by one where something
+    marks them again. Fetching each of them alone past the budget, or a full list for a burst of notifications gone,
+    is open if it shows in use.
+  - *A conversation fetched alone does not run the rings' list rules* (`Rings::list`): a call's start or end in it
+    shows on the row at once and reaches the rings at the next list (30 s) or through the ring's own checks (the call
+    notification, `notification-state` every 2 s, the ring's chat).
 - **The rest of the plan, below, is the agreed scope the design follows.**
 
 Why: many of the bugs fixed in the

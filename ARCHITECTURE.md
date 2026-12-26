@@ -403,14 +403,23 @@ of the core's rules; the account's driver runs it.
   conversation fetched alone, an answer) withdraws the notifications about messages at or before it, never a
   reaction's or a call's (Fix 4), and fetches them again; a rise this device did not tell, while the conversation
   is not open, reads its threads too.
-- **Targeted refresh** (`store::refresh`), the smallest part of D8: a conversation is marked stale, and the driver
-  fetches it alone (`GET /room/{token}`), one fetch per conversation at a time and another after it if marked again
-  meanwhile; a 404 takes it out of the list, a 401 signs out. What marks it: a refusal, the conversation's driver
-  saying it changed (`AccountDriver::stale`), and messages new in the open timeline (`AccountDriver::timeline_held`,
-  looked at once each): a system message newer than the list's last message that changes the conversation, or,
-  while the list has it archived, a message from someone else newer than the list's (Talk may have unarchived it).
-  One's own messages never do. This ends the archived lag and both apps' own fetch on a changing system message.
-  The budget per burst and the quarter-second coalescing are stage 5's.
+- **Targeted refresh** (`store::refresh`, docs/store.md, 4): a conversation is marked stale, and the planner fetches
+  it alone (`GET /room/{token}`), one fetch per conversation at a time and another after it if marked again
+  meanwhile; a 404 takes it out of the list, a 401 signs out, and the fetch never moves the list's cursor. Marks
+  gather for a quarter second from the first (`refresh::GATHER`), so a burst is one plan; a mark of the open
+  conversation is due at once. More than four due together (`ROOMS_AT_MOST`) fetch one incremental list instead,
+  which carries every conversation with activity or an attendee change. What marks a conversation: a refusal, an
+  answer that does not carry the conversation where it changed it, the conversation's driver saying it changed
+  (`AccountDriver::stale`); the notifications' diff (`InboxChanges::stale`: one added about it after the first list,
+  or one gone, unless dismissed here or settled by a read marker a snapshot already had); messages new in the open
+  timeline or the ring's chat (`timeline_held`, `chat_arrived`, looked at once each): a system message newer than the
+  list's last message that changes the conversation (a call's start and end among them), or, while the list has it
+  archived, a message from someone else newer than the list's (Talk may have unarchived it); and a ring the server
+  stopped. One's own messages never do. The timed polls keep their intervals (`updates`): Client Push names nothing, a group message without a mention
+  notifies nobody and a conversation gone is in no incremental list, so the 30 s list and the 5 min full list stay.
+  **Not chosen: the HPB's `roomlist` events** through a signaling session per account (D8): a second connection open
+  all day where the HPB runs, for events that leave out attendee changes and messages, and the same planner would
+  fetch what they name; measured on the HPB lab before it is reconsidered (ROADMAP.md).
 - **The list's view and its feed** (`store::views`, `store::feed`): the filters (All Conversations, Unread,
   Mentions, Favorites, Archived, and a tag), the orders, the search and the selected row Unread and Mentions keep once
   read, as a `ListView` over the list (`views::rows`, on `sidebar` and `list_filter`). A `ListFeed` diffs what the
@@ -985,8 +994,11 @@ context.
 
 **Client Push says when to fetch; timers cover the rest.** Where the server has Nextcloud's Client Push app
 (`notify_push`, named in the capabilities), the app keeps its WebSocket open and fetches the notifications when a
-`notify_notification` event comes, and the conversation list on that and on `notify_activity`; without it the
-notifications are polled every 30 seconds. This is what Talk's desktop app does with its notifications (15 minutes
+`notify_notification` event comes, and the conversation list on `notify_activity`; without it the notifications are
+polled every 30 seconds. A notification event names nothing, so it fetches the notifications alone: their diff names
+the conversations that changed, and the store fetches those alone ("The store", targeted refresh), rather than the
+whole list at each event (in the lab's fixed scenario, 34 requests and 140 KB in four minutes became 31 and 118 KB,
+docs/store.md, stage 5). This is what Talk's desktop app does with its notifications (15 minutes
 between polls with Client Push, 30 seconds without, ten times slower offline). The conversation list keeps its own
 30-second timer even with Client Push, as Talk's clients do: a group message without a mention creates no
 notification and no activity, so no event would bring its unread count. `vox_core::updates` holds these rules as a
@@ -1020,10 +1032,11 @@ debounces, and may drop or send an event for nothing), so connecting and losing 
 - **A conversation added to** comes with Client Push: adding the account makes a notification and an activity, so
   the incremental list that follows has it (2 to 12 seconds in the lab, Talk 25.0.10 with `notify_push` 1.5.1).
 - **A conversation that went** (deleted elsewhere, or the account removed from it) is not in an incremental list
-  (`modifiedSince` lists what changed, not what is gone), so the full list every 5 minutes is what drops it. Two
-  cheaper signs bring that sooner: the open conversation's chat answers `404` for a conversation that is not there,
-  so the long poll or a load has the store fetch it alone at once, whose `404` takes it out (and the view says why
-  it closes); and the window coming
+  (`modifiedSince` lists what changed, not what is gone), so the full list every 5 minutes is what drops it. Cheaper
+  signs bring that sooner: the open conversation's chat answers `404` for a conversation that is not there, so the
+  long poll or a load has the store fetch it alone at once, whose `404` takes it out (and the view says why it
+  closes); a notification about it that goes from the server (Talk deletes a conversation's notifications with it)
+  has the store fetch it alone, with the same `404`; and the window coming
   back into use fetches it whole when the last full list is a minute old or more (`AccountList::coming_back`,
   `ConversationList::due_on_return`), so a conversation gone while the person was away leaves as they look.
 - **A setting changed elsewhere** in the open conversation (read-only, the lobby, the name and the rest Talk leaves a
@@ -1036,7 +1049,7 @@ debounces, and may drop or send an event for nothing), so connecting and losing 
   So the driver also asks `notification-state` every 2 seconds while a call rings, as Talk's own clients do, and keeps
   one wait on the conversation's chat (`driver::follow_ring_chat`, 30 s at a time), where Talk writes the end and a
   join at once (`call_left` and `call_missed` or `call_ended`, `call_joined`): a message about the call
-  (`ringing::about_the_call`) has it ask at once, then fetch the list so the row's call goes too. In the lab (Talk
+  (`ringing::about_the_call`) has it ask at once, and the conversation is fetched alone so the row's call goes too. In the lab (Talk
   25.0.10) a ring stopped 0.2 to 0.6 seconds after the caller hung up and within 0.1 seconds of a join elsewhere.
 - **Not chosen: a full list at each push event,** which would fetch every conversation for each message, nor the
   HPB's room-list events for the conversation list: only servers with the HPB have them, and they need a signaling
@@ -1807,11 +1820,11 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   - **Not chosen: dialogs** for participants and for settings: the same list lived in both, shared
     items had no place, and a modal settings dialog opened with the name's field focused and its text selected, so
     a stray key renamed the conversation.
-- **Updates:** while an account is signed in, a task on the runtime runs its `vox_core::updates::Updates` and hands
-  each fetch to the window, which refreshes the conversation list (its notifications come from the list's unread
-  counts, so a notification event refreshes the list). A refresh already on its way when an event comes is followed
-  by another a second later, as it may have left before the change. `GNetworkMonitor` says when the network is down
-  or back. Signing out, or the server refusing the sign-in, ends the task at its next fetch.
+- **Updates:** while an account is signed in, the account's driver runs its `vox_core::updates::Updates` ("The
+  account's driver"): a notification event fetches the notifications, whose diff has the store fetch the
+  conversations it names ("The store", targeted refresh), and an activity event and the timer fetch the list. A list
+  asked for while one is on its way follows it. `GNetworkMonitor` says when the network is down or back. Signing
+  out, or the server refusing the sign-in, ends the task at its next fetch.
 - **The call controls follow this client's own call** (`vox_core::calls::CallControls`, pure and unit-tested, in the
   app's call manager, "The store"), not the
   conversation list: the list's `hasCall` comes every 10 seconds and says whether anyone is in a call, not whether this

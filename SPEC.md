@@ -85,10 +85,14 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 - **A revoked sign-in:** when the server refuses the app password, every loop stops and sign-in shows.
 - **The open conversation closes** (back to the empty view) when the list no longer has it: deleted, left, or
   the account removed from it. When its chat answers that it is not there (deleted elsewhere, or the account
-  removed), a toast says so ("This conversation is gone") and the list is fetched whole at once.
+  removed), a toast says so ("This conversation is gone") and the conversation is fetched alone at once, whose
+  absence takes it out of the list.
 - **The conversation list** is refreshed every 30 seconds (incrementally, a full list every 5 minutes), and at once
-  when Client Push says a notification came or went or an activity happened, where the server has Client Push
-  ("Updates"); whole when the window comes back into use and the last full list is a minute old or more; every 5 minutes while the network is down, and at once when it comes back. Favourites (Talk's
+  when an activity happens, where the server has Client Push ("Updates"). A conversation something is known to have
+  changed (a notification about it came or went, a message in it changes it, a change made here was refused) is
+  fetched alone within a quarter of a second, at once while it is open; more than four at once fetch the list
+  instead. One fetched alone that is not there (deleted elsewhere, or the account removed) leaves the list at
+  once. The list is fetched whole when the window comes back into use and the last full list is a minute old or more; every 5 minutes while the network is down, and at once when it comes back. Favourites (Talk's
   pinned conversations, the same on every device) come first, in a section of their own when there are others, in
   any order: Latest Activity (the default), Oldest Activity, Name (ignoring case), Unread First (those mentioning the
   account before the rest, then by latest activity), or Manual (`vox_core::conversations::SortOrder`). Manual is the
@@ -973,7 +977,9 @@ holds a status code, a URL, a library's words or an "Error:".
 
 - Where the server has Client Push (Nextcloud's `notify_push` app, named in its capabilities), the app keeps a
   connection to its push server while signed in. A notification created, processed or dismissed fetches the
-  notifications and the conversation list; a new activity fetches the conversation list. Without Client Push, or
+  notifications, and each conversation a notification came or went about is fetched alone (a mention, a message in a
+  one-to-one, an invitation, a call, a read on another device), or the list where more than four did; a new activity
+  fetches the conversation list. Without Client Push, or
   while its connection is down, the notifications are fetched every 30 seconds; with it, every 15 minutes, as push
   is best effort.
 - The conversation list is fetched every 30 seconds either way, as a message in a group without a mention notifies

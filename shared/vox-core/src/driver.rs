@@ -181,6 +181,13 @@ const CALLER_MESSAGES: u32 = 20;
 const RING_WAIT: Duration = Duration::from_secs(30);
 
 /// The client to ask whether a call still rings, where the server answers it (`call-notification-state-api`).
+/// Marks a conversation stale for the planner (`store::refresh`): the open one is due at once, others gather for a
+/// quarter second. The caller plans after letting the state go (`AccountDriver::plan_refresh`).
+fn mark_stale(state: &mut State, key: ConversationKey) {
+    let at_once = state.list.open() == Some(key.token.as_str());
+    state.refresh.mark(key, at_once, Instant::now());
+}
+
 fn ring_client(state: &State) -> Option<Client> {
     state.session.as_ref().filter(|session| session.talk().has("call-notification-state-api")).map(|session| session.client.clone())
 }
@@ -1751,11 +1758,11 @@ impl AccountDriver {
                     // Mark as Unread and moving the marker answer the conversation only with `federation-v1`: without
                     // it, the conversation is fetched alone, not the whole list.
                     if let (Action::MarkUnread { .. } | Action::MoveReadMarker { .. } | Action::MarkUnreadFrom { .. }, None, Some(key)) = (&intent.action, &answer, &key) {
-                        state.refresh.mark(key.clone());
+                        mark_stale(state, key.clone());
                     }
                     // An agent's message or reaction: the row's last message and unread count follow from the server.
                     if let (Action::Send { .. } | Action::React { .. }, Some(key)) = (&intent.action, &key) {
-                        state.refresh.mark(key.clone());
+                        mark_stale(state, key.clone());
                     }
                     Ok(Acted { conversation: answer })
                 }
@@ -1767,7 +1774,7 @@ impl AccountDriver {
                         state.list.read_state(&token, |reads| reads.failed(&token));
                     }
                     if let Some(key) = key {
-                        state.refresh.mark(key);
+                        mark_stale(state, key);
                     }
                     Err(error)
                 }
@@ -1886,18 +1893,33 @@ impl AccountDriver {
     /// conversation the server said changed).
     pub fn stale(&self, token: &str) {
         let Some(key) = self.key(token) else { return };
-        self.state().refresh.mark(key);
+        mark_stale(&mut self.state(), key);
         self.plan_refresh();
     }
 
-    /// Fetches each stale conversation not on its way already.
+    /// Fetches what is stale and due (`store::refresh::Refresh::plan`): each conversation alone while they are few,
+    /// one list where they are more; and sets the timer for marks still gathering.
     fn plan_refresh(&self) {
-        let (due, client) = {
+        let (plan, client) = {
             let mut state = self.state();
             let Some(client) = state.session.as_ref().map(|session| session.client.clone()) else { return };
-            (state.refresh.take(), client)
+            (state.refresh.plan(Instant::now()), client)
         };
-        for key in due {
+        if let Some(at) = plan.wake {
+            let (driver, signin) = (self.clone(), self.signin());
+            self.spawn(async move {
+                tokio::time::sleep_until(tokio::time::Instant::from_std(at)).await;
+                if !driver.current(signin) {
+                    return;
+                }
+                driver.state().refresh.woke(at);
+                driver.plan_refresh();
+            });
+        }
+        if plan.list {
+            self.refresh();
+        }
+        for key in plan.rooms {
             let (driver, client, signin) = (self.clone(), client.clone(), self.signin());
             let sent = self.state().list.tick();
             self.spawn(async move {
@@ -1923,7 +1945,7 @@ impl AccountDriver {
             let mut state = self.state();
             let changed = answer.map(|answer| (answer.is_none(), state.list.fetched_alone(&key.token, sent, answer)));
             let rises = state.list.take_rises();
-            (changed, state.refresh.back(key), rises)
+            (changed, state.refresh.back(key, Instant::now()), rises)
         };
         if let Some((gone, true)) = changed {
             let removed = if gone { vec![key.token.clone()] } else { Vec::new() };
@@ -1973,7 +1995,7 @@ impl AccountDriver {
                     let own_user = session.account.user_id.clone();
                     let listed = state.list.get(token).cloned();
                     // Looked at before the row follows them, so the list's own last message is the one it fetched.
-                    let marked = !cached && state.refresh.arrived(&key, listed.as_ref(), held.iter().copied(), &own_user);
+                    let marked = !cached && state.refresh.arrived(&key, listed.as_ref(), held.iter().copied(), &own_user, true, Instant::now());
                     let facts = Held::of(items, &own_user, newest);
                     let (read_changed, row_changed) = state.list.read_state(token, |reads| reads.held(token, facts));
                     // The pin and unpin notices, for the pin the views draw (`open_view`); the cache's are older than
@@ -2000,6 +2022,24 @@ impl AccountDriver {
             self.plan_refresh();
         }
         changed
+    }
+
+    /// Messages read in a chat that is not a view's (the ring's wait): those that change the conversation mark it
+    /// stale, as the open timeline's do (`store::refresh::arrival_marks_stale`).
+    fn chat_arrived(&self, token: &str, messages: &[Message]) {
+        let marked = {
+            let mut state = self.state();
+            let state = &mut *state;
+            let Some(session) = state.session.as_ref() else { return };
+            let key = AccountKey::of(&session.account).conversation(token);
+            let own_user = session.account.user_id.clone();
+            let listed = state.list.get(token).cloned();
+            let at_once = state.list.open() == Some(token);
+            state.refresh.arrived(&key, listed.as_ref(), messages, &own_user, at_once, Instant::now())
+        };
+        if marked {
+            self.plan_refresh();
+        }
     }
 
     // What the person may do.
@@ -2101,6 +2141,14 @@ impl AccountDriver {
                         let looking_at: Vec<&str> = looking_at.iter().map(String::as_str).collect();
                         let changes = state.inbox.apply_looking(page, &looking_at);
                         let list = state.list.list();
+                        // The conversations the diff names are fetched alone (docs/store.md, 4.2); one a call waits
+                        // for is fetched for its ring (`ring_unlisted`).
+                        let fetched_for: Vec<String> = changes.rings.iter().filter(|notice| list.get(&notice.token).is_none()).map(|notice| notice.token.clone()).collect();
+                        if let Some(account) = state.session.as_ref().map(|session| AccountKey::of(&session.account)) {
+                            for token in changes.stale.iter().filter(|token| !fetched_for.contains(token)) {
+                                mark_stale(&mut state, account.conversation(token));
+                            }
+                        }
                         let posted = posting(&state.inbox, &changes.alert, &list, &alerting, state.own_status);
                         if !changes.withdraw.is_empty() {
                             events.push(AccountEvent::Withdraw(changes.withdraw));
@@ -2141,6 +2189,7 @@ impl AccountDriver {
                 again
             };
             driver.tell(events);
+            driver.plan_refresh();
             for conversation in checks {
                 driver.check_ring(conversation);
             }
@@ -2275,6 +2324,7 @@ impl AccountDriver {
                     }
                 };
                 after = page.messages.iter().map(|message| message.id).max().unwrap_or(after).max(after);
+                driver.chat_arrived(&token, &page.messages);
                 if page.messages.iter().any(crate::ringing::about_the_call) && driver.ask_ring(&client, &token).await {
                     return;
                 }
@@ -2283,7 +2333,7 @@ impl AccountDriver {
     }
 
     /// Asks the server whether the call in `token` still rings, and stops it where it says not: whether it stopped.
-    /// The list follows at once, so the conversation's row no longer shows a call that ended. A stop the account did
+    /// The conversation is fetched alone, so its row no longer shows a call that ended. A stop the account did
     /// not cause in this call (a session an earlier run left in a call, [`crate::ringing::stopped_by_the_account`])
     /// leaves it ringing; the chat is read for it, [`CALLER_WAIT`] at most, and a failed read believes the stop.
     async fn ask_ring(&self, client: &Client, token: &str) -> bool {
@@ -2294,7 +2344,7 @@ impl AccountDriver {
         let change = self.state().rings.server_said(token, answer);
         let Some(change) = change else { return false };
         self.tell_ring(change);
-        self.refresh();
+        self.stale(token);
         true
     }
 
@@ -2729,8 +2779,9 @@ mod tests {
         .unwrap()
     }
 
+    /// Long enough for the requests a step started, the planner's quarter second (`store::refresh::GATHER`) among them.
     async fn settle() {
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        tokio::time::sleep(crate::store::refresh::GATHER + Duration::from_millis(300)).await;
     }
 
     #[tokio::test]
@@ -3183,6 +3234,138 @@ mod tests {
         }
         assert!(recorder.0.lock().unwrap().contains(&"Withdraw([1])".to_string()), "a conversation fetched alone settles it too");
         driver.sign_out();
+    }
+
+    const ROOMS: &str = "GET /ocs/v2.php/apps/spreed/api/v4/room";
+    const NOTIFICATIONS: &str = "GET /ocs/v2.php/apps/notifications/api/v2/notifications";
+
+    /// Talk's notification `id` about a message in `token`, as the server lists it.
+    fn listed_notification(id: i64, token: &str) -> serde_json::Value {
+        serde_json::json!({ "notification_id": id, "app": "spreed", "user": "ann", "datetime": "2026-12-26T09:00:00+00:00",
+            "object_type": "chat", "object_id": format!("{token}/{}", 10 + id), "shouldNotify": true })
+    }
+
+    /// The room `token` as the server gives it alone.
+    fn room_alone(token: &str) -> serde_json::Value {
+        serde_json::json!({ "id": 1, "token": token, "type": 2, "displayName": token, "participantType": 3, "lastActivity": 2,
+            "lastReadMessage": 10, "unreadMessages": 1 })
+    }
+
+    /// How many times `log` has `line`.
+    fn asked(log: &Mutex<Vec<String>>, line: &str) -> usize {
+        log.lock().unwrap().iter().filter(|asked| *asked == line).count()
+    }
+
+    #[tokio::test]
+    async fn a_new_notification_fetches_its_conversation_not_the_list() {
+        fn answer(line: &str) -> (u16, serde_json::Value) {
+            match line {
+                NOTIFICATIONS => (200, serde_json::json!([listed_notification(1, "t"), listed_notification(2, "t")])),
+                "GET /ocs/v2.php/apps/spreed/api/v4/room/t" => (200, room_alone("t")),
+                _ => (404, serde_json::json!({})),
+            }
+        }
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let server = scripted_server(log.clone(), answer).await;
+        let driver = signed_in(&server, Arc::new(Recorder(Mutex::new(Vec::new()))));
+        driver.state().inbox.apply(talk_api::notifications::NotificationsPage::Changed { notifications: vec![notification(1, "chat", "t/11", "chat")], etag: None }, None);
+        listed(&driver, vec![read_to("t", 10, 0, 10), read_to("u", 10, 0, 10)]);
+        settle().await;
+        // What Client Push's notification event fetches: the notifications alone (`updates`).
+        driver.fetch_notifications();
+        settle().await;
+        assert_eq!(asked(&log, &format!("{ROOMS}/t")), 1, "the conversation the new one is about, alone");
+        assert_eq!(asked(&log, ROOMS), 0, "not the list");
+        assert_eq!(driver.conversation("t").unwrap().unread_messages, 1, "its count as the server has it");
+        driver.fetch_notifications();
+        settle().await;
+        assert_eq!(asked(&log, &format!("{ROOMS}/t")), 1, "nothing new, nothing fetched");
+        driver.sign_out();
+    }
+
+    #[tokio::test]
+    async fn five_stale_conversations_fetch_one_list() {
+        fn answer(line: &str) -> (u16, serde_json::Value) {
+            match line {
+                NOTIFICATIONS => (200, serde_json::Value::Array(["a", "b", "c", "d", "e"].iter().enumerate().map(|(id, token)| listed_notification(id as i64 + 1, token)).collect())),
+                ROOMS => (200, serde_json::json!([room_alone("a"), room_alone("b"), room_alone("c"), room_alone("d"), room_alone("e")])),
+                _ => (404, serde_json::json!({})),
+            }
+        }
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let server = scripted_server(log.clone(), answer).await;
+        let driver = signed_in(&server, Arc::new(Recorder(Mutex::new(Vec::new()))));
+        driver.state().inbox.apply(talk_api::notifications::NotificationsPage::Changed { notifications: Vec::new(), etag: None }, None);
+        listed(&driver, ["a", "b", "c", "d", "e"].iter().map(|token| read_to(token, 10, 0, 10)).collect());
+        settle().await;
+        driver.fetch_notifications();
+        settle().await;
+        let rooms = log.lock().unwrap().iter().filter(|line| line.starts_with(&format!("{ROOMS}/"))).count();
+        assert_eq!((asked(&log, ROOMS), rooms), (1, 0), "one list, no conversation alone: {:?}", log.lock().unwrap());
+        assert!(["a", "b", "c", "d", "e"].iter().all(|token| driver.conversation(token).unwrap().unread_messages == 1));
+        driver.sign_out();
+    }
+
+    #[tokio::test]
+    async fn a_room_fetch_does_not_move_the_lists_cursor() {
+        fn answer(line: &str) -> (u16, serde_json::Value) {
+            match line {
+                "GET /ocs/v2.php/apps/spreed/api/v4/room/t" => (200, room_alone("t")),
+                _ => (404, serde_json::json!({})),
+            }
+        }
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let server = scripted_server(log.clone(), answer).await;
+        let driver = signed_in(&server, Arc::new(Recorder(Mutex::new(Vec::new()))));
+        let request = driver.state().list.request(crate::now_seconds()).unwrap();
+        driver.state().list.back();
+        let list = talk_api::conversations::ConversationList { conversations: vec![read_to("t", 10, 0, 10)], talk_hash: None, modified_before: Some(1_000) };
+        driver.list_answered(request, Ok(list));
+        driver.stale("t");
+        settle().await;
+        assert_eq!(asked(&log, &format!("{ROOMS}/t")), 1);
+        assert_eq!(driver.conversation("t").unwrap().unread_messages, 1, "the conversation replaced");
+        let next = driver.state().list.request(crate::now_seconds()).unwrap();
+        assert_eq!(next.since, Some(1_000), "the next list asks from where the last list left it");
+        driver.sign_out();
+    }
+
+    #[tokio::test]
+    async fn a_room_fetch_answered_404_removes_the_conversation() {
+        fn answer(_line: &str) -> (u16, serde_json::Value) {
+            (404, serde_json::json!({}))
+        }
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let server = scripted_server(log.clone(), answer).await;
+        let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
+        let driver = signed_in(&server, recorder.clone());
+        listed(&driver, vec![read_to("t", 10, 0, 10), read_to("u", 10, 0, 10)]);
+        driver.stale("t");
+        settle().await;
+        assert!(driver.conversation("t").is_none(), "deleted, or the account removed from it");
+        assert!(driver.conversation("u").is_some());
+        assert!(recorder.0.lock().unwrap().iter().any(|event| event.contains("removed: [\"t\"]")), "{:?}", recorder.0.lock().unwrap());
+        driver.sign_out();
+    }
+
+    #[tokio::test]
+    async fn a_room_fetch_answered_401_signs_out_and_removes_nothing() {
+        fn answer(line: &str) -> (u16, serde_json::Value) {
+            match line {
+                "GET /ocs/v2.php/apps/spreed/api/v4/room/t" => (401, serde_json::json!({})),
+                _ => (404, serde_json::json!({})),
+            }
+        }
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let server = scripted_server(log.clone(), answer).await;
+        let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
+        let driver = signed_in(&server, recorder.clone());
+        listed(&driver, vec![read_to("t", 10, 0, 10)]);
+        driver.stale("t");
+        settle().await;
+        let events = recorder.0.lock().unwrap().clone();
+        assert!(events.iter().any(|event| event == "SignedOutByServer"), "{events:?}");
+        assert!(!events.iter().any(|event| event.contains("removed: [\"t\"]")), "a 401 is not a conversation gone: {events:?}");
     }
 
     #[tokio::test]

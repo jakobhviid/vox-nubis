@@ -21,6 +21,10 @@
 //!   below when the list shrinks is older than what has been seen, and does not alert (ids only grow).
 //! - When the person reads a conversation, its notifications are dismissed on the server too
 //!   ([`Inbox::for_conversation`]), as history and waiting never mark them read (ARCHITECTURE.md, "Chat").
+//! - The diff names the conversations to fetch alone ([`InboxChanges::stale`], docs/store.md, 4.2): those a
+//!   notification was added about after the first list (its unread count, mention or call changed), and those one
+//!   went from (read, dismissed or joined on another device). Not one dismissed here, nor one a read marker already
+//!   settled ([`Inbox::settled_by_read`]): the snapshot that showed the marker had the conversation.
 
 use std::collections::{BTreeMap, HashSet};
 use talk_api::notifications::{Notification, NotificationKind, NotificationsPage};
@@ -37,6 +41,9 @@ pub struct Inbox {
     alerted: HashSet<String>,
     /// The newest id seen: only one above it is new to the server, not one come back from below a full list.
     newest: i64,
+    /// Withdrawn as a read marker settled them, still listed until the server drops them: their going names no
+    /// conversation.
+    settled: HashSet<i64>,
 }
 
 /// What a list changed.
@@ -52,6 +59,8 @@ pub struct InboxChanges {
     pub rings: Vec<CallNotice>,
     /// The conversations whose call notifications went from the server: their rings stop, answered elsewhere.
     pub calls_gone: Vec<String>,
+    /// The conversations to fetch alone, by token, in order: a notification about each was added or went.
+    pub stale: Vec<String>,
 }
 
 /// A new call notification ([`InboxChanges::rings`]): its id, its conversation, and when the server made it (seconds
@@ -88,6 +97,27 @@ impl Inbox {
         let newest = self.newest;
         self.newest = fresh.keys().next_back().copied().unwrap_or_default().max(newest);
         changes.withdraw = self.known.keys().filter(|id| !fresh.contains_key(id) && !off_page(**id)).copied().collect();
+        let mut stale = |token: String| {
+            if !changes.stale.contains(&token) {
+                changes.stale.push(token);
+            }
+        };
+        for id in &changes.withdraw {
+            if !self.settled.contains(id) {
+                if let Some(target) = self.known.get(id).and_then(Notification::talk_target) {
+                    stale(target.token);
+                }
+            }
+        }
+        if !first {
+            for (id, notification) in &fresh {
+                if !self.known.contains_key(id) {
+                    if let Some(target) = notification.talk_target() {
+                        stale(target.token);
+                    }
+                }
+            }
+        }
         for id in &changes.withdraw {
             let Some(notification) = self.known.get(id).filter(|notification| notification.kind() == NotificationKind::Call) else { continue };
             let Some(target) = notification.talk_target() else { continue };
@@ -116,6 +146,8 @@ impl Inbox {
         let kept: Vec<(i64, Notification)> = std::mem::take(&mut self.known).into_iter().filter(|(id, _)| off_page(*id)).collect();
         fresh.extend(kept);
         self.known = fresh;
+        let known = &self.known;
+        self.settled.retain(|id| known.contains_key(id));
         changes
     }
 
@@ -155,11 +187,12 @@ impl Inbox {
     /// reaction's, which the list keeps (Talk processes it, with a Client Push event, when the conversation is opened
     /// or read to its newest message), nor a call's or an invitation's. Where there are
     /// any, the list is fetched again at once, so they leave the desktop within seconds.
-    pub fn settled_by_read(&self, read_further: &[(String, i64)]) -> Vec<i64> {
+    pub fn settled_by_read(&mut self, read_further: &[(String, i64)]) -> Vec<i64> {
         if read_further.is_empty() {
             return Vec::new();
         }
-        self.known
+        let settled: Vec<i64> = self
+            .known
             .values()
             .filter(|notification| matches!(notification.kind(), NotificationKind::Message | NotificationKind::Mention))
             .filter(|notification| {
@@ -168,7 +201,9 @@ impl Inbox {
                 })
             })
             .map(|notification| notification.notification_id)
-            .collect()
+            .collect();
+        self.settled.extend(settled.iter().copied());
+        settled
     }
 
     /// Forgets one dismissed here, so the next list does not withdraw it again.
@@ -219,6 +254,25 @@ mod tests {
         let second = inbox.apply(page(vec![notification(1, "chat", "a/10", true), notification(2, "chat", "a/11", true)]), None);
         assert_eq!(second.alert, vec![2]);
         assert!(inbox.apply(NotificationsPage::Unchanged, None) == InboxChanges::default());
+    }
+
+    #[test]
+    fn the_diff_names_the_conversations_to_fetch() {
+        let mut inbox = Inbox::default();
+        let first = inbox.apply(page(vec![notification(1, "chat", "a/10", true), notification(2, "chat", "b/20", true)]), None);
+        assert!(first.stale.is_empty(), "the first list: the list fetched at start has them");
+        let mut other = notification(9, "chat", "x/1", true);
+        other.app = "files".into();
+        let added = inbox.apply(page(vec![notification(1, "chat", "a/10", true), notification(2, "chat", "b/20", true), notification(3, "chat", "c/30", true), notification(4, "mention", "c/31", false), other.clone()]), None);
+        assert_eq!(added.stale, ["c"], "added about c, once; another app's names no conversation");
+        let gone = inbox.apply(page(vec![notification(2, "chat", "b/20", true), notification(3, "chat", "c/30", true), notification(4, "mention", "c/31", false), other.clone()]), None);
+        assert_eq!(gone.stale, ["a"], "read or dismissed elsewhere");
+        inbox.dismissed(2);
+        let settled = inbox.settled_by_read(&[("c".into(), 30)]);
+        assert_eq!(settled, [3]);
+        let quiet = inbox.apply(page(vec![notification(4, "mention", "c/31", false), other]), None);
+        assert_eq!(quiet.withdraw, [3]);
+        assert!(quiet.stale.is_empty(), "dismissed here, or settled by a marker a snapshot already had: {quiet:?}");
     }
 
     #[test]
