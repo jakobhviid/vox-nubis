@@ -267,6 +267,11 @@ Rules:
   (2 unless its brief says more), and asks the coordinator for more. `pool.sh status` says who holds what and why.
   **Why:** work needs different machines at different times (two GNOME machines for two people, Ubuntu for a
   packaging question), and machines tied to an agent sit idle or are built again.
+- **The Mac: building needs no lease, the test VM does.** The build Mac has room for several builds at once, so the
+  bridge, an unsigned `xcodebuild` and `mac/check.py` run in the slot's own Mac checkout whenever they are wanted.
+  The test VM has one screen and one session: lease it (`pool.sh lease mac`) for the time it is used, together with
+  the signed Dev build that goes onto it (that build installs `/Applications/Vox Nubis Dev.app` on the build Mac,
+  one path for everyone), and return it as soon as the rows on it are done. Do the Linux rows while waiting for it.
 - **Prefix instance names with `ind-`,** and work in the `lab` project. Verso's lab shares the host and the prefix:
   Vox Nubis's instances carry `vox` in their names (`ind-vox-gnome-1`, `ind-vox-nc-1`), and leave Verso's alone.
   Agents that run at the same time use a name suffix of their own.
