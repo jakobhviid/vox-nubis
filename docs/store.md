@@ -1380,6 +1380,11 @@ user, as the analysis did.
     list, up to five minutes); five conversations mentioned at once showed their @ within 2 s from one list and no
     conversation alone, and read elsewhere lost them the same way. Each held for the 40 s looked at, the list's timer
     at its 30 s throughout.
+  - *Lab, the Mac (the macOS test VM, the same users, Client Push):* the same rows passed: a mention's row came to
+    the top unread within 1.5 s, the conversation fetched alone in the second the notifications came, and a read
+    elsewhere took it away as fast; a conversation deleted elsewhere left within 1.5 s while another stayed open;
+    five mentions at once came from one list and no conversation alone, and so did their reads elsewhere. Each held
+    for the 40 s looked at.
   - *D8 stays (a)* (section 12): no account-level signaling session, so a rename elsewhere still waits for its
     system message in an open conversation, the 30 s list, or the 5 min full list where it posts none.
 
