@@ -8,6 +8,12 @@
 //! one changes show at once as pending ([`Action::pending`]), and its request carries the ticket the intent gives
 //! ([`Intent::ticket`]). The rest of the design's table comes with the stages that move each write into the store.
 //!
+//! **Offline** (D5): an intent whose fields show at once ([`Action::waits_offline`]) and whose request found the
+//! server out of reach goes back to wait ([`Queue::wait_for_server`]), its fields still shown, and goes again once
+//! the server answers; one that waited [`OFFLINE_LIMIT`] is dropped ([`Queue::expired`]) and says why. Kept in
+//! memory for the run, never on disk: an archive replayed hours later would fight what was done elsewhere meanwhile.
+//! What waits for the answer (leaving, Mark as Unread, a new one-to-one) fails at once, as before.
+//!
 //! MCP's Act (`mcp::act`) adds an agent's writes: a message, a reaction, the account's status and status message. A
 //! message or a status message from an agent waits in [`IntentState::AwaitingConfirmation`] until the person confirms
 //! it in the app ([`Queue::confirm`]), and blocks its lane meanwhile; nothing else releases it.
@@ -15,8 +21,12 @@
 use super::clock::Clock;
 use super::keys::{AccountKey, ConversationKey};
 use crate::failure::Kind;
+use std::time::{Duration, Instant};
 use talk_api::conversations::{Conversation, NotificationLevel};
 use talk_api::{ConsequenceRule, IntentTicket, ProtocolWrite, Why};
+
+/// How long an intent waits for an unreachable server before it is dropped with its words (D5).
+pub const OFFLINE_LIMIT: Duration = Duration::from_secs(10 * 60);
 
 /// An intent's number, unique among the account's intents in an app run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -283,6 +293,12 @@ impl Action {
         }
     }
 
+    /// Whether it waits for an unreachable server rather than failing at once (D5): what shows before the answer
+    /// ([`Action::pending`], the person's own fields, D6). What waits for the answer fails at once.
+    pub fn waits_offline(&self) -> bool {
+        !self.pending().is_empty()
+    }
+
     /// Nothing queued after this one merges with what was queued before it: moving the marker by hand.
     pub fn is_barrier(&self) -> bool {
         matches!(self, Action::MoveReadMarker { .. } | Action::MarkUnreadFrom { .. })
@@ -379,6 +395,9 @@ pub struct Queued<W> {
     pub intent: Intent,
     pub state: IntentState,
     pub waiter: Option<W>,
+    /// Since when it waits for the server to be reached again (D5): sent once and not answered, the server out of
+    /// reach. None while it never failed so.
+    pub offline_since: Option<Instant>,
 }
 
 impl<W> Default for Queue<W> {
@@ -415,7 +434,7 @@ impl<W> Queue<W> {
             }
         }
         let state = if intent.awaits_confirmation() { IntentState::AwaitingConfirmation } else { IntentState::Waiting };
-        self.entries.push(Queued { intent: intent.clone(), state, waiter });
+        self.entries.push(Queued { intent: intent.clone(), state, waiter, offline_since: None });
         (intent, replaced)
     }
 
@@ -466,6 +485,50 @@ impl<W> Queue<W> {
     /// Every intent queued, oldest first.
     pub fn entries(&self) -> &[Queued<W>] {
         &self.entries
+    }
+
+    /// The intent on its way found the server out of reach at `now`: it waits again, first in its lane, to go once
+    /// the server answers (D5). Since when it waits stays from its first such failure. Whether it was on its way.
+    pub fn wait_for_server(&mut self, intent: IntentId, now: Instant) -> bool {
+        let Some(queued) = self.entries.iter_mut().find(|queued| queued.intent.id == intent && matches!(queued.state, IntentState::InFlight { .. })) else {
+            return false;
+        };
+        queued.state = IntentState::Waiting;
+        queued.offline_since.get_or_insert(now);
+        true
+    }
+
+    /// Whether the next intent of `lane` waits for the server to be reached again: it went once and found it out of
+    /// reach.
+    pub fn waits_for_server(&self, lane: &Lane) -> bool {
+        self.entries.iter().find(|queued| queued.intent.action.lane() == *lane).is_some_and(|queued| queued.state == IntentState::Waiting && queued.offline_since.is_some())
+    }
+
+    /// The lanes with an intent waiting, each once, in the order of their oldest.
+    pub fn lanes_waiting(&self) -> Vec<Lane> {
+        let mut lanes = Vec::new();
+        for queued in &self.entries {
+            let lane = queued.intent.action.lane();
+            if queued.state == IntentState::Waiting && !lanes.contains(&lane) {
+                lanes.push(lane);
+            }
+        }
+        lanes
+    }
+
+    /// The intents that waited for the server [`OFFLINE_LIMIT`] or longer at `now`: out of the queue, unsent, with
+    /// what waits for each.
+    pub fn expired(&mut self, now: Instant) -> Vec<Queued<W>> {
+        let (expired, kept) = std::mem::take(&mut self.entries).into_iter().partition(|queued| {
+            queued.state == IntentState::Waiting && queued.offline_since.is_some_and(|since| now.saturating_duration_since(since) >= OFFLINE_LIMIT)
+        });
+        self.entries = kept;
+        expired
+    }
+
+    /// When the next intent waiting for the server reaches [`OFFLINE_LIMIT`]; none while none waits so.
+    pub fn next_expiry(&self) -> Option<Instant> {
+        self.entries.iter().filter(|queued| queued.state == IntentState::Waiting).filter_map(|queued| queued.offline_since).min().map(|since| since + OFFLINE_LIMIT)
     }
 }
 
@@ -616,6 +679,39 @@ mod tests {
         queue.push(Intent { id, origin: agent(false), action: reaction }, None);
         assert_eq!(queue.next(&Lane::Messages(key("c"))).map(|intent| intent.id), Some(id));
         assert!(!Intent { id, origin: Origin::Person(Gesture::Key), action: send }.awaits_confirmation());
+    }
+
+    #[test]
+    fn an_intent_out_of_reach_waits_first_in_its_lane_until_the_limit() {
+        let mut queue: Queue<()> = Queue::default();
+        let start = Instant::now();
+        let push = |queue: &mut Queue<()>, action| {
+            let id = queue.next_id();
+            queue.push(Intent { id, origin: Origin::Person(Gesture::Menu), action }, None).0
+        };
+        let archive = push(&mut queue, Action::SetArchived { conversation: key("a"), archived: true });
+        let lane = Lane::State(key("a"));
+        assert!(archive.action.waits_offline(), "it shows at once, so it can wait");
+        assert!(!Action::Leave { conversation: key("a") }.waits_offline() && !Action::MarkUnread { conversation: key("a") }.waits_offline(), "what waits for the answer fails at once");
+        assert!(!queue.wait_for_server(archive.id, start), "only one on its way waits again");
+        queue.sent(archive.id, Clock::START);
+        assert!(queue.wait_for_server(archive.id, start));
+        assert!(queue.waits_for_server(&lane));
+        assert_eq!(queue.next(&lane).map(|intent| intent.id), Some(archive.id), "first in its lane, to go again");
+        // A favourite behind it on the same conversation waits its turn; another conversation's goes.
+        push(&mut queue, Action::SetFavorite { conversation: key("a"), favorite: true });
+        let other = push(&mut queue, Action::SetFavorite { conversation: key("b"), favorite: true });
+        assert_eq!(queue.lanes_waiting(), [lane.clone(), Lane::State(key("b"))]);
+        assert!(!queue.waits_for_server(&Lane::State(key("b"))), "not tried yet");
+        // Tried again and out of reach again, it keeps the time of its first failure.
+        queue.sent(archive.id, Clock::from_ticks(2));
+        queue.wait_for_server(archive.id, start + Duration::from_secs(60));
+        assert_eq!(queue.next_expiry(), Some(start + OFFLINE_LIMIT));
+        assert!(queue.expired(start + OFFLINE_LIMIT - Duration::from_secs(1)).is_empty());
+        let expired = queue.expired(start + OFFLINE_LIMIT);
+        assert_eq!(expired.iter().map(|queued| queued.intent.id).collect::<Vec<_>>(), [archive.id], "only what waited for the server");
+        assert_eq!(queue.next(&Lane::State(key("b"))).map(|intent| intent.id), Some(other.id));
+        assert_eq!(queue.next_expiry(), None);
     }
 
     #[test]

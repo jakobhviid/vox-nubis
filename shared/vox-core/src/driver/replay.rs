@@ -22,6 +22,8 @@ struct World {
     next_id: i64,
     /// The server refuses every change (403), as it does what the account may no longer do.
     refuses: bool,
+    /// The server cannot be reached: each request is heard and the connection closed with no answer.
+    unreachable: bool,
 }
 
 impl World {
@@ -343,6 +345,9 @@ async fn serve(world: Arc<Mutex<World>>, requests: Arc<Mutex<Vec<String>>>) -> S
                 let line = head.lines().next().unwrap_or_default().split(' ').take(2).collect::<Vec<_>>().join(" ");
                 let line = line.split('?').next().unwrap_or_default().to_string();
                 requests.lock().unwrap().push(line.clone());
+                if world.lock().unwrap().unreachable {
+                    return;
+                }
                 let (status, data) = world.lock().unwrap().answer(&line);
                 let body = serde_json::json!({ "ocs": { "meta": { "status": "ok", "statuscode": status }, "data": data } }).to_string();
                 let answer = format!("HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
@@ -606,5 +611,71 @@ async fn a_message_of_ones_own_in_an_archived_conversation_fetches_nothing() {
     assert_eq!(replay.asked(&format!("{LIST}/a")), 0);
     assert!(replay.driver.conversation("a").unwrap().is_archived);
     replay.check("one's own message");
+    replay.driver.sign_out();
+}
+
+// Offline (D5): what shows at once waits for the server; what waits for the answer fails at once.
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_archive_offline_shows_at_once_and_goes_when_the_server_answers() {
+    let replay = Replay::new(&["a"]).await;
+    replay.run(&Step::List).await;
+    replay.world.lock().unwrap().unreachable = true;
+    let archive = Action::SetArchived { conversation: replay.key("a"), archived: true };
+    let driver = replay.driver.clone();
+    let outcome = tokio::spawn(async move { driver.act_and_wait(Origin::Person(crate::store::Gesture::Menu), archive).await });
+    replay.quiet().await;
+    assert_eq!(replay.writes(), ["POST /ocs/v2.php/apps/spreed/api/v4/room/a/archive"], "tried once");
+    assert!(replay.driver.conversation("a").unwrap().is_archived, "shown at once, and kept while the server is out of reach");
+    assert!(!outcome.is_finished(), "the caller hears nothing yet: it waits for the server");
+    // A list that cannot be fetched changes nothing; neither does the next intent on the same row, which waits behind.
+    replay.run(&Step::List).await;
+    assert!(replay.driver.conversation("a").unwrap().is_archived);
+    // The server answers again: the first list's answer sends what waited, once.
+    replay.world.lock().unwrap().unreachable = false;
+    replay.run(&Step::List).await;
+    let acted = tokio::time::timeout(Duration::from_secs(5), outcome).await.expect("answered").expect("ran");
+    assert!(acted.is_ok(), "{acted:?}");
+    assert_eq!(replay.writes(), ["POST /ocs/v2.php/apps/spreed/api/v4/room/a/archive"; 2], "sent again once the server answered");
+    assert_eq!(replay.world.lock().unwrap().conversations["a"]["isArchived"], true);
+    assert!(replay.driver.conversation("a").unwrap().is_archived);
+    replay.driver.sign_out();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_intent_waiting_for_the_server_past_the_limit_is_dropped_with_its_words() {
+    let replay = Replay::new(&["a"]).await;
+    replay.run(&Step::List).await;
+    replay.world.lock().unwrap().unreachable = true;
+    let favourite = Action::SetFavorite { conversation: replay.key("a"), favorite: true };
+    let driver = replay.driver.clone();
+    let outcome = tokio::spawn(async move { driver.act_and_wait(Origin::Person(crate::store::Gesture::Click), favourite).await });
+    replay.quiet().await;
+    assert!(replay.driver.conversation("a").unwrap().is_favorite);
+    replay.driver.expire_offline_at(Instant::now() + crate::store::intents::OFFLINE_LIMIT - Duration::from_secs(5));
+    assert!(replay.driver.conversation("a").unwrap().is_favorite, "not yet");
+    replay.driver.expire_offline_at(Instant::now() + crate::store::intents::OFFLINE_LIMIT);
+    let failed = tokio::time::timeout(Duration::from_secs(5), outcome).await.expect("answered").expect("ran").unwrap_err();
+    assert!(!replay.driver.conversation("a").unwrap().is_favorite, "the server's value shows again");
+    assert_eq!(crate::failure::Kind::of(&failed), crate::failure::Kind::Unreachable, "why it failed, for the caller's words");
+    // The server back, nothing more goes.
+    replay.world.lock().unwrap().unreachable = false;
+    replay.run(&Step::List).await;
+    assert_eq!(replay.writes(), ["POST /ocs/v2.php/apps/spreed/api/v4/room/a/favorite"], "dropped unsent");
+    replay.driver.sign_out();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn what_waits_for_the_answer_fails_at_once_offline() {
+    let replay = Replay::new(&["a"]).await;
+    replay.run(&Step::List).await;
+    replay.world.lock().unwrap().unreachable = true;
+    let leave = Action::Leave { conversation: replay.key("a") };
+    let failed = tokio::time::timeout(Duration::from_secs(10), replay.driver.act_and_wait(Origin::Person(crate::store::Gesture::Menu), leave)).await.expect("at once").unwrap_err();
+    assert_eq!(crate::failure::Kind::of(&failed), crate::failure::Kind::Unreachable);
+    assert!(replay.driver.conversation("a").is_some(), "still listed");
+    replay.world.lock().unwrap().unreachable = false;
+    replay.run(&Step::List).await;
+    assert_eq!(replay.writes(), ["DELETE /ocs/v2.php/apps/spreed/api/v4/room/a/participants/self"], "not sent again");
     replay.driver.sign_out();
 }

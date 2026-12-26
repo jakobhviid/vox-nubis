@@ -75,9 +75,6 @@ s list poll stays with Client Push too.
     item. The conversation's own settings (read-only, the lobby, the name) and the participants' changes are not
     intents yet: they go in as the server answers them (`AccountDriver::answer`), held against older lists; the
     design names only attendee-level changes for stage 1.
-  - *Offline, an intent fails at once* (D5 says pending, in memory, up to 10 minutes): stage 1 keeps 2.0's behaviour,
-    the words and the row back, as its lab row checks; the pending offline queue comes with the outbox in stage 4a,
-    where sending joins the intents.
   - *An intent's outcome goes to its caller* (`act_and_wait`), not yet into the feed (`docs/store.md`, 7.1, intents
     and outcomes): each app words a refusal as before. The feed's outcome list comes when the Mac's other models move
     onto the feed (stage 4a).
@@ -110,7 +107,7 @@ s list poll stays with Client Push too.
   - *No list cursor is kept:* the first list after a start is a full one. Keeping the cursor would make it
     incremental, at the risk of trusting a stale one.
   - *Tables made for later stages,* written by nothing yet: `threads` (stage 3 left the threads' list out, below),
-    `agent_log` (MCP's log, kept in memory meanwhile). Stage 3 writes `thread_seen`. The intents' queue holds the outbox; D5's pending intents join it in 4a.
+    `agent_log` (MCP's log, kept in memory meanwhile). Stage 3 writes `thread_seen`. The intents' queue holds the outbox.
   - *Drafts are written on the caller's thread,* as their files were (a small transaction); batching them with the
     list is open if it shows in a profile.
   - *A conversation picked before the first connection* does not show its cached messages: Linux opens nothing until
@@ -128,9 +125,8 @@ s list poll stays with Client Push too.
     table stays unwritten. A reply in a thread is a send (stage 4a); renaming a thread and its level are direct
     writes with the person's ticket, not intents, so they show after the answer. Moving them into the store, with
     the list cached for an offline start, is open.
-  - *Offline, a marker seen is not pending* (D5): it goes again once the next list is answered (seen in the lab on
-    both apps, within 10 s of the server coming back), and until then the row keeps the server's count; Mark Unread
-    from Here offline fails at once, the line put back and the error said, as other intents do until 4a.
+  - *Mark Unread from Here offline fails at once,* the line put back and the error said, as it waits for the
+    server's answer (D6).
   - *A Threads count needs the timeline:* the store counts the replies of a conversation whose timeline it has held
     this run, or kept on disk; one never opened since a reply came counts none (Talk keeps no mark per thread, and
     fetching every conversation's threads would cost a request each). The Mac's Threads popover marks its rows from

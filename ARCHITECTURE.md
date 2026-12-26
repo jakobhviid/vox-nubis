@@ -347,9 +347,15 @@ of the core's rules; the account's driver runs it.
   Read but never across moving the marker, a barrier. Leave, Delete, a new one-to-one and Mark Unread wait for the
   server's answer to show (D6). The answer ends the pending fields, the server's word as of then; a refusal drops
   them, so the server's value shows again, fetches that conversation alone, never the list (F5), and gives its error
-  to the caller, which says it in the core's words (`failure::say`) as before. A 401 signs out. Offline an intent
-  fails at once, as before stage 1; keeping it pending until the network is back (D5) waits for the outbox in stage
-  4a. Unarchiving after the person wrote is an intent too, of `Origin::Consequence` (its `of` none until the send is
+  to the caller, which says it in the core's words (`failure::say`) as before. A 401 signs out. **Offline** (D5), an
+  intent whose fields show at once and whose request found the server out of reach (`failure::Kind::Unreachable` or
+  `Timeout`) goes back to wait first in its lane (`Queue::wait_for_server`), its fields still shown and held against
+  lists; its lane holds, other lanes are tried, and every lane that waits goes again once a list is answered
+  (`AccountDriver::resume_intents`). One still waiting `intents::OFFLINE_LIMIT` (10 minutes) after its first such
+  failure is dropped unsent (`Queue::expired`), its fields put back and its caller given the error that held it, so
+  the app says why as for a refusal. Kept in memory for the run, never on disk: an archive replayed hours later
+  would fight what was done elsewhere meanwhile. What waits for the answer (Leave, Delete, a new one-to-one, Mark
+  Unread, Mark Unread from Here) fails at once. Unarchiving after the person wrote is an intent too, of `Origin::Consequence` (its `of` none until the send is
   an intent itself).
 - **Worked out, never patched** (`AccountList::worked_out`): a row shows the last server snapshot of its
   conversation, the open timeline's newest message over it, the pending fields, and the read state's count (a read
@@ -365,7 +371,7 @@ of the core's rules; the account's driver runs it.
   count, the threads with new replies, the Threads count. The store needs the open timeline's facts for it
   (`read::Held`, taken in `timeline_held`, with the newest message the server gave, `Snapshot::read_to`, so nothing
   is sent from the cache). The marker for what was seen goes as a `MarkRead` intent of `Gesture::Seen`; one refused
-  or sent offline goes again with the next list. A reply the marker passed unseen is kept on disk while it is unseen
+  goes again with the next list, one sent offline waits for the server as any intent shown at once (above). A reply the marker passed unseen is kept on disk while it is unseen
   (`thread_seen`), and the row counts it beside the server's count. A marker rising in any snapshot (a list, a
   conversation fetched alone, an answer) withdraws the notifications about messages at or before it, never a
   reaction's or a call's (Fix 4), and fetches them again; a rise this device did not tell, while the conversation

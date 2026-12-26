@@ -279,8 +279,11 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   with the list's next refresh.
   Read, favourite, the level and archive show in the row at once; leave and Mark as Unread (whose count is the
   server's) once the server answered. A refusal puts the row back as the server has it, with a toast saying why
-  (the Mac: the line at the sidebar's top), and that conversation is fetched again on its own; offline, it fails at
-  once the same way. Two changes before the first reached the server send only the last. A later list does not undo
+  (the Mac: the line at the sidebar's top), and that conversation is fetched again on its own. Offline (the server
+  out of reach), read, favourite, the level and archive stay shown and go once the server answers again, in the
+  order made; one still waiting after 10 minutes is dropped, the row put back with the toast or line saying why
+  ("the server cannot be reached"); leave and Mark as Unread fail at once. Nothing waiting is kept across a
+  restart. Two changes before the first reached the server send only the last. A later list does not undo
   a change, nor does a list asked for before it put back anything else of the row (its unread count, its last
   message). The open conversation's row follows its timeline: its last message
   is the newest the timeline has (a pin's or an unpin's notice too, which Talk keeps out of the list's), not the

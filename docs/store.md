@@ -1126,6 +1126,19 @@ user, as the analysis did.
   main window and the call's chat); pins hidden elsewhere; the Dock badge and Linux's top bar count with the
   setting.
 - **Risk:** medium, wide. **Back out:** revert.
+- **As built** (what the design left open, decided as its reasoning points):
+  - *Offline (D5), built on the intents' queue, not the outbox:* an intent whose fields show at once
+    (`Action::waits_offline`, D6's attendee fields and Mark Read) whose request found the server out of reach goes
+    back to wait first in its lane (`Queue::wait_for_server`), with the error that held it, its pending fields still
+    held against lists (their state stays on its way, which no fetch yields to). Every intent is tried once, so each
+    has its own error to give; a lane whose first intent waits for the server sends nothing more until a list is
+    answered (`AccountDriver::resume_intents`), when every lane waiting goes in order. After `OFFLINE_LIMIT` from its
+    first such failure it is dropped unsent (`Queue::expired`), its fields put back, and its caller hears the error,
+    which the apps word as before ("the server cannot be reached"). A timer per intent, as such failures are few.
+    Answer-first intents fail at once. Not built: the waiting look on the row (the design's "waiting look the pending
+    message has"): the row shows the change as if made; and the person's edits, deletions and reactions, which are
+    the conversation's commands and not intents yet. A start without the server has no session, so an intent then
+    fails at once as signed out.
 
 ### Stage 4b: rings, notifications and the call manager
 

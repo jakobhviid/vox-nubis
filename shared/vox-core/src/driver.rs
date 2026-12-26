@@ -22,7 +22,7 @@ use crate::account::{Account, CredentialStore};
 use crate::store::account_list::AccountList;
 use crate::store::read::{Held, Kept, Reading};
 use crate::store::Gesture;
-use crate::store::intents::{Lane, Queue};
+use crate::store::intents::{Lane, Queue, Queued};
 use crate::store::refresh::Refresh;
 use crate::store::{AccountKey, Action, Clock, ConversationKey, Intent, IntentId, Origin};
 use crate::calls::{CallControls, Generation, LeaveFailure};
@@ -234,6 +234,10 @@ struct State {
     scheduled_here: crate::send_later::ScheduledHere,
     /// The intents queued and on their way, with what waits for each one's outcome.
     intents: Queue<Waiter>,
+    /// An intent found the server out of reach: those that went so wait until the server answers again (D5).
+    offline: bool,
+    /// Why each intent waiting for the server last failed, said if it waits too long (`store::intents::OFFLINE_LIMIT`).
+    offline_errors: HashMap<IntentId, talk_api::Error>,
     /// The conversations to fetch alone (`store::refresh`).
     refresh: Refresh,
     /// The list's feeds, woken as the list changes.
@@ -352,6 +356,8 @@ impl AccountDriver {
             capabilities_asked: 0,
             scheduled_here: Default::default(),
             intents: Queue::default(),
+            offline: false,
+            offline_errors: HashMap::new(),
             refresh: Refresh::default(),
             watchers: Vec::new(),
             kept: HashMap::new(),
@@ -630,6 +636,8 @@ impl AccountDriver {
                     state.unarchive_looked = false;
                     state.list.signed_in();
                     state.intents = Queue::default();
+                    state.offline = false;
+                    state.offline_errors.clear();
                     state.refresh.clear();
                     state.fetching_notifications = false;
                     state.notifications_again = false;
@@ -763,6 +771,8 @@ impl AccountDriver {
             state.inbox = Inbox::default();
             state.scheduled_here.clear();
             state.intents = Queue::default();
+            state.offline = false;
+            state.offline_errors.clear();
             state.refresh.clear();
             state.kept.clear();
             state.session.take()
@@ -797,6 +807,8 @@ impl AccountDriver {
             state.inbox = Inbox::default();
             state.scheduled_here.clear();
             state.intents = Queue::default();
+            state.offline = false;
+            state.offline_errors.clear();
             state.refresh.clear();
             state.kept.clear();
             state.connection.answered().then(|| state.connection.banner())
@@ -938,8 +950,9 @@ impl AccountDriver {
                 views.read_changed(token);
             }
         }
-        // What was seen and not told (the connection was gone) goes now.
+        // What was seen and not told (the connection was gone) goes now, and the intents that waited for the server.
         self.read_seen_everywhere();
+        self.resume_intents();
         for (generation, token, client) in retries {
             let driver = self.clone();
             self.spawn(async move {
@@ -1412,6 +1425,10 @@ impl AccountDriver {
                     if !driver.current(signin) {
                         return;
                     }
+                    // What found the server out of reach waits for it to answer again ([`AccountDriver::resume_intents`]).
+                    if state.offline && state.intents.waits_for_server(&lane) {
+                        return;
+                    }
                     let Some(intent) = state.intents.next(&lane) else { return };
                     let Some(client) = state.session.as_ref().map(|session| session.client.clone()) else { return };
                     let sent = state.list.tick();
@@ -1458,6 +1475,12 @@ impl AccountDriver {
             self.state().intents.finish(intent.id);
             return self.signed_out_by_server();
         }
+        let result = match result {
+            Err(error) if intent.action.waits_offline() && matches!(crate::failure::Kind::of(&error), crate::failure::Kind::Unreachable | crate::failure::Kind::Timeout) => {
+                return self.wait_for_server(&intent, error);
+            }
+            other => other,
+        };
         let mut removed = Vec::new();
         let mut read_changed = None;
         let (waiter, reply, rises) = {
@@ -1538,6 +1561,79 @@ impl AccountDriver {
         }
         self.tell(vec![AccountEvent::ListUpdated { removed, call_over: None }]);
         self.plan_refresh();
+    }
+
+    /// The intent's request found the server out of reach: it waits, its fields still shown, until the server
+    /// answers again ([`AccountDriver::resume_intents`]), and is dropped with `error`'s words if that takes longer
+    /// than `OFFLINE_LIMIT` (D5).
+    fn wait_for_server(&self, intent: &Intent, error: talk_api::Error) {
+        let first = {
+            let mut state = self.state();
+            let first = state.intents.get(intent.id).is_some_and(|queued| queued.offline_since.is_none());
+            if !state.intents.wait_for_server(intent.id, Instant::now()) {
+                return;
+            }
+            state.offline = true;
+            state.offline_errors.insert(intent.id, error);
+            first
+        };
+        log::info!("{} waits for the server", intent.action.what());
+        if first {
+            let (driver, signin) = (self.clone(), self.signin());
+            self.spawn(async move {
+                tokio::time::sleep(crate::store::intents::OFFLINE_LIMIT).await;
+                if driver.current(signin) {
+                    driver.expire_offline_at(Instant::now());
+                }
+            });
+        }
+    }
+
+    /// The server answers again: the intents that waited for it go, in their lanes' order.
+    fn resume_intents(&self) {
+        let lanes = {
+            let mut state = self.state();
+            if !std::mem::take(&mut state.offline) {
+                return;
+            }
+            state.intents.lanes_waiting()
+        };
+        for lane in lanes {
+            self.run_lane(lane);
+        }
+    }
+
+    /// The intents that waited for the server too long go unsent: their fields show the server's values again, and
+    /// what waits for each hears why it failed.
+    fn expire_offline_at(&self, now: Instant) {
+        let ended: Vec<(Queued<Waiter>, Option<talk_api::Error>)> = {
+            let mut state = self.state();
+            let state = &mut *state;
+            let expired = state.intents.expired(now);
+            expired
+                .into_iter()
+                .map(|queued| {
+                    state.list.intent_failed(&queued.intent);
+                    if let Action::MarkRead { conversation, .. } = &queued.intent.action {
+                        let token = conversation.token.clone();
+                        state.list.read_state(&token, |reads| reads.failed(&token));
+                    }
+                    let error = state.offline_errors.remove(&queued.intent.id);
+                    (queued, error)
+                })
+                .collect()
+        };
+        if ended.is_empty() {
+            return;
+        }
+        for (queued, error) in ended {
+            log::info!("{} waited too long for the server", queued.intent.action.what());
+            if let Some(waiter) = queued.waiter {
+                let what = queued.intent.action.what();
+                let _ = waiter.send(Err(error.unwrap_or(talk_api::Error::SignedOut { what })));
+            }
+        }
+        self.list_touched();
     }
 
     // Targeted refresh (`store::refresh`).
