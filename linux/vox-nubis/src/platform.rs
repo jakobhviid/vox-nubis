@@ -47,7 +47,10 @@ impl AccountPlatform for Platform {
 /// The account's driver on the app's runtime, and its events to take on the main loop.
 pub fn driver(store: Store) -> (AccountDriver, async_channel::Receiver<AccountEvent>) {
     let (events, receiver) = async_channel::unbounded();
+    let files = store.files().clone();
     let platform = Arc::new(Platform { events, store });
     let driver = AccountDriver::new(tasks::runtime().handle().clone(), platform, Arc::new(vox_linux::keyring::Keyring), &crate::window::user_agent());
+    // The cached list and the messages scheduled here, kept with the account's files (docs/store.md, 6).
+    driver.keep_with(files);
     (driver, receiver)
 }

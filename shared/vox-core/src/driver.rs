@@ -165,6 +165,10 @@ pub const LEAVE_ON_QUIT: IntentTicket = IntentTicket::protocol(ProtocolWrite::Le
 /// deadline, which each of them has.
 pub const READY_WAIT: Duration = talk_api::REQUEST_TIMEOUT;
 
+/// How often the cached list is written at most while it changes (docs/store.md, 6.3): once a second, so a burst of
+/// lists, fetches and answers is one write (PRINCIPLES.md, 14).
+pub const KEEP_LIST_EVERY: Duration = Duration::from_secs(1);
+
 /// How long a new call's check waits at most for each answer ([`AccountDriver::check_ring`]: the chat, for who started
 /// it, and the server), or a ring for the chat to say who stopped it ([`AccountDriver::stop_is_the_accounts`]), and how
 /// many of the chat's newest messages are read for it.
@@ -241,6 +245,10 @@ struct State {
     refresh: Refresh,
     /// The list's feeds, woken as the list changes.
     watchers: Vec<std::sync::Weak<dyn Fn() + Send + Sync>>,
+    /// The conversations as the cached list last kept them ([`AccountDriver::keep_with`]), so only what changed is
+    /// written; and whether a write is due.
+    kept: HashMap<String, Conversation>,
+    keeping: bool,
 }
 
 /// What waits for an intent's outcome ([`AccountDriver::act_and_wait`]).
@@ -295,6 +303,8 @@ struct Inner {
     /// Bumped when connecting comes to an outcome, the first list comes, or the account signs out: what waits in
     /// [`AccountDriver::ready_session`] looks again.
     progress: watch::Sender<u64>,
+    /// The account's files, where the store keeps what it keeps ([`AccountDriver::keep_with`]).
+    files: std::sync::OnceLock<crate::files::AccountFiles>,
 }
 
 /// The account while it runs. Cheap to clone: every clone is the same driver.
@@ -332,6 +342,8 @@ impl AccountDriver {
             intents: Queue::default(),
             refresh: Refresh::default(),
             watchers: Vec::new(),
+            kept: HashMap::new(),
+            keeping: false,
         };
         let inner = Inner {
             runtime,
@@ -342,8 +354,95 @@ impl AccountDriver {
             signin: watch::channel(0).0,
             network: watch::channel(true).0,
             progress: watch::channel(0).0,
+            files: std::sync::OnceLock::new(),
         };
         Self { inner: Arc::new(inner) }
+    }
+
+    /// Keeps what the store keeps in `files` (docs/store.md, 6): at a start, the cached list shows before the server
+    /// answers and the messages scheduled here are followed again; while the account runs, the list is kept as it
+    /// changes, at most once every [`KEEP_LIST_EVERY`], and each message scheduled here as it is scheduled. Given once,
+    /// before the start; a driver without files keeps nothing.
+    pub fn keep_with(&self, files: crate::files::AccountFiles) {
+        let _ = self.inner.files.set(files);
+    }
+
+    fn files(&self) -> Option<crate::files::AccountFiles> {
+        self.inner.files.get().cloned()
+    }
+
+    /// What the store kept for `account`, read back at a start (off the platform's thread: the first read may move
+    /// today's files into the database): the cached list, shown until the first list replaces it, and the messages
+    /// scheduled here. The platform and the list's feeds hear of the list.
+    async fn restore(&self, account: &Account) {
+        let Some(files) = self.files() else { return };
+        let key = account.key();
+        let read = tokio::task::spawn_blocking(move || (files.cached_list(&key), files.scheduled_here(&key))).await;
+        let Ok((listed, waiting)) = read else { return };
+        let restored = {
+            let mut state = self.state();
+            if state.session.is_some() {
+                return;
+            }
+            state.scheduled_here.restore(waiting);
+            state.kept = listed.iter().map(|conversation| (conversation.token.clone(), conversation.clone())).collect();
+            let count = listed.len();
+            state.list.restore(listed).then_some(count)
+        };
+        if let Some(count) = restored {
+            log::info!("the cached list shows {count} conversations until the server answers");
+            self.tell(vec![AccountEvent::ListUpdated { removed: Vec::new(), call_over: None }]);
+        }
+    }
+
+    /// Keeps the list as the server last said it, once [`KEEP_LIST_EVERY`] has passed: the conversations that changed
+    /// since it was last kept, and those gone, in one batch, written off the runtime's threads.
+    fn keep_list_soon(&self) {
+        let Some(files) = self.files() else { return };
+        if std::mem::replace(&mut self.state().keeping, true) {
+            return;
+        }
+        let driver = self.clone();
+        self.spawn(async move {
+            tokio::time::sleep(KEEP_LIST_EVERY).await;
+            let due = {
+                let mut state = driver.state();
+                state.keeping = false;
+                // The session signed in now, whichever sign-in asked: signed out, nothing is kept.
+                let Some(key) = state.session.as_ref().map(|session| session.account.key()) else { return };
+                let state = &mut *state;
+                let changed: Vec<Conversation> = state.list.server_conversations().filter(|conversation| state.kept.get(&conversation.token) != Some(*conversation)).cloned().collect();
+                let gone: Vec<String> = state.kept.keys().filter(|token| state.list.server(token).is_none()).cloned().collect();
+                for conversation in &changed {
+                    state.kept.insert(conversation.token.clone(), conversation.clone());
+                }
+                for token in &gone {
+                    state.kept.remove(token);
+                }
+                (!changed.is_empty() || !gone.is_empty()).then_some((key, changed, gone))
+            };
+            let Some((key, changed, gone)) = due else { return };
+            let written = tokio::task::spawn_blocking(move || files.keep_list(&key, &changed, &gone)).await;
+            if let Ok(Err(error)) = written {
+                log::warn!("the cached list was not kept: {error}");
+            }
+        });
+    }
+
+    /// Keeps the messages scheduled here as they are now, at once: one scheduled is on disk before the app could
+    /// close.
+    fn keep_scheduled(&self) {
+        let Some(files) = self.files() else { return };
+        let (key, waiting) = {
+            let state = self.state();
+            let Some(key) = state.session.as_ref().map(|session| session.account.key()) else { return };
+            (key, state.scheduled_here.waiting())
+        };
+        self.inner.runtime.spawn_blocking(move || {
+            if let Err(error) = files.save_scheduled_here(&key, &waiting) {
+                log::warn!("the messages scheduled here were not kept: {error}");
+            }
+        });
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -358,6 +457,7 @@ impl AccountDriver {
         }
         if list_changed {
             self.wake_watchers();
+            self.keep_list_soon();
         }
     }
 
@@ -401,6 +501,7 @@ impl AccountDriver {
         self.state().connecting = true;
         let driver = self.clone();
         self.spawn(async move {
+            driver.restore(&account).await;
             match driver.inner.credentials.load(&account.key()).await {
                 Ok(Some(credentials)) => driver.connect(account, credentials),
                 Ok(None) | Err(_) => {
@@ -631,6 +732,7 @@ impl AccountDriver {
             state.scheduled_here.clear();
             state.intents = Queue::default();
             state.refresh.clear();
+            state.kept.clear();
             state.session.take()
         };
         self.inner.signin.send_modify(|signin| *signin += 1);
@@ -664,6 +766,7 @@ impl AccountDriver {
             state.scheduled_here.clear();
             state.intents = Queue::default();
             state.refresh.clear();
+            state.kept.clear();
             state.connection.answered().then(|| state.connection.banner())
         };
         self.inner.signin.send_modify(|signin| *signin += 1);
@@ -967,8 +1070,14 @@ impl AccountDriver {
     fn wrote(&self, writing: talk_api::Writing<'_>) {
         match writing {
             talk_api::Writing::Posted { token } => self.unarchive_after_writing(token),
-            talk_api::Writing::Scheduled { token, id, send_at } => self.state().scheduled_here.scheduled(token, id, send_at),
-            talk_api::Writing::Unscheduled { id, .. } => self.state().scheduled_here.unscheduled(id),
+            talk_api::Writing::Scheduled { token, id, send_at } => {
+                self.state().scheduled_here.scheduled(token, id, send_at);
+                self.keep_scheduled();
+            }
+            talk_api::Writing::Unscheduled { id, .. } => {
+                self.state().scheduled_here.unscheduled(id);
+                self.keep_scheduled();
+            }
         }
     }
 
@@ -1005,7 +1114,15 @@ impl AccountDriver {
                 if !driver.current(signin) {
                     return;
                 }
-                let posted = driver.state().scheduled_here.listed(&token, &listed, crate::now_seconds());
+                let (posted, changed) = {
+                    let mut state = driver.state();
+                    let before = state.scheduled_here.waiting().len();
+                    let posted = state.scheduled_here.listed(&token, &listed, crate::now_seconds());
+                    (posted, state.scheduled_here.waiting().len() != before)
+                };
+                if changed {
+                    driver.keep_scheduled();
+                }
                 if posted {
                     driver.unarchive_after_writing(&token);
                 }
@@ -2251,6 +2368,114 @@ mod tests {
         assert_eq!(driver.banner(), Some(Banner::Unreachable));
         assert!(tokio::time::timeout(soon, driver.ready_session()).await.expect("at once while waiting to try again").is_none());
         driver.sign_out();
+    }
+
+    /// The account's files through a database in memory, with `account` kept: the root to remove, and the files.
+    fn files_with_disk(account: &Account) -> (std::path::PathBuf, crate::files::AccountFiles) {
+        let root = std::env::temp_dir().join(format!("vox-driver-{}", crate::new_reference_id()));
+        let files = crate::files::AccountFiles::with_disk(crate::files::Paths::under(&root), Arc::new(crate::store::MemoryDisk::default()));
+        files.save_account(account).unwrap();
+        (root, files)
+    }
+
+    #[tokio::test]
+    async fn a_start_without_the_server_shows_the_cached_list() {
+        let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
+        let credentials = Arc::new(MemoryCredentials::default());
+        let driver = AccountDriver::new(Handle::current(), recorder.clone(), credentials.clone(), "test");
+        // A port nothing listens on: the server cannot be reached.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = format!("http://{}/", listener.local_addr().unwrap());
+        drop(listener);
+        let account = Account { server, login_name: "alice".into(), user_id: "alice".into(), display_name: "Alice".into(), trusted_certificates: Vec::new() };
+        credentials.save(&account.key(), &Credentials { login_name: "alice".into(), app_password: "not-a-real-one".into() }).await.unwrap();
+        let (root, files) = files_with_disk(&account);
+        // What the last run kept of the list.
+        files.keep_list(&account.key(), &[call_conversation("design", false, None), call_conversation("lunch", false, None)], &[]).unwrap();
+        driver.keep_with(files);
+        driver.start(account);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !recorder.0.lock().unwrap().iter().any(|event| event == "ConnectFailed") && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let events = recorder.0.lock().unwrap().clone();
+        assert_eq!(events.first().map(String::as_str), Some("ListUpdated { removed: [], call_over: None }"), "the list shows before connecting ends");
+        let mut tokens: Vec<String> = driver.list().all().map(|conversation| conversation.token.clone()).collect();
+        tokens.sort();
+        assert_eq!(tokens, ["design", "lunch"]);
+        assert_eq!(driver.banner(), Some(Banner::Unreachable), "the banner says the server cannot be reached");
+        driver.sign_out();
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
+    async fn a_scheduled_message_posted_while_closed_unarchives_at_the_next_start() {
+        // Talk posted it at 2000 while the app was closed; the conversation is still archived (Talk never unarchives on
+        // one's own messages), and its scheduled messages no longer hold it.
+        fn answer(line: &str) -> (u16, serde_json::Value) {
+            let conversation = |archived: bool| serde_json::json!({ "id": 1, "token": "t", "type": 2, "displayName": "t", "participantType": 3, "lastActivity": 2000, "isArchived": archived });
+            match line {
+                "GET /ocs/v2.php/cloud/capabilities" => (200, serde_json::json!({ "version": { "major": 35, "minor": 0, "micro": 0, "string": "35.0.0" }, "capabilities": {} })),
+                "GET /ocs/v2.php/apps/spreed/api/v4/room" => (200, serde_json::json!([conversation(true)])),
+                "GET /ocs/v2.php/apps/spreed/api/v1/chat/t/schedule" => (200, serde_json::json!([])),
+                "DELETE /ocs/v2.php/apps/spreed/api/v4/room/t/archive" => (200, conversation(false)),
+                _ => (404, serde_json::json!({})),
+            }
+        }
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let server = scripted_server(log.clone(), answer).await;
+        let account = Account { server, login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), trusted_certificates: Vec::new() };
+        let (root, files) = files_with_disk(&account);
+        // The last run scheduled it for 1000 and kept it.
+        files.save_scheduled_here(&account.key(), &[crate::send_later::Waiting { id: "77".into(), token: "t".into(), send_at: 1000 }]).unwrap();
+        let credentials = Arc::new(MemoryCredentials::default());
+        credentials.save(&account.key(), &Credentials { login_name: "ann".into(), app_password: "none".into() }).await.unwrap();
+        let driver = AccountDriver::new(Handle::current(), Arc::new(Recorder(Mutex::new(Vec::new()))), credentials, "test");
+        driver.keep_with(files.clone());
+        driver.start(account.clone());
+        let unarchive = "DELETE /ocs/v2.php/apps/spreed/api/v4/room/t/archive";
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !log.lock().unwrap().iter().any(|line| line == unarchive) && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let asked: Vec<String> = log.lock().unwrap().iter().filter(|line| line.contains("/t/")).cloned().collect();
+        assert_eq!(asked, ["GET /ocs/v2.php/apps/spreed/api/v1/chat/t/schedule", unarchive]);
+        settle().await;
+        assert!(!driver.list().get("t").unwrap().is_archived, "back in the list");
+        assert!(files.scheduled_here(&account.key()).is_empty(), "followed no more, on disk too");
+        driver.sign_out();
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
+    async fn the_list_is_kept_as_it_changes_and_once_a_second_at_most() {
+        fn answer(line: &str) -> (u16, serde_json::Value) {
+            match line {
+                "GET /ocs/v2.php/cloud/capabilities" => (200, serde_json::json!({ "version": { "major": 35, "minor": 0, "micro": 0, "string": "35.0.0" }, "capabilities": {} })),
+                "GET /ocs/v2.php/apps/spreed/api/v4/room" => (200, serde_json::json!([{ "id": 1, "token": "new", "type": 2, "displayName": "New", "participantType": 3, "lastActivity": 9 }])),
+                _ => (404, serde_json::json!({})),
+            }
+        }
+        let server = scripted_server(Arc::new(Mutex::new(Vec::new())), answer).await;
+        let account = Account { server, login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), trusted_certificates: Vec::new() };
+        let (root, files) = files_with_disk(&account);
+        files.keep_list(&account.key(), &[call_conversation("old", false, None)], &[]).unwrap();
+        let credentials = Arc::new(MemoryCredentials::default());
+        credentials.save(&account.key(), &Credentials { login_name: "ann".into(), app_password: "none".into() }).await.unwrap();
+        let driver = AccountDriver::new(Handle::current(), Arc::new(Recorder(Mutex::new(Vec::new()))), credentials, "test");
+        driver.keep_with(files.clone());
+        driver.start(account.clone());
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while driver.list().get("new").is_none() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(driver.list().get("old").is_none(), "the first list replaced the cached one");
+        let kept = || files.cached_list(&account.key()).into_iter().map(|conversation| conversation.token).collect::<Vec<_>>();
+        assert_eq!(kept(), ["old"], "not written at once");
+        tokio::time::sleep(KEEP_LIST_EVERY + Duration::from_millis(500)).await;
+        assert_eq!(kept(), ["new"], "the server's list, kept; the one gone, dropped");
+        driver.sign_out();
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[tokio::test]

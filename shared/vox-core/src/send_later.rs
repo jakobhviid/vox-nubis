@@ -110,9 +110,10 @@ pub fn change_refusal(text: &str, at: i64, now: i64) -> Option<&'static str> {
 /// says nothing of the post but the message, which reads as any other of the account's own, so the app asks: once a
 /// scheduled message's time has passed and its conversation has had activity since ([`ScheduledHere::due`]), the
 /// conversation's scheduled messages are read, and one of this app's no longer among them was posted
-/// ([`ScheduledHere::listed`]). One deleted here is forgotten; one the server could not send (failed) too. Kept in
-/// memory: a message whose time comes while the app is closed, or that another device deletes after its time and
-/// before the app asks, is not followed.
+/// ([`ScheduledHere::listed`]). One deleted here is forgotten; one the server could not send (failed) too. Kept with
+/// the account's files ([`ScheduledHere::waiting`], `files::AccountFiles::save_scheduled_here`) and read back at the
+/// next start, so one whose time comes while the app is closed unarchives its conversation once the app is running
+/// again. One that another device deletes after its time and before the app asks reads as posted.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ScheduledHere {
     /// By the scheduled message's id: its conversation and the time it is sent at.
@@ -135,6 +136,20 @@ pub struct Waiting {
 }
 
 impl ScheduledHere {
+    /// Every message followed, by id: what is kept on disk.
+    pub fn waiting(&self) -> Vec<Waiting> {
+        let mut waiting: Vec<Waiting> = self.waiting.iter().map(|(id, (token, send_at))| Waiting { id: id.clone(), token: token.clone(), send_at: *send_at }).collect();
+        waiting.sort_by(|left, right| left.id.cmp(&right.id));
+        waiting
+    }
+
+    /// The messages kept on disk, followed again after a start.
+    pub fn restore(&mut self, waiting: Vec<Waiting>) {
+        for message in waiting {
+            self.waiting.entry(message.id).or_insert((message.token, message.send_at));
+        }
+    }
+
     /// A message scheduled here, or its time changed.
     pub fn scheduled(&mut self, token: &str, id: &str, send_at: i64) {
         self.waiting.insert(id.to_string(), (token.to_string(), send_at));

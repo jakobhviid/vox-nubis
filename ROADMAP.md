@@ -47,9 +47,6 @@ Agreed with the maintainer on 2026-12-25, after 2.0.0, in this order:
   gap 1.
 - (both) **A preview of one's own screen share** (Linux's Compact View, the Mac's mini window). `docs/parity.md`'s gap
   3.
-- (Linux) **A cached conversation list,** moved to the store's stage 2 for both apps (`docs/store.md`, D10, decided
-  2026-12-25), so not built on files in 2.1: started without the server, Linux shows no list (it is not cached), so
-  cached runs are reached only after the app has connected and lost the server again.
 - (both) **The website** (a priority before the public release, the maintainer, 2026-12-23): `site/` has a first page
   and the feed; Verso's full page is the pattern (`style.css`, the screenshots, `llms.txt`, the social preview; Verso's
   DESIGN.md, "The website"), and its place on `jakob.hviid.phd` (the `jakobhviid.github.io` repository) beside Verso
@@ -235,9 +232,6 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### Chat and the timeline
 
-- (both) **A message scheduled in an archived conversation whose time comes while the app is closed** does not
-  unarchive it (`send_later::ScheduledHere` is kept in memory). Keeping the scheduled messages with the account's
-  files would follow them across a restart.
 - (both) **A first-frame picture for a video** where the server makes no preview; and Open With… and a drag out of a
   large video still fetch it whole (trimmed at the next start to the core's limits).
 - (Linux) **The "New Messages" line's placement:** opening with unread messages puts it at the view's top in some runs;

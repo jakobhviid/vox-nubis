@@ -136,6 +136,27 @@ impl AccountList {
         self.clock.tick()
     }
 
+    /// Every conversation as the server last said, without what was done here over it: what the cached list keeps
+    /// (`files::AccountFiles::keep_list`).
+    pub fn server_conversations(&self) -> impl Iterator<Item = &Conversation> {
+        self.server.all()
+    }
+
+    /// The list a start without the server shows (docs/store.md, 6.5): the conversations kept as the server last
+    /// listed them, taken as a snapshot older than any request, so the first list replaces them whole. Only into an
+    /// empty list: false where it already holds something.
+    pub fn restore(&mut self, conversations: Vec<Conversation>) -> bool {
+        if self.server.all().next().is_some() || conversations.is_empty() {
+            return false;
+        }
+        for conversation in conversations {
+            self.server.upsert(conversation);
+        }
+        self.server.force_full_refresh();
+        self.work_out_all();
+        true
+    }
+
     /// A new sign-in: a list on its way for the last one no longer counts.
     pub fn signed_in(&mut self) {
         self.refreshing = false;

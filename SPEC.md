@@ -149,9 +149,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   server") or is in maintenance ("The server is in maintenance"), a banner at the top of the sidebar says so, with
   Retry, which fetches at once; it goes at the server's next answer. Collapsed to
   one page at a time, the open conversation shows it under its header too. Connecting at the start is tried again after 10 seconds, doubling to
-  5 minutes, at once when the network comes back, and on Retry.
-- **A conversation** shows its messages as last seen at once, from `$XDG_CACHE_HOME/vox-nubis`: the newest, and the
-  runs read around older messages with the gaps between (at most three runs of 100), at the place it was left at
+  5 minutes, at once when the network comes back, and on Retry. Started without the server, the list shows as it
+  was last kept ("What it keeps"), with the banner, and the first list the server gives replaces it.
+- **A conversation** shows its messages as last seen at once, from the account's cache ("What it keeps"): the
+  newest, and the runs read around older messages with the gaps between (at most three runs of 100), at the place it was left at
   (kept there too, so after a new start as well); then opens on its newest 60 from the server, and asks once for
   each older run kept, so what shows is what the server has. Scrolling to the top loads the 60 before. What the person sees marks
   it read ("The read marker"); sending in it reads it all. At its foot the timeline follows it as messages come and
@@ -200,7 +201,7 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   10 MiB chunks when large, with a progress bar on its row. While it uploads, the conversation's other actions (a
   reaction, an edit, a deletion, older messages) go on; the messages after it wait for it, so they arrive in order. The draft, with the message it replies to (and how the reply bar names it, its author and the start of its
   text, so the bar reads the same after a restart), is kept per
-  conversation in `$XDG_DATA_HOME/vox-nubis/<account>/drafts/`, and unsent messages in `.../outbox/` (written before
+  conversation with the account ("What it keeps"), and so are unsent messages (written before
   anything is sent, the message on its way marked as sending, so a crash brings it back unconfirmed), so both survive
   a restart. A conversation with a draft shows it in its row while it is not open: "Draft:" in the accent colour,
   then the draft's text, in place of the last message.
@@ -296,10 +297,11 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   thread's first message or reply, a file, a voice message, a location, a poll, a message forwarded into it; from the
   main window, the call's chat or the thread pane): the app follows what its own client posts
   (`vox_core::driver::AccountDriver::wrote`), so the row comes back at once and the server's answer has the last
-  word. A message scheduled there unarchives it when Talk posts it, while the app runs (`send_later::ScheduledHere`:
+  word. A message scheduled there unarchives it when Talk posts it (`send_later::ScheduledHere`:
   once its time has passed and the conversation has had activity since, the conversation's scheduled messages are
-  read, and one gone from them was posted; one whose time comes while the app is closed does not). Nothing else
-  does: not opening it with one's own message newest, nor one's own message written in another client (Talk Web, a
+  read, and one gone from them was posted). The ones scheduled here are kept with the account, so one whose time
+  came while the app was closed unarchives the conversation at the next start, once the account has connected.
+  Nothing else does: not opening it with one's own message newest, nor one's own message written in another client (Talk Web, a
   phone) arriving in the open timeline, nor a reaction, an edit or a deletion.
   Talk's "Unarchive on New Messages" (Off, Mentions Only, All Messages; the account's setting, the same on every
   device) is in Preferences, General, where the server has it (Talk 25.0.6), to see and change. Vox Nubis's default
@@ -355,8 +357,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   - **Message mode** (Ctrl+Shift+K, with the text selected in the timeline if any; Ctrl+Shift+F too, unlisted; or
     the last row): a "Messages" chip before the field, "Search messages" in it. From two letters, the messages the
     open timeline holds that have every word typed at a word's start (folded as names are) show at once, newest
-    first; once typing rests 250 ms, the server's (Talk's unified search, any part of a word) are added below, pages
-    of 25, the next asked for when the selection is within 4 rows of the last; a message shown once is not shown
+    first; once typing rests 250 ms, the server's (Talk's unified search, any part of a word) are added
+    below, pages of 25, the next asked for when the selection is within 4 rows of the last; a message shown once is not shown
     again. Each: the conversation's name and picture, the author, when, "In a thread" for a thread's, and two lines
     around the words, which are bold. Enter goes to the message ("Going to a message") and the composer has the
     focus. Before two letters: "Type two letters to search"; none: "No messages found"; not connected: "Not
@@ -956,6 +958,29 @@ holds a status code, a URL, a library's words or an "Error:".
   conversation list, for 30 seconds at most, rather than failing as if the server could not be reached. Where
   connecting fails, or the app is waiting to try again, it fails at once, with the banner's reason. A sign-in the
   server ended takes the conversation list with it, as Sign Out does.
+
+### What it keeps
+
+Each account's state is kept on this computer in two database files (SQLite), private to the person (0600, in
+folders only they can open; on the Mac, in the app's container):
+
+- **What must survive,** in the data folder (`$XDG_DATA_HOME/vox-nubis/<account>/state.sqlite3` on Linux): unsent
+  messages and their states, written before anything is sent; drafts with the message they reply to; Grid or
+  Speaker View per conversation; the Manual order; the messages scheduled from this computer, until Talk posts them.
+- **What may go,** in the cache folder (`$XDG_CACHE_HOME/vox-nubis/<account>/cache.sqlite3`): the conversation list
+  as the server last gave it, each conversation's cached runs of messages and where it was left, and the index Go
+  To's message mode searches without the server. A sensitive conversation's messages are not in the index. A
+  conversation not opened for 90 days loses its cached messages at the next start; the list keeps it. The system
+  may empty the cache folder (the Mac's Caches): the next start is like a first sign-in's, with nothing typed lost.
+- **At a start** the list shows from the cache at once, the banner saying when the server cannot be reached, and
+  the first list from the server replaces it; drafts, the outbox and the messages scheduled here are as they were.
+  The list is kept at most once a second while it changes.
+- **Sign Out** deletes both files.
+- **From 2.0.** The first start of 3.0 moves 2.0's files (drafts, the outbox, call layouts, places, cached runs; on
+  Linux the Manual order in `settings.json`, on the Mac in its defaults) into the database, reads them back, and
+  only then renames each to `<name>.migrated`, so 2.0 finds none of them and sends nothing twice. Anything failing
+  leaves the files as they were, logs it and runs on them, saying nothing else; the next start tries again. The
+  renamed files are kept through 3.x (WORKFLOWS.md, to rename them back for 2.0).
 
 ### A new version installed
 

@@ -632,6 +632,8 @@ impl Account {
         });
         let store = Arc::new(Keeper(keeper.clone()));
         let driver = AccountDriver::new(runtime().handle().clone(), platform, store, &product::user_agent(PLATFORM));
+        // The cached list and the messages scheduled here, kept with the account's files (docs/store.md, 6).
+        driver.keep_with(files.clone());
         let palette = crate::palette::PaletteShared::open(&files.paths().data);
         Arc::new(Self {
             driver,

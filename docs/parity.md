@@ -27,15 +27,15 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 254 | 254 |
+| Built | 256 | 256 |
 | Partly | 1 | 11 |
 | Not built | 16 | 23 |
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 3 | 8 |
+| Of the built, unchecked | 5 | 10 |
 
-Of the 306 rows, 172 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+Of the 308 rows, 174 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 28 are **not yet** (a step brings it), 101 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
@@ -266,6 +266,7 @@ The rows behind each are marked **gap** in the tables below.
 |---|---|---|---|
 | The list: favourites, sections | Built (a grid by default, rows as an option) [11] | Built (a grid) [11] | on purpose |
 | Sort orders, Manual by dragging | Built | Built | |
+| The list at a start without the server, from the cache [17] | Built (unchecked) | Built (unchecked) | |
 | Rows hold still under the pointer | Built | Built | |
 | Presence dots | Built | Built [10] | |
 | Unread in the list | Built (bold, a count capsule) | Built (a gutter dot, "@") [10] | on purpose (each platform's own mark) |
@@ -281,6 +282,7 @@ The rows behind each are marked **gap** in the tables below.
 | Archive's Undo | Built (toast) | Built (⌘Z) | on purpose |
 | An open archived conversation says so | Built (the subtitle) | Built (a bar) [15] | on purpose |
 | Sending a message unarchives | Built | Built | |
+| A message scheduled here, posted while the app was closed, unarchives at the next start [17] | Built (unchecked) | Built (unchecked) | |
 | Someone writing in an open archived conversation brings it back at once [16] | Built | Built | |
 | Leave, with Archive Instead | Built | Built | |
 | Next and previous conversation, unread | Built (Alt+↑, Alt+↓) | Built (⌃Tab, ⌥⌘↓) [13] | on purpose (keys) |
@@ -383,6 +385,8 @@ The rows behind each are marked **gap** in the tables below.
    shown at once (Leave and Mark as Unread once answered), the row put back where the server refuses, said in a toast
    on Linux and at the sidebar's top on the Mac, and only that conversation fetched again. A message from someone else
    in an open archived conversation, or a notice that changes a conversation, has the core fetch it at once.
+17. Both through the store's database (ARCHITECTURE.md, "The store"; store stage 2): the core reads the list last
+   kept and the messages scheduled here before it connects, and keeps them as they change.
 
 ## Search and Go To
 
