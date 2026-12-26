@@ -22,6 +22,10 @@ pub struct Store {
 /// The folder in the app's data that signing out leaves (`Store::icons_folder`).
 const ICONS: &str = "icons";
 
+/// What the data folder keeps when its last account goes: the app's, not an account's (the app icon's copy, what Go
+/// To learned, the ringtones imported).
+pub const APP_FILES: [&str; 3] = [ICONS, vox_core::palette::STORE_FILE, vox_core::ringtones::IMPORTED_FOLDER];
+
 fn xdg(variable: &str, fallback: &str) -> PathBuf {
     std::env::var_os(variable)
         .map(PathBuf::from)
@@ -66,6 +70,11 @@ impl Store {
         &self.files
     }
 
+    /// Every account kept, in the order they were added (`AccountFiles::accounts`).
+    pub fn accounts(&self) -> Vec<Account> {
+        self.files.accounts()
+    }
+
     pub fn account(&self) -> Option<Account> {
         self.files.account()
     }
@@ -79,7 +88,13 @@ impl Store {
     /// device's (`vox_core::palette`), and from which the window drops the account's places.
     pub fn forget_account(&self) -> std::io::Result<()> {
         self.drafts.lock().expect("not poisoned").clear();
-        self.files.forget_account(&[ICONS, vox_core::palette::STORE_FILE, vox_core::ringtones::IMPORTED_FOLDER])
+        self.files.forget_account(&APP_FILES)
+    }
+
+    /// One account removed beside others (`AccountDriver::remove`, which deletes its files): its drafts read so far go
+    /// from memory too.
+    pub fn forget_drafts(&self, account: &str) {
+        self.drafts.lock().expect("not poisoned").remove(account);
     }
 
     /// Where what Go To learned is kept: the app's data folder, beside the account's files.

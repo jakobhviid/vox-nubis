@@ -55,7 +55,7 @@ pub fn switch_call(window: &Rc<Window>, from: &str, to: &str) {
     if window.in_call(to) {
         return;
     }
-    let Some(session) = window.session() else { return };
+    let Some(session) = window.call_driver().session() else { return };
     let ended = ENDED.with_borrow_mut(|ended| ended.take_if(|(token, _)| token == from)).map(|(_, camera)| camera);
     let video = window.call_window(from).map(|call| call.camera_on()).or(ended).unwrap_or(false);
     window.hang_up_in(from);
@@ -72,7 +72,7 @@ fn open(window: &Rc<Window>, session: Session, token: &str, call: Option<bool>) 
         window,
         move |result| match result {
             Ok(conversation) => {
-                window.show_conversation(conversation.clone());
+                window.show_conversation_in(&window.entry_of(&session).driver, conversation.clone());
                 if let Some(video) = call {
                     window.start_call(session, conversation, video, vox_core::call_basics::Entry::Move);
                 }
@@ -86,7 +86,7 @@ fn open(window: &Rc<Window>, session: Session, token: &str, call: Option<bool>) 
 fn go(window: &Rc<Window>, from: &str, to: &str) {
     if window.in_call(from) {
         switch_call(window, from, to);
-    } else if let Some(session) = window.session() {
+    } else if let Some(session) = window.driver_for(from).session() {
         open(window, session, to, None);
     }
 }

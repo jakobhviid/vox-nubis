@@ -1,8 +1,10 @@
 //! The app password in the desktop keyring: the Secret Service through `oo7` (in a Flatpak, the Secret portal).
 //!
 //! Sessions without a keyring (a headless lab session, a minimal window manager) set `VOX_NUBIS_CREDENTIAL_FILE`:
-//! the credential is then a file readable only by its owner (mode 0600), refused when anyone else can read it
-//! (SECURITY.md).
+//! the credentials are then a file readable only by its owner (mode 0600), refused when anyone else can read it
+//! (SECURITY.md). It holds each account's by its key (`{"accounts": {"<key>": {...}}}`); a file with one credential
+//! alone (written before more than one account, or by hand for a lab run) is the credential of any account without
+//! one of its own.
 
 use std::path::{Path, PathBuf};
 use vox_core::talk_api::Credentials;
@@ -50,7 +52,13 @@ fn decode(secret: &[u8]) -> Option<Credentials> {
 /// Keeps the credential for an account (replacing one kept before).
 pub async fn store(account_key: &str, credentials: &Credentials) -> Result<(), KeyringError> {
     if let Some(path) = credential_file() {
-        return store_file(&path, credentials);
+        let mut kept = load_all(&path)?;
+        // The account signed in again: the credential kept alone was its old one.
+        if kept.get("").is_some_and(|alone| alone.login_name == credentials.login_name) {
+            kept.remove("");
+        }
+        kept.insert(account_key.to_string(), credentials.clone());
+        return store_all(&path, &kept);
     }
     let keyring = oo7::Keyring::new().await.map_err(classify)?;
     keyring
@@ -62,7 +70,8 @@ pub async fn store(account_key: &str, credentials: &Credentials) -> Result<(), K
 /// The credential kept for an account, if any.
 pub async fn load(account_key: &str) -> Result<Option<Credentials>, KeyringError> {
     if let Some(path) = credential_file() {
-        return load_file(&path);
+        let mut kept = load_all(&path)?;
+        return Ok(kept.remove(account_key).or_else(|| kept.remove("")));
     }
     let keyring = oo7::Keyring::new().await.map_err(classify)?;
     let items = keyring.search_items(&attributes(account_key)).await.map_err(classify)?;
@@ -78,6 +87,13 @@ pub async fn load(account_key: &str) -> Result<Option<Credentials>, KeyringError
 /// Forgets the credential (signing out).
 pub async fn remove(account_key: &str) -> Result<(), KeyringError> {
     if let Some(path) = credential_file() {
+        let mut kept = load_all(&path)?;
+        if kept.remove(account_key).is_none() {
+            kept.remove("");
+        }
+        if !kept.is_empty() {
+            return store_all(&path, &kept);
+        }
         return match std::fs::remove_file(path) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
             _ => Ok(()),
@@ -106,7 +122,29 @@ impl vox_core::account::CredentialStore for Keyring {
     }
 }
 
+/// Every credential in the file by account key, the one kept alone under "" (module docs).
+fn load_all(path: &Path) -> Result<std::collections::BTreeMap<String, Credentials>, KeyringError> {
+    let Some(secret) = read_file(path)? else { return Ok(Default::default()) };
+    if let Some(alone) = decode(&secret) {
+        return Ok([(String::new(), alone)].into());
+    }
+    let value: serde_json::Value = serde_json::from_slice(&secret).unwrap_or_default();
+    let accounts = value.get("accounts").and_then(serde_json::Value::as_object).cloned().unwrap_or_default();
+    Ok(accounts.into_iter().filter_map(|(key, value)| Some((key, decode(value.to_string().as_bytes())?))).collect())
+}
+
+fn store_all(path: &Path, kept: &std::collections::BTreeMap<String, Credentials>) -> Result<(), KeyringError> {
+    let accounts: serde_json::Map<String, serde_json::Value> =
+        kept.iter().map(|(key, credentials)| (key.clone(), serde_json::from_str(&encode(credentials)).unwrap_or_default())).collect();
+    write_file(path, &serde_json::json!({ "accounts": accounts }).to_string())
+}
+
+#[cfg(test)]
 fn store_file(path: &Path, credentials: &Credentials) -> Result<(), KeyringError> {
+    write_file(path, &encode(credentials))
+}
+
+fn write_file(path: &Path, text: &str) -> Result<(), KeyringError> {
     use std::io::Write;
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     if let Some(parent) = path.parent() {
@@ -117,13 +155,18 @@ fn store_file(path: &Path, credentials: &Credentials) -> Result<(), KeyringError
     let temporary = path.with_extension("partial");
     let _ = std::fs::remove_file(&temporary);
     let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&temporary)?;
-    file.write_all(encode(credentials).as_bytes())?;
+    file.write_all(text.as_bytes())?;
     file.sync_all()?;
     std::fs::rename(&temporary, path)?;
     Ok(())
 }
 
+#[cfg(test)]
 fn load_file(path: &Path) -> Result<Option<Credentials>, KeyringError> {
+    Ok(read_file(path)?.and_then(|secret| decode(&secret)))
+}
+
+fn read_file(path: &Path) -> Result<Option<Vec<u8>>, KeyringError> {
     use std::os::unix::fs::PermissionsExt;
     let metadata = match std::fs::metadata(path) {
         Ok(metadata) => metadata,
@@ -133,7 +176,7 @@ fn load_file(path: &Path) -> Result<Option<Credentials>, KeyringError> {
     if metadata.permissions().mode() & 0o077 != 0 {
         return Err(KeyringError::Exposed(path.to_path_buf()));
     }
-    Ok(decode(&std::fs::read(path)?))
+    Ok(Some(std::fs::read(path)?))
 }
 
 #[cfg(test)]
@@ -155,5 +198,25 @@ mod tests {
         store_file(&path, &credentials).unwrap();
         assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         assert_eq!(load_file(&folder.path().join("missing")).unwrap(), None);
+    }
+
+    #[test]
+    fn the_file_keeps_each_accounts_credential_and_one_kept_alone_is_the_first_accounts() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("credential");
+        let ann = Credentials { login_name: "ann".into(), app_password: "one".into() };
+        let ben = Credentials { login_name: "ben".into(), app_password: "two".into() };
+        // A file of one credential, as before more than one account: any account without its own reads it.
+        store_file(&path, &ann).unwrap();
+        let mut kept = load_all(&path).unwrap();
+        assert_eq!(kept.remove(""), Some(ann.clone()));
+        let mut kept = load_all(&path).unwrap();
+        kept.insert("ben@other.example".into(), ben.clone());
+        store_all(&path, &kept).unwrap();
+        let kept = load_all(&path).unwrap();
+        assert_eq!(kept.get("ben@other.example"), Some(&ben));
+        assert_eq!(kept.get(""), Some(&ann), "the first account's stays where it was");
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
     }
 }

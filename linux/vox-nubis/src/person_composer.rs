@@ -12,8 +12,12 @@ use vox_core::conversation::Command;
 use vox_core::i18n::{fill, tr};
 use vox_core::people::{self, Plan};
 
-pub fn show(window: &Rc<Window>, user: &str, name: &str) {
-    let Some(session) = window.session() else { return };
+/// The composer for `user` on `account` (a Go To entry's account, `vox_core::palette::Target`), the first account's
+/// where that one is not signed in.
+pub fn show(window: &Rc<Window>, account: &str, user: &str, name: &str) {
+    let drivers = window.drivers();
+    let Some(driver) = drivers.iter().find(|driver| driver.session().is_some_and(|session| session.account.key() == account)).or(drivers.first()).cloned() else { return };
+    let Some(session) = driver.session() else { return };
     let header = adw::HeaderBar::builder().title_widget(&adw::WindowTitle::new(name, "")).build();
     let avatar = adw::Avatar::new(96, Some(name), true);
     let page = adw::StatusPage::builder()
@@ -59,6 +63,7 @@ pub fn show(window: &Rc<Window>, user: &str, name: &str) {
             let client = session.client.clone();
             let plan = Plan::OneToOne { user_id: user.clone() };
             let name = name.clone();
+            let driver = driver.clone();
             tasks::run(async move { people::start(&client, &plan, "").await }, glib::clone!(
                 #[weak]
                 window,
@@ -68,7 +73,7 @@ pub fn show(window: &Rc<Window>, user: &str, name: &str) {
                 send,
                 move |result| match result {
                     Ok(started) => {
-                        window.show_conversation(started.conversation);
+                        window.show_conversation_in(&driver, started.conversation);
                         if let Some(view) = window.open_view() {
                             view.send(Command::SendText { text, reply_to: None, reply_from: None });
                         }

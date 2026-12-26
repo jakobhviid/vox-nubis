@@ -385,6 +385,26 @@ pub fn avatar_with_status(avatar: &adw::Avatar) -> (gtk::Overlay, gtk::Box) {
 }
 
 /// A status dot, hidden until [`show_dot`] colours it: put over an avatar's lower end.
+/// An account's label as a small tinted pill (`vox_core::accounts::LabelColour`), hidden until
+/// [`show_account_pill`] gives it a colour.
+pub fn account_pill() -> gtk::Label {
+    gtk::Label::builder().css_classes(["account-pill", "caption"]).valign(gtk::Align::Center).visible(false).build()
+}
+
+/// Shows an account's label in its pill, tinted with its colour, or hides the pill (`None`: no colour, or no label).
+pub fn show_account_pill(pill: &gtk::Label, label: Option<(&str, vox_core::accounts::LabelColour)>) {
+    use gtk::prelude::*;
+    let Some((text, colour)) = label else {
+        pill.set_visible(false);
+        return;
+    };
+    pill.set_label(text);
+    let mut classes = vec!["account-pill", "caption", colour.key()];
+    classes.dedup();
+    pill.set_css_classes(&classes);
+    pill.set_visible(true);
+}
+
 pub fn status_dot() -> gtk::Box {
     gtk::Box::builder().halign(gtk::Align::End).valign(gtk::Align::End).css_classes(["status-dot"]).visible(false).can_target(false).build()
 }

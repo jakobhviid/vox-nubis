@@ -194,18 +194,6 @@ s list poll stays with Client Push too.
   - *No undo for a level or a rename:* the design's table names "the level before" as the undo; no app offers one,
     and the bell and the rename field are where it is changed back.
 - **Left open by the accounts stage** (`docs/store.md`, 11, the accounts stage's "As built"):
-  - *No second account in the apps:* adding and removing an account, the labels, and the account filter's interface
-    (Linux's Accounts section in the filter menu, the Mac's Focus filters) are the next round. The core takes the
-    filter (`list_filter::Accounts`); both apps pass all.
-  - *The apps hold one driver each:* the bridge's `Account` and Linux's window each make one `AccountDriver` with an
-    app store of its own (`AccountDriver::new`). A second account needs the app store made once per app run and
-    handed to each driver (`AccountDriver::in_app`), and the bridge's per-account objects (the list feed, settings,
-    calls) asked through the account's key.
-  - *Swift keys rows by token:* the bridge maps the list's `ConversationKey`s to tokens (`KeyedRow`), as does Linux's
-    window for its rows and selection; two accounts with one token would collide there until both key by the
-    account too.
-  - *The status override is in memory* (`AppStore::set_status_override`) with nothing to set it: it goes into the
-    per-account settings with their page (D16).
   - *Being in a call shows every account in a call* (the setting, on by default) is not built: the call manager does
     not yet tell the status fan-out.
   - *Account-scoped comparisons left as the account's user:* the mention list leaving oneself out
@@ -217,6 +205,19 @@ s list poll stays with Client Push too.
     and nothing pairs a proxy's copy with the host's; the probe's findings are in `docs/store.md`, 9.
   - *Fan-out outcomes:* the apps show the first failure's words as before; naming the accounts that failed waits for
     a second account.
+- **Left open by the accounts UI round** (`docs/store.md`, 9, "As built in the accounts UI round"; SPEC.md, "More
+  than one account"):
+  - *The Mac* (Settings, Accounts; its bridge's one app store; rows keyed by account; labels; the filter and the Focus
+    filter) is the round's second half, on its way.
+  - *One account's still:* Go To's message search, the people the server finds and a found message's actions, the
+    MCP tools (`mcp/`), and the account menu's picture and status line (D25, D26). Linux's Preferences pages other
+    than Account (Talk's settings, Privacy, Trusted Certificates) show the first account's server's.
+  - *Manual order across accounts:* each account keeps its own (D18); a row dragged onto another account's row
+    stays where it was, with nothing said.
+  - *Forwarding stays in one account* (Talk forwards within a server): the dialog lists the message's account's
+    conversations, and a message dragged onto another account's row is not taken.
+  - *Members seen per account:* Go To remembers who is in a conversation by its token alone; two accounts with one
+    token (the pairs) would share it.
 - **The rest of the plan, below, is the agreed scope the design follows.**
 
 Why: many of the bugs fixed in the
@@ -317,8 +318,8 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
   merged list a view over them with the account filter as a parameter; the set of one's identities across accounts
   (whose message is one's own); status and Talk's settings as app-wide intents that reach each account and answer for
   each; one call manager above the accounts; capabilities per conversation. Not built: the pairs of one conversation
-  seen from two accounts (the probe's findings are in `docs/store.md`, 9), and everything a person sees of more than
-  one account (below, "Left open by the accounts stage").
+  seen from two accounts (the probe's findings are in `docs/store.md`, 9). What a person sees of it is built on
+  Linux (SPEC.md, "More than one account"); above, "Left open by the accounts UI round".
 
 ## To build
 

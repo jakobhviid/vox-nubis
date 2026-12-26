@@ -309,8 +309,10 @@ impl ConversationView {
 
     fn make(window: &Rc<Window>, session: Session, conversation: Conversation, panel: Option<Panel>) -> Rc<Self> {
         let token = conversation.token.clone();
+        // Its own account's: the session's.
+        let account = window.entry_of(&session);
         // The store's, by the conversation's key; one the list does not hold yet is worked out from what opened it.
-        let here = window.driver.key(&token).and_then(|key| window.driver.here(&key)).unwrap_or_else(|| Here::of(&conversation, &session.capabilities(&conversation)));
+        let here = account.driver.key(&token).and_then(|key| account.driver.here(&key)).unwrap_or_else(|| Here::of(&conversation, &session.capabilities(&conversation)));
         let (updates, updates_receiver) = async_channel::unbounded::<ConversationEvent>();
         let store = window.store.clone();
         // The panel shows once opened.
@@ -318,7 +320,7 @@ impl ConversationView {
         let platform = Arc::new(Platform { updates, store: store.clone() });
         let opening = vox_core::conversation::Opening { local_previews: store.settings().local_link_previews, shown };
         // One driver for the main window's view and the panel's, when both show this conversation.
-        let driver = window.open_conversations.open(tasks::runtime().handle().clone(), platform, Arc::new(crate::platform::SentCopies(store.outgoing_folder())), store.files().clone(), &session, &token, opening);
+        let driver = account.views.open(tasks::runtime().handle().clone(), platform, Arc::new(crate::platform::SentCopies(store.outgoing_folder())), store.files().clone(), &session, &token, opening);
         // The "New Messages" line as the first view of the conversation placed it.
         let unread_from = driver.line(if conversation.unread_messages > 0 { conversation.last_read_message } else { 0 });
         // Opened again where it was left, in this session or before it (the place kept with the cache), unless unread
@@ -342,7 +344,7 @@ impl ConversationView {
             connection_toast: RefCell::new(None),
             opened: conversation,
             driver,
-            account: window.driver.clone(),
+            account: account.driver.clone(),
             root: adw::ToolbarView::new(),
             title: adw::WindowTitle::new("", ""),
             header_avatar: adw::Avatar::builder().size(32).show_initials(true).accessible_role(gtk::AccessibleRole::Presentation).build(),
@@ -1148,9 +1150,8 @@ impl ConversationView {
 
         // A dim hint in the empty composer, as a text view has none of its own.
         let placeholder = gtk::Label::builder()
-            // Translators: the placeholder of the field a message is typed in: {name} is the conversation's name
-            // (Message Alice).
-            .label(fill(tr("Message {name}"), &[("name", &self.conversation().display_name)]))
+            // The account's label after the name, with more than one account ("Message Design review as Work").
+            .label(vox_core::accounts::composer_placeholder(&self.conversation().display_name, &self.account_label()))
             .xalign(0.0)
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .margin_start(8)
@@ -1163,7 +1164,7 @@ impl ConversationView {
             move |buffer| placeholder.set_visible(buffer.char_count() == 0)
         ));
         // The placeholder is a label drawn over the text view, so the text view is named for screen readers itself.
-        self.composer.update_property(&[gtk::accessible::Property::Label(&fill(tr("Message {name}"), &[("name", &self.conversation().display_name)]))]);
+        self.composer.update_property(&[gtk::accessible::Property::Label(&vox_core::accounts::composer_placeholder(&self.conversation().display_name, &self.account_label()))]);
         let _ = self.composer_hint.set(placeholder.clone());
         let composer_scroll = gtk::ScrolledWindow::builder()
             .child(&self.composer)
@@ -2667,7 +2668,7 @@ impl ConversationView {
     /// there ([`reply_privately`]).
     pub fn reply_privately(self: &Rc<Self>, message: &Message) {
         if let Some(window) = self.window() {
-            reply_privately(&window, &self.session.client, vox_core::private_reply::PrivateReply::of(message));
+            reply_privately(&window, &self.session, vox_core::private_reply::PrivateReply::of(message));
         }
     }
 
@@ -3251,8 +3252,9 @@ impl ConversationView {
     /// call buttons, the participants' count).
     pub fn follow_store(self: &Rc<Self>) {
         let Some(vox_core::store::open::OpenView { conversation, here, pin, people }) = self.account.open_view(&self.token) else { return };
-        if conversation.display_name != self.title.title() {
-            let hint = fill(tr("Message {name}"), &[("name", &conversation.display_name)]);
+        // The name, or the account's label (changed in its settings), may have changed.
+        let hint = vox_core::accounts::composer_placeholder(&conversation.display_name, &self.account_label());
+        if self.composer_hint.get().is_some_and(|label| label.label() != hint) {
             if let Some(label) = self.composer_hint.get() {
                 label.set_label(&hint);
             }
@@ -3377,7 +3379,15 @@ impl ConversationView {
         } else {
             String::new()
         };
-        self.title.set_subtitle(&vox_core::conversations::header_subtitle(in_call, conversation.is_archived, one_to_one, &line));
+        // With more than one account, whose conversation it is, before the line.
+        let subtitle = vox_core::conversations::header_subtitle(in_call, conversation.is_archived, one_to_one, &line);
+        self.title.set_subtitle(&vox_core::accounts::label_and_time(&self.account_label(), &subtitle));
+    }
+
+    /// The label of this conversation's account (`vox_core::accounts`): empty with one account.
+    fn account_label(&self) -> String {
+        let (Some(window), Some(key)) = (self.window.upgrade(), self.account.account_key()) else { return String::new() };
+        window.label_of(&key).text
     }
 
     /// The participants as the store has them (`store::participants`): the header's count, the details panel's
@@ -4276,15 +4286,16 @@ fn ring_when_reached_by_keys(composer: &gtk::TextView, frame: &gtk::Box) {
 /// Reply Privately (`vox_core::private_reply`), from a message's menu or Go To: the one-to-one with the message's
 /// author, opened or made (the server answers the one there is), shown, and the reply started in its composer. A
 /// refusal (the author's account gone, say) is a toast in the core's words.
-pub fn reply_privately(window: &Rc<Window>, client: &vox_core::talk_api::Client, reply: vox_core::private_reply::PrivateReply) {
-    let client = client.clone();
+pub fn reply_privately(window: &Rc<Window>, session: &vox_core::driver::Session, reply: vox_core::private_reply::PrivateReply) {
+    let client = session.client.clone();
+    let driver = window.entry_of(session).driver;
     let plan = vox_core::people::Plan::OneToOne { user_id: reply.author.clone() };
     tasks::run(async move { vox_core::people::start(&client, &plan, "").await }, glib::clone!(
         #[weak]
         window,
         move |result| match result {
             Ok(started) => {
-                window.show_conversation(started.conversation);
+                window.show_conversation_in(&driver, started.conversation);
                 if let Some(view) = window.open_view() {
                     view.start_private_reply(&reply);
                 }

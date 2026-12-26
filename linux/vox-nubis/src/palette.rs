@@ -36,6 +36,7 @@ use vox_core::palette::quickpick::{byte_ranges, Candidate, FileStore, Hit, Kind,
 use vox_core::palette::sources::{self, Members, RowAction};
 use vox_core::palette::{conversation_id, Target};
 use vox_core::settings_rows::{self, SettingId};
+use vox_core::store::{AccountKey, ConversationKey};
 use vox_core::talk_api::conversations::{Conversation, ConversationType};
 use vox_core::talk_api::participants::{Participant, ParticipantSource};
 use vox_core::talk_api::search::MessageSearch;
@@ -69,9 +70,11 @@ pub struct Palette {
 }
 
 struct FoldedPlaces {
-    list: Arc<ConversationList>,
+    /// Each account's list, in the accounts' order.
+    lists: Vec<Arc<ConversationList>>,
     members: u64,
-    account: String,
+    /// The accounts and their labels, in the same order.
+    accounts: Vec<(String, String)>,
     candidates: Rc<Vec<Candidate>>,
     users: Rc<HashSet<String>>,
     owners: Rc<HashMap<String, String>>,
@@ -167,9 +170,9 @@ impl Palette {
 
     /// The conversation list changed (`Window::render_list`): while Go To shows, its rows' unread counts follow at
     /// once (the open conversation read, a message come), the rows holding still.
-    pub fn list_changed(&self, list: &ConversationList) {
+    pub fn list_changed(&self, account: &AccountKey, list: &ConversationList) {
         if let Some(ui) = self.showing() {
-            ui.counts_changed(list);
+            ui.counts_changed(account, list);
         }
     }
 
@@ -263,8 +266,7 @@ impl Palette {
     fn gather(&self, window: &Rc<Window>) -> Opened {
         let kept = window.kept_account().expect("an account is kept");
         let account = kept.key();
-        let list = window.driver.list();
-        self.fold_places(window, &kept);
+        self.fold_places(window);
         let (places, users, owners) = {
             let folded = self.places.borrow();
             let folded = folded.as_ref().expect("folded above");
@@ -277,39 +279,81 @@ impl Palette {
         // Preferences' rows that show now (`preferences::shows`), folded at each opening: a few dozen.
         let settings = sources::settings(settings_rows::rows_on(Platform::Linux), crate::util::on_plasma(), |id| crate::preferences::shows(window, id));
         let settings: Vec<Candidate> = settings.into_iter().map(Candidate::new).collect();
-        let conversations: HashMap<String, Conversation> = list.all().map(|conversation| (conversation.token.clone(), conversation.clone())).collect();
-        let unread = list.all().map(|conversation| (conversation.token.clone(), vox_core::sidebar::row_unread(&list, conversation))).collect();
-        let open = window.open_view().map(|view| view.token.clone());
+        // Every account's conversations, by their id (`ConversationKey::id`): two accounts in one conversation are two.
+        let mut conversations = HashMap::new();
+        let mut unread = HashMap::new();
+        for (account, _, list) in places_of(window) {
+            for conversation in list.all() {
+                let id = ConversationKey { account: AccountKey::from_kept(account.key()), token: conversation.token.clone() }.id();
+                unread.insert(id.clone(), vox_core::sidebar::row_unread(&list, conversation));
+                conversations.insert(id, conversation.clone());
+            }
+        }
+        let open = window.open_id();
         Opened { account, places, users, owners, commands, held, settings, conversations, unread, open, now: SystemTime::now() }
     }
 }
 
 impl Palette {
-    /// Folds the places again where the list, the members or the account changed since they were last folded.
-    fn fold_places(&self, window: &Rc<Window>, kept: &vox_core::account::Account) {
-        let account = kept.key();
-        let list = window.driver.list();
-        let fresh = self.places.borrow().as_ref().is_some_and(|places| Arc::ptr_eq(&places.list, &list) && places.members == self.members_version.get() && places.account == account);
+    /// Folds the places again where a list, the members, the accounts or their labels changed since they were last
+    /// folded. With more than one account, each account's places carry its label on their second line, before the
+    /// user id that tells same names apart.
+    fn fold_places(&self, window: &Rc<Window>) {
+        let accounts = places_of(window);
+        let lists: Vec<Arc<ConversationList>> = accounts.iter().map(|(_, _, list)| list.clone()).collect();
+        let named: Vec<(String, String)> = accounts.iter().map(|(account, label, _)| (account.key(), label.clone())).collect();
+        let fresh = self.places.borrow().as_ref().is_some_and(|places| {
+            places.lists.len() == lists.len() && places.lists.iter().zip(&lists).all(|(held, now)| Arc::ptr_eq(held, now)) && places.members == self.members_version.get() && places.accounts == named
+        });
         if fresh {
             return;
         }
-        let places = sources::places(&account, list.all(), &kept.user_id, &self.members.borrow());
+        let (mut candidates, mut users, mut owners) = (Vec::new(), HashSet::new(), HashMap::new());
+        for (account, label, list) in &accounts {
+            let places = sources::places(&account.key(), list.all(), &account.user_id, &self.members.borrow());
+            candidates.extend(places.entries.into_iter().map(|mut entry| {
+                if !label.is_empty() {
+                    entry.detail = Some(match entry.detail.take() {
+                        Some(detail) => vox_core::accounts::label_and_time(label, &detail),
+                        None => label.clone(),
+                    });
+                }
+                Candidate::new(entry)
+            }));
+            users.extend(places.users);
+            owners.extend(places.owners);
+        }
         *self.places.borrow_mut() = Some(FoldedPlaces {
-            list,
+            lists,
             members: self.members_version.get(),
-            account,
-            candidates: Rc::new(places.entries.into_iter().map(Candidate::new).collect()),
-            users: Rc::new(places.users),
-            owners: Rc::new(places.owners),
+            accounts: named,
+            candidates: Rc::new(candidates),
+            users: Rc::new(users),
+            owners: Rc::new(owners),
         });
     }
 
     /// The places as Go To searches them, for the desktop's search (`crate::search_provider`): none while signed out.
     pub fn places(&self, window: &Rc<Window>) -> Option<Rc<Vec<Candidate>>> {
-        let session = window.session()?;
-        self.fold_places(window, &session.account);
+        window.session()?;
+        self.fold_places(window);
         self.places.borrow().as_ref().map(|places| places.candidates.clone())
     }
+}
+
+/// The accounts whose places Go To shows, with their labels and lists: the first account's even before it has
+/// connected (its kept account), the others once signed in.
+fn places_of(window: &Rc<Window>) -> Vec<(vox_core::account::Account, String, Arc<ConversationList>)> {
+    window
+        .drivers()
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, driver)| {
+            let account = driver.session().map(|session| session.account).or_else(|| (index == 0).then(|| window.kept_account()).flatten())?;
+            let label = driver.account_key().map(|key| window.label_of(&key).text).unwrap_or_default();
+            Some((account, label, driver.list()))
+        })
+        .collect()
 }
 
 /// What Go To searches while it is open.
@@ -323,26 +367,48 @@ struct Opened {
     /// The commands that wait (the lobby), by entry id: dim, with why as their line.
     held: HashSet<String>,
     settings: Vec<Candidate>,
+    /// Every account's conversations, by `ConversationKey::id`.
     conversations: HashMap<String, Conversation>,
-    /// Each conversation's badge as its row in the list shows it, its breakout rooms' among it.
+    /// Each conversation's badge as its row in the list shows it, its breakout rooms' among it, by the same id.
     unread: HashMap<String, vox_core::sidebar::RowUnread>,
-    /// The open conversation, left out of what shows before anything is typed.
+    /// The open conversation's id, left out of what shows before anything is typed.
     open: Option<String>,
     now: SystemTime,
 }
 
 impl Opened {
     fn conversation(&self, id: &str) -> Option<&Conversation> {
-        match Target::parse(id)? {
-            Target::Conversation { token, .. } => self.conversations.get(&token),
-            _ => None,
-        }
+        self.conversations.get(&key_id(id)?)
     }
 
-    /// A conversation's badge, as its row shows it.
-    fn unread(&self, conversation: &Conversation) -> vox_core::sidebar::RowUnread {
-        self.unread.get(&conversation.token).copied().unwrap_or_default()
+    /// The first account's conversation `token`: message search, the people found and a row's actions are the first
+    /// account's for now (ROADMAP, "Left open by the accounts UI round").
+    fn first(&self, token: &str) -> Option<&Conversation> {
+        self.conversations.get(&ConversationKey { account: AccountKey::from_kept(self.account.clone()), token: token.to_string() }.id())
     }
+
+    /// The first account's conversations.
+    fn firsts(&self) -> impl Iterator<Item = &Conversation> {
+        self.conversations.iter().filter(|(id, _)| ConversationKey::from_id(id).is_some_and(|key| key.account.as_str() == self.account)).map(|(_, conversation)| conversation)
+    }
+
+    /// The badge of the conversation entry `id`, as its row shows it.
+    fn unread(&self, id: &str) -> vox_core::sidebar::RowUnread {
+        key_id(id).and_then(|key| self.unread.get(&key).copied()).unwrap_or_default()
+    }
+}
+
+/// The `ConversationKey::id` of a conversation's entry id in Go To (`conversation_id`).
+fn key_id(id: &str) -> Option<String> {
+    match Target::parse(id)? {
+        Target::Conversation { account, token } => Some(ConversationKey { account: AccountKey::from_kept(account), token }.id()),
+        _ => None,
+    }
+}
+
+/// What opens the conversation entry `id` in the window (`Window::open_conversation`).
+fn opened_as(id: &str, token: &str) -> String {
+    key_id(id).unwrap_or_else(|| token.to_string())
 }
 
 /// A row of the list.
@@ -802,7 +868,7 @@ impl Ui {
         let Some(session) = window.session() else { return false };
         let actions = {
             let opened = self.opened.borrow();
-            let here = opened.as_ref().and_then(|opened| opened.conversations.get(&found.token)).map(|conversation| vox_core::allowed::Here::of(conversation, &session.capabilities(conversation)));
+            let here = opened.as_ref().and_then(|opened| opened.first(&found.token)).map(|conversation| vox_core::allowed::Here::of(conversation, &session.capabilities(conversation)));
             messages::actions(&found, here.as_ref(), &session.account.user_id)
         };
         let title = vox_core::drafts::reply_label(&found.author, &found.excerpt);
@@ -856,12 +922,12 @@ impl Ui {
             let Some(opened) = opened.as_ref() else { return };
             let members = palette.members.borrow();
             let learned = palette.learned();
-            let mut found: Vec<(f64, i64, Hit)> = sources::conversations_with(&user, opened.conversations.values(), &members)
+            let mut found: Vec<(f64, i64, Hit)> = sources::conversations_with(&user, opened.firsts(), &members)
                 .into_iter()
                 .map(|conversation| (learned.frecency(&conversation_id(&opened.account, &conversation.token), opened.now), conversation.last_activity, self.conversation_hit(conversation)))
                 .collect();
             found.sort_by(|left, right| right.0.total_cmp(&left.0).then(right.1.cmp(&left.1)));
-            let unseen: Vec<String> = sources::members_unseen(opened.conversations.values(), &members, MEMBERS_ASKED).into_iter().map(|conversation| conversation.token.clone()).collect();
+            let unseen: Vec<String> = sources::members_unseen(opened.firsts(), &members, MEMBERS_ASKED).into_iter().map(|conversation| conversation.token.clone()).collect();
             let mut rows = vec![Row::Heading(conversations_with_title(&subject.title), subject.clone())];
             rows.extend(found.into_iter().map(|(_, _, hit)| Row::Hit { hit, why: None }));
             if unseen.is_empty() && rows.len() == 1 {
@@ -922,7 +988,7 @@ impl Ui {
                         let holds = participants.iter().any(|participant| participant.actor_type == "users" && participant.actor_id == *user);
                         let hit = {
                             let opened = this.opened.borrow();
-                            opened.as_ref().and_then(|opened| opened.conversations.get(&token)).map(|conversation| this.conversation_hit(conversation))
+                            opened.as_ref().and_then(|opened| opened.first(&token)).map(|conversation| this.conversation_hit(conversation))
                         };
                         if let (true, true, Some(hit)) = (showing, holds, hit) {
                             this.insert_before_tail(vec![Row::Hit { hit, why: None }]);
@@ -1178,18 +1244,19 @@ impl Ui {
 
     /// The list changed while Go To shows: the conversations whose unread count or archive changed are taken as they
     /// are now, and their rows drawn again in place.
-    fn counts_changed(&self, list: &ConversationList) {
+    fn counts_changed(&self, account: &AccountKey, list: &ConversationList) {
         let changed: HashSet<String> = {
             let mut opened = self.opened.borrow_mut();
             let Some(opened) = opened.as_mut() else { return };
             let mut changed = HashSet::new();
-            for (token, held) in opened.conversations.iter_mut() {
-                let Some(now) = list.get(token) else { continue };
+            for (id, held) in opened.conversations.iter_mut() {
+                let Some(key) = ConversationKey::from_id(id).filter(|key| key.account == *account) else { continue };
+                let Some(now) = list.get(&key.token) else { continue };
                 let unread = vox_core::sidebar::row_unread(list, now);
-                if now.is_archived != held.is_archived || opened.unread.get(token) != Some(&unread) {
+                if now.is_archived != held.is_archived || opened.unread.get(id) != Some(&unread) {
                     *held = now.clone();
-                    opened.unread.insert(token.clone(), unread);
-                    changed.insert(token.clone());
+                    opened.unread.insert(id.clone(), unread);
+                    changed.insert(id.clone());
                 }
             }
             changed
@@ -1200,8 +1267,8 @@ impl Ui {
         for position in 0..self.model.n_items() {
             let Some(row @ Row::Hit { .. }) = self.row(position) else { continue };
             let Row::Hit { hit, .. } = &row else { continue };
-            if let Some(Target::Conversation { token, .. }) = Target::parse(&hit.entry.id) {
-                if changed.contains(&token) {
+            if let Some(id) = key_id(&hit.entry.id) {
+                if changed.contains(&id) {
                     self.replace_row(position, row);
                 }
             }
@@ -1295,7 +1362,7 @@ impl Ui {
             // Then the cached messages of every conversation, from the offline index (docs/store.md, 6.5): never a
             // sensitive conversation's, nor one no longer in the list.
             if let Some(key) = window.account_key() {
-                let list = window.driver.list();
+                let list = window.driver().list();
                 let cached = window.store.files().search_cached(&key, text, messages::LOCAL_LIMIT * 4);
                 let hidden = |token: &str| list.get(token).is_none_or(|conversation| conversation.is_sensitive);
                 for found in messages::cached(text, cached, only_in, author, hidden, &paging.shown) {
@@ -1304,7 +1371,7 @@ impl Ui {
                 }
             }
         }
-        let connected = window.driver.banner().is_none();
+        let connected = window.driver().banner().is_none();
         if !enough {
             // Translators: Go To's message mode before two letters are typed.
             rows.push(Row::Note(tr("Type two letters to search").to_string()));
@@ -1388,7 +1455,7 @@ impl Ui {
                     };
                     let found: Vec<Found> = {
                         let opened = this.opened.borrow();
-                        let name = |token: &str| opened.as_ref().and_then(|opened| opened.conversations.get(token)).map(|conversation| conversation.display_name.clone());
+                        let name = |token: &str| opened.as_ref().and_then(|opened| opened.first(token)).map(|conversation| conversation.display_name.clone());
                         page.hits.into_iter().map(|hit| {
                             let conversation = name(&hit.token);
                             messages::from_server(&text, hit, conversation.as_deref())
@@ -1542,7 +1609,7 @@ impl Ui {
                         if let (Some(conversation), Some(window)) = (opened.as_ref().and_then(|opened| opened.conversation(&hit.entry.id)), self.window.upgrade()) {
                             window.load_conversation_avatar(conversation, &parts.avatar);
                             // The capsule as the list has it.
-                            let unread = opened.as_ref().map(|opened| opened.unread(conversation)).unwrap_or_default();
+                            let unread = opened.as_ref().map(|opened| opened.unread(&hit.entry.id)).unwrap_or_default();
                             crate::util::show_capsule(&parts.badge, vox_core::sidebar::Capsule::of(conversation, unread).as_ref(), unread.messages, unread.mentioned);
                             parts.archived.set_visible(conversation.is_archived);
                         }
@@ -1571,7 +1638,7 @@ impl Ui {
             }
             Row::Message(found) => {
                 let opened = self.opened.borrow();
-                let conversation = opened.as_ref().and_then(|opened| opened.conversations.get(&found.token));
+                let conversation = opened.as_ref().and_then(|opened| opened.first(&found.token));
                 let name = conversation.map(|conversation| conversation.display_name.clone()).unwrap_or_default();
                 parts.title.set_markup(&glib::markup_escape_text(&name));
                 parts.detail.set_label(&message_line(found));
@@ -1598,7 +1665,7 @@ impl Ui {
                 parts.avatar.set_text(Some(&subject.title));
                 parts.avatar.set_custom_image(None::<&gdk::Paintable>);
                 let opened = self.opened.borrow();
-                let conversation = subject.token.as_ref().and_then(|token| opened.as_ref().and_then(|opened| opened.conversations.get(token)));
+                let conversation = opened.as_ref().and_then(|opened| opened.conversation(&subject.id).or_else(|| subject.token.as_ref().and_then(|token| opened.first(token))));
                 if let (Some(conversation), Some(window)) = (conversation, self.window.upgrade()) {
                     window.load_conversation_avatar(conversation, &parts.avatar);
                 }
@@ -1643,7 +1710,7 @@ impl Ui {
                 }
                 let opened = self.opened.borrow();
                 if let Some((opened, conversation)) = opened.as_ref().and_then(|opened| Some((opened, opened.conversation(&hit.entry.id)?))) {
-                    let unread = opened.unread(conversation);
+                    let unread = opened.unread(&hit.entry.id);
                     if unread.messages > 0 {
                         parts.push(vox_core::conversations::unread_words(unread.messages, unread.mentioned));
                     }
@@ -1661,7 +1728,7 @@ impl Ui {
             Row::SearchMessages(term) => search_messages_title(term),
             Row::Message(found) => {
                 let opened = self.opened.borrow();
-                let name = opened.as_ref().and_then(|opened| opened.conversations.get(&found.token)).map(|conversation| conversation.display_name.clone()).unwrap_or_default();
+                let name = opened.as_ref().and_then(|opened| opened.first(&found.token)).map(|conversation| conversation.display_name.clone()).unwrap_or_default();
                 [name, message_line(found), found.excerpt.clone()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(", ")
             }
             Row::Note(note) | Row::Heading(note, _) => note.clone(),
@@ -1683,7 +1750,7 @@ impl Ui {
                 self.close();
                 self.to_main(&window);
                 match (action, found.private_reply(), window.session()) {
-                    (FoundAction::ReplyPrivately, Some(reply), Some(session)) => crate::conversation::reply_privately(&window, &session.client, reply),
+                    (FoundAction::ReplyPrivately, Some(reply), Some(session)) => crate::conversation::reply_privately(&window, &session, reply),
                     _ => open_at(&window, &found),
                 }
             }
@@ -1713,11 +1780,11 @@ impl Ui {
                     Some(Target::Conversation { token, .. }) => {
                         // Opening it counts its use (`Window::open_conversation`); the text is learned here.
                         palette.learn(&id, &key);
-                        window.open_conversation(&token);
+                        window.open_conversation(&opened_as(&id, &token));
                     }
-                    Some(Target::Person { user, .. }) => {
+                    Some(Target::Person { account, user }) => {
                         palette.picked(&id, &key);
-                        crate::person_composer::show(&window, &user, &hit.entry.title);
+                        crate::person_composer::show(&window, &account, &user, &hit.entry.title);
                     }
                     Some(Target::Command(name)) => {
                         palette.picked(&id, &key);
@@ -1755,12 +1822,16 @@ impl Ui {
                 match &subject.token {
                     Some(token) => {
                         palette.learn(&subject.id, key);
-                        window.open_conversation(token);
+                        window.open_conversation(&opened_as(&subject.id, token));
                     }
                     None => {
                         let Some(user) = &subject.user else { return };
                         palette.picked(&subject.id, key);
-                        crate::person_composer::show(&window, user, &subject.title);
+                        let account = match Target::parse(&subject.id) {
+                            Some(Target::Person { account, .. }) => account,
+                            _ => String::new(),
+                        };
+                        crate::person_composer::show(&window, &account, user, &subject.title);
                     }
                 }
             }
@@ -1769,6 +1840,7 @@ impl Ui {
                 self.close();
                 self.to_main(&window);
                 palette.learn(&subject.id, key);
+                let token = opened_as(&subject.id, &token);
                 window.open_conversation(&token);
                 when_open(&window, &token, move |view| match action {
                     RowAction::Details => {
@@ -1860,7 +1932,7 @@ fn initial_order(opened: &Opened) -> Vec<Candidate> {
         .places
         .iter()
         .map(|candidate| (candidate, opened.conversation(candidate.id())))
-        .filter(|(_, conversation)| conversation.is_none_or(|conversation| Some(&conversation.token) != opened.open.as_ref()))
+        .filter(|(candidate, _)| key_id(candidate.id()).is_none_or(|id| Some(&id) != opened.open.as_ref()))
         .collect();
     places.sort_by(|(_, left), (_, right)| match (left, right) {
         (Some(left), Some(right)) => left

@@ -556,7 +556,8 @@ impl CallWindow {
             last_frame: RefCell::new(HashMap::new()),
             screen: RefCell::new(None),
             // Translators: the subtitle of a call's window while it joins.
-            title: adw::WindowTitle::new(&conversation.display_name, tr("Joining")),
+            // With more than one account, whose call it is, after its name.
+            title: adw::WindowTitle::new(&vox_core::accounts::titled(&conversation.display_name, &parent.label_of(&vox_core::store::AccountKey::of(&session.account)).text), tr("Joining")),
             camera_on: Arc::new(AtomicBool::new(video)),
             camera_button: RefCell::new(None),
             // Translators: the tooltips of a call's buttons, each with its key.
@@ -820,6 +821,11 @@ impl CallWindow {
 
     pub fn generation(&self) -> Generation {
         self.generation
+    }
+
+    /// The account the call is on.
+    pub fn account(&self) -> vox_core::store::AccountKey {
+        vox_core::store::AccountKey::from_kept(self.account_key.as_str())
     }
 
     pub fn token(&self) -> &str {
@@ -2329,7 +2335,8 @@ impl CallWindow {
     /// shares when it shows the same conversation.
     fn make_chat(self: &Rc<Self>) {
         let Some(parent) = self.parent.upgrade() else { return };
-        let (Some(session), Some(conversation)) = (parent.session(), parent.driver.conversation(&self.token)) else { return };
+        let Some(driver) = parent.entry(&vox_core::store::AccountKey::from_kept(self.account_key.as_str())).map(|entry| entry.driver) else { return };
+        let (Some(session), Some(conversation)) = (driver.session(), driver.conversation(&self.token)) else { return };
         let chat = crate::conversation::ConversationView::panel(&parent, session, conversation, &self.window);
         self.split.set_sidebar(Some(chat.widget()));
         *self.chat.borrow_mut() = Some(chat);
@@ -2358,8 +2365,10 @@ impl CallWindow {
         }
         self.beside_told.set(shown);
         if let Some(parent) = self.parent.upgrade() {
-            let withdraw = parent.driver.set_beside(shown.then_some(self.token.as_str()));
-            parent.withdraw_notifications(&withdraw);
+            if let Some(driver) = parent.entry(&vox_core::store::AccountKey::from_kept(self.account_key.as_str())).map(|entry| entry.driver) {
+                let withdraw = driver.set_beside(shown.then_some(self.token.as_str()));
+                parent.withdraw_notifications(&driver, &withdraw);
+            }
         }
     }
 

@@ -927,6 +927,24 @@ What the store holds for it, so stage 1 does not paint it into a corner:
   filter, intents reaching their own account's lane, `Here` per conversation key, the identities, the fan-out of
   status and Talk's settings, and the call manager keyed by `ConversationKey`. Not built: the pairs, the labels, adding
   and removing an account in the apps.
+- **As built in the accounts UI round** (2026-12-26; SPEC.md, "More than one account"):
+  - *One app store per run:* Linux's window makes the `AppStore` once and each account's driver with
+    `AccountDriver::in_app`; its accounts are a list of entries (driver and open conversations), the first made before
+    any sign-in. The Mac's bridge does the same (below, when built).
+  - *Rows keyed by `ConversationKey`:* Linux names its rows, tiles, notifications' targets and the open conversation by
+    `ConversationKey::id` (`"{token} {account}"`, read back by `from_id`); a bare token still names the open
+    conversation's or the first account having it, as a view names its own.
+  - *Labels:* `vox_core::accounts::labels` over the accounts and their settings; the server's theming name is read at
+    connecting (`Client::capabilities_named`) and kept as the account's `serverName`. The words around a label
+    (`label_and_time`, `titled`, `composer_placeholder`, `spoken_time`, `as_account`) are the core's.
+  - *Per-account settings* in `settings.json` (`accounts`, by key: `label`, `colour`, `status`, `serverName`), with
+    `accountFilter` and `lastAccount`; the status override goes on disk there and into the app store at each start
+    (D16 closed).
+  - *Removing* is `AccountDriver::remove`: out of the app store, signed out (the app password revoked and deleted) or,
+    while not connected, the credential deleted, then the account's files (`AccountFiles::forget`); Linux drops its
+    drafts, Go To's places and its settings.
+  - *Go To and the desktop's search* fold every signed-in account's places, each entry already naming its account
+    (`palette::conversation_id`), the label on the row's second line.
 
 **The federation probe** (lab, 2026-12-26, for the pairing): one conversation hosted on Nextcloud 35.0.4 with Talk
 25.0.10 (`ind-vox-nc-1`) with a user of Nextcloud 34.0.7 with Talk 24.0.11 (`ind-vox-nc-old-1`) invited, and one the
@@ -1665,3 +1683,17 @@ reasoning.
 | D16 | An account's lasting status override | (a) in memory in the `AppStore` until the settings page exists; (b) in `settings.json` from the start | (a): no interface sets it yet; it goes on disk with the per-account settings of the next round |
 | D17 | Talk's settings for all | (a) to every account whose server has the setting, the attachments folder to one; (b) to all, failing where a server lacks it | (a): ROADMAP.md, "Settings unified as far as they can be": a server without a setting shows less rather than failing |
 | D18 | The merged list's order across accounts | (a) the order's comparison, then the accounts' join order; (b) one account after the other | (a): one list, as the design's merged view; Manual is per account, so it keeps each account's own order, accounts in join order |
+
+**Made in the accounts UI round (2026-12-26),** each where the design left it open; the maintainer may change any:
+
+| # | Decision | Options | Made |
+|---|---|---|---|
+| D19 | Where an account's label, colour and lasting status are kept | (a) `settings.json`, by the account's key; (b) the account's database | (a): read before the account's database opens (the list's labels at once), and with the app's other settings, which round 5 unifies (D4) |
+| D20 | The default label | (a) the server's theming name, else its host's distinctive part, the user's first name on a shared server; (b) the host always | (a): the design's; the theming name is "Nextcloud" on most servers, so the host stands in there, and two candidates alike fall back to the whole host |
+| D21 | The colours | (a) GNOME's accent palette, matched by the Mac's system colours, in an order that puts far colours first; (b) any colour | (a): each platform's own colours, the same names on both, the one offered the first unused |
+| D22 | A label on a GNOME notification | (a) after the title, "Design review · Work"; (b) a line of the body | (a): GNOME notifications have no subtitle; the title is what shows in the banner and the list |
+| D23 | Rings and sounds with two accounts in one conversation | (a) keyed by token: once; (b) by `ConversationKey`: twice | (a) until the pairs (D13): two rings for one call would be wrong, and a token in two accounts is the federated case |
+| D24 | Sign Out with more than one account | (a) Remove per account, in its settings; Sign Out only with one; (b) Sign Out of all | (a): signing out of everything at once is rare and drastic; removing the last account is signing out |
+| D25 | The account menu's picture and status line | (a) the first account's, the status set there going to all; (b) one line per account | (a): one status for all (the design); each account's own is its settings' lasting override |
+| D26 | Go To's message search, the people the server finds, and the MCP tools | (a) the first account's for now; (b) every account's this round | (a): Go To's places are every account's, which is what it is used for most; the rest is recorded in ROADMAP.md |
+| D27 | The account filter and the counts | (a) the top bar's or Dock's count follows the filter, notifications come from every account (Linux), Focus takes the banners too (the Mac); (b) all follow the filter | (a): a filter chosen by hand is a view of the list; a Focus is a choice to be left alone, as Apple's filters work |

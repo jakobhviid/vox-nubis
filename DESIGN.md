@@ -1099,8 +1099,10 @@ says it is `Passive`, which GNOME's AppIndicator extension hides at once.
   exactly when the fingerprint matches.
 - **Preferences:** a window of its own, a sidebar of pages beside them, as Verso's and GNOME Settings have it (an
   `AdwNavigationSplitView`, one page at a time below 560 wide, the sidebar first):
-  - **Account:** signed in as, with Sign Out…; Trusted Certificates when there are any (host, subject, expiry and
-    fingerprint, each with a trash button).
+  - **Account:** signed in as, with Sign Out…, then Add Account… (an `AdwButtonRow`); with more than one account
+    ("More than one account", below), a row per account instead (its name, its label as text or a pill, an arrow)
+    that opens the account's settings, then Add Account…; Trusted Certificates when there are any (host, subject,
+    expiry and fingerprint, each with a trash button).
   - **General:** Background (Run in Background, Start at Login), Messages (Send Pictures Smaller, Look Up Link
     Previews Here, Check Spelling: "Underline misspelt words in the message field, with corrections in its menu", on
     by default, where the system has libspelling) and Archived Conversations (Unarchive on New Messages: Off, Mentions Only, All Messages, where the
@@ -1163,6 +1165,36 @@ says it is `Passive`, which GNOME's AppIndicator extension hides at once.
   under the group's heading says where it shows and when a new one shows there (in the dash and the window switcher
   once Vox Nubis starts again, and in the app grid from the next login). Not in the Flatpak (ARCHITECTURE.md, "The app
   icon's choice").
+
+### More than one account
+
+SPEC.md, "More than one account", says what it does; here, how it looks on GNOME.
+- **The label** is plain text in the row's secondary colour before its time, in one label ("Work · 12:57"), so a row
+  gains no shape; with a colour, it becomes a small pill (`.account-pill`: fully rounded, 6 pixels across, semibold)
+  in the colour at 16% over the row and the colour's own text, from GNOME's accent palette (blue, orange, green,
+  purple, red, teal, yellow, pink, slate), a lighter shade where the style is dark. The palette's order puts far
+  colours first, and the one offered is the first no other account has. The conversation's header line carries it
+  the same way ("Work · 3 people"), the composer's placeholder ends "as Work", the call window's title ends "· Work",
+  and Go To's rows carry it on their second line.
+- **The account menu** at the sidebar's foot keeps the first account's picture and status (a status set there goes to
+  every account): under Status, an Accounts section lists each account, "Work: Ann Smith on cloud.acme.example" (the
+  label only where there is one), each opening that account's settings, then Add Account…. Sign Out… shows while
+  there is one account; with more, each is removed from its settings, and the menu ends with Quit.
+- **Adding an account** shows the sign-in page in the window with Cancel at the header's start, which goes back to
+  the list; once signed in, its conversations join the list and both accounts get labels. An account the server
+  signs out shows a toast, "Sign in to Work again", with Sign In, which opens the sign-in page with its server typed.
+- **An account's settings** are an `AdwPreferencesDialog`: Label, an entry row ("Shown beside its conversations, in
+  notifications and where you write, so you can tell your accounts apart. Leave it empty for the account you use
+  most."); Colour, a switch row, and the colour as a combo row once on; Status, a combo row (Same as Other Accounts,
+  Away, Busy, Do Not Disturb, Invisible: "A status set for all your accounts leaves this one alone while it keeps a
+  status of its own."); and Remove Account…, a destructive button row. Removing asks in an `AdwAlertDialog`
+  ("Remove Ann Smith?": its app password is revoked and what is kept on this computer removed, the other accounts
+  stay), Cancel the default, Remove destructive, and says it is done in a toast.
+- **The filter menu** gains an Accounts section between Show and Sort By: All Accounts and each account by its label
+  (or name), as radio items. One account chosen, the filter button shows its badge and the list's title says it
+  ("Work · Unread" where Show narrows too); Show All goes back to every account.
+- **New Conversation** has a flat menu button at its header's start, "As: Work", with more than one account; choosing
+  another account opens the dialog again for that account.
 
 ## The website
 

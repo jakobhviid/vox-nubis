@@ -12,18 +12,23 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
 
 ## What Vox Nubis holds
 
-- **The credential** for your server: an app password from Login Flow v2, never your own password. It can be revoked
+- **The credential** for each account: an app password from Login Flow v2, never your own password. It can be revoked
   from Nextcloud's Settings, Security, Devices and sessions, where it shows as `Vox Nubis (<platform>)`. On Linux it
   is kept in the keyring (the Secret Service; in a Flatpak, a keyring file of the app's own, encrypted with the
   Secret portal's secret), on the Mac in the data-protection Keychain, on that Mac only (never in a backup or
-  carried to another Mac). Where a Linux session has no keyring and
-  `VOX_NUBIS_CREDENTIAL_FILE` is set, it is that file, mode 0600, refused when anyone else can read it. It never
-  appears in logs. Signing out revokes it on the server.
+  carried to another Mac); one item per account, found by the account's key (`user@server`), so with more than one
+  account each has its own. Where a Linux session has no keyring and
+  `VOX_NUBIS_CREDENTIAL_FILE` is set, it is that file, mode 0600, refused when anyone else can read it, holding each
+  account's credential by its key (a file of one credential alone, as before, is the first account's). It never
+  appears in logs. Signing out, or removing one of several accounts, revokes that account's on the server and deletes
+  it here; the other accounts' stay.
   While you sign in, the app polls Login Flow's endpoint with a token that fetches the app password once you finish:
   always on the address you typed, with its scheme and port, so a server behind a proxy that names itself `http://`
   never gets the token in the clear, and never at another host the server names.
-- **The account** (server address, login name, user id, display name, and the certificates you trusted for it: each
-  one's host, SHA-256 fingerprint, subject and expiry) in `$XDG_CONFIG_HOME/vox-nubis/account.json`.
+- **The accounts** (each one's server address, login name, user id, display name, and the certificates you trusted
+  for it: each one's host, SHA-256 fingerprint, subject and expiry) in `$XDG_CONFIG_HOME/vox-nubis/accounts.json`, in
+  the order they were added (the first in 2.x's `account.json` too, so 2.x reads it); each account's label,
+  colour, lasting status and server's name in `settings.json` beside it.
 - **Each account's database,** two SQLite files (SPEC.md, "What it keeps"). In
   `$XDG_DATA_HOME/vox-nubis/<account>/state.sqlite3`: drafts, unsent messages, Grid or Speaker View per conversation,
   the Manual order, the messages scheduled from this computer, and which thread replies were seen. In
