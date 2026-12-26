@@ -735,14 +735,25 @@ mod tests {
     /// OCS data, or none to close the connection unanswered, as a link that drops after the request left.
     type Answer = Arc<dyn Fn(&str, &Value) -> Option<(u16, Value)> + Send + Sync>;
 
-    /// A port nothing listens on yet: a server out of reach, until [`serve_on`] serves there.
-    fn free_port() -> std::net::SocketAddr {
-        std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap()
+    /// A port the test owns and nothing listens on yet: a server out of reach, refusing at once, until [`serve_on`]
+    /// serves there. The socket is bound and not listening, so a connection is refused (never left hanging) and no
+    /// other process can take the port between the offline phase and the server's.
+    struct Port {
+        socket: tokio::net::TcpSocket,
+        address: std::net::SocketAddr,
     }
 
-    /// Serves `answer` at `address`, noting each request's line and body in `log`.
-    async fn serve_on(address: std::net::SocketAddr, log: Arc<Mutex<Vec<(String, Value)>>>, answer: Answer) {
-        let listener = tokio::net::TcpListener::bind(address).await.unwrap();
+    fn free_port() -> (Port, std::net::SocketAddr) {
+        let socket = tokio::net::TcpSocket::new_v4().unwrap();
+        socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let address = socket.local_addr().unwrap();
+        (Port { socket, address }, address)
+    }
+
+    /// Serves `answer` at `port`, noting each request's line and body in `log`.
+    async fn serve_on(port: Port, log: Arc<Mutex<Vec<(String, Value)>>>, answer: Answer) {
+        let listener = port.socket.listen(1024).unwrap();
+        debug_assert_eq!(listener.local_addr().ok(), Some(port.address));
         tokio::spawn(async move {
             use tokio::io::{AsyncReadExt, AsyncWriteExt};
             while let Ok((mut socket, _)) = listener.accept().await {
@@ -873,8 +884,18 @@ mod tests {
     const PERSON: Origin = Origin::Person(Gesture::Key);
 
     #[tokio::test]
+    async fn the_test_port_refuses_at_once_and_nobody_else_can_take_it() {
+        let (port, address) = free_port();
+        let refused = tokio::time::timeout(Duration::from_secs(2), tokio::net::TcpStream::connect(address)).await.expect("refused, not left hanging");
+        assert_eq!(refused.unwrap_err().kind(), std::io::ErrorKind::ConnectionRefused);
+        assert_eq!(std::net::TcpListener::bind(address).unwrap_err().kind(), std::io::ErrorKind::AddrInUse);
+        serve_on(port, Arc::new(Mutex::new(Vec::new())), posting(Arc::new(Mutex::new(Vec::new())))).await;
+        tokio::net::TcpStream::connect(address).await.expect("served once the server phase starts");
+    }
+
+    #[tokio::test]
     async fn a_message_is_on_disk_before_it_is_sent_and_reads_the_conversation_once_answered() {
-        let address = free_port();
+        let (port, address) = free_port();
         let account = account(address);
         let files = files(&account);
         let log = Arc::new(Mutex::new(Vec::new()));
@@ -884,7 +905,7 @@ mod tests {
         let inner = posting(posted.clone());
         let key = account.key();
         serve_on(
-            address,
+            port,
             log.clone(),
             Arc::new(move |line, body| {
                 if line == format!("POST {CHAT}") {
@@ -909,7 +930,7 @@ mod tests {
 
     #[tokio::test]
     async fn offline_messages_wait_in_order_and_go_once_the_server_answers() {
-        let address = free_port();
+        let (port, address) = free_port();
         let files = files(&account(address));
         let driver = driver(address, &files);
         let (first, first_reference) = send(&driver, "first");
@@ -929,7 +950,7 @@ mod tests {
 
         // The server answers again: in order, each once.
         let log = Arc::new(Mutex::new(Vec::new()));
-        serve_on(address, log.clone(), posting(Arc::new(Mutex::new(Vec::new())))).await;
+        serve_on(port, log.clone(), posting(Arc::new(Mutex::new(Vec::new())))).await;
         driver.run_message_lanes();
         settle().await;
         assert_eq!(posts(&log), ["first", "second", "third"]);
@@ -942,14 +963,14 @@ mod tests {
     #[tokio::test]
     async fn a_send_that_may_have_arrived_is_looked_for_before_it_goes_again() {
         for arrived in [true, false] {
-            let address = free_port();
+            let (port, address) = free_port();
             let files = files(&account(address));
             let log = Arc::new(Mutex::new(Vec::new()));
             let posted = Arc::new(Mutex::new(Vec::new()));
             let inner = posting(posted.clone());
             let dropped = Arc::new(std::sync::atomic::AtomicBool::new(false));
             serve_on(
-                address,
+                port,
                 log.clone(),
                 Arc::new(move |line, body| {
                     // The first post's link drops once it left: posted or not, nothing is answered.
@@ -981,14 +1002,14 @@ mod tests {
 
     #[tokio::test]
     async fn a_refused_message_fails_with_words_blocks_nothing_and_goes_again_on_retry() {
-        let address = free_port();
+        let (port, address) = free_port();
         let files = files(&account(address));
         let log = Arc::new(Mutex::new(Vec::new()));
         let inner = posting(Arc::new(Mutex::new(Vec::new())));
         let refusing = Arc::new(std::sync::atomic::AtomicBool::new(true));
         let refuses = refusing.clone();
         serve_on(
-            address,
+            port,
             log.clone(),
             Arc::new(move |line, body| {
                 if line == format!("POST {CHAT}") && body["message"] == "refused" && refuses.load(std::sync::atomic::Ordering::SeqCst) {
@@ -1034,7 +1055,7 @@ mod tests {
     #[tokio::test]
     async fn a_restart_sends_what_the_outbox_kept_and_looks_for_what_was_on_its_way() {
         // The last run: one message waiting, one on its way as the app stopped (as the disk keeps them).
-        let address = free_port();
+        let (port, address) = free_port();
         let account = account(address);
         let files = files(&account);
         let before = driver(address, &files);
@@ -1055,7 +1076,7 @@ mod tests {
         // This run, the server answering, has the one on its way already: it is found, the other goes once.
         let log = Arc::new(Mutex::new(Vec::new()));
         let posted = Arc::new(Mutex::new(vec![message(9, "on its way", Some(&on_its_way.reference_id))]));
-        serve_on(address, log.clone(), posting(posted.clone())).await;
+        serve_on(port, log.clone(), posting(posted.clone())).await;
         let after = driver(address, &files);
         after.restore_outboxes(&account.key());
         let (outbox, _) = after.pending_in("t");
@@ -1077,7 +1098,7 @@ mod tests {
 
     #[tokio::test]
     async fn another_devices_message_confirms_nothing_here_and_an_echo_held_confirms_its_own() {
-        let address = free_port();
+        let (port, address) = free_port();
         let files = files(&account(address));
         let driver = driver(address, &files);
         let (mine, reference) = send(&driver, "mine");
@@ -1091,7 +1112,7 @@ mod tests {
         driver.echoes_held("t", &[crate::rows::Item::Message(Box::new(echo))]);
         assert!(driver.pending_in("t").0.is_empty());
         let log = Arc::new(Mutex::new(Vec::new()));
-        serve_on(address, log.clone(), posting(Arc::new(Mutex::new(Vec::new())))).await;
+        serve_on(port, log.clone(), posting(Arc::new(Mutex::new(Vec::new())))).await;
         driver.run_message_lanes();
         settle().await;
         assert!(posts(&log).is_empty());
@@ -1100,7 +1121,7 @@ mod tests {
 
     #[tokio::test]
     async fn edits_deletions_and_reactions_show_at_once_wait_offline_and_go_in_order() {
-        let address = free_port();
+        let (port, address) = free_port();
         let files = files(&account(address));
         let driver = driver(address, &files);
         let key = driver.key("t").unwrap();
@@ -1127,7 +1148,7 @@ mod tests {
         let deleted = json!({ "id": 31, "token": "t", "actorType": "users", "actorId": "ann", "actorDisplayName": "Ann", "timestamp": 131,
             "message": "You deleted a message", "messageParameters": [], "systemMessage": "message_deleted", "messageType": "system", "parent": message(6, "Message deleted by you", None) });
         serve_on(
-            address,
+            port,
             log.clone(),
             Arc::new(move |line, _| match line {
                 "PUT /ocs/v2.php/apps/spreed/api/v1/chat/t/5" => Some((200, edited.clone())),
@@ -1155,7 +1176,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_edit_that_waited_too_long_is_dropped_with_its_words_and_a_send_never_is() {
-        let address = free_port();
+        let (_port, address) = free_port();
         let files = files(&account(address));
         let driver = driver(address, &files);
         let key = driver.key("t").unwrap();
@@ -1184,12 +1205,12 @@ mod tests {
 
     #[tokio::test]
     async fn a_row_action_with_no_one_waiting_is_in_the_feed() {
-        let address = free_port();
+        let (port, address) = free_port();
         let files = files(&account(address));
         let log = Arc::new(Mutex::new(Vec::new()));
         let room = json!({ "id": 1, "token": "t", "type": 2, "displayName": "t", "participantType": 3, "lastActivity": 1, "isFavorite": true });
         serve_on(
-            address,
+            port,
             log.clone(),
             Arc::new(move |line, _| match line {
                 "POST /ocs/v2.php/apps/spreed/api/v4/room/t/favorite" => Some((200, room.clone())),

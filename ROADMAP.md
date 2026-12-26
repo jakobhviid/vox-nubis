@@ -531,11 +531,6 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
   the one the server's capabilities announce (the lab answers with its tunnel name). Read-only tests; make the env
   take the host from the capabilities, or the tests compare the path alone. `sending_does_not_take_the_server_away`
   (`driver_contract`) failed once and passed on the rerun: watch it.
-- (core) **The outbox's tests can fail with `AddrInUse`** (2026-12-26, once, two `cargo test` runs at once on the
-  workstation): `driver::messages::tests::free_port` binds port 0 and lets it go, and `serve_on` binds it again later,
-  some tests only after an offline phase that needs the port closed. Another process can take it between. A fix keeps
-  the port's owner in the test (a listener that refuses until the server phase), not a held socket, which would hang
-  the offline phase instead of refusing it. Rerun meanwhile.
 - (both) **Talk's API not used yet:** federation invitations, calendar meetings. (Starting and stopping a recording is
   left to the web client on purpose; bots, Matterbridge, CSV imports and presets are parked.)
 - (both) **Conversation summaries** (`chat-summary-api`, through Nextcloud's task processing): the lab has no AI
