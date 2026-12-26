@@ -245,6 +245,12 @@ Seen on macOS 27.2.1:
   windows, before any login item: quit the app first to check a launch by the login item helper.
 - **⌘Q closes the windows for good** (System Settings' "Close windows when quitting an application" is on, the
   default); ⌥⌘Q keeps them for the next launch, and so does a kill.
+- **A share extension registers only once its app runs,** and a build copied with `install-mac` replaces the last
+  one's registration: `pluginkit -m -p com.apple.share-services` lists it, and `lsregister -f` on the app (in
+  `/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/`) then
+  `pluginkit -a` on its `.appex` registers it without starting the app. macOS lists a new share extension turned off:
+  the share menu's Edit Extensions… (More… in a File > Share submenu) turns it on, and the choice is kept. An app
+  whose share menu was open before keeps its old list until it is quit and opened again (TextEdit).
 - **The menu bar's items are small in a shot:** `screencapture -x -R<x>,<y>,<w>,<h>` on the VM, in the screen's points
   (twice a shot's coordinates), gives them at full size; fetch the file with `scp`.
 - **A tooltip shown by hovering stalls:** after the first, the next `move` onto another view shows nothing until a

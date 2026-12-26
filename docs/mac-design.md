@@ -1558,7 +1558,7 @@ conversation (SPEC.md, "Archived conversations"), and the bar goes at once; the 
 | Feature | Decision | Why |
 |---|---|---|
 | Quick Look | **In** (with the timeline) | The Mac's viewer for every file; takes the place of Linux's picture viewer |
-| Share extension | **In** (M3's last steps) | "Share > Vox Nubis" from Finder, Safari, Photos: the way Mac users send a file or a link to a chat. The extension shows a conversation chooser and a text field, and hands the item to the app's outbox in the App Group, sending it itself through the bridge when the app is not running |
+| Share extension | **In** | "Share > Vox Nubis" from Finder, Safari, TextEdit, Photos: the way Mac users send a file or a link to a chat. The sheet has the message, a search over the conversations and their list, and Send, which hands the share to the app through the App Group; the app sends it without a window, starting with none where it was not running (ARCHITECTURE.md, "The share extension") |
 | Translate | **In** | The system's Translate “…” on selected text in a bubble, and Translate for a whole message in its menu and the Message menu: the system's panel (`translationPresentation`) over the bubble, from a hosting view put there while it shows, as the timeline is AppKit's. The panel closes with a click outside it |
 | Writing Tools, dictation, Services on selected text | **In** (free with `NSTextView`) | The system's, nothing to build |
 | Spotlight | **In, conversations only** | Core Spotlight items for the conversations (names and pictures), so Spotlight opens one. Messages' text is not indexed: the app is a view with a cache, not a store (PRINCIPLES.md, 5). Sensitive conversations are left out, as the index is the system's, on disk (ARCHITECTURE.md, "The Mac's own integration") |
@@ -1659,8 +1659,9 @@ or behind a trait the platforms fill:
   (`VTIsHardwareDecodeSupported`), VP8 in libvpx; and a probe of the Mac's ladder, as `vox-linux`'s `probe.rs` is.
   `vox-call` builds on a Mac only (ring's C code), with the Mac's build.
 - **The audio module off when the system's voice processing is on,** so echo is cancelled once.
-- **The share extension's entry:** a small part of the bridge that posts a file or text to a conversation from another
-  process, through the outbox in the App Group's container.
+- **The share extension's entry** (built): none in the bridge. The extension leaves the share in the App Group's
+  inbox and the app sends it through a conversation opened without a window, with the bridge's `outboxWaiting`
+  telling when it may close (ARCHITECTURE.md, "The share extension").
 - **Notification texts from the core** (title, body, the group's sender), so Linux's and the Mac's notifications say
   the same words; they may be there already (`vox_core::notifications`), to check.
 - **What may be done, and failures in words** (built: `vox_core::allowed` and `vox_core::failure`, ARCHITECTURE.md,

@@ -223,9 +223,11 @@ else
 fi
 
 # What a release must carry, before anything is sent to Apple: the login item helper where SMAppService looks for it,
-# Sparkle's feed and key, no channel of its own, and the version and build number it was asked for.
+# the share extension where macOS finds it, Sparkle's feed and key, no channel of its own, and the version and build
+# number it was asked for.
 [ -d "$app" ] || { echo "no $app_name in the build" >&2; exit 1; }
 [ -d "$app/$helper" ] || { echo "$app_name lacks its login item helper ($helper)" >&2; exit 1; }
+[ -d "$app/Contents/PlugIns/VoxNubisShare.appex" ] || { echo "$app_name lacks its share extension" >&2; exit 1; }
 [ "$(info CFBundleIdentifier)" = "$identity_id" ] || { echo "$app_name is $(info CFBundleIdentifier), not $identity_id" >&2; exit 1; }
 [ -n "$(info SUFeedURL)" ] || { echo "$app_name has no SUFeedURL" >&2; exit 1; }
 [ -n "$(info SUPublicEDKey)" ] || { echo "$app_name has no SUPublicEDKey" >&2; exit 1; }

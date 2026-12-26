@@ -35,11 +35,10 @@ not merged, each in its warm slot:
     with labels, Settings > Accounts with + and - and a page per account, the pills, the Accounts section of the
     filter, the Focus filter (`SetFocusFilterIntent`), the "As" choice, `mac/check.py`, a Dev build and screenshots.
   - Then parity's rows and counts, README, the gate, merge, `lab/slot.sh end b`.
-- **`mac-system`** (M3 step 13, slot a): Dock drop to Send To, Handoff, Spotlight and Translate, each built, checked on
-  test VM 1 and documented (gate 1116 passed, `mac/check.py` 23 of 23). Left: the share extension, whose design is in
-  that branch's ROADMAP (an App Group handover, no network in the extension); first find how to send without opening
-  the conversation's window (`send_text` and `send_files` sit on an open `Conversation`). Rebase on develop after
-  `accounts-ui` merges, then the gate, merge, `lab/slot.sh end a`.
+- **`mac-system`** (M3 step 13, slot a): Dock drop to Send To, Handoff, Spotlight and Translate are merged; the share
+  extension is built and checked on test VM 1 on the branch (Safari's link and TextEdit's file received on the server,
+  the app started with no window, Cancel, signed out). Left: the gate on the branch, merge, `lab/slot.sh end a`; then
+  the share extension's items under "What the Mac adds".
 - **Round 5 also takes** the confirmation kinds under "More than one account": Do Not Disturb asks once per agent (kind 2), and Note to self
   stops asking.
 - (Lab) Erebus `docs/traps.md`: record that a guest restart shows STOPPED and fails `wait_for`, once the file's
@@ -555,24 +554,11 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### What the Mac adds (M3 step 13)
 
-- (Mac) **The share extension** (text, links and files from other apps into a conversation), not built: no target or
-  entitlements of its own in `mac/project.yml` yet, and README.md does not name it until it ships. The design so far:
-  - *A target of its own,* `VoxNubisShare` (`$(VOX_IDENTITY).Share`, `com.apple.share-services`, activated for text,
-    one web link and files), embedded in the app's PlugIns; entitlements: the sandbox and the App Group alone, no
-    network and no Keychain group (SECURITY.md's entitlements section to gain it).
-  - *It hands the share to the app* rather than sending itself: it writes the text and copies of the files into an
-    inbox folder in the App Group's container with the target's `ConversationRef` (account and token), then opens
-    the app's URL (`vox-nubis://share?id=...`) without bringing it forward; the app sends through the conversation's
-    outbox, as the composer does, and sweeps the inbox at launch in case the URL was missed. The extension then
-    needs neither the bridge (half the app's size) nor the credential. What the app needs: a way to send to a
-    conversation without opening its window (the bridge's `send_text` and `send_files` are on an open
-    `Conversation`; to check whether one can be opened without a window, else an additive account-level send).
-  - *The conversation picker* reads a list the app writes into the group container as its list changes (names,
-    tokens, the account; pictures optional), and says to open Vox Nubis and sign in where there is none. macOS's
-    `SLComposeServiceViewController` has no configuration items (iOS alone), so the sheet is a SwiftUI view in the
-    extension's view controller: the shared item, a search field over the conversations, a note, Cancel and Send.
-  - *No confirmation:* a share is the person's own act (ROADMAP's rule on which actions ask).
-  - *Lab row:* share from Safari or TextEdit into a conversation, received on the server.
+- (Mac) **The share extension, what is left:** a release build's signing of it (Developer ID, without a provisioning
+  profile of its own, as the login item helper; `mac/release.sh` checks it is there, `mac/release-profile.py` makes no
+  App ID for `dev.hviid.VoxNubis.Share`), checked on the test VM with `install-release`; conversations' pictures in
+  its sheet (the app would write small ones beside the list); a share from Photos and of a picture with no file
+  (a browser's image), not tried.
 - (Mac) Later: App Intents with the Focus filter, and widgets.
 - (Mac) **No Apple Help Book:** Keyboard Shortcuts is a window. Recommended: keep the window until a help book is
   written, then make Keyboard Shortcuts its page (whether the Tips app shows a third-party help book is unchecked).

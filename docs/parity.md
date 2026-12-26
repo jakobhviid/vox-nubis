@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 265 | 277 |
+| Built | 265 | 278 |
 | Partly | 1 | 7 |
-| Not built | 13 | 13 |
+| Not built | 13 | 12 |
 | N/A | 36 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 10 |
 
 Of the 315 rows, 188 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-17 are **not yet** (a step brings it), 107 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
+16 are **not yet** (a step brings it), 108 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 2 gap rows make the 2 items below.
 
 ### The gaps, with a recommendation
@@ -916,7 +916,7 @@ Each platform's own; a row only one platform can have is N/A on the other.
 | KRunner | Built (unchecked) [2] | N/A | on purpose |
 | Files dropped on the Dock icon: Send To | N/A | Built [3] | on purpose |
 | Spotlight: conversations | N/A | Built [5] | on purpose |
-| Share extension | N/A | Not built | not yet (step 13) |
+| Share extension | N/A | Built [6] | on purpose |
 | Handoff | N/A | Built [4] | on purpose |
 | Quick Look | N/A | Built | on purpose |
 | Login item helper | N/A | Built | on purpose |
@@ -940,6 +940,9 @@ Each platform's own; a row only one platform can have is N/A on the other.
 5. Core Spotlight's index of the conversations' names and pictures, which macOS keeps; a result opens the
    conversation. Linux's way is the search provider above, answering live. The Mac leaves sensitive conversations
    out of the index, where Linux shows their names without a preview (ARCHITECTURE.md, "The Mac's own integration").
+6. Share > Vox Nubis: the sheet's conversation, its message and files, handed to the app through the App Group and sent
+   without a window (SPEC.md, "The Mac's own integration"). GNOME has no share menu other apps offer apps in; Linux
+   takes a file or text dropped on its window or a row.
 
 ## AI agents (MCP)
 

@@ -50,6 +50,11 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
 - **What Spotlight keeps** (the Mac): the names and pictures of your conversations, in the system's Spotlight index,
   which macOS keeps on disk outside the app's container; never message text, never a conversation marked sensitive.
   Signing out empties it.
+- **What the share extension reads and leaves** (the Mac): the app writes the names and tokens of the conversations
+  you may write in, with your account's key and name, into Vox Nubis's App Group container
+  (`~/Library/Group Containers/<team>.dev.hviid.VoxNubis/Share/`), for Share > Vox Nubis's list; a share waits there,
+  its text and copies of its files, until the app has handed it to the conversation's outbox, which takes it away.
+  Signing out deletes both. Only Vox Nubis and its extension, signed by the same team, may open that container.
 - **What Handoff is told** (the Mac): the conversation in the window in front (its name, the account and the
   conversation's token, and its Talk link) is the Mac's current activity, which macOS offers to your other devices on
   the same Apple account; never one marked sensitive.
@@ -143,6 +148,10 @@ no reason to see, so none is named. The core's list and the entitlements file ar
 (`shared/vox-core/tests/mcp_clients.rs`), and a release's signed entitlements are compared with the file
 (`mac/release.sh`). Reviewed and kept by the maintainer on 2026-12-26: files only, and outside the App Store, where
 the exception is allowed; the other way, picking each agent's file once in an open panel, was judged too clumsy.
+
+The app's share extension (`mac/Config/Share.entitlements`, Share > Vox Nubis) carries the sandbox and the same App
+Group, nothing else: no network and no Keychain group. It reads the list of conversations the app leaves in the group's
+container and leaves each share there for the app, which sends it ("What the share extension reads and leaves", above).
 
 ## Where it connects
 

@@ -3166,7 +3166,7 @@ entitlements (`mac/Config/VoxNubis.entitlements`):
 | `device.camera`, `device.audio-input` | Calls, under the sandbox and the hardened runtime both |
 | `files.user-selected.read-write` | Attachments picked or dropped, files saved where the person chooses |
 | `files.downloads.read-write` | Save to Downloads |
-| `application-groups` (`<team>.dev.hviid.VoxNubis`) | The container the share extension will share with the app |
+| `application-groups` (`<team>.dev.hviid.VoxNubis`) | The container the share extension shares with the app: the list it offers, the inbox of shares ("The share extension") |
 | `keychain-access-groups` (`<team>.dev.hviid.VoxNubis`) | The app password in the data-protection Keychain; needs a provisioning profile |
 | `temporary-exception.mach-lookup.global-name` (`<id>-spks`, `<id>-spki`) | Sparkle's installer (below) |
 | `temporary-exception.files.home-relative-path.read-write` (24 files) | Add and Remove per client: each AI agent's settings file, its backup and its new text, files and never their folders ("Adding Vox Nubis to an agent"; SECURITY.md, "The Mac's entitlements") |
@@ -3283,6 +3283,31 @@ the API macOS designs for it rather than Linux's way:
   drop only on an app that declares the type, and the rank None is the one that never opens a file by itself, so Vox
   Nubis never becomes a default app. With no document class, AppKit hands the files to `application(_:open:)`, beside
   the login item helper's URL.
+
+### The share extension
+
+`VoxNubisShare` (`mac/Share/`, `$(VOX_IDENTITY).Share`) is Share > Vox Nubis (SPEC.md, "The Mac's own integration").
+- **It hands the share to the app, it does not send:** the extension writes the share into an inbox in the App
+  Group's container (`Share/Inbox/<id>/`: the files in `files/`, then `share.json` last, naming the conversation by
+  account and token, so the app never reads half of one) and opens the app's `share` URL without bringing it forward.
+  So the extension carries no bridge (most of the app's size), no network and no Keychain group: the sandbox and the
+  App Group alone (SECURITY.md, "The Mac's entitlements"). The app takes the share at the URL, and reads the inbox at
+  each sign-in and connection for one whose URL it missed.
+- **The app sends without a window:** where no window has the conversation open, it opens it without one
+  (`Account.openConversation`, `shown` false), hands the files and then the text to its outbox as the composer does,
+  and closes it once the outbox has nothing of it waiting to be handed on (`Account.outboxWaiting`, five minutes at
+  most); the outbox, the store's, goes on with the conversation closed. The files are copied into the app's own
+  outgoing folder first and deleted once sent, as a pasted picture is. Where the conversation cannot be opened yet
+  (not connected), the share waits in the inbox for the next connection.
+- **The list it offers is the app's:** the app writes the conversations that may be written in, in Forward…'s order,
+  into `Share/conversations.json` a few seconds after its list changes (unchanged, nothing is written), each account
+  with its key and its conversations by token, so more than one account adds entries, not a format. Signing out
+  deletes the list and the inbox.
+- **A SwiftUI sheet, not the system's compose sheet:** macOS's `SLComposeServiceViewController` has no place for a
+  choice of conversation (its configuration items are iOS's), so the sheet is a SwiftUI form with the system's
+  controls inside the system's share sheet. The texts come from the same tables: the extension builds
+  `Translation.swift` alone (`VOX_SHARE`, without the core's lookup) with the tables in its own bundle.
+- **No confirmation:** a share is the person's own act, sent by their Send (ROADMAP.md, which actions ask).
 
 ## Across the platforms
 

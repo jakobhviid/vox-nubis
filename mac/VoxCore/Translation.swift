@@ -96,13 +96,17 @@ public enum Translation {
         Bundle.main.preferredLocalizations.first ?? "en"
     }
 
+    #if !VOX_SHARE
     /// The core's texts through the same tables, from now on: first thing as the app starts, before any of the
     /// core's texts is shown.
     public static func install() {
         setTextLookup(lookup: BundleLookup())
     }
+    #endif
 }
 
+// The share extension builds this file alone, without the bridge (`VOX_SHARE`): its texts are Swift's.
+#if !VOX_SHARE
 /// The tables, for the bridge: the core asks them for its own texts.
 final class BundleLookup: TextLookup, @unchecked Sendable {
     func text(key: String) -> String? {
@@ -113,3 +117,4 @@ final class BundleLookup: TextLookup, @unchecked Sendable {
         Translation.form(one, count: Int(clamping: count))
     }
 }
+#endif

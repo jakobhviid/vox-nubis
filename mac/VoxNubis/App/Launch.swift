@@ -10,8 +10,19 @@ enum Launch {
     /// The host of the URL the helper opens the app with.
     static let loginHost = "launched-at-login"
 
-    /// URLs the app is opened with: the helper's, at login.
+    /// URLs the app is opened with: the helper's, at login, and the share extension's once a share waits in the
+    /// App Group's inbox (`ShareInbox`), which starts the app with no window when it was not running.
     static func opened(_ urls: [URL]) {
+        for url in urls {
+            guard let id = ShareFiles.id(in: url) else { continue }
+            if Background.shared.launching {
+                Log.app.info("opened by the share extension: started with no window")
+                Background.shared.startQuietly()
+            } else {
+                Log.app.info("opened by the share extension")
+            }
+            ShareInbox.shared.take(id)
+        }
         for url in urls where url.host == loginHost {
             guard Background.shared.launching else {
                 Log.app.info("opened by the login item helper while running: not a launch")

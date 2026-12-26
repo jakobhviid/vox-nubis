@@ -41,6 +41,7 @@ cases = {
     'translations': ['Tests/TranslationChecks.swift'],
     'agents': [app('AgentConnection'), 'Tests/AgentChecks.swift'],
     'system': [app('SystemKeys'), 'Tests/SystemChecks.swift'],
+    'share': [app('SystemKeys'), 'Shared/ShareFiles.swift', 'Tests/ShareChecks.swift'],
 }
 
 # The checks run more than once, each time with these launch arguments; the others run once, with none. The texts in

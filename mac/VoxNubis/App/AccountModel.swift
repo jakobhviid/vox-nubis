@@ -234,6 +234,8 @@ final class AccountModel {
     private func afterSignOut() {
         // Spotlight's conversations go with the account.
         Spotlight.shared.signedOut()
+        // The share extension's list and inbox too.
+        ShareInbox.shared.signedOut()
         // The next sign-in may be another person's: their pictures are drawn anew, not the last one's.
         Pictures.shared.forgetAll()
         unarchiveNote = nil

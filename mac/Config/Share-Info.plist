@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The share extension (ARCHITECTURE.md, "The share extension"): Share > Vox Nubis (Vox Nubis Dev in a Debug build). -->
+	<key>CFBundleName</key>
+	<string>$(VOX_APP_NAME)</string>
+	<key>CFBundleDisplayName</key>
+	<string>$(VOX_APP_NAME)</string>
+	<!-- The App Group it shares with the app, and the app's URL scheme it opens the app with (ShareFiles.swift). -->
+	<key>VoxAppGroup</key>
+	<string>$(VOX_APP_GROUP)</string>
+	<key>VoxURLScheme</key>
+	<string>$(VOX_URL_SCHEME)</string>
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.share-services</string>
+		<key>NSExtensionPrincipalClass</key>
+		<string>$(PRODUCT_MODULE_NAME).ShareViewController</string>
+		<key>NSExtensionAttributes</key>
+		<dict>
+			<!-- Text, one web link, or up to ten files or pictures. -->
+			<key>NSExtensionActivationRule</key>
+			<dict>
+				<key>NSExtensionActivationSupportsText</key>
+				<true/>
+				<key>NSExtensionActivationSupportsWebURLWithMaxCount</key>
+				<integer>1</integer>
+				<key>NSExtensionActivationSupportsFileWithMaxCount</key>
+				<integer>10</integer>
+				<key>NSExtensionActivationSupportsImageWithMaxCount</key>
+				<integer>10</integer>
+			</dict>
+		</dict>
+	</dict>
+</dict>
+</plist>

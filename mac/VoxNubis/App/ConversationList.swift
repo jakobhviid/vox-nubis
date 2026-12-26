@@ -144,6 +144,7 @@ final class ConversationList {
     func signedIn(key: String) {
         accountKey = key
         Spotlight.shared.signedIn(key: key)
+        ShareInbox.shared.signedIn(key: key)
         if openToken == nil, let kept = UserDefaults.standard.string(forKey: Self.openKey) {
             openToken = kept
             account.setOpen(token: following)
@@ -220,6 +221,7 @@ final class ConversationList {
         if delivered != before {
             generation &+= 1
             Spotlight.shared.listChanged()
+            ShareInbox.shared.listChanged()
             present()
         }
     }

@@ -1063,6 +1063,14 @@ impl Account {
         self.open_view(token, listener, files, shown, true)
     }
 
+    /// How many messages of `token` wait to be handed to the server (queued, on their way, or not yet confirmed; not
+    /// those refused): the Mac's share opens the conversation without a window and keeps it open until its messages
+    /// are on their way.
+    pub fn outbox_waiting(&self, token: String) -> u32 {
+        let (outbox, _) = self.driver.pending_in(&token);
+        outbox.iter().filter(|outgoing| !matches!(outgoing.state, OutgoingState::Failed { .. })).count() as u32
+    }
+
     /// The conversation shown beside a call, in the call window's Chat inspector while it shows in a window that
     /// shows (none: none does): no notification alerts about it, as about the conversation open in the main window,
     /// and showing it takes its notifications off the screen (`AccountDriver::set_beside`).

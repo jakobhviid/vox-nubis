@@ -562,12 +562,14 @@ msgstr ""
 #. the field of a message sent to every breakout room.
 #. the placeholder of the message field, on the page for writing to someone new.
 #. what a screen reader says for the text field of a scheduled message.
+#. What VoiceOver calls the share extension's field with the text to send.
 #. The name of the field of a message's text.
 #. The message field's placeholder, empty.
 #. What VoiceOver calls the field of a message's text.
 #: linux/vox-nubis/src/breakout_rooms.rs:560
 #: linux/vox-nubis/src/person_composer.rs:28
 #: linux/vox-nubis/src/scheduled_dialog.rs:270
+#: mac/Share/ShareSheet.swift:27
 #: mac/VoxNubis/Views/BreakoutRooms.swift:157
 #: mac/VoxNubis/Views/PersonComposer.swift:29
 #: mac/VoxNubis/Views/ScheduledMessages.swift:173
@@ -599,9 +601,9 @@ msgstr ""
 
 #. the bar of files chosen to send, before they go.
 #. the button that keeps an AI agent's message from being sent, in the dialog that asks first.
+#. The button that closes a sheet without doing anything.
 #. The button that keeps an AI agent's message from being sent, in the sheet that asks first.
 #. The button that closes a question without doing anything.
-#. The button that closes a sheet without doing anything.
 #. The button that stops signing in.
 #: linux/vox-nubis/src/breakout_rooms.rs:587
 #: linux/vox-nubis/src/breakout_rooms.rs:609
@@ -624,6 +626,7 @@ msgstr ""
 #: linux/vox-nubis/src/window.rs:1861
 #: linux/vox-nubis/src/window.rs:3148
 #: linux/vox-nubis/src/window.rs:3349
+#: mac/Share/ShareSheet.swift:66
 #: mac/VoxNubis/App/AgentTools.swift:284
 #: mac/VoxNubis/App/VoxNubisApp.swift:174
 #: mac/VoxNubis/Views/AccountFoot.swift:183
@@ -1383,6 +1386,7 @@ msgstr ""
 #. the button that sends a typed message.
 #. the send button's tooltip while editing a message: it saves the edit.
 #. the button that sends an AI agent's message, in the dialog that asks first.
+#. The button that sends a typed message.
 #. The button of the panel that chooses files to send.
 #. Breakout Rooms: sends the message to every room.
 #. What VoiceOver calls the send button.
@@ -1394,6 +1398,7 @@ msgstr ""
 #: linux/vox-nubis/src/threads_panel.rs:542
 #: shared/vox-core/src/mcp/act.rs:287
 #: shared/vox-core/src/notifications.rs:244
+#: mac/Share/ShareSheet.swift:68
 #: mac/VoxNubis/App/ComposerModel.swift:310
 #: mac/VoxNubis/Views/BreakoutRooms.swift:160
 #: mac/VoxNubis/Views/Composer.swift:149
@@ -1578,7 +1583,7 @@ msgstr "收藏"
 #: linux/vox-nubis/src/conversation.rs:1504
 #: linux/vox-nubis/src/window.rs:2950
 #: shared/vox-core/src/palette/commands.rs:213
-#: mac/VoxNubis/App/ConversationList.swift:451
+#: mac/VoxNubis/App/ConversationList.swift:453
 #: mac/VoxNubis/Views/Sidebar.swift:208
 #: mac/VoxNubis/Views/Sidebar.swift:560
 msgctxt "verb"
@@ -1673,7 +1678,9 @@ msgid "Send (Enter)"
 msgstr ""
 
 #. how many files are chosen to send (only shown for 2 or more).
+#. The share extension: how many files are shared.
 #: linux/vox-nubis/src/conversation.rs:3035
+#: mac/Share/ShareSheet.swift:30
 msgid "{count} file"
 msgid_plural "{count} files"
 msgstr[0] ""
@@ -2087,7 +2094,7 @@ msgstr ""
 #: linux/vox-nubis/src/details.rs:1070
 #: linux/vox-nubis/src/new_conversation.rs:201
 #: linux/vox-nubis/src/window.rs:1910
-#: mac/VoxNubis/App/ConversationList.swift:815
+#: mac/VoxNubis/App/ConversationList.swift:817
 #: mac/VoxNubis/Views/BreakoutRooms.swift:53
 #: mac/VoxNubis/Views/DetailsSheets.swift:201
 #: mac/VoxNubis/Views/NewConversation.swift:73
@@ -2640,6 +2647,7 @@ msgstr ""
 
 #. Forward Message: the field that narrows the conversations shown.
 #: linux/vox-nubis/src/forward_dialog.rs:36
+#: mac/Share/ShareSheet.swift:41
 #: mac/VoxNubis/Views/ForwardSheet.swift:48
 msgid "Search conversations"
 msgstr ""
@@ -2651,6 +2659,7 @@ msgstr ""
 #: linux/vox-nubis/src/shortcuts.rs:61
 #: linux/vox-nubis/src/window.rs:236
 #: linux/vox-nubis/src/window.rs:572
+#: mac/Share/ShareSheet.swift:53
 #: mac/VoxNubis/Views/ForwardSheet.swift:63
 #: mac/VoxNubis/Views/Sidebar.swift:170
 msgid "Conversations"
@@ -2660,6 +2669,7 @@ msgstr ""
 #. Forward sheet, when no conversation matches the search.
 #: linux/vox-nubis/src/forward_dialog.rs:39
 #: linux/vox-nubis/src/palette.rs:1886
+#: mac/Share/ShareSheet.swift:56
 #: mac/VoxNubis/Views/ForwardSheet.swift:66
 #: mac/VoxNubis/Views/SendToCard.swift:31
 msgid "No Conversations Found"
@@ -3220,7 +3230,7 @@ msgstr ""
 #. A search token in the sidebar's search field: messages in one conversation. {name} is the conversation's name.
 #: linux/vox-nubis/src/palette.rs:399
 #: shared/vox-bridge/src/palette.rs:373
-#: mac/VoxNubis/App/ConversationList.swift:744
+#: mac/VoxNubis/App/ConversationList.swift:746
 msgid "In: {name}"
 msgstr ""
 
@@ -3228,7 +3238,7 @@ msgstr ""
 #. A search token in the sidebar's search field: messages from one person. {name} is the person's name.
 #: linux/vox-nubis/src/palette.rs:401
 #: shared/vox-bridge/src/palette.rs:375
-#: mac/VoxNubis/App/ConversationList.swift:743
+#: mac/VoxNubis/App/ConversationList.swift:745
 msgid "From: {name}"
 msgstr ""
 
@@ -3471,10 +3481,11 @@ msgstr ""
 msgid "Search {kinds} or {last}"
 msgstr ""
 
-#. The details inspector, People: the search field's placeholder.
 #. The name of a search field for VoiceOver.
+#. The details inspector, People: the search field's placeholder.
 #. The sidebar's search field, empty.
 #: linux/vox-nubis/src/people_picker.rs:75
+#: mac/Share/ShareSheet.swift:40
 #: mac/VoxNubis/Views/DetailsInspector.swift:430
 #: mac/VoxNubis/Views/DetailsSheets.swift:334
 #: mac/VoxNubis/Views/ForwardSheet.swift:48
@@ -4769,21 +4780,21 @@ msgstr ""
 #. the orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
 #. The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
 #: linux/vox-nubis/src/window.rs:1910
-#: mac/VoxNubis/App/ConversationList.swift:813
+#: mac/VoxNubis/App/ConversationList.swift:815
 msgid "Latest Activity"
 msgstr ""
 
 #. the orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
 #. The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
 #: linux/vox-nubis/src/window.rs:1910
-#: mac/VoxNubis/App/ConversationList.swift:814
+#: mac/VoxNubis/App/ConversationList.swift:816
 msgid "Oldest Activity"
 msgstr ""
 
 #. the orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
 #. The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
 #: linux/vox-nubis/src/window.rs:1910
-#: mac/VoxNubis/App/ConversationList.swift:816
+#: mac/VoxNubis/App/ConversationList.swift:818
 msgid "Unread First"
 msgstr ""
 
@@ -5093,7 +5104,7 @@ msgstr ""
 
 #. The orders of the conversation list: by the latest message, the oldest, the name, unread first, or as one drags them.
 #: shared/vox-core/src/breakout.rs:39
-#: mac/VoxNubis/App/ConversationList.swift:817
+#: mac/VoxNubis/App/ConversationList.swift:819
 msgid "Manual"
 msgstr ""
 
@@ -7686,6 +7697,26 @@ msgstr ""
 msgid "Recording a voice message. Escape deletes it."
 msgstr ""
 
+#. The title of the share extension's sheet. {app} is Vox Nubis's name.
+#: mac/Share/ShareSheet.swift:17
+msgid "Share to {app}"
+msgstr ""
+
+#. The share extension, when the app has no account signed in.
+#: mac/Share/ShareSheet.swift:36
+msgid "Sign in to Vox Nubis"
+msgstr ""
+
+#. Under Sign in to Vox Nubis in the share extension.
+#: mac/Share/ShareSheet.swift:37
+msgid "Open Vox Nubis and sign in, then share again."
+msgstr ""
+
+#. The share extension, when writing the share for the app failed.
+#: mac/Share/ShareSheet.swift:61
+msgid "The share could not be kept for Vox Nubis."
+msgstr ""
+
 #. A notice in the sidebar when the server's certificate was not trusted. {host} is the server's name.
 #: mac/VoxNubis/App/AccountModel.swift:201
 msgid "Not connected: the certificate of {host} is not trusted."
@@ -7697,12 +7728,12 @@ msgid "Signed out on this Mac. The app password could not be revoked while not c
 msgstr ""
 
 #. A notice when the sign-in could not be stored. {reason} is the system's words for why, in English.
-#: mac/VoxNubis/App/AccountModel.swift:314
+#: mac/VoxNubis/App/AccountModel.swift:316
 msgid "The credential could not be kept in the Keychain ({reason}). You will be asked to sign in again at the next start."
 msgstr ""
 
 #. A notice on the sign-in page after the server revoked the app password.
-#: mac/VoxNubis/App/AccountModel.swift:338
+#: mac/VoxNubis/App/AccountModel.swift:340
 msgid "The server no longer accepts this sign-in: sign in again."
 msgstr ""
 
@@ -8108,6 +8139,11 @@ msgstr ""
 #. Why a chosen ringtone is refused. {name} is the file's name.
 #: mac/VoxNubis/App/Ringtones.swift:113
 msgid "“{name}” could not be copied."
+msgstr ""
+
+#. The line at the sidebar's top when something shared from another app was for a conversation this account does not have.
+#: mac/VoxNubis/App/ShareInbox.swift:134
+msgid "A share could not be sent: its conversation is not in this account."
 msgstr ""
 
 #. Said once Remind Me is set. {when} is the date and time of the reminder.

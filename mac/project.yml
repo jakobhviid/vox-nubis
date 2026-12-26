@@ -71,6 +71,8 @@ targets:
     sources:
       - path: VoxNubis
         excludes: [AppIcon.icon, AppIconDev.icon]
+      # What the app shares with its share extension (ShareFiles.swift).
+      - path: Shared
       # The Icon Composer icons are documents, not folders of resources; the asset catalog compiler makes the app's
       # icon from the one APP_ICON names.
       - path: VoxNubis/AppIcon.icon
@@ -111,6 +113,10 @@ targets:
       - target: VoxCore
       - framework: build/VoxBridge.xcframework
         embed: false
+      # The share extension, in Contents/PlugIns, where macOS finds it.
+      - target: VoxNubisShare
+        embed: true
+        codeSign: true
       # The login item helper, where SMAppService looks for it (LoginItem/main.swift).
       - target: VoxNubisLoginItem
         embed: true
@@ -141,6 +147,30 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_ENTITLEMENTS: Config/LoginItem.entitlements
         PROVISIONING_PROFILE_SPECIFIER: $(LOGIN_ITEM_PROFILE)
+        SKIP_INSTALL: YES
+
+  # The share extension (ARCHITECTURE.md, "The share extension"): Share > Vox Nubis, its sheet in SwiftUI, handing each
+  # share to the app through the App Group. It has no bridge: it builds the texts' lookup alone (VOX_SHARE) with the
+  # tables, and the files the app shares with it.
+  VoxNubisShare:
+    type: app-extension
+    platform: macOS
+    sources:
+      - Share
+      - Shared
+      - path: VoxNubis/App/SystemKeys.swift
+      - path: VoxCore/Translation.swift
+      - path: build/Localization
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(VOX_IDENTITY).Share
+        PRODUCT_NAME: VoxNubisShare
+        INFOPLIST_FILE: Config/Share-Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_ENTITLEMENTS: Config/Share.entitlements
+        PROVISIONING_PROFILE_SPECIFIER: $(SHARE_PROFILE)
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) VOX_SHARE
         SKIP_INSTALL: YES
 
 schemes:
