@@ -2615,18 +2615,22 @@ The open conversation crosses the bridge as `vox_bridge::timeline::Conversation`
   listener before it returns, then the server's. Which conversation is open for the list stays the list's to say
   (`set_open`), as a conversation's own window may be the one in front. `close` (or dropping it) closes it.
 - **Rows with identities.** The bridge keeps the rows Swift shows, each with an `id` that lasts while the row is kept
-  or changed in place, its core key, and the newest message it stands for (seeing the row sees it). Each snapshot is
-  laid out by `vox_core::rows` and told as a `TimelineChange`: removals at old places (applied first), insertions at
-  new places with their rows, and rows changed in place, so the table applies exactly that, and keeps its scroll
-  position, its selection and an open menu. A row's content is a record (`RowContent`): "New Messages", a day, a system
+  or changed in place, its core key, and the newest message it stands for (seeing the row sees it). A change (a
+  snapshot, the read state, the line moved) wakes Swift once (`TimelineEvent::Changed`), and Swift's take
+  (`Conversation::take`, on the main actor) lays the items out by `vox_core::rows` as one `TimelineChange` from the
+  rows it shows, however many changes came since (stage 4a, the feed's wake and take): removals at old places
+  (applied first), insertions at new places with their rows, and rows changed in place, so the table applies
+  exactly that, and keeps its scroll position, its selection and an open menu. A row's content is a record (`RowContent`): "New Messages", a day, a system
   line or a folded run, a message (`MessageView`: its text as parts in order, Markdown or plain, mentions by name,
   files, the reply's quote, reactions, edited, pinned, its link for a card), a run of pictures, a pending message, a
   gap, a thread's summary, a reply under an open thread, and the typing line. Each says what VoiceOver says for it,
   in the core's words (`vox_core::labels`).
 - **The platform's answers while laying out.** `TimelineListener::day` and `clock` ask Swift for the calendar day a
-  time falls on and for the time as the person's clock shows it, so days and times are the system's.
+  time falls on and for the time as the person's clock shows it, so days and times are the system's; called during
+  the take, on Swift's thread.
 - **Events in order.** `TimelineListener::event` is called on the bridge's runtime in the driver's order, as the
-  account's events are: changes (with the store's read state: what is unread below, the threads with new replies),
+  account's events are: changed rows to take (with the store's read state: what is unread below, the threads with
+  new replies),
   the typing line, a link card, the pin bar, problems, a message taken back, an upload's progress, a revealed message,
   an edit refused, Mark Unread from Here's answer to the view that asked, the conversation gone, signed out.
 - **Calls.** Send (with a reply), edit, delete, react, pin, hide the pin, retry, discard, take back, older messages,
@@ -2638,8 +2642,8 @@ The open conversation crosses the bridge as `vox_bridge::timeline::Conversation`
   (`actions`), the quick reactions, and async reads:
   who reacted (`vox_core::reactions`), a file's preview, a link card's picture, a person's picture, and a file
   downloaded into the app's cache for Quick Look, Save to Downloads and drags.
-- **The list follows.** As the timeline takes messages, the bridge tells the store (`timeline_held`), whose row and
-  read state follow, and the list tells its listeners, as Linux's window does; a message that changes the
+- **The list follows.** As the timeline takes messages, the conversation's driver tells the store
+  (`ConversationStore::held`), whose row and read state follow, and the list tells its listeners, as on Linux; a message that changes the
   conversation has the store fetch it ("The store", targeted refresh). The row's `thread_replies` is the toolbar's
   Threads count, there whether the window or the timeline came first.
 
@@ -2648,8 +2652,8 @@ On the Swift side (`mac/VoxNubis/App/TimelineModel.swift`, `mac/VoxNubis/Views/T
 
 - **The model.** `TimelineModel` (`@Observable`, main actor) opens the conversation with a listener that hands events
   to an `AsyncStream`, so they are applied on the main actor in the bridge's order. It keeps the rows, the pin, the
-  typing line, the unread count below and the link cards, and applies each `TimelineChange` to its rows before it tells
-  the table. Rows drawn from the cache before the conversation is open ask for their pictures once it is.
+  typing line, the unread count below and the link cards, and takes each `TimelineChange` as it is woken and applies
+  it to its rows before it tells the table. Rows drawn from the cache before the conversation is open ask for their pictures once it is.
 - **The table.** `TimelineTable` is the data source and delegate of a one-column `NSTableView`. Each cell is an
   `NSHostingView` drawing the row's SwiftUI view (`TimelineRows.swift`); each row view has the row's `id` as its
   identity, so a reused cell starts with fresh state. Heights are measured with a sizing `NSHostingController` and kept

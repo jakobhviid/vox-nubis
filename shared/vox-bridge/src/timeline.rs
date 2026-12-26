@@ -413,7 +413,9 @@ impl From<vox_core::allowed::MessageActions> for MessageActions {
 /// What the timeline tells Swift.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum TimelineEvent {
-    Changed { change: TimelineChange },
+    /// The rows changed: take what changed ([`Conversation::take`]). Told once until the take, however many changes
+    /// come before it (docs/store.md, 7.1: a wake, then a take).
+    Changed,
     /// Who is typing, as the line under the messages says it; empty for nobody.
     Typing { line: String },
     /// A message's link card, after [`Conversation::preview`]; none when it has none.
@@ -478,6 +480,26 @@ pub(crate) struct Shown {
     /// The thread pane's messages as fetched, by id: a reply older than the timeline holds is acted on from there
     /// (Forward…), as it is not among `items`.
     pub(crate) thread_pages: std::collections::HashMap<i64, Message>,
+    /// The rows changed since the last take, and Swift was woken: how the next take marks them.
+    waiting: Option<Waiting>,
+}
+
+/// What the changes before a take say about it: the newest snapshot's `cached`, and a gap filled by any of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Waiting {
+    cached: bool,
+    filled_gap: bool,
+}
+
+impl Waiting {
+    /// A change into `waiting`: whether Swift is to be woken (nothing waited before it).
+    fn add(waiting: &mut Option<Waiting>, cached: bool, filled_gap: bool) -> bool {
+        let woken = waiting.is_some();
+        let next = waiting.get_or_insert(Waiting { cached, filled_gap: false });
+        next.cached = cached;
+        next.filled_gap |= filled_gap;
+        !woken
+    }
 }
 
 impl Shown {
@@ -524,8 +546,23 @@ impl Inner {
         self.listener.event(event);
     }
 
-    /// Lays the items out and tells Swift what changed since the rows it shows.
+    /// The rows changed: Swift is woken once, and lays them out at its take ([`Inner::take`]), so several changes
+    /// before it are one diff.
     fn relayout(&self, shown: &mut Shown, cached: bool, filled_gap: bool) {
+        if Waiting::add(&mut shown.waiting, cached, filled_gap) {
+            self.tell(TimelineEvent::Changed);
+        }
+    }
+
+    /// What changed since the last take, from the rows Swift shows; none when nothing did.
+    fn take(&self) -> Option<TimelineChange> {
+        let mut shown = locked(&self.shown);
+        let waiting = shown.waiting.take()?;
+        Some(self.layout(&mut shown, waiting.cached, waiting.filled_gap))
+    }
+
+    /// Lays the items out, and what changed since the rows Swift shows, which are these from now on.
+    fn layout(&self, shown: &mut Shown, cached: bool, filled_gap: bool) -> TimelineChange {
         let mut days: HashMap<i64, i32> = HashMap::new();
         let listener = self.listener.clone();
         let day = |timestamp: i64| -> rows::DayKey {
@@ -572,7 +609,7 @@ impl Inner {
         };
         shown.members = laid.iter().map(members_of).collect();
         shown.rows = laid.into_iter().zip(identities).map(|(row, id)| (id, row.key, row.fingerprint)).collect();
-        self.tell(TimelineEvent::Changed { change });
+        change
     }
 
     /// This view moved the "New Messages" line: the conversation's other views draw it there too.
@@ -1044,6 +1081,7 @@ impl Account {
             who_reacted: vox_core::reactions::WhoReacted::new(),
             // What the list has already follows the last message it knows; only newer changes fetch it again.
             thread_pages: Default::default(),
+            waiting: None,
         };
         let inner = Arc::new(Inner {
             listener,
@@ -1277,6 +1315,12 @@ impl Conversation {
         self.inner.account.saw_thread(&self.inner.token, root, up_to);
     }
 
+    /// What changed in the rows since the last take, after [`TimelineEvent::Changed`]: one diff however many changes
+    /// came since, laid out now on the caller's thread; none when nothing did (taken already).
+    pub fn take(&self) -> Option<TimelineChange> {
+        self.inner.take()
+    }
+
     /// What has been seen: the jump button's count is of messages from others after it.
     pub fn unread_below(&self) -> u32 {
         self.inner.account.reading(&self.inner.token).unread_below
@@ -1448,6 +1492,19 @@ pub(crate) fn sanitized(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Swift is woken once for the changes before its take, which lays them out as one diff: the newest snapshot's
+    /// cache mark, a gap filled by any; the next change wakes it again.
+    #[test]
+    fn one_timeline_diff_per_take_however_many_changes() {
+        let mut waiting = None;
+        assert!(Waiting::add(&mut waiting, true, false), "the first change wakes");
+        assert!(!Waiting::add(&mut waiting, false, true), "the next ones do not");
+        assert!(!Waiting::add(&mut waiting, false, false));
+        assert_eq!(waiting.take(), Some(Waiting { cached: false, filled_gap: true }), "one take for the three");
+        assert_eq!(waiting.take(), None, "nothing more to take");
+        assert!(Waiting::add(&mut waiting, false, false), "a change after the take wakes again");
+    }
 
     #[test]
     fn names_from_the_server_stay_one_path_component() {

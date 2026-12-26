@@ -1185,6 +1185,14 @@ user, as the analysis did.
     while Archived shows moved into the view (`views::rows`), out of both apps. The two apps' words for it still
     differ: Linux says "unread" when Count Every Unread is on, the Mac "need attention" when anything there needs the
     person, which is wrong while it counts every unread one (ROADMAP.md, "Left open by stage 4a").
+  - *The timeline's feed is a wake and a take* (D7), in the bridge where the Mac's rows are kept: a change marks the
+    rows waiting and tells `TimelineEvent::Changed` once; `Conversation::take` lays them out on the main actor as one
+    diff from what Swift shows (the newest snapshot's `cached`, a gap filled by any of them), so a burst of
+    snapshots, read changes and line moves is one diff and the bridge's view of Swift's rows stays what Swift
+    shows. The timeline's other events (the typing line, a card, Revealed) stay events, in order after the wake,
+    and their take sees rows at least as new. Not a `store::feed` subscription: Linux lays its rows out in its own
+    view (`rows::layout`), so the bridge is the one place that diffs; the rows, laid out from the conversation's
+    driver's snapshots, are not store entities yet.
 
 ### Stage 4b: rings, notifications and the call manager
 

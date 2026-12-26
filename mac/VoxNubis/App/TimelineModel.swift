@@ -169,8 +169,9 @@ final class TimelineModel {
 
     private func handle(_ event: TimelineEvent) {
         switch event {
-        case .changed(let change):
-            apply(change)
+        case .changed:
+            // Woken once for however many changes came: one diff, laid out now (docs/store.md, 7.1).
+            if let change = conversation?.take() { apply(change) }
         case .typing(let line):
             typingLine = line
             table?.typingChanged()
