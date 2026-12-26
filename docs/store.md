@@ -928,6 +928,31 @@ What the store holds for it, so stage 1 does not paint it into a corner:
   status and Talk's settings, and the call manager keyed by `ConversationKey`. Not built: the pairs, the labels, adding
   and removing an account in the apps.
 
+**The federation probe** (lab, 2026-12-26, for the pairing): one conversation hosted on Nextcloud 35.0.4 with Talk
+25.0.10 (`ind-vox-nc-1`) with a user of Nextcloud 34.0.7 with Talk 24.0.11 (`ind-vox-nc-old-1`) invited, and one the
+other way round; a message sent from each side of each. What pairs the two copies, alike on both Talk versions:
+- **The proxy's copy** (the invited account's) carries `remoteServer`, the host's base URL with its scheme
+  (`http://ind-vox-nc-1.incus:8280`), and `remoteToken`, the conversation's token on the host. Its own `token` is its
+  own. **The host's copy** has both null. So a copy whose `remoteServer` (scheme dropped) and `remoteToken` are another
+  signed-in account's server and one of its tokens is that account's conversation: the pair, from the proxy's side
+  alone.
+- **The invitation** (`GET federation/invitation`) says the same before it is accepted: `remoteServerUrl`,
+  `remoteToken`, `localToken` (the proxy's token to be), `localCloudId`, `inviterCloudId`, and `remoteAttendeeId`.
+- **Message ids are the host's on both copies** (a message is 2741 on the host and on the proxy), as are the
+  participants' `attendeeId`s, and the proxy's conversation's own `attendeeId` is its attendee on the host. A message
+  of a pair is one key: the host's conversation and the id.
+- **Actors:** each copy names its own account `users`/its user id and the other side `federated_users`/the cloud id
+  (`sb-ann@http://ind-vox-nc-1.incus:8280`), in messages, `lastMessage` and participants. The cloud id is user `@`
+  server as the invite named it: with `http://` in the lab, where Talk only federates over HTTP when the invite names
+  the scheme (it puts `https://` before a server without one); with HTTPS, as on any real server, without a scheme,
+  which is the form of `AccountKey` (`user@host/path`). So "is this message mine" across two accounts is the other
+  account's key compared with the `federated_users` id, scheme dropped, which `store::identities` does.
+- **What differs:** the proxy's `lastMessage` has no `id` (nor `token`) on either version, the host's has; Talk 25
+  lists `federation-v1`, `federation-v2` and `federated-shared-items` as Talk 24 does, and its `features-local` names
+  what a proxy does not have (favourites, archiving, sensitive, important, tags, read status and others), which
+  `ConversationCapabilities` already narrows. The two servers federate with `federation_enabled` set in Talk's app
+  config and nothing else: the lab leaves it off, and the probe set it back.
+
 ## 10. What MCP needs from it
 
 ROADMAP.md, "Vox Nubis for AI agents": the app serves MCP on its own socket; Read, Act and Interface tools in groups.
