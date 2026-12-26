@@ -139,6 +139,8 @@ pub struct Window {
     adding: Cell<bool>,
     sign_in_cancel: gtk::Button,
     sign_in_entry: RefCell<Option<adw::EntryRow>>,
+    /// The sign-in page's heading: the welcome, or Add an Account while one is added.
+    sign_in_status: RefCell<Option<adw::StatusPage>>,
     state: RefCell<State>,
     /// The call's window: the current call's, or the last one's while it says how it ended or why it failed.
     call: RefCell<Option<Rc<crate::call_window::CallWindow>>>,
@@ -218,6 +220,7 @@ impl Window {
             adding: Cell::new(false),
             sign_in_cancel: gtk::Button::builder().label(tr("Cancel")).visible(false).build(),
             sign_in_entry: RefCell::new(None),
+            sign_in_status: RefCell::new(None),
             call: RefCell::new(None),
             breakout: RefCell::new(Default::default()),
             suspended: RefCell::new(None),
@@ -2753,7 +2756,9 @@ impl Window {
             };
             let previous = self.state.borrow().filter_shown.clone();
             let rows = self.app.rows(&view, &previous);
-            let shown: Vec<_> = if show == Show::All && accounts == vox_core::list_filter::Accounts::All { rows.favorites.into_iter().chain(rows.conversations).collect() } else { rows.shown };
+            // All Conversations is the favourites and the rest, of the accounts the filter keeps (the core leaves the
+            // others out); the other filters' rows are `shown`.
+            let shown: Vec<_> = if show == Show::All { rows.favorites.into_iter().chain(rows.conversations).collect() } else { rows.shown };
             self.state.borrow_mut().filter_shown = shown.iter().map(|row| row.key.clone()).collect();
             (shown.into_iter().map(|row| (row.key, row.conversation)).collect::<Vec<(ConversationKey, Conversation)>>(), rows.archived_badge, rows.archived_attention)
         };
@@ -3542,6 +3547,7 @@ impl Window {
             .child(&outer)
             .build();
         crate::app_icon::show_in(&page);
+        self.sign_in_status.replace(Some(page.clone()));
         // Each sign-in attempt has a number; a flow whose attempt was cancelled or replaced is ignored when it ends.
         let attempt = Rc::new(std::cell::Cell::new(0u64));
         // Certificates the person trusted while signing in; the account keeps them.
@@ -3724,13 +3730,32 @@ impl Window {
             entry.set_text(server.unwrap_or_default());
         }
         self.sign_in_cancel.set_visible(true);
+        self.heading_sign_in(true);
         self.stack.set_visible_child_name("sign-in");
+        if let Some(entry) = self.sign_in_entry.borrow().as_ref() {
+            entry.grab_focus();
+        }
+    }
+
+    /// The sign-in page's heading: the welcome for the first account, Add an Account for one more.
+    fn heading_sign_in(&self, adding: bool) {
+        let Some(page) = self.sign_in_status.borrow().clone() else { return };
+        if adding {
+            // Translators: the sign-in page's heading while one more account is added beside those signed in.
+            page.set_title(tr("Add an Account"));
+            // Translators: under the heading of the sign-in page while one more account is added.
+            page.set_description(Some(tr("Sign in to one more Nextcloud account, on another server or the same one.")));
+        } else {
+            page.set_title(&fill(tr("Welcome to {app}"), &[("app", &product::NAME)]));
+            page.set_description(Some(tr("Sign in to your Nextcloud to talk.")));
+        }
     }
 
     /// Back from adding an account, to the list.
     fn stop_adding(&self) {
         self.adding.set(false);
         self.sign_in_cancel.set_visible(false);
+        self.heading_sign_in(false);
         self.stack.set_visible_child_name("main");
     }
 
@@ -4331,6 +4356,8 @@ struct FavoriteTile {
     /// The waiting look, before the name.
     waiting: gtk::Image,
     name: gtk::Label,
+    /// The account's label under the name, with more than one account: a pill with a colour, else dim text.
+    account: gtk::Label,
     face: RefCell<Option<RowFace>>,
     avatar_key: RefCell<String>,
 }
@@ -4353,9 +4380,14 @@ impl FavoriteTile {
         let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).build();
         content.append(&picture);
         content.append(&name_line);
+        let account = util::account_pill();
+        account.set_halign(gtk::Align::Center);
+        account.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        account.set_max_width_chars(1);
+        content.append(&account);
         let child = gtk::FlowBoxChild::builder().child(&content).build();
         child.set_widget_name(token);
-        Self { child, avatar, status_dot, badge, call, waiting, name, face: RefCell::new(None), avatar_key: RefCell::new(String::new()) }
+        Self { child, avatar, status_dot, badge, call, waiting, name, account, face: RefCell::new(None), avatar_key: RefCell::new(String::new()) }
     }
 
     /// Shows the conversation as it is now, changing only what differs, as a row does.
@@ -4383,6 +4415,14 @@ impl FavoriteTile {
         self.waiting.set_visible(face.waiting);
         util::show_capsule(&self.badge, face.capsule.as_ref(), face.unread, face.mentioned);
         util::show_status(&self.status_dot, face.status.as_deref());
+        match face.account.colour.filter(|_| !face.account.is_empty()) {
+            Some(colour) => util::show_account_pill(&self.account, Some((face.account.text.as_str(), colour))),
+            None => {
+                self.account.set_label(&face.account.text);
+                self.account.set_css_classes(&["caption", "dim-label"]);
+                self.account.set_visible(!face.account.is_empty());
+            }
+        }
         self.child.update_property(&[gtk::accessible::Property::Label(&face.label())]);
         *self.face.borrow_mut() = Some(face);
     }
