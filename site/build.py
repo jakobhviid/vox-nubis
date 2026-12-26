@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Build Vox Nubis's page (jakob.hviid.phd/vox-nubis) for the releases there are: site/index.html with each platform's
-version and how to install it, and appcast.xml, Sparkle's feed for the Mac's updates, written into an output folder to
-be served as it is (the pages workflow). Standard library only. Adapted from Verso's site/build.py.
+"""Build Vox Nubis's page (jakob.hviid.phd/vox-nubis; DESIGN.md, "The website") for the releases there are:
+site/index.html with each platform's version and how to install it, its pictures, style and icons, llms.txt and the
+shared link's card, and appcast.xml, Sparkle's feed for the Mac's updates, written into an output folder to be served
+as it is (the pages workflow). Standard library only. Adapted from Verso's site/build.py.
 
     gh api 'repos/jakobhviid/vox-nubis/releases?per_page=30' > releases.json
     site/build.py releases.json OUTPUT
@@ -9,6 +10,12 @@ be served as it is (the pages workflow). Standard library only. Adapted from Ver
 site/build-latest.sh gathers releases.json and runs this. Linux's files come from the newest published release that
 carries the tarball, and the Mac's disk image from the newest one that carries a disk image with its update file
 (ci/sign-mac-update.sh); without one, the page shows the Mac as coming, so it never offers a file that is not there.
+Each platform's card shows its stable channel and beneath it the beta: the newest beta's version where one came out
+after the stable release, else the word that the beta channel follows stable.
+
+Each {{shot NAME|ALT}} in index.html is the picture site/screenshots/NAME.webp (or .png), with NAME-dark beside it for
+the dark appearance where there is one; a picture not taken yet leaves its place out, and the build lists those. Every
+local file the page links is checked, so a renamed picture fails the build rather than leaving a broken image.
 
 Sparkle's feed holds the stable release's update and, where a beta came out after it, the beta's on Sparkle's `beta`
 channel, which only a beta's build takes (mac/VoxNubis/App/Updates.swift). A feed with no update is written too, so
@@ -22,6 +29,7 @@ import html
 import json
 import re
 import shutil
+import struct
 import sys
 import urllib.request
 from datetime import datetime
@@ -42,7 +50,14 @@ BUILD_IMAGE = re.compile(r"vox-nubis-([0-9]+\.[0-9]+\.[0-9]+)-([0-9]{12})\.dmg")
 BUILD_TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+)-build\.([0-9]+)")
 # The oldest macOS the app runs on (mac/project.yml's deploymentTarget), which Sparkle checks before it offers an update.
 MINIMUM_MACOS = "26.0"
-ICON = "linux/packaging/icons/dev.hviid.VoxNubis.svg"
+# The app icon, the tile by day and by night (DESIGN.md, "The icon"), as the page's brand and the tab's icon.
+ICONS = {
+    "icon.svg": "linux/packaging/icons/dev.hviid.VoxNubis.svg",
+    "icon-night.svg": "linux/packaging/icons/dev.hviid.VoxNubis-night.svg",
+}
+# Copied as they are: the style, the page for language models, and the shared link's card (rendered from
+# social-preview.html).
+FILES = ("style.css", "llms.txt", "social-preview.png")
 # How many Mac releases the update window's notes reach back over: a person further behind sees these.
 NOTES_RELEASES = 5
 
@@ -252,9 +267,85 @@ def link(url, text):
     return f'<a href="{html.escape(url)}">{html.escape(text)}</a>' if url else html.escape(text)
 
 
-def released(release, kind):
-    return (f'<p class="when">{kind} {html.escape(shown(release))}, {html.escape(day(release["published_at"]))}: '
-            f'{link(release["html_url"], "its notes and files")}</p>')
+def picture_size(path):
+    """A PNG's or a WebP's width and height, from its header."""
+    data = path.read_bytes()[:40]
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return struct.unpack(">II", data[16:24])
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        kind = data[12:16]
+        if kind == b"VP8X":
+            return int.from_bytes(data[24:27], "little") + 1, int.from_bytes(data[27:30], "little") + 1
+        if kind == b"VP8L":
+            bits = int.from_bytes(data[21:25], "little")
+            return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+        if kind == b"VP8 ":
+            return (int.from_bytes(data[26:28], "little") & 0x3FFF,
+                    int.from_bytes(data[28:30], "little") & 0x3FFF)
+    sys.exit(f"{path} is neither a PNG nor a WebP")
+
+
+def find_shot(name):
+    for suffix in (".webp", ".png"):
+        path = SITE / "screenshots" / f"{name}{suffix}"
+        if path.is_file():
+            return path
+    return None
+
+
+class Shots:
+    """The page's pictures: each {{shot NAME|ALT}} made a <picture>; one not taken yet leaves its place out."""
+
+    def __init__(self):
+        self.used = []
+        self.missing = []
+
+    def __call__(self, match):
+        name, alt = match.group(1), match.group(2).strip()
+        light = find_shot(name)
+        if light is None:
+            self.missing.append(name)
+            return "<!-- to come -->"
+        dark = find_shot(f"{name}-dark")
+        first = not self.used
+        self.used += [path for path in (light, dark) if path]
+        width, height = picture_size(light)
+        # The hero's pictures are wanted at once; the others load as they come near.
+        loading = 'fetchpriority="high"' if first else 'loading="lazy"'
+        source = (f'<source srcset="screenshots/{dark.name}" media="(prefers-color-scheme: dark)">' if dark else "")
+        return (f'<picture>{source}<img src="screenshots/{light.name}" alt="{html.escape(alt)}" width="{width}" '
+                f'height="{height}" {loading} decoding="async"></picture>')
+
+
+def command(text):
+    """A command to copy, in the page's command block (the page's script adds a Copy button)."""
+    return f'<pre class="command"><code>{html.escape(text)}</code></pre>'
+
+
+def when(release, kind, dot):
+    """A channel's heading: its dot, its kind, the version and day, and a link to the release's notes and files."""
+    return (f'<p class="when"><span class="dot {dot}" aria-hidden="true"></span>{kind} '
+            f'{html.escape(shown(release))}, {html.escape(day(release["published_at"]))} · '
+            f'{link(release["html_url"], "notes and files")}</p>')
+
+
+def beta_block(beta, body):
+    """The beta channel beneath a card's stable one: the newest beta where one is ahead, else that it follows stable."""
+    if beta:
+        text = when(beta, "Beta", "beta") + body
+    else:
+        text = ('<p class="when"><span class="dot beta" aria-hidden="true"></span>Beta</p>'
+                '<p>No beta is ahead of the stable release: the beta channel follows stable until the next beta.</p>'
+                + body)
+    return f'<div class="channel beta">{text}</div>'
+
+
+TARBALL_STEPS = """mkdir -p ~/.local/opt ~/.local/share/applications
+tar -xzf vox-nubis-*-x86_64.tar.gz -C ~/.local/opt
+cp -r ~/.local/opt/vox-nubis/share/icons ~/.local/share/
+sed "s|^Exec=vox-nubis|Exec=$HOME/.local/opt/vox-nubis/bin/vox-nubis|" \\
+  ~/.local/opt/vox-nubis/share/applications/dev.hviid.VoxNubis.desktop \\
+  > ~/.local/share/applications/dev.hviid.VoxNubis.desktop"""
 
 
 def main(releases_file, output):
@@ -266,38 +357,48 @@ def main(releases_file, output):
     mac, disk_image = newest_mac(releases)
     linux_beta, _ = newest_beta(every, linux, lambda betas: newest_with(betas, TARBALL))
     mac_beta, beta_disk_image = newest_beta(every, mac, newest_mac)
+    flatpak = asset_url(linux, FLATPAK)
 
     linux_card = (
-        released(linux, "Release")
+        '<div class="channel stable">' + when(linux, "Stable", "stable")
         + '<p>With <a href="https://brew.sh">Homebrew</a>, which keeps it up to date:</p>'
-        '<pre><code>brew install --cask jakobhviid/tap/vox-nubis</code></pre>'
-        '<p>Or download it: '
-        f'{link(tarball, "the tarball")} (x86_64), which needs '
-        'Fedora 44, Ubuntu 26.04 or newer, or Arch, or '
-        f'{link(asset_url(linux, FLATPAK), "the Flatpak")} for older systems.</p>'
+        + command("brew install --cask jakobhviid/tap/vox-nubis")
+        + f'<p>Or without Homebrew: {link(tarball, "the tarball")} for Fedora 44, Ubuntu 26.04 or newer and Arch, or '
+        f'{link(flatpak, "the Flatpak")}, which runs on older systems too, with GNOME’s runtime from Flathub:</p>'
+        + command(f"flatpak install --user ./{flatpak.rsplit('/', 1)[-1]}" if flatpak
+                  else "flatpak install --user ./vox-nubis-*-x86_64.flatpak")
+        + '<details><summary>Installing the tarball</summary><p>It unpacks anywhere, here into '
+        '<code>~/.local/opt</code>, with the app grid’s entry and icon, which its notifications need:</p>'
+        + command(TARBALL_STEPS) + '</details></div>'
+        + beta_block(linux_beta, '<p>Every beta and every stable release:</p>'
+                     + command("brew install --cask jakobhviid/tap/vox-nubis@beta"))
     )
-    if linux_beta:
-        linux_card += (released(linux_beta, "Beta") + '<pre><code>brew install --cask jakobhviid/tap/vox-nubis@beta'
-                       '</code></pre>')
     if disk_image:
         mac_card = (
-            released(mac, "Release")
+            '<div class="channel stable">' + when(mac, "Stable", "stable")
             + f'<p><a class="button" href="{html.escape(disk_image)}">Download for the Mac</a></p>'
-            '<p>For macOS 26 or later, on Apple silicon, signed and notarized. Open the disk image and drag '
-            'Vox Nubis into Applications; it updates itself. Or with Homebrew:</p>'
-            '<pre><code>brew install --cask jakobhviid/tap/vox-nubis</code></pre>'
+            '<p>Signed and notarized by Apple. Open the disk image and drag Vox Nubis into Applications; it updates '
+            'itself. Or with Homebrew:</p>'
+            + command("brew install --cask jakobhviid/tap/vox-nubis") + '</div>'
+            + beta_block(mac_beta, (f'<p>{link(beta_disk_image, "The beta’s disk image")}, or:</p>' if mac_beta
+                                    else '<p>Every beta and every stable release:</p>')
+                         + command("brew install --cask jakobhviid/tap/vox-nubis@beta")
+                         + '<p>A beta updates itself to the next beta or release.</p>')
         )
     else:
-        mac_card = '<p class="when">Coming</p><p>Vox Nubis for the Mac is being finished. It will come as a disk image, ' \
-                   'signed and notarized by Apple, and with Homebrew.</p>'
-    if mac_beta:
-        mac_card += (released(mac_beta, "Beta")
-                     + f'<p>{link(beta_disk_image, "The beta’s disk image")}, or '
-                     '<code>brew install --cask jakobhviid/tap/vox-nubis@beta</code>. A beta updates itself to the next '
-                     'beta or release.</p>')
+        mac_card = ('<div class="channel stable"><p class="when"><span class="dot soon" aria-hidden="true"></span>'
+                    'Coming</p><p>Vox Nubis for the Mac is being finished. It will come as a disk image, signed and '
+                    'notarized by Apple, and with Homebrew.</p></div>')
 
+    version_line = (f'Stable {html.escape(shown(linux))}, released {html.escape(day(linux["published_at"]))}: '
+                    f'{link(linux["html_url"], "what is new")}.')
+    values = {"page": PAGE, "repository": REPOSITORY, "releases_url": f"{REPOSITORY}/releases", "linux": linux_card,
+              "macos": mac_card, "version_line": version_line}
     page = (SITE / "index.html").read_text()
-    values = {"page": PAGE, "repository": REPOSITORY, "linux": linux_card, "macos": mac_card}
+    shots = Shots()
+    page = re.sub(r"\{\{shot ([a-z0-9-]+)\|([^}]*)\}\}", shots, page)
+    # A published page shows no empty frame: a picture's place, and the frame around it, wait for the picture.
+    page = re.sub(r'<div class="shot[^"]*"><!-- to come --></div>\n?\s*', "", page)
     for name, value in values.items():
         page = page.replace("{{" + name + "}}", value)
     left = re.findall(r"\{\{[^}]*\}\}", page)
@@ -307,9 +408,19 @@ def main(releases_file, output):
     output = Path(output)
     if output.exists():
         shutil.rmtree(output)
-    output.mkdir(parents=True)
+    (output / "screenshots").mkdir(parents=True)
     (output / "index.html").write_text(page)
-    shutil.copy(ROOT / ICON, output / "icon.svg")
+    for name, source in ICONS.items():
+        shutil.copy(ROOT / source, output / name)
+    for name in FILES:
+        shutil.copy(SITE / name, output / name)
+    for path in shots.used:
+        shutil.copy(path, output / "screenshots" / path.name)
+    # A renamed picture or icon would leave a broken image rather than fail, so every local link is checked.
+    local = re.findall(r'(?:src|href|srcset)="([^"#:]+)"', page)
+    broken = [path for path in local if not (output / path).is_file() and not (output / path).is_dir()]
+    if broken:
+        sys.exit(f"index.html links files the page does not have: {', '.join(sorted(set(broken)))}")
     items = [appcast_item(mac, disk_image, mac_notes(releases))] if disk_image else []
     if mac_beta:
         # The beta channel's notes reach back over the betas and the releases alike, as a beta's build takes both.
@@ -321,6 +432,8 @@ def main(releases_file, output):
     mac_line = (f", the Mac {shown(mac)}" if mac else ", no Mac release yet")
     print(f"built the page for Linux {shown(linux)}{mac_line}, "
           f"{len([item for item in items if item])} update(s) in appcast.xml, in {output}")
+    if shots.missing:
+        print(f"pictures to come ({len(shots.missing)}): {', '.join(shots.missing)}")
 
 
 if __name__ == "__main__":
