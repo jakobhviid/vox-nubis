@@ -15,13 +15,14 @@ expires_at() { date -u -d "+$WARM_HOURS hours" +%FT%TZ; }
 # Give an instance another WARM_HOURS.
 renew() { inc config set --project "$P" "$1" user.expires="$(expires_at)" </dev/null; }
 
-# Delete the project's expired instances: ind- names whose user.expires has passed, never one with user.keep=true.
+# Delete the project's expired instances: ind-vox- names whose user.expires has passed, never one with user.keep=true.
+# Other projects' ind- instances in the lab (ind-cera-*, say) are theirs to sweep.
 # One without an expiry is left alone: someone may be working with it.
 sweep_expired() {
   local now name expires
   now=$(date -u +%s)
   for name in $(inc list --project "$P" -f csv -c n </dev/null 2>/dev/null); do
-    case "$name" in ind-*) ;; *) continue ;; esac
+    case "$name" in ind-vox-*) ;; *) continue ;; esac
     [ "$(inc config get --project "$P" "$name" user.keep </dev/null 2>/dev/null)" = true ] && continue
     expires=$(inc config get --project "$P" "$name" user.expires </dev/null 2>/dev/null)
     [ -n "$expires" ] || continue
@@ -59,12 +60,12 @@ POOL=${POOL:-local}
 
 renew_volume() { inc storage volume set "$POOL" "$1" user.expires="$(expires_at)" --project "$P" </dev/null; }
 
-# Delete the project's expired custom volumes, never a kept one or one an instance still uses.
+# Delete the project's expired ind-vox- custom volumes, never a kept one or one an instance still uses.
 sweep_expired_volumes() {
   local now name expires
   now=$(date -u +%s)
   for name in $(inc storage volume list "$POOL" type=custom --project "$P" -f csv -c n </dev/null 2>/dev/null); do
-    case "$name" in ind-*) ;; *) continue ;; esac
+    case "$name" in ind-vox-*) ;; *) continue ;; esac
     [ "$(inc storage volume get "$POOL" "$name" user.keep --project "$P" </dev/null 2>/dev/null)" = true ] && continue
     expires=$(inc storage volume get "$POOL" "$name" user.expires --project "$P" </dev/null 2>/dev/null)
     [ -n "$expires" ] || continue

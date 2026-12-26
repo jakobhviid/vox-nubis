@@ -5,7 +5,7 @@ description: Use to check that a Mac build of Vox Nubis runs as intended - insta
 
 # The macOS test VM
 
-A macOS 27 virtual machine on the maintainer's Apple hardware, `verso-mac-vm`, kept for agents to **run and check**
+A macOS 27 virtual machine on the maintainer's Apple hardware, `verso-mac-vm1` (with a second, `verso-mac-vm2`), kept for agents to **run and check**
 Mac apps on. It is Verso's (its `mac-test-vm` skill set it up), and Vox Nubis uses it the same way. It is throwaway
 and holds nothing personal: anything on it may be changed, installed, removed or rebooted, the screen captured and
 input made. It is off most of the time.
@@ -17,7 +17,7 @@ input made. It is off most of the time.
 
 The address, the account and its password are in the git-ignored `lab/mac-vm/.env.local` (`MAC_VM_HOST`,
 `MAC_VM_KEY`, `MAC_VM_PASSWORD`; the same file as Verso's `lab/mac-vm/.env.local`, copied; the repository is public,
-so they are never written into it). The workstation reaches it as `ssh verso-mac-vm` (its `~/.ssh/config`, with a
+so they are never written into it). The workstation reaches it as `ssh verso-mac-vm` or `ssh verso-mac-vm1` (its `~/.ssh/config`, with a
 key of its own, `~/.ssh/id_ed25519_verso_mac_vm`).
 
 If SSH times out, the VM is off: ask the maintainer to start it. It needs nothing at its screen after starting.
@@ -26,7 +26,7 @@ If SSH times out, the VM is off: ask the maintainer to start it. It needs nothin
 (`lab/pool.sh lease mac <holder> "why"`, AGENTS.md, "The pool"): it takes the VM's lock (`/tmp/vox-mac-lock` for the
 first, which Verso's agents share; `/tmp/vox-mac-lock-2` for the second), skips one that does not answer, and says
 which with `MAC_VM=1` or `MAC_VM=2`, which goes before every `lab/mac-vm/vm.sh` command (the second's address is
-`MAC_VM_2_HOST` in `lab/mac-vm/.env.local`; Kairos reaches it as `ssh mac-test-vm-2`). Return it with
+`MAC_VM_2_HOST` in `lab/mac-vm/.env.local`; Kairos reaches it as `ssh verso-mac-vm2` or `ssh mac-test-vm-2`; the pool's names `mac-test-vm` and `mac-test-vm-2` are labels, not SSH hosts). Return it with
 `lab/pool.sh return <name> <holder>` once the rows on it are done. Start with `MAC_VM=N lab/mac-vm/vm.sh status`, which
 names a Verso app that runs; if one runs that you did not start, another agent may be checking: ask before taking the
 VM over, and never quit or reset Verso's apps. **Put your own build on it:** `ci/mac.sh dev --build-only` signs the
@@ -38,9 +38,12 @@ copies it over (`$HOME` there is the build Mac's), so two agents never install o
 with its own MAC address, a static `192.168.1.8` set in the guest and its own computer name (stacks repo,
 `hosts/network/ip-allocation.md`). A clone starts with the first's static address: start it while the first is off,
 set the address with `sudo networksetup -setmanual Ethernet 192.168.1.8 255.255.255.0 192.168.1.1` and the name with
-`sudo scutil --set ComputerName mac-test-vm-2` (and `LocalHostName`, `HostName`), then start the first again. A Dev
+`sudo scutil --set ComputerName verso-mac-vm2` (and `LocalHostName`, `HostName`), then start the first again. A Dev
 build runs only on Macs in the team's development profile: compare `system_profiler SPHardwareDataType`'s
-Provisioning UDID with the first VM's; a new one must be registered with the team before Dev builds start there.
+Provisioning UDID with the first VM's; a new one must be registered with the team before Dev builds start there (an
+App Store Connect API `POST /v1/devices`, platform `MAC_OS`, with the key `mac/release-profile.py` reads); the next
+Dev build's `-allowProvisioningUpdates` then adds it to the profile. The clone also starts with the first's MAC
+address: give it a random one in UTM's Network settings while it is off.
 
 ## What is set up
 
@@ -78,7 +81,7 @@ Take a screenshot right after each action and look at it before the next.
 `install-mac` copies Vox Nubis Dev from the laptop through Linux with `ditto`, which keeps the bundle's signature
 whole. A copy carries no quarantine, so Gatekeeper does not stop it. The Dev build is signed with Apple Development
 and carries the team's development profile for its Keychain access group (the `mac-dev` skill), which lists the VM:
-it is registered among the team's devices (as "Verso test VM", for Verso Dev's profiles).
+it is registered among the team's devices (as "Verso test VM 1" and "Verso test VM 2", for Verso Dev's profiles too).
 
 **A release's disk image** goes through `judge` (or `install-release TAG`, which fetches it from GitHub first): the
 VM gets the quarantine a browser sets, Gatekeeper's verdict on the disk image and on its app is printed (a release
