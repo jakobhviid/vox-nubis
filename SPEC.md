@@ -979,7 +979,8 @@ holds a status code, a URL, a library's words or an "Error:".
   connection to its push server while signed in. A notification created, processed or dismissed fetches the
   notifications, and each conversation a notification came or went about is fetched alone (a mention, a message in a
   one-to-one, an invitation, a call, a read on another device), or the list where more than four did; a new activity
-  fetches the conversation list. Without Client Push, or
+  fetches the conversation list. An alert about a conversation the list does not have yet waits for it, a second at
+  most, so it is titled with the conversation's name. Without Client Push, or
   while its connection is down, the notifications are fetched every 30 seconds; with it, every 15 minutes, as push
   is best effort.
 - The conversation list is fetched every 30 seconds either way, as a message in a group without a mention notifies

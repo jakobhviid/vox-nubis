@@ -174,6 +174,10 @@ pub const KEEP_LIST_EVERY: Duration = Duration::from_secs(1);
 /// it, and the server), or a ring for the chat to say who stopped it ([`AccountDriver::stop_is_the_accounts`]), and how
 /// many of the chat's newest messages are read for it.
 const CALLER_WAIT: Duration = Duration::from_secs(3);
+
+/// How long an alert about a conversation the list lacks waits at most for that conversation, fetched alone, to be
+/// titled with its name ([`AccountDriver::post_unlisted`]).
+const UNLISTED_WAIT: Duration = Duration::from_secs(1);
 const CALLER_MESSAGES: u32 = 20;
 
 /// How long one wait on a ringing conversation's chat lasts ([`AccountDriver::follow_ring_chat`]); another follows
@@ -1933,6 +1937,15 @@ impl AccountDriver {
     }
 
     fn fetched_alone(&self, key: &ConversationKey, sent: Clock, result: talk_api::Result<Conversation>) {
+        self.take_fetched(key, sent, result, true);
+    }
+
+    /// A conversation fetched for something that waits on it (an alert's title), outside the planner.
+    fn fetched_unplanned(&self, key: &ConversationKey, sent: Clock, result: talk_api::Result<Conversation>) {
+        self.take_fetched(key, sent, result, false);
+    }
+
+    fn take_fetched(&self, key: &ConversationKey, sent: Clock, result: talk_api::Result<Conversation>, planned: bool) {
         let answer = match result {
             Ok(conversation) => Some(Some(conversation)),
             Err(error) if error.status() == Some(401) => return self.signed_out_by_server(),
@@ -1945,7 +1958,7 @@ impl AccountDriver {
             let mut state = self.state();
             let changed = answer.map(|answer| (answer.is_none(), state.list.fetched_alone(&key.token, sent, answer)));
             let rises = state.list.take_rises();
-            (changed, state.refresh.back(key, Instant::now()), rises)
+            (changed, planned && state.refresh.back(key, Instant::now()), rises)
         };
         if let Some((gone, true)) = changed {
             let removed = if gone { vec![key.token.clone()] } else { Vec::new() };
@@ -2125,6 +2138,7 @@ impl AccountDriver {
             let mut events = Vec::new();
             let mut checks = Vec::new();
             let mut unlisted = Vec::new();
+            let mut unlisted_alerts = None;
             let again = {
                 let mut state = driver.state();
                 state.fetching_notifications = false;
@@ -2139,11 +2153,22 @@ impl AccountDriver {
                         let open = state.list.open().filter(|_| state.in_use).map(str::to_string);
                         let looking_at: Vec<String> = open.into_iter().chain(state.beside.clone()).collect();
                         let looking_at: Vec<&str> = looking_at.iter().map(String::as_str).collect();
-                        let changes = state.inbox.apply_looking(page, &looking_at);
+                        let mut changes = state.inbox.apply_looking(page, &looking_at);
                         let list = state.list.list();
-                        // The conversations the diff names are fetched alone (docs/store.md, 4.2); one a call waits
-                        // for is fetched for its ring (`ring_unlisted`).
-                        let fetched_for: Vec<String> = changes.rings.iter().filter(|notice| list.get(&notice.token).is_none()).map(|notice| notice.token.clone()).collect();
+                        // An alert about a conversation the list lacks (added to it as the message came) waits for
+                        // that conversation, fetched alone, so it is titled with its name (`post_unlisted`).
+                        let (alert, waiting): (Vec<i64>, Vec<i64>) = changes.alert.iter().partition(|id| {
+                            state.inbox.get(**id).and_then(|notification| notification.talk_target()).is_none_or(|target| list.get(&target.token).is_some())
+                        });
+                        changes.alert = alert;
+                        let waiting_for: Vec<String> = waiting.iter().filter_map(|id| state.inbox.get(*id)?.talk_target().map(|target| target.token)).collect();
+                        if !waiting.is_empty() {
+                            unlisted_alerts = Some((waiting, waiting_for.clone()));
+                        }
+                        // The conversations the diff names are fetched alone (docs/store.md, 4.2); one a call or an
+                        // alert waits for is fetched for it (`ring_unlisted`, `post_unlisted`).
+                        let mut fetched_for: Vec<String> = changes.rings.iter().filter(|notice| list.get(&notice.token).is_none()).map(|notice| notice.token.clone()).collect();
+                        fetched_for.extend(waiting_for);
                         if let Some(account) = state.session.as_ref().map(|session| AccountKey::of(&session.account)) {
                             for token in changes.stale.iter().filter(|token| !fetched_for.contains(token)) {
                                 mark_stale(&mut state, account.conversation(token));
@@ -2196,8 +2221,44 @@ impl AccountDriver {
             for notice in unlisted {
                 driver.ring_unlisted(notice);
             }
+            if let Some((alerts, tokens)) = unlisted_alerts {
+                driver.post_unlisted(alerts, tokens);
+            }
             if again {
                 driver.fetch_notifications();
+            }
+        });
+    }
+
+    /// Alerts about conversations the list does not have yet (added to them as the message came): each conversation
+    /// fetched alone, [`UNLISTED_WAIT`] at most, into the list, and then the alerts posted, titled with its name. One
+    /// not fetched in time posts with the server's words.
+    fn post_unlisted(&self, alerts: Vec<i64>, mut tokens: Vec<String>) {
+        let Some(client) = self.state().session.as_ref().map(|session| session.client.clone()) else { return };
+        tokens.sort();
+        tokens.dedup();
+        let (driver, signin) = (self.clone(), self.signin());
+        self.spawn(async move {
+            for token in tokens {
+                let sent = driver.state().list.tick();
+                let fetched = tokio::time::timeout(UNLISTED_WAIT, client.conversation(&token)).await;
+                if !driver.current(signin) {
+                    return;
+                }
+                if let Ok(result) = fetched {
+                    if let Some(key) = driver.key(&token) {
+                        driver.fetched_unplanned(&key, sent, result);
+                    }
+                }
+            }
+            let alerting = driver.inner.platform.alerting();
+            let posted = {
+                let state = driver.state();
+                let list = state.list.list();
+                posting(&state.inbox, &alerts, &list, &alerting, state.own_status)
+            };
+            if !posted.posted.is_empty() {
+                driver.tell(vec![AccountEvent::Post(posted)]);
             }
         });
     }
@@ -3280,6 +3341,32 @@ mod tests {
         driver.fetch_notifications();
         settle().await;
         assert_eq!(asked(&log, &format!("{ROOMS}/t")), 1, "nothing new, nothing fetched");
+        driver.sign_out();
+    }
+
+    #[tokio::test]
+    async fn a_mention_in_a_conversation_not_yet_listed_is_titled_with_its_name() {
+        fn answer(line: &str) -> (u16, serde_json::Value) {
+            match line {
+                NOTIFICATIONS => (200, serde_json::json!([listed_notification(1, "new")])),
+                "GET /ocs/v2.php/apps/spreed/api/v4/room/new" => (200, serde_json::json!({ "id": 2, "token": "new", "type": 2,
+                    "displayName": "Design review", "participantType": 3, "lastActivity": 2, "lastReadMessage": 0, "unreadMessages": 1 })),
+                _ => (404, serde_json::json!({})),
+            }
+        }
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let server = scripted_server(log.clone(), answer).await;
+        let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
+        let driver = signed_in(&server, recorder.clone());
+        driver.state().inbox.apply(talk_api::notifications::NotificationsPage::Changed { notifications: Vec::new(), etag: None }, None);
+        listed(&driver, vec![read_to("t", 10, 0, 10)]);
+        driver.fetch_notifications();
+        settle().await;
+        assert_eq!(asked(&log, &format!("{ROOMS}/new")), 1, "fetched once, for the alert, not again by the planner");
+        assert!(driver.conversation("new").is_some(), "into the list");
+        let posts: Vec<String> = recorder.0.lock().unwrap().iter().filter(|event| event.starts_with("Post(")).cloned().collect();
+        assert_eq!(posts.len(), 1, "{posts:?}");
+        assert!(posts[0].contains("Design review"), "titled with the conversation's name: {posts:?}");
         driver.sign_out();
     }
 

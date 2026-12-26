@@ -438,12 +438,6 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### Notifications and running in the background
 
-- (both) **A mention in a conversation not yet in the list is titled with the server's subject** ("Ben mentioned you
-  in a conversation") rather than the conversation's name: the notification comes before the list has the
-  conversation. Seen as `driver_contract`'s `the_driver_connects_follows_the_list_and_posts_a_mention` failing at its
-  title check on develop 117a4ea (2026-12-25, lab users of the store stage 0 round). Fix: fetch that conversation
-  (`GET /room/{token}`) before posting when the list lacks it, a second at most, then post with its name; the test
-  then passes. Store stage 5's targeted refresh would do the same.
 - (both) **Push notifications while the app is closed:** Nextcloud's hosted push proxy cannot serve us (APNs takes
   only pushes signed with the app's own key), so it needs our own proxy (the iPhone entry under "Parked on purpose"
   has the protocol). Until then the apps listen to Client Push, or poll, while they run.

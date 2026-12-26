@@ -1352,7 +1352,9 @@ user, as the analysis did.
     each once per list. Not one dismissed here (Mark Read takes it from the inbox first), nor one a read marker
     settled (`Inbox::settled_by_read` remembers them until the server drops them): the snapshot that showed the
     marker had the conversation. A call's for a conversation the list lacks is fetched for its ring
-    (`ring_unlisted`), not through the planner, which would fetch it a second time.
+    (`ring_unlisted`), and an alert's for one the list lacks is fetched before it is posted (`post_unlisted`, a
+    second at most, so it is titled with the conversation's name rather than the server's subject), neither through
+    the planner, which would fetch it a second time.
   - *Client Push's notification event fetches the notifications alone* (`updates::Schedule::push_event`), so the
     list keeps its 30 s timer; an activity event still fetches the list, as it names nothing either and Talk sends one
     at a call's end.
