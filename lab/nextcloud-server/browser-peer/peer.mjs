@@ -595,7 +595,7 @@ async function sendReaction(page, emoji) {
 }
 
 // Each of Talk's reaction emoji that appears in the page outside its menus: a reaction floating over the call, sent or
-// received.
+// received (Talk's toaster shows it as a picture whose alt is the emoji).
 const SEEN_REACTIONS = ['❤️', '🎉', '👏', '👋', '👍', '👎', '🔥', '😂', '🤩', '🤔', '😲', '😥'];
 async function watchReactions(page) {
   await page.evaluate((emoji) => {
@@ -604,9 +604,13 @@ async function watchReactions(page) {
       for (const mutation of mutations) {
         for (const node of mutation.addedNodes) {
           const element = node.nodeType === 1 ? node : node.parentElement;
-          const text = (node.textContent || '').trim();
-          if (!emoji.includes(text) || !element || element.closest('[role="menu"], [role="dialog"], .popover, button')) continue;
-          window.__voxReactions.push(text);
+          if (!element || element.closest('[role="menu"], [role="dialog"], .popover, button')) continue;
+          // Talk's toaster shows a reaction as a picture (alt the emoji), or as text where it has no picture.
+          const elements = node.nodeType === 1 ? [node, ...node.querySelectorAll('*')] : [];
+          const found = node.nodeType === 1
+            ? elements.map((e) => (e.matches('img[alt]') ? e.alt : e.children.length ? '' : (e.textContent || '').trim()))
+            : [(node.textContent || '').trim()];
+          for (const text of found) if (emoji.includes(text)) window.__voxReactions.push(text);
         }
       }
     }).observe(document.body, { childList: true, subtree: true });

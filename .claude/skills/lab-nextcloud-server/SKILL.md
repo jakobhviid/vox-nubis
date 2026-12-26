@@ -251,7 +251,8 @@ script it started with: stop and start it again after changing `peer.mjs`.
 
 **Reactions.** `react <emoji>` sends one of Talk's twelve from the same menu (a command file, then the document once
 `reactionsSent` grew). `reactionsSeen` lists, in order, the reaction emoji that appeared in the page outside its
-menus: those floating over its call, its own and others' (a client's reaction reaching the peer shows there).
+menus: those floating over its call, its own and others' (a client's reaction reaching the peer shows there). Talk's
+toaster shows each as a GIF whose `alt` is the emoji, so the peer reads pictures' `alt` as well as text.
 
 **Screen sharing.** `getDisplayMedia` answers a canvas's stream, 1280x720 at 15 frames a second: a dark background,
 "carol's screen" in large letters, a clock (UTC, seconds) and a moving square, so a screenshot of a client receiving
