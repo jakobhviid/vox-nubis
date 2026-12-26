@@ -5,9 +5,11 @@
 #   ci/mac.sh sync                    this checkout to the Mac, work not yet committed included, without --delete;
 #                                     then the files the Mac's copy has that this checkout has not (git deleted them
 #                                     here), neither tracked nor ignored there, removed, each named
-#   ci/mac.sh dev [--remove]          mac/dev-app.sh in a Terminal window of the maintainer's session, where signing
-#                                     reaches the login keychain: Vox Nubis Dev built signed, installed in
-#                                     /Applications and started; waits for its end and prints its log's last lines
+#   ci/mac.sh dev [--build-only | --remove]   mac/dev-app.sh in a Terminal window of the maintainer's session, where
+#                                     signing reaches the login keychain: Vox Nubis Dev built signed, installed in
+#                                     /Applications and started; waits for its end and prints its log's last lines.
+#                                     --build-only signs it and leaves it in the checkout's mac/build/DevData, for a
+#                                     test VM (lab/mac-vm/vm.sh install-mac <path>), nothing installed or started
 #   ci/mac.sh release VERSION BUILD [--not-notarized | --unsigned]
 #                                     mac/release.sh in a Terminal window of the maintainer's session
 #                                     (mac/release.command), as VERSION and build BUILD: the disk image signed with
@@ -111,6 +113,11 @@ dev_app() {
     return
   fi
   remote "rm -f $log"
+  case ${1:-} in
+    "") remote "rm -f mac/build/dev-app.args" ;;
+    --build-only) remote "mkdir -p mac/build && echo --build-only > mac/build/dev-app.args" ;;
+    *) die "usage: ci/mac.sh dev [--build-only | --remove]" ;;
+  esac
   # -g leaves the window behind whatever the maintainer has in front.
   remote "open -g -a Terminal mac/dev-app.command"
   echo "Running mac/dev-app.sh $* on the Mac, in a Terminal window; its log there is $checkout/$log"

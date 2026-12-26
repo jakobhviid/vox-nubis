@@ -22,9 +22,25 @@ key of its own, `~/.ssh/id_ed25519_verso_mac_vm`).
 
 If SSH times out, the VM is off: ask the maintainer to start it. It needs nothing at its screen after starting.
 
-**One agent at a time, across Verso and Vox Nubis:** the VM has one screen and one session. Start with
-`lab/mac-vm/vm.sh status`, which names a Verso app that runs; if one runs that you did not start, another agent may be
-checking: ask before taking the VM over, and never quit or reset Verso's apps.
+**Two VMs, one agent on each:** each VM has one screen and one session. Lease one from the pool
+(`lab/pool.sh lease mac <holder> "why"`, AGENTS.md, "The pool"): it takes the VM's lock (`/tmp/vox-mac-lock` for the
+first, which Verso's agents share; `/tmp/vox-mac-lock-2` for the second), skips one that does not answer, and says
+which with `MAC_VM=1` or `MAC_VM=2`, which goes before every `lab/mac-vm/vm.sh` command (the second's address is
+`MAC_VM_2_HOST` in `lab/mac-vm/.env.local`; Kairos reaches it as `ssh mac-test-vm-2`). Return it with
+`lab/pool.sh return <name> <holder>` once the rows on it are done. Start with `MAC_VM=N lab/mac-vm/vm.sh status`, which
+names a Verso app that runs; if one runs that you did not start, another agent may be checking: ask before taking the
+VM over, and never quit or reset Verso's apps. **Put your own build on it:** `ci/mac.sh dev --build-only` signs the
+app in your slot's Mac checkout without touching the build Mac's `/Applications`, and
+`MAC_VM=N lab/mac-vm/vm.sh install-mac "$HOME/Developer/Private/vox-nubis-slot-<letter>/mac/build/DevData/Build/Products/Debug/Vox Nubis Dev.app"`
+copies it over (`$HOME` there is the build Mac's), so two agents never install over each other.
+
+**The second VM** is a UTM clone of the first (same `developer` account, SSH key, and the permissions sshd holds),
+with its own MAC address, a static `192.168.1.8` set in the guest and its own computer name (stacks repo,
+`hosts/network/ip-allocation.md`). A clone starts with the first's static address: start it while the first is off,
+set the address with `sudo networksetup -setmanual Ethernet 192.168.1.8 255.255.255.0 192.168.1.1` and the name with
+`sudo scutil --set ComputerName mac-test-vm-2` (and `LocalHostName`, `HostName`), then start the first again. A Dev
+build runs only on Macs in the team's development profile: compare `system_profiler SPHardwareDataType`'s
+Provisioning UDID with the first VM's; a new one must be registered with the team before Dev builds start there.
 
 ## What is set up
 

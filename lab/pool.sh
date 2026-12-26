@@ -9,13 +9,14 @@
 #   lab/pool.sh status                        every machine: who holds it, since when and why, or free
 #   lab/pool.sh kinds                         the kinds and their machines
 #
-# Kinds: gnome (Fedora 44, GNOME), ubuntu (Ubuntu 26.04), arch (Arch Linux), kde (Plasma), mac (the macOS test VM,
-# through the Mac's lock, /tmp/vox-mac-lock). A holder may hold POOL_CAP machines besides the Mac (default 2); more is
-# asked of the coordinator, who raises POOL_CAP in the holder's brief.
+# Kinds: gnome (Fedora 44, GNOME), ubuntu (Ubuntu 26.04), arch (Arch Linux), kde (Plasma), mac (the two macOS test
+# VMs: mac-test-vm through /tmp/vox-mac-lock, mac-test-vm-2 through /tmp/vox-mac-lock-2; a lease prints which, and
+# `MAC_VM=1` or `MAC_VM=2` before lab/mac-vm/vm.sh picks it; one that does not answer is skipped). A holder may hold
+# POOL_CAP machines besides the Macs (default 2); more is asked of the coordinator, who raises POOL_CAP in the
+# holder's brief.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 state=${XDG_STATE_HOME:-$HOME/.local/state}/vox-lab-pool
-mac_lock=/tmp/vox-mac-lock
 cap=${POOL_CAP:-2}
 
 declare -A members=(
@@ -23,11 +24,15 @@ declare -A members=(
   [ubuntu]="ind-vox-ubuntu-p1"
   [arch]="ind-vox-arch-p1"
   [kde]="ind-vox-kde-p1"
-  [mac]="mac-test-vm"
+  [mac]="mac-test-vm mac-test-vm-2"
 )
 declare -A distro=([gnome]=fedora/44 [ubuntu]=ubuntu/26.04 [arch]=archlinux)
 
 die() { echo "pool: $*" >&2; exit 1; }
+# The Mac test VMs: each one's lock (shared with Verso's agents for the first) and its number for vm.sh.
+mac_lock() { case $1 in mac-test-vm) echo /tmp/vox-mac-lock ;; mac-test-vm-2) echo /tmp/vox-mac-lock-2 ;; esac; }
+mac_number() { case $1 in mac-test-vm) echo 1 ;; mac-test-vm-2) echo 2 ;; esac; }
+answers() { MAC_VM=$(mac_number "$1") "$here/mac-vm/vm.sh" sh true >/dev/null 2>&1; }
 kind_of() { local k; for k in "${!members[@]}"; do [[ " ${members[$k]} " == *" $1 "* ]] && { echo "$k"; return; }; done; }
 held_by() { [ -f "$state/$1" ] && cut -f1 "$state/$1"; }
 mkdir -p "$state"
@@ -43,12 +48,17 @@ lease)
     [ "$count" -lt "$cap" ] || die "$holder holds $count machines already (POOL_CAP=$cap): ask the coordinator for more"
   fi
   name=
-  for m in ${members[$kind]}; do [ -f "$state/$m" ] || { name=$m; break; }; done
-  [ -n "$name" ] || die "every $kind machine is leased (lab/pool.sh status); ask the coordinator"
-  if [ "$kind" = mac ]; then
-    mkdir "$mac_lock" 2>/dev/null || die "the Mac's lock is taken by $(cat "$mac_lock/owner" 2>/dev/null || echo someone) outside the pool"
-    echo "$holder" >"$mac_lock/owner"
-  fi
+  for m in ${members[$kind]}; do
+    [ -f "$state/$m" ] && continue
+    if [ "$kind" = mac ]; then
+      [ -d "$(mac_lock "$m")" ] && continue
+      answers "$m" || { echo "pool: $m does not answer, skipped" >&2; continue; }
+      mkdir "$(mac_lock "$m")" 2>/dev/null || continue
+      echo "$holder" >"$(mac_lock "$m")/owner"
+    fi
+    name=$m; break
+  done
+  [ -n "$name" ] || die "no $kind machine is free (lab/pool.sh status); ask the coordinator"
   printf '%s\t%s\t%s\n' "$holder" "$(date -u +%FT%TZ)" "$why" >"$state/$name"
   flock -u 9
   case $kind in
@@ -57,6 +67,7 @@ lease)
     kde)
       KDE_VM=$name "$here/kde-vm/up.sh" >&2 || { rm -f "$state/$name"; die "up.sh failed for $name"; } ;;
   esac
+  [ "$kind" = mac ] && echo "pool: use MAC_VM=$(mac_number "$name") with lab/mac-vm/vm.sh" >&2
   echo "$name"
   ;;
 return)
@@ -64,7 +75,7 @@ return)
   kind=$(kind_of "$name"); [ -n "$kind" ] || die "no machine '$name' in the pool"
   [ "$(held_by "$name")" = "$holder" ] || die "$name is not held by $holder (held by: $(held_by "$name" || echo nobody))"
   if [ "$kind" = mac ]; then
-    [ "$(cat "$mac_lock/owner" 2>/dev/null)" = "$holder" ] && rm -r "$mac_lock"
+    lock=$(mac_lock "$name"); [ "$(cat "$lock/owner" 2>/dev/null)" = "$holder" ] && rm -r "$lock"
   else
     . "${EREBUS_DIR:-$(cd "$here/../.." && pwd)/erebus}/lib/erebus.sh"
     inc stop --project lab -f "$name" </dev/null 2>/dev/null || true
@@ -77,8 +88,8 @@ status)
     for m in ${members[$kind]}; do
       if [ -f "$state/$m" ]; then
         IFS=$'\t' read -r h since why <"$state/$m"; printf '%-18s %-7s %-14s %s  %s\n' "$m" "$kind" "$h" "$since" "$why"
-      elif [ "$kind" = mac ] && [ -d "$mac_lock" ]; then
-        printf '%-18s %-7s %-14s %s\n' "$m" "$kind" "$(cat "$mac_lock/owner" 2>/dev/null)" "(lock taken outside the pool)"
+      elif [ "$kind" = mac ] && [ -d "$(mac_lock "$m")" ]; then
+        printf '%-18s %-7s %-14s %s\n' "$m" "$kind" "$(cat "$(mac_lock "$m")/owner" 2>/dev/null)" "(lock taken outside the pool)"
       else
         printf '%-18s %-7s free\n' "$m" "$kind"
       fi

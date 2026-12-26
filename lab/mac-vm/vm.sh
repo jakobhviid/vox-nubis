@@ -4,7 +4,9 @@
 # and `ui` prints elements' centres in the same ones, so a point read off either is what `click` takes.
 #
 #   lab/mac-vm/vm.sh status                       reachable, which Vox Nubis apps are installed and running
-#   lab/mac-vm/vm.sh install-mac [APP]            an app from the maintainer's Mac (default /Applications/Vox Nubis Dev.app)
+#   lab/mac-vm/vm.sh install-mac [APP]            an app from the maintainer's Mac (default /Applications/Vox Nubis Dev.app;
+#                                                 a slot's own: ~/Developer/Private/vox-nubis-slot-a/mac/build/DevData/
+#                                                 Build/Products/Debug/Vox Nubis Dev.app, from `ci/mac.sh dev --build-only`)
 #   lab/mac-vm/vm.sh install FILE                 a local .app, .zip of one, or .dmg
 #   lab/mac-vm/vm.sh judge DMG                    a disk image as a person downloads it: marked as from the internet,
 #                                                 judged by Gatekeeper, its app copied to /Applications, judged, its
@@ -34,6 +36,12 @@ here=$(cd "$(dirname "$0")" && pwd)
 [ -f "$here/.env.local" ] && . "$here/.env.local"
 # shellcheck source=/dev/null
 [ -n "${MAC_HOST:-}" ] || { [ -f "$here/../../ci/.env.local" ] && . "$here/../../ci/.env.local"; } || true
+# MAC_VM picks the test VM: 1 (default) or 2, the second one (MAC_VM_2_HOST); the pool (lab/pool.sh) says which.
+case ${MAC_VM:-1} in
+  1) ;;
+  2) MAC_VM_HOST=${MAC_VM_2_HOST:?MAC_VM_2_HOST is not set: see lab/mac-vm/.env.local and the mac-test-vm skill} ;;
+  *) echo "MAC_VM is 1 or 2, not ${MAC_VM}" >&2; exit 2 ;;
+esac
 : "${MAC_VM_HOST:?MAC_VM_HOST is not set: see lab/mac-vm/.env.local and the mac-test-vm skill}"
 key=${MAC_VM_KEY:-~/.ssh/id_ed25519_verso_mac_vm}
 key=${key/#\~/$HOME}
@@ -106,13 +114,15 @@ case $command in
     : "${MAC_HOST:?MAC_HOST (user@address of the Mac that builds) is not set}"
     app=${1:-/Applications/Vox Nubis Dev.app}
     # shellcheck disable=SC2086 # word splitting of MAC_SSH_OPTIONS is wanted
-    ssh ${MAC_SSH_OPTIONS:-} -o BatchMode=yes "$MAC_HOST" "rm -f /tmp/vox-copy.zip && ditto -c -k --keepParent $(quote "$app") /tmp/vox-copy.zip" </dev/null
+    # A name of its own on each machine, so two agents copying to the two VMs at once do not meet.
+    copy=/tmp/vox-copy-$$-$RANDOM.zip
+    ssh ${MAC_SSH_OPTIONS:-} -o BatchMode=yes "$MAC_HOST" "rm -f $copy && ditto -c -k --keepParent $(quote "$app") $copy" </dev/null
     mkdir -p "$HOME/.cache"
     tmp=$(mktemp -d "$HOME/.cache/vox-vm-copy.XXXXXX")
     # shellcheck disable=SC2086
-    scp -q ${MAC_SSH_OPTIONS:-} "$MAC_HOST:/tmp/vox-copy.zip" "$tmp/vox-copy.zip"
+    scp -q ${MAC_SSH_OPTIONS:-} "$MAC_HOST:$copy" "$tmp/vox-copy.zip"
     # shellcheck disable=SC2086
-    ssh ${MAC_SSH_OPTIONS:-} -o BatchMode=yes "$MAC_HOST" 'rm -f /tmp/vox-copy.zip' </dev/null
+    ssh ${MAC_SSH_OPTIONS:-} -o BatchMode=yes "$MAC_HOST" "rm -f $copy" </dev/null
     scp -q "${ssh_options[@]}" "$tmp/vox-copy.zip" "$MAC_VM_HOST:/tmp/vox-copy.zip"
     rm -rf "$tmp"
     install_bundle /tmp/vox-copy.zip ;;

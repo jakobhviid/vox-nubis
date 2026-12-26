@@ -87,6 +87,11 @@ maintainer's session (`open -g -a Terminal`, behind whatever is in front), waits
 the API key (Xcode has no account on the Mac), installs `/Applications/Vox Nubis Dev.app` and starts it: on the
 maintainer's screen, so quit it (`pkill -f "Vox Nubis Dev.app/Contents/MacOS"`) once a check is done. `ci/mac.sh dev
 --remove` quits it, unregisters it and deletes it. The Terminal window stays open; the maintainer closes it.
+**For a test VM, `ci/mac.sh dev --build-only`:** the same signed build, left in the checkout's `mac/build/DevData`,
+with nothing installed or started on the maintainer's Mac; `lab/mac-vm/vm.sh install-mac <that app's path>` copies it
+to the VM (the mac-test-vm skill). Agents in slots use this, so two of them never install over each other in
+`/Applications`. Unsigned builds and `mac/check.py` need no lease and run whenever they are wanted (AGENTS.md, "The
+Mac: building needs no lease, the test VM does").
 
 The Dev build is signed with Apple Development and carries a provisioning profile for its Keychain access group (the
 app password, ARCHITECTURE.md, "The Keychain"): `-allowProvisioningUpdates` with the API key makes or renews the

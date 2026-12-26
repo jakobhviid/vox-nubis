@@ -4,6 +4,8 @@
 # container, settings and Keychain items), so it lives beside an installed release.
 #
 #   mac/dev-app.sh            build, install and start
+#   mac/dev-app.sh --build-only   build and sign only: the app stays in this checkout's build/DevData (for the test VMs,
+#                             `lab/mac-vm/vm.sh install-mac <that path>`), nothing installed or started on this Mac
 #   mac/dev-app.sh --remove   quit it, unregister it and delete it
 #
 # Signing needs the login keychain, which an SSH session cannot reach: from SSH, run mac/dev-app.command in the
@@ -38,6 +40,10 @@ fi
 xcodegen -q
 xcodebuild -project VoxNubis.xcodeproj -scheme VoxNubis -configuration Debug -destination platform=macOS \
   -derivedDataPath build/DevData -allowProvisioningUpdates ${authentication[@]+"${authentication[@]}"} build -quiet
+if [ "${1:-}" = "--build-only" ]; then
+  echo "built $PWD/$built"
+  exit 0
+fi
 # Only the Dev app stops, matched by its path; a release keeps running.
 pkill -f "Vox Nubis Dev.app/Contents/" || true
 ditto "$built" "$installed.new"
