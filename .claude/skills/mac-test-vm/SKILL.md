@@ -96,6 +96,13 @@ match a translocated copy too (one opened by hand with its quarantine). One that
 the screen (`shot`); close it with `key esc`. A release build is `Vox Nubis.app`, beside Vox Nubis Dev; `reset`
 removes it too.
 
+**An update through Sparkle** (before a stable release, once the build is on beta; done for 2.1.0): `install-release`
+the last stable tag, turn the beta channel on with `sh 'defaults write dev.hviid.VoxNubis updates.getBetaVersions
+-bool true'`, `open` the app, then click the app menu's Check for Updates… (System Events over `sh`, menu bar item 2),
+Install Update, and Install and Relaunch. The new version's Info.plist (`CFBundleVersion` is the build number), its
+process, and `codesign --verify --deep --strict` prove it. A shot of each window. After relaunching, Sparkle asks
+whether to check automatically; `reset` and `defaults delete dev.hviid.VoxNubis` leave it clean.
+
 **Leave it clean:** `reset`, so the next check starts from a fresh Mac; stop any server a check started. A login item
 stays registered after its app is deleted, and the data-protection Keychain outlives the app's folders, `security`
 cannot reach it, and Verso's items share its file, so it is never deleted whole: each app undoes both itself before
