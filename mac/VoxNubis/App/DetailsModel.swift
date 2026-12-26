@@ -6,9 +6,10 @@ import UniformTypeIdentifiers
 import VoxCore
 
 /// The open conversation's details, as the inspector shows them (docs/mac-design.md, "The details inspector"): the
-/// core's details and offers through the bridge (`Account.conversationDetails`, `vox_core::details::Offers`), read
-/// again with each change of the list; the participants and the shared items, asked for when their tab shows; and the
-/// questions, sheets and changes the inspector, the menus and Go To start. The rules are the core's: what is not
+/// store's details and offers and its participants, which the bridge tells the conversation's timeline as they change
+/// (`TimelineEvent.details`, `.people`; `vox_core::details::Offers`), so the inspector keeps no copy (docs/store.md,
+/// stage 4a); the participants wanted when their tab shows, the shared items asked for then; and the questions,
+/// sheets and changes the inspector, the menus and Go To start. The rules are the core's: what is not
 /// offered is not shown (DESIGN.md, "What cannot be done"). A failure is said in the conversation's problem bar, in
 /// the core's words, which the bridge has already made (`crate::failure::worded`).
 @MainActor
@@ -55,10 +56,12 @@ final class DetailsModel {
     }
 
     let token: String
-    private(set) var details: ConversationDetails?
+    /// The details as the store has them, or as a change answered only by the server shows them until the server
+    /// answers (`change`).
+    var details: ConversationDetails? { shownChange ?? timeline.details }
     var tab = Tab.info
-    private(set) var people: People?
-    private(set) var peopleFailure: String?
+    var people: People? { timeline.people }
+    var peopleFailure: String? { timeline.peopleFailure }
     /// The People tab's search field: names that contain it.
     var peopleFilter = ""
     private(set) var shared: SharedOverview?
@@ -82,17 +85,22 @@ final class DetailsModel {
     var focusSerial = 0
 
     @ObservationIgnored private let account: Account
-    @ObservationIgnored private var peopleAsked = 0
+    /// The conversation's timeline, which the store's details and participants come to.
+    @ObservationIgnored private let timeline: TimelineModel
+    /// A moderator's change shown before the server answers; gone when the store's details next change, or as it
+    /// fails (the switch turned back).
+    private var shownChange: ConversationDetails?
+    @ObservationIgnored private var detailsSeen: ConversationDetails?
 
     private static var open: [String: WeakDetails] = [:]
 
     /// The details of a conversation open in a window, for the menus and Go To.
     static func find(_ token: String) -> DetailsModel? { open[token]?.model }
 
-    init(token: String, account: Account) {
+    init(token: String, account: Account, timeline: TimelineModel) {
         self.token = token
         self.account = account
-        reload()
+        self.timeline = timeline
     }
 
     func registerOpen() { Self.open[token] = WeakDetails(model: self) }
@@ -100,9 +108,11 @@ final class DetailsModel {
 
     var offers: DetailsOffers? { details?.offers }
 
-    /// The details as the list has them now: after each `ListUpdated`, and after a change failed (a switch turned back).
-    func reload() {
-        details = account.conversationDetails(token: token)
+    /// The store's details changed (`TimelineModel.details`): a change shown ahead of the server gives way to them.
+    func storeChanged() {
+        guard timeline.details != detailsSeen else { return }
+        detailsSeen = timeline.details
+        shownChange = nil
     }
 
     /// Says a failure in the conversation's problem bar.
@@ -114,9 +124,9 @@ final class DetailsModel {
 
     // MARK: Changes
 
-    /// Makes a change; the row shows it at once (`shown`), the list follows, and a failure turns it back.
+    /// Makes a change; the row shows it at once (`shown`), the store follows, and a failure turns it back.
     func change(_ change: DetailsChange, shown: ((inout ConversationDetails) -> Void)? = nil) {
-        if let shown, var details { shown(&details); self.details = details }
+        if let shown, var details { shown(&details); shownChange = details }
         Task {
             do {
                 let outcome = try await account.changeDetails(token: token, change: change)
@@ -124,8 +134,8 @@ final class DetailsModel {
                 Log.app.info("details: a change was made")
             } catch {
                 say(error, "a change")
+                shownChange = nil
             }
-            reload()
         }
     }
 
@@ -201,7 +211,6 @@ final class DetailsModel {
                 say(error, "changing the picture")
             }
             changingPicture = false
-            reload()
         }
     }
 
@@ -216,7 +225,6 @@ final class DetailsModel {
                 say(error, "setting the emoji picture")
             }
             changingPicture = false
-            reload()
         }
     }
 
@@ -231,26 +239,15 @@ final class DetailsModel {
                 say(error, "removing the picture")
             }
             changingPicture = false
-            reload()
         }
     }
 
     // MARK: People
 
-    /// The participants, asked for again; only the latest answer is shown, so one asked before a change and answered
-    /// after it does not undo it.
-    func loadPeople() async {
-        peopleAsked += 1
-        let asked = peopleAsked
-        do {
-            let found = try await account.participants(token: token)
-            guard asked == peopleAsked else { return }
-            people = found
-            peopleFailure = nil
-        } catch {
-            guard asked == peopleAsked else { return }
-            peopleFailure = error.localizedDescription
-        }
+    /// People shows: the store fetches the participants where it has none or old ones, and follows them (a change
+    /// made here, someone added, removed or promoted on any device); they come as `TimelineModel.people`.
+    func wantPeople() {
+        account.wantParticipants(token: token)
     }
 
     /// The participants the search field leaves, in the core's order.
@@ -269,14 +266,12 @@ final class DetailsModel {
             } catch {
                 say(error, "changing a participant")
             }
-            await loadPeople()
         }
     }
 
     func unban(_ banned: Banned) {
         Task {
             do { try await account.unban(token: token, banId: banned.id) } catch { say(error, "lifting a ban") }
-            await loadPeople()
         }
     }
 

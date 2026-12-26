@@ -927,9 +927,12 @@ holds a status code, a URL, a library's words or an "Error:".
 - Moderators add people through the people search (as New Conversation finds them; those already in are not
   offered), each added as it is picked, and see who is banned, with Unban.
 - The summary counts people only, not groups or teams: "3 people · 2 online" (`participants::summary`), online being
-  a status of Online, or being in the conversation's call (Talk sets those in a call to Busy). The open group
-  conversation fetches its participants when it opens, again when a system message says someone was added or
-  removed, and again when the list is over five minutes old while the window is active.
+  a status of Online, or being in the conversation's call (Talk sets those in a call to Busy). An open group
+  conversation's participants are fetched once something shows them (Linux's header as the conversation opens, the
+  details' People), again when a system message says someone was added, removed, promoted or demoted (from any
+  device), after a change made here, and when what is known is over five minutes old as they are asked for again
+  (Linux: with each list while the window is in use). Every view of the conversation shows the same answer, the one
+  last asked for.
 
 ### Choosing people
 

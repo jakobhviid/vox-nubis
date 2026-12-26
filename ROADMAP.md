@@ -143,14 +143,16 @@ s list poll stays with Client Push too.
   - *The Mac's VoiceOver name for the filter's Archived badge* says "need attention" when anything there needs the
     person, also while Count Every Unread counts every unread one; Linux's says "unread" then. Word it from the
     setting, as Linux does.
-  - *Not built in stage 4a, in the order its section lists them after what was built:* the details' cached reads
-    (the Mac's `DetailsModel.details`, read again through the bridge with each list; Linux's panel reads the store's
-    conversation since 4a);
-    Linux's view copies `participants` (the header's count, fetched) and `settings_seen` (the newest membership
-    notice), which need the participants as store entities; sends as intents ("a reply is a send": the outbox and
-    the conversation's commands are the conversation's driver's, not the queue's), so a send, an edit, a deletion
-    or a reaction does not wait offline; the intents' outcomes in a feed (above). Each is a step of its own, with
-    its checks.
+  - *Not built in stage 4a:* sends as intents ("a reply is a send": the outbox and the conversation's commands are
+    the conversation's driver's, not the queue's), so a send, an edit, a deletion or a reaction does not wait
+    offline; it waits for the voice messages' send path, built beside it. The intents' outcomes in a feed (above),
+    which the stage's scope did not name, go with it. Each is a step of its own, with its checks.
+  - *The participants are kept for the run only* (`store::participants`): an open conversation's are fetched again
+    after a restart, and a start without the server shows the header's count and the People page empty until it
+    answers.
+  - *A change in the Mac's inspector shows from its answer,* not at once as an intent: the conversation's own
+    settings (name, description, the moderators' switches) are direct writes with the answer put into the store,
+    as on Linux.
   - *Seen in stage 4a's lab on Linux, not explained:* a message the moderator pinned a second after posting it
     showed the bar but no pin mark on its bubble, while one pinned later had it. The timeline's parent replacement
     (`timeline::Change::Replace`, skipped for a message in the same batch) is the likely place; this stage did not

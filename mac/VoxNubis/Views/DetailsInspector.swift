@@ -475,7 +475,7 @@ private struct PeopleTab: View {
                 ProgressView().frame(maxHeight: .infinity)
             }
         }
-        .task { await model.loadPeople() }
+        .onAppear { model.wantPeople() }
     }
 }
 

@@ -264,10 +264,9 @@ pub struct ConversationView {
     breakout_rooms: std::cell::OnceCell<gio::SimpleAction>,
     /// The empty composer's hint, which names the conversation.
     composer_hint: std::cell::OnceCell<gtk::Label>,
-    /// A group's participants as last fetched, for the header's "4 people · 1 online": the line, when it was fetched,
-    /// and the newest message that changed who is in it, to fetch again after the next one.
-    participants: RefCell<Option<(String, std::time::Instant)>>,
-    membership_seen: std::cell::Cell<i64>,
+    /// The participants the store gave that Go To last learnt names from (`store::participants`), so a list that
+    /// changed nothing teaches it nothing again; the store's own, shared, not a copy.
+    people_learnt: RefCell<Option<std::sync::Arc<vox_core::store::participants::Participants>>>,
     /// The server said the conversation is gone (`gone`), once.
     gone: std::cell::Cell<bool>,
     /// The composer, and the line said in its place while the account cannot write here: one shows, as
@@ -434,8 +433,7 @@ impl ConversationView {
             archiving: std::cell::OnceCell::new(),
             breakout_rooms: std::cell::OnceCell::new(),
             composer_hint: std::cell::OnceCell::new(),
-            participants: RefCell::new(None),
-            membership_seen: std::cell::Cell::new(0),
+            people_learnt: RefCell::new(None),
             gone: std::cell::Cell::new(false),
             composer_area: std::cell::OnceCell::new(),
             header_narrow: std::cell::Cell::new(false),
@@ -884,10 +882,10 @@ impl ConversationView {
     fn build(self: &Rc<Self>) {
         let conversation = self.conversation();
         self.title.set_title(&conversation.display_name);
-        self.membership_seen.set(conversation.last_message.as_ref().map_or(0, |message| message.id));
         self.show_subtitle();
         if has_participant_line(&conversation) {
-            self.load_participants();
+            // The header's count: the store fetches the participants and follows them (`store::participants`).
+            self.account.want_participants(&self.token, false);
         }
         let header = match &self.panel {
             Some(_) => {
@@ -3229,7 +3227,7 @@ impl ConversationView {
     /// after a refusal, an intent, another device) and with each list, for what follows the window's own state (the
     /// call buttons, the participants' count).
     pub fn follow_store(self: &Rc<Self>) {
-        let Some(vox_core::store::open::OpenView { conversation, here, pin }) = self.account.open_view(&self.token) else { return };
+        let Some(vox_core::store::open::OpenView { conversation, here, pin, people }) = self.account.open_view(&self.token) else { return };
         if conversation.display_name != self.title.title() {
             let hint = fill(tr("Message {name}"), &[("name", &conversation.display_name)]);
             if let Some(label) = self.composer_hint.get() {
@@ -3239,17 +3237,17 @@ impl ConversationView {
         }
         self.title.set_title(&conversation.display_name);
         self.show_header_picture(&conversation);
-        // A group's participants are fetched again when someone joined or left (a system message says so), or, at
-        // a refresh while the window is in use, when the count is older than a few minutes, for who is online.
-        let newest = conversation.last_message.as_ref().map_or(0, |message| message.id);
-        let membership = newest > self.membership_seen.get() && conversation.last_message.as_ref().is_some_and(|message| MEMBERSHIP_CHANGES.contains(&message.system_message.as_str()));
-        self.membership_seen.set(self.membership_seen.get().max(newest));
-        let stale = self.participants.borrow().as_ref().is_none_or(|(_, fetched)| fetched.elapsed() >= PARTICIPANTS_FRESH);
+        // The store fetches a group's participants again when someone joined, left or was promoted (a notice says
+        // so); at a refresh while the window is in use, it fetches them again where they are older than a few
+        // minutes, for who is online.
         let looking = self.root.root().and_downcast::<gtk::Window>().is_some_and(|window| window.is_active());
         self.show_pin(pin);
         self.breakout_banner.update(&conversation);
         if let Some(details) = self.details.get() {
             details.update(&conversation);
+        }
+        if let Some(people) = &people {
+            self.show_people(people);
         }
         if let Some(favorite) = self.favorite.get() {
             favorite.set_state(&conversation.is_favorite.to_variant());
@@ -3270,8 +3268,8 @@ impl ConversationView {
             self.redraw_times();
         }
         self.show_subtitle();
-        if participant_line && (membership || (stale && looking)) {
-            self.load_participants();
+        if participant_line && looking {
+            self.account.want_participants(&self.token, false);
         }
         self.update_call_buttons();
     }
@@ -3349,40 +3347,34 @@ impl ConversationView {
                 crate::util::back_at,
             )
         } else if has_participant_line(&conversation) {
-            self.participants.borrow().as_ref().map(|(line, _)| line.clone()).unwrap_or_default()
+            self.account.participants(&self.token).and_then(|people| people.known).map(|known| known.summary.clone()).unwrap_or_default()
         } else {
             String::new()
         };
         self.title.set_subtitle(&vox_core::conversations::header_subtitle(in_call, conversation.is_archived, one_to_one, &line));
     }
 
-    /// Fetches the participants for the header's count (one request; the details panel shares what it fetches).
-    fn load_participants(self: &Rc<Self>) {
-        let (client, token) = (self.session.client.clone(), self.token.clone());
-        tasks::run(async move { client.participants(&token, true).await }, glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |result| {
-                if let Ok(participants) = result {
-                    this.participants_known(&participants);
+    /// The participants as the store has them (`store::participants`): the header's count, the details panel's
+    /// count and page, and Go To's names follow them.
+    fn show_people(&self, people: &vox_core::store::participants::OpenPeople) {
+        if let Some(known) = &people.known {
+            let learnt = self.people_learnt.borrow().as_ref().is_some_and(|learnt| std::sync::Arc::ptr_eq(learnt, known));
+            if !learnt {
+                // Go To finds a group by two of its members' names, among those seen.
+                if let Some(window) = self.window() {
+                    window.palette.remember_members(&self.token, &known.people, &self.session.account.user_id);
                 }
+                *self.people_learnt.borrow_mut() = Some(known.clone());
             }
-        ));
+        }
+        if let Some(details) = self.details.get() {
+            details.show_people(people);
+        }
     }
 
-    /// The participants as just fetched (here, or by the details panel): the header's count and the details panel's
-    /// follow them.
-    pub fn participants_known(&self, participants: &[vox_core::talk_api::participants::Participant]) {
-        // Go To finds a group by two of its members' names, among those seen.
-        if let Some(window) = self.window() {
-            window.palette.remember_members(&self.token, participants, &self.session.account.user_id);
-        }
-        let summary = vox_core::participants::summary(participants);
-        if let Some(details) = self.details.get() {
-            details.show_participant_summary(&summary);
-        }
-        *self.participants.borrow_mut() = Some((summary, std::time::Instant::now()));
-        self.show_subtitle();
+    /// The account's driver: the store the details panel draws the participants from.
+    pub fn account(&self) -> &vox_core::driver::AccountDriver {
+        &self.account
     }
 
     /// Every time shown drawn again, in the desktop's clock format as it is now.
@@ -4163,12 +4155,6 @@ fn close_button(widget: &gtk::Widget) -> Option<gtk::Button> {
 fn has_participant_line(conversation: &Conversation) -> bool {
     matches!(conversation.kind, ConversationType::Group | ConversationType::Public | ConversationType::FormerOneToOne)
 }
-
-/// System messages that change who is in a conversation: the header's count is fetched again after one.
-const MEMBERSHIP_CHANGES: [&str; 8] = ["user_added", "user_removed", "group_added", "group_removed", "circle_added", "circle_removed", "federated_user_added", "federated_user_removed"];
-
-/// How long the header's count of who is online stands before a refresh, with the window in use, fetches it again.
-const PARTICIPANTS_FRESH: Duration = Duration::from_secs(300);
 
 /// The conversation's driver's platform on Linux: its events to the main loop, the person's settings, and a large
 /// picture made smaller before it is sent.

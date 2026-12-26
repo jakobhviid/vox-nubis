@@ -90,6 +90,13 @@ final class TimelineModel {
     /// changes, `TimelineEvent.here`): observed, so the rows' chips, hover bars and VoiceOver actions, and the
     /// composer, are drawn again when it changes. None before the conversation is open.
     private(set) var here: Here?
+    /// The conversation's details and participants as the store has them (`TimelineEvent.details`, `.people`), for
+    /// the details inspector (`DetailsModel`): told as the conversation opens and as they change, from any device.
+    /// The participants come once the inspector wants them (`Account.wantParticipants`), with why they could not be
+    /// fetched where they could not.
+    private(set) var details: ConversationDetails?
+    private(set) var people: People?
+    private(set) var peopleFailure: String?
 
     /// The table, told each change after the rows are updated.
     @ObservationIgnored weak var table: TimelineTable?
@@ -183,6 +190,11 @@ final class TimelineModel {
             table?.pinChanged()
         case .here(let here):
             follow(here)
+        case .details(let details):
+            self.details = details
+        case .people(let people, let failure):
+            if let people { self.people = people }
+            peopleFailure = failure
         case .problem(let text):
             // The line in the composer's place already says it (the lobby holding the history back), as on Linux.
             if here?.silence != text { problem = text }

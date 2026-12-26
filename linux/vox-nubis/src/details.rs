@@ -130,9 +130,11 @@ pub struct Details {
     filling: Cell<bool>,
     /// The participants' avatars shown, with whose they are, loaded again when the style turns light or dark.
     participant_avatars: RefCell<Vec<(glib::WeakRef<adw::Avatar>, String)>>,
-    /// The participants asked for so far: only the latest answer is shown, so one asked for before a change and
-    /// answered after it does not undo it.
-    participants_asked: Cell<u64>,
+    /// The participants' page while it is open, drawn again as the store's participants change
+    /// (`store::participants`), and the store's participants it last drew (shared, not a copy), so a list that changed
+    /// nothing leaves it as it is.
+    participants_page: RefCell<Option<glib::WeakRef<adw::ToolbarView>>>,
+    people_drawn: RefCell<Option<std::sync::Arc<vox_core::store::participants::Participants>>>,
     /// Add People… from Go To: the Add People page opens once the participants are in.
     add_when_loaded: Cell<bool>,
     /// The participants in the call shown, by their sessions, with a raised hand and its number in the order raised
@@ -180,7 +182,8 @@ impl Details {
             rows: RefCell::new(Rows::default()),
             filling: Cell::new(false),
             participant_avatars: RefCell::new(Vec::new()),
-            participants_asked: Cell::new(0),
+            participants_page: RefCell::new(None),
+            people_drawn: RefCell::new(None),
             add_when_loaded: Cell::new(false),
             hand_marks: RefCell::new(Vec::new()),
         });
@@ -229,7 +232,7 @@ impl Details {
             this,
             move |split| {
                 if split.shows_sidebar() {
-                    this.load_participant_count();
+                    this.want_participants();
                 }
                 if !split.is_collapsed() {
                     WAS_OPEN.with(|open| open.set(split.shows_sidebar()));
@@ -619,7 +622,7 @@ impl Details {
         self.navigation.replace(&[root]);
         self.fill();
         if self.split.shows_sidebar() {
-            self.load_participant_count();
+            self.want_participants();
         }
     }
 
@@ -727,40 +730,60 @@ impl Details {
         self.filling.set(false);
     }
 
-    /// The Participants row's count, "5 people · 2 online".
-    fn load_participant_count(self: &Rc<Self>) {
+    /// The Participants row's count, "5 people · 2 online": the store fetches the participants where it has none
+    /// (or old ones), and the row shows them as they come (`show_people`).
+    fn want_participants(self: &Rc<Self>) {
         if self.rows.borrow().participants.is_none() {
             return;
         }
-        let (client, token) = (self.client(), self.token.clone());
-        // The participants' page asked for them after this: its answer is the newer.
-        let asked = self.participants_asked.get();
-        tasks::run(async move { client.participants(&token, true).await }, glib::clone!(
-            #[weak(rename_to = this)]
-            self,
-            move |result| {
-                let Ok(participants) = result else { return };
-                if this.participants_asked.get() != asked {
-                    return;
-                }
-                this.participants_known(&participants);
+        if let Some(view) = self.view.upgrade() {
+            view.account().want_participants(&self.token, false);
+            if let Some(people) = view.account().participants(&self.token) {
+                self.show_people(&people);
             }
-        ));
-    }
-
-    /// The participants as just fetched: the Participants row's count, and the conversation header's.
-    fn participants_known(&self, participants: &[Participant]) {
-        // The view shows the count in the header and passes it back here (`show_participant_summary`).
-        match self.view.upgrade() {
-            Some(view) => view.participants_known(participants),
-            None => self.show_participant_summary(&vox_core::participants::summary(participants)),
         }
     }
 
-    /// The Participants row's count, as the header has it, so the two never differ.
-    pub fn show_participant_summary(&self, summary: &str) {
-        if let Some(row) = &self.rows.borrow().participants {
-            row.set_subtitle(summary);
+    /// The participants as the store has them (`store::participants`, through the view, as they change): the
+    /// Participants row's count, as the header has it, and the participants' page where it is open.
+    pub fn show_people(self: &Rc<Self>, people: &vox_core::store::participants::OpenPeople) {
+        if let (Some(row), Some(known)) = (&self.rows.borrow().participants, &people.known) {
+            row.set_subtitle(&known.summary);
+        }
+        let Some(toolbar) = self.participants_page.borrow().as_ref().and_then(glib::WeakRef::upgrade) else { return };
+        match &people.known {
+            Some(known) => {
+                let drawn = self.people_drawn.borrow().as_ref().is_some_and(|drawn| std::sync::Arc::ptr_eq(drawn, known));
+                if drawn {
+                    return;
+                }
+                *self.people_drawn.borrow_mut() = Some(known.clone());
+                // Shown again after a change, the page keeps its place.
+                let offset = toolbar.content().and_downcast::<adw::PreferencesPage>().map(|old| scroll_offset(&old));
+                self.hand_marks.borrow_mut().clear();
+                let page = self.participants_content(&known.people, known.bans.as_deref());
+                toolbar.set_content(Some(&page));
+                self.show_call_hands();
+                if let Some(offset) = offset {
+                    glib::idle_add_local_once(glib::clone!(
+                        #[weak]
+                        page,
+                        move || set_scroll_offset(&page, offset)
+                    ));
+                }
+            }
+            None => {
+                if let Some(failed) = &people.failed {
+                    toolbar.set_content(Some(&adw::StatusPage::builder().icon_name("dialog-error-symbolic").title(tr("Cannot Show the Participants")).description(glib::markup_escape_text(&failed.briefly)).build()));
+                }
+            }
+        }
+    }
+
+    /// The account changed someone here: the store fetches the participants again, and the page follows.
+    fn participants_changed(&self) {
+        if let Some(view) = self.view.upgrade() {
+            view.account().participants_changed(&self.token);
         }
     }
 
@@ -1131,47 +1154,19 @@ impl Details {
         self.load_participants(&toolbar);
     }
 
+    /// The participants' page wants them, with the bans where the account may see them: the store fetches them
+    /// where it has none (or old ones), and the page is drawn as they come (`show_people`).
     fn load_participants(self: &Rc<Self>, toolbar: &adw::ToolbarView) {
-        let (client, token) = (self.client(), self.token.clone());
-        let bans = self.offers().bans;
-        let asked = self.participants_asked.get() + 1;
-        self.participants_asked.set(asked);
-        tasks::run(
-            async move {
-                let participants = client.participants(&token, true).await?;
-                let bans = if bans { client.bans(&token).await.ok() } else { None };
-                Ok::<_, vox_core::talk_api::Error>((participants, bans))
-            },
-            glib::clone!(
-                #[weak(rename_to = this)]
-                self,
-                #[weak]
-                toolbar,
-                move |result| match result {
-                    _ if this.participants_asked.get() != asked => {}
-                    Ok((participants, bans)) => {
-                        this.participants_known(&participants);
-                        // Shown again after a change, the page keeps its place.
-                        let offset = toolbar.content().and_downcast::<adw::PreferencesPage>().map(|old| scroll_offset(&old));
-                        this.hand_marks.borrow_mut().clear();
-                        let page = this.participants_content(&toolbar, &participants, bans.as_deref());
-                        toolbar.set_content(Some(&page));
-                        this.show_call_hands();
-                        if let Some(offset) = offset {
-                            glib::idle_add_local_once(glib::clone!(
-                                #[weak]
-                                page,
-                                move || set_scroll_offset(&page, offset)
-                            ));
-                        }
-                    }
-                    Err(error) => toolbar.set_content(Some(&adw::StatusPage::builder().icon_name("dialog-error-symbolic").title(tr("Cannot Show the Participants")).description(glib::markup_escape_text(&vox_core::failure::briefly(&error))).build())),
-                }
-            ),
-        );
+        *self.participants_page.borrow_mut() = Some(toolbar.downgrade());
+        *self.people_drawn.borrow_mut() = None;
+        let Some(view) = self.view.upgrade() else { return };
+        view.account().want_participants(&self.token, self.offers().bans);
+        if let Some(people) = view.account().participants(&self.token) {
+            self.show_people(&people);
+        }
     }
 
-    fn participants_content(self: &Rc<Self>, toolbar: &adw::ToolbarView, participants: &[Participant], bans: Option<&[Ban]>) -> adw::PreferencesPage {
+    fn participants_content(self: &Rc<Self>, participants: &[Participant], bans: Option<&[Ban]>) -> adw::PreferencesPage {
         let conversation = self.conversation();
         let page = adw::PreferencesPage::new();
         let add_now = self.add_when_loaded.take();
@@ -1182,19 +1177,15 @@ impl Details {
             add.connect_activated(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
-                #[weak]
-                toolbar,
                 move |_| {
                     let page = add_people_page(&this.session, &this.token, &participants, glib::clone!(
                         #[weak]
                         this,
-                        #[weak]
-                        toolbar,
                         move || {
                             if let Some(window) = this.window.upgrade() {
                                 window.refresh();
                             }
-                            this.load_participants(&toolbar);
+                            this.participants_changed();
                         }
                     ));
                     this.navigation.push(&page);
@@ -1215,7 +1206,7 @@ impl Details {
         let can_ban = self.session.talk().has("ban-v1");
         for participant in vox_core::participants::ordered(participants) {
             let actions = vox_core::participants::actions(conversation.participant_type, conversation.attendee_id, participant, can_ban);
-            group.add(&self.participant_row(toolbar, participant, actions));
+            group.add(&self.participant_row(participant, actions));
         }
         page.add(&group);
         if let Some(bans) = bans.filter(|bans| !bans.is_empty()) {
@@ -1230,11 +1221,9 @@ impl Details {
                 unban.connect_clicked(glib::clone!(
                     #[weak(rename_to = this)]
                     self,
-                    #[weak]
-                    toolbar,
                     move |_| {
                         let (client, token) = (this.client(), this.token.clone());
-                        this.act(async move { client.unban(&IntentTicket::person(), &token, id).await }, move |this| this.load_participants(&toolbar));
+                        this.act(async move { client.unban(&IntentTicket::person(), &token, id).await }, |this| this.participants_changed());
                     }
                 ));
                 row.add_suffix(&unban);
@@ -1289,7 +1278,7 @@ impl Details {
         }
     }
 
-    fn participant_row(self: &Rc<Self>, toolbar: &adw::ToolbarView, participant: &Participant, actions: vox_core::participants::Actions) -> adw::ActionRow {
+    fn participant_row(self: &Rc<Self>, participant: &Participant, actions: vox_core::participants::Actions) -> adw::ActionRow {
         let row = adw::ActionRow::builder().title(glib::markup_escape_text(participant.name())).subtitle(glib::markup_escape_text(&vox_core::details::participant_line(participant))).build();
         let avatar = adw::Avatar::new(32, Some(participant.name()), true);
         if participant.actor_type == "users" {
@@ -1342,23 +1331,16 @@ impl Details {
 
         let group = gio::SimpleActionGroup::new();
         let attendee = participant.attendee_id;
-        let reload = {
-            let toolbar = toolbar.downgrade();
-            move |this: &Rc<Self>| {
-                if let Some(toolbar) = toolbar.upgrade() {
-                    this.load_participants(&toolbar);
-                }
-            }
-        };
+        // The store fetches them again, refused or not, and the page follows.
+        let reload = |this: &Rc<Self>| this.participants_changed();
         let simple = |name: &str, work: Rc<dyn Fn(Client, String) -> Work>| {
             let action = gio::SimpleAction::new(name, None);
-            let reload = reload.clone();
             action.connect_activate(glib::clone!(
                 #[weak(rename_to = this)]
                 self,
                 move |_, _| {
                     let future = work(this.client(), this.token.clone());
-                    this.act(future, reload.clone());
+                    this.act(future, reload);
                 }
             ));
             group.add_action(&action);
@@ -1377,13 +1359,12 @@ impl Details {
             move |_, _| {
                 let set = {
                     let this = Rc::downgrade(&this);
-                    let reload = reload.clone();
-                    move |bits: Option<u32>| {
+                            move |bits: Option<u32>| {
                         let Some(this) = this.upgrade() else { return };
                         let (client, token) = (this.client(), this.token.clone());
                         // `None`: back to the conversation's defaults.
                         let bits = bits.unwrap_or(permissions::DEFAULT);
-                        this.act(async move { client.set_attendee_permissions(&IntentTicket::person(), &token, attendee, PermissionMethod::Set, bits).await }, reload.clone());
+                        this.act(async move { client.set_attendee_permissions(&IntentTicket::person(), &token, attendee, PermissionMethod::Set, bits).await }, reload);
                     }
                 };
                 // Translators: above one participant's permissions; {name} is the participant's name.
@@ -1413,7 +1394,7 @@ impl Details {
                     reload,
                     move |_, _| {
                         let (client, token) = (this.client(), this.token.clone());
-                        this.act(async move { client.remove_attendee(&IntentTicket::person(), &token, attendee).await }, reload.clone());
+                        this.act(async move { client.remove_attendee(&IntentTicket::person(), &token, attendee).await }, reload);
                     }
                 ));
                 confirm.present(this.parent().as_ref());
@@ -1450,7 +1431,7 @@ impl Details {
                     reload,
                     move |_, _| {
                         let (client, token, actor_type, actor_id, text) = (this.client(), this.token.clone(), actor_type.clone(), actor_id.clone(), note.text().to_string());
-                        this.act(async move { client.ban(&IntentTicket::person(), &token, &actor_type, &actor_id, &text).await }, reload.clone());
+                        this.act(async move { client.ban(&IntentTicket::person(), &token, &actor_type, &actor_id, &text).await }, reload);
                     }
                 ));
                 confirm.present(this.parent().as_ref());

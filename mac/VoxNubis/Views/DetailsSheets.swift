@@ -378,7 +378,6 @@ struct AddPeopleSheet: View {
                 said = error.localizedDescription
             }
         }
-        .onDisappear { Task { await model.loadPeople() } }
     }
 
     private func add(_ candidate: Candidate) {
@@ -386,7 +385,6 @@ struct AddPeopleSheet: View {
         guard let picker else { return }
         Task {
             do { said = try await picker.add(candidate: candidate) } catch { said = error.localizedDescription }
-            await model.loadPeople()
         }
     }
 }

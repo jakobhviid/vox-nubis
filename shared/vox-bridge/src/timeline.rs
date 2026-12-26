@@ -425,6 +425,12 @@ pub enum TimelineEvent {
     /// What the person may do here changed (the store's conversation, from any device): the composer gives way to
     /// its line, the rows' actions and the menus follow.
     Here { here: crate::allowed::Here },
+    /// The conversation's details as the store has them changed (a setting changed here or on another device): the
+    /// details inspector draws them. Told as the view opens, then as they change.
+    Details { details: crate::details::ConversationDetails },
+    /// The participants as the store has them changed, once a view wants them (`Account::want_participants`): the
+    /// inspector's People draws them, or says why they could not be fetched (`failure`, the core's words).
+    People { people: Option<crate::details::People>, failure: Option<String> },
     /// Something asked for failed: the words to show (`vox_core::failure`).
     Problem { text: String },
     /// A problem told before, a failure of the connection, is over: the server answers again. Its words go where
@@ -476,6 +482,8 @@ pub(crate) struct Shown {
     /// The pin and what may be done here as this view last told Swift (the store's, `AccountDriver::open_view`).
     pin_shown: Option<i64>,
     here_shown: Option<crate::allowed::Here>,
+    details_shown: Option<crate::details::ConversationDetails>,
+    people_shown: Option<vox_core::store::participants::OpenPeople>,
     who_reacted: vox_core::reactions::WhoReacted,
     /// The thread pane's messages as fetched, by id: a reply older than the timeline holds is acted on from there
     /// (Forward…), as it is not among `items`.
@@ -809,6 +817,20 @@ impl Inner {
                 shown.here_shown = Some(here.clone());
                 told.push(TimelineEvent::Here { here });
             }
+            let talk = self.session.talk();
+            let link = self.session.client.conversation_link(&self.token);
+            let details = crate::details::ConversationDetails::of(&view.conversation, &talk, link);
+            if shown.details_shown.as_ref() != Some(&details) {
+                shown.details_shown = Some(details.clone());
+                told.push(TimelineEvent::Details { details });
+            }
+            if let Some(people) = view.people.filter(|people| shown.people_shown.as_ref() != Some(people)) {
+                let drawn = people.known.as_ref().map(|known| {
+                    crate::details::people(&view.conversation, &known.people, known.bans.as_deref().unwrap_or_default(), talk.has("ban-v1"))
+                });
+                told.push(TimelineEvent::People { people: drawn, failure: people.failed.as_ref().map(|failed| failed.said.clone()) });
+                shown.people_shown = Some(people);
+            }
         }
         for event in told {
             self.tell(event);
@@ -1078,6 +1100,8 @@ impl Account {
             unread_from,
             pin_shown: None,
             here_shown: None,
+            details_shown: None,
+            people_shown: None,
             who_reacted: vox_core::reactions::WhoReacted::new(),
             // What the list has already follows the last message it knows; only newer changes fetch it again.
             thread_pages: Default::default(),

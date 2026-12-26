@@ -1169,9 +1169,8 @@ user, as the analysis did.
   - *Unread below* (the jump button's count) is the store's since stage 3 (`Reading::unread_below`).
   - *Linux's view copies:* `ConversationView` keeps the conversation it opened with only for while the store does
     not have it, and draws `AccountDriver::open_view` (`follow_store`); its `here`, pins, the pin hidden and the
-    details panel's conversation are read from the store. The participants' count in the header (`participants`)
-    and `settings_seen` (the newest membership notice) stay the view's: participants are fetched, not the store's
-    (below, what is left).
+    details panel's conversation are read from the store, and so are the participants (the header's count, the
+    Participants page, Go To's members; below); `participants` and `settings_seen` are gone from the view.
   - *The Mac's `TimelineModel.here`* is told by the bridge from the store (`TimelineEvent.here`, as the conversation
     opens and as it changes), so the call's chat follows without its list row; the conversation pane draws it, the
     list row's before the conversation is open. `ConversationPane` still takes the row's `here` for that moment, so
@@ -1209,14 +1208,20 @@ user, as the analysis did.
     count keeps what was known. Every view hears through `ConversationEvent::Changed` (the open view's `people`),
     and they are forgotten as the last view closes. Not entities on disk: they are read where shown, and Talk's
     list does not carry them.
+  - *The details' cached reads are gone:* the Mac's `DetailsModel.details` is the store's conversation as the bridge
+    tells it (`TimelineEvent::Details`, as the conversation opens and as what the details show of it changes), and
+    its participants come the same way (`TimelineEvent::People`, with the failure), so the inspector follows a
+    setting or a person changed on another device without reading the bridge again with each list (the old
+    `conversation_details` and `participants` calls are deleted). A change made in the inspector shows from its
+    answer until the store has it. Linux's panel draws the store's people (`Details::show_people`) on the
+    conversation's `Changed`, keeping its page's scroll.
   - *Opening a conversation holds nothing the store waits for:* a cached timeline tells the store as the
     conversation opens (`ConversationStore::held`), and the store asks which conversations are open
     (`OpenConversations::tokens`); `OpenConversations::open` held its map across the opening, so a conversation
     opened from its cache hung the app. Seen on the Mac test VM at a restart with the conversation selected; the
     driver is opened with the map let go, and a second view that opened it meanwhile joins that one
     (`a_conversation_opens_again_from_its_cache`).
-  - *Not built:* the details' cached reads, Linux's `participants` and `settings_seen`, sends as intents and the
-    intents' outcomes in a feed (ROADMAP.md, "Left open by stage 4a").
+  - *Not built:* sends as intents and the intents' outcomes in a feed (ROADMAP.md, "Left open by stage 4a").
   - *Lab, both apps (GNOME 50 VM and the macOS test VM, two lab users of their own):* a moderator locking the
     conversation from another device took the composer away within seconds in the main window, and on the Mac in
     the call window's chat too (Talk ends the call for everyone as it locks, and Linux's call window closes with

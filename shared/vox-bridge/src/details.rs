@@ -14,6 +14,12 @@
 //! listener hears [`crate::account::AccountEvent::ListUpdated`] either way. A failure comes back already in the core's words
 //! (`crate::failure::worded`, Talk's own where it gives a reason, such as a password its policy refuses), so Swift
 //! shows the error's `localizedDescription`.
+//!
+//! **What the inspector draws is the store's** (docs/store.md, stage 4a): the details and the participants come to the
+//! open conversation's views as `TimelineEvent::Details` and `TimelineEvent::People` (`crate::timeline`), told as
+//! the store's open view changes (`AccountDriver::open_view`), from any device; the inspector keeps no copy. The
+//! participants are the store's while a view wants them ([`Account::want_participants`]), fetched again after a
+//! change made here or a membership notice.
 
 use talk_api::IntentTicket;
 use std::sync::{Arc, Mutex};
@@ -489,7 +495,7 @@ fn status_of(word: &str) -> Status {
 }
 
 impl ConversationDetails {
-    fn of(conversation: &Conversation, talk: &talk_api::capabilities::TalkCapabilities, link: String) -> Self {
+    pub(crate) fn of(conversation: &Conversation, talk: &talk_api::capabilities::TalkCapabilities, link: String) -> Self {
         let level = core::LEVELS[core::level_index(conversation)].1;
         ConversationDetails {
             token: conversation.token.clone(),
@@ -548,7 +554,7 @@ fn person(conversation: &Conversation, participant: &Participant, can_ban: bool)
     }
 }
 
-fn people(conversation: &Conversation, participants: &[Participant], bans: &[talk_api::participants::Ban], can_ban: bool) -> People {
+pub(crate) fn people(conversation: &Conversation, participants: &[Participant], bans: &[talk_api::participants::Ban], can_ban: bool) -> People {
     let online = vox_core::participants::online_count(participants);
     People {
         people: vox_core::participants::ordered(participants).into_iter().map(|participant| person(conversation, participant, can_ban)).collect(),
@@ -629,15 +635,6 @@ impl Account {
 
 #[uniffi::export]
 impl Account {
-    /// A conversation's details as the list has them now; none where it is not in the list.
-    pub fn conversation_details(&self, token: String) -> Option<ConversationDetails> {
-        let conversation = self.driver.conversation(&token)?;
-        let session = self.driver.session();
-        let talk = session.as_ref().map_or_else(crate::allowed::nothing_known, vox_core::driver::Session::talk);
-        let link = session.as_ref().map(|session| session.client.conversation_link(&token)).unwrap_or_default();
-        Some(ConversationDetails::of(&conversation, &talk, link))
-    }
-
     /// Makes a change to the conversation; the list follows ([module docs](self)).
     pub async fn change_details(&self, token: String, change: DetailsChange) -> Result<ChangeOutcome, BridgeError> {
         let (session, old) = self.session_and_conversation(&token).await?;
@@ -741,26 +738,20 @@ impl Account {
         Ok(())
     }
 
-    /// The participants in the core's order, with what may be done to each, and the banned where the account may see
-    /// them.
-    pub async fn participants(&self, token: String) -> Result<People, BridgeError> {
-        let (session, conversation) = self.session_and_conversation(&token).await?;
-        let offers = Offers::of(&conversation, &session.talk());
-        let can_ban = session.talk().has("ban-v1");
-        let (participants, bans) = cancellable(None, async move {
-            let participants = session.client.participants(&token, true).await.map_err(|error| worded(Action::ShowParticipants, error))?;
-            let bans = if offers.bans { session.client.bans(&token).await.unwrap_or_default() } else { Vec::new() };
-            Ok((participants, bans))
-        })
-        .await?;
-        Ok(people(&conversation, &participants, &bans, can_ban))
+    /// The details' People shows: the store fetches the participants where none are known or what is known is old,
+    /// with the banned where the account may see them, and follows them from then on; they come to the open
+    /// conversation's views as `TimelineEvent::People` (`AccountDriver::want_participants`).
+    pub fn want_participants(&self, token: String) {
+        let Some(conversation) = self.driver.conversation(&token) else { return };
+        let talk = self.driver.session().as_ref().map_or_else(crate::allowed::nothing_known, vox_core::driver::Session::talk);
+        self.driver.want_participants(&token, Offers::of(&conversation, &talk).bans);
     }
 
     /// Does something to a participant; the list follows.
     pub async fn change_person(&self, token: String, person: Person, change: PersonChange) -> Result<(), BridgeError> {
         let (session, _) = self.session_and_conversation(&token).await?;
         let asked = token.clone();
-        cancellable(None, async move {
+        let answer = cancellable(None, async move {
             let client = &session.client;
             let attendee = person.attendee_id;
             let result = match change {
@@ -775,7 +766,10 @@ impl Account {
             };
             result.map_err(|error| worded_on(Action::ChangeParticipant, &person.name, error))
         })
-        .await?;
+        .await;
+        // The participants as the server has them now, refused or not.
+        self.driver.participants_changed(&token);
+        answer?;
         self.settle(&token, None).await;
         Ok(())
     }
@@ -783,7 +777,10 @@ impl Account {
     /// Lifts a ban.
     pub async fn unban(&self, token: String, ban_id: i64) -> Result<(), BridgeError> {
         let (session, _) = self.session_and_conversation(&token).await?;
-        cancellable(None, async move { session.client.unban(&IntentTicket::person(), &token, ban_id).await.map_err(|error| worded(Action::ChangeParticipant, error)) }).await
+        let asked = token.clone();
+        let answer = cancellable(None, async move { session.client.unban(&IntentTicket::person(), &asked, ban_id).await.map_err(|error| worded(Action::ChangeParticipant, error)) }).await;
+        self.driver.participants_changed(&token);
+        answer
     }
 
     /// Add People's search, for a conversation: the account and those already in are not offered.
@@ -948,6 +945,7 @@ impl PeoplePicker {
         if added.is_err() {
             self.picker().unhide(source, &candidate.id);
         }
+        self.account.driver.participants_changed(&self.token);
         self.account.driver.list_touched();
         self.account.driver.refresh();
         added?;

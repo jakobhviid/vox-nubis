@@ -424,17 +424,16 @@ struct OpenConversation: View {
     @State private var timeline: TimelineModel
     /// The inspector was opened for the thread pane: closing the thread closes it again.
     @State private var openedForThread = false
-    /// Read so the details follow each change of the list.
-    private var generation: Int { AppModel.shared.account.list.generation }
 
     init(row: ConversationRow, account: Account, detailsShown: Binding<Bool>, leave: @escaping (ConversationRow) -> Void) {
         self.row = row
         self.account = account
         _detailsShown = detailsShown
         self.leave = leave
-        _details = State(initialValue: DetailsModel(token: row.token, account: account))
         let isGroup = row.kind != .oneToOne && row.kind != .formerOneToOne && row.kind != .noteToSelf
-        _timeline = State(initialValue: TimelineModel(token: row.token, name: row.name, isGroup: isGroup, account: account))
+        let timeline = TimelineModel(token: row.token, name: row.name, isGroup: isGroup, account: account)
+        _timeline = State(initialValue: timeline)
+        _details = State(initialValue: DetailsModel(token: row.token, account: account, timeline: timeline))
     }
 
     var body: some View {
@@ -474,7 +473,8 @@ struct OpenConversation: View {
                 }
             }
             .modifier(DetailsQuestions(model: details))
-            .onChange(of: generation) { _, _ in details.reload() }
+            // The store's details changed (here or on another device): a change shown ahead of the server gives way.
+            .onChange(of: timeline.details) { _, _ in details.storeChanged() }
             .onAppear { details.registerOpen() }
             .onDisappear { details.unregisterOpen() }
     }

@@ -300,7 +300,7 @@ The rows behind each are marked **gap** in the tables below.
 | Archive beside Leave in the details | Built | Built | |
 | Moderators' settings apart from one's own | Built (a page, no row for members) | Built (a Settings tab) | on purpose |
 | Edit name, description, picture | Built | Built [5] | on purpose (the colours) |
-| Participants, moderation, bans | Built | Built | |
+| Participants, moderation, bans [18] | Built | Built | |
 | Add People | Built (a page) | Built (a sheet) | on purpose |
 | Conversation settings [3] | Built | Built [6] | |
 | Notification level | Built | Built | |
@@ -392,6 +392,9 @@ The rows behind each are marked **gap** in the tables below.
    time, "Waiting for the server", until it went (the core's `waiting_for_server`).
 17. Both through the store's database (ARCHITECTURE.md, "The store"; store stage 2): the core reads the list last
    kept and the messages scheduled here before it connects, and keeps them as they change.
+18. Both draw the participants and the details' settings from the store (store stage 4a, `store::participants`): fetched
+   once shown, again after a membership notice from any device or a change made here, so someone added, removed or
+   promoted elsewhere, or a description or level changed elsewhere, shows in the open details without reopening.
 
 ## Search and Go To
 

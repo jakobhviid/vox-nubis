@@ -41,10 +41,8 @@ struct DetailsChecks {
         let paths = AccountPaths(config: root.appending(path: "config").path, data: root.appending(path: "data").path,
                                  cache: root.appending(path: "cache").path)
         let account = Account(paths: paths, listener: Ignore(), keeper: NoKeeper())
-        expect(account.conversationDetails(token: "abc") == nil, "not connected, no details")
         for (what, call) in [
             ("a change", { _ = try await account.changeDetails(token: "abc", change: .readOnly(on: true)) }),
-            ("the participants", { _ = try await account.participants(token: "abc") }),
             ("the shared items", { _ = try await account.sharedOverview(token: "abc") }),
             ("Add People", { _ = try await account.peoplePicker(token: "abc") }),
             ("deleting", { try await account.deleteConversation(token: "abc") }),

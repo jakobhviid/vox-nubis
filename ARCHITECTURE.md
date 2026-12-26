@@ -2635,6 +2635,11 @@ The open conversation crosses the bridge as `vox_bridge::timeline::Conversation`
   files, the reply's quote, reactions, edited, pinned, its link for a card), a run of pictures, a pending message, a
   gap, a thread's summary, a reply under an open thread, and the typing line. Each says what VoiceOver says for it,
   in the core's words (`vox_core::labels`).
+- **The details follow the store.** The open conversation's details (`TimelineEvent::Details`, the store's
+  conversation as the details panel shows it) and its participants (`TimelineEvent::People`, with the failure to
+  say, once the panel wants them through `Account::want_participants`) are told as the conversation opens and as
+  they change, beside `here`, so the Mac's `DetailsModel` draws them and reads nothing again; a change made in the
+  panel shows from its answer until the store has it.
 - **The platform's answers while laying out.** `TimelineListener::day` and `clock` ask Swift for the calendar day a
   time falls on and for the time as the person's clock shows it, so days and times are the system's; called during
   the take, on Swift's thread.
