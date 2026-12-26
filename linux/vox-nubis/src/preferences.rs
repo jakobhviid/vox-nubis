@@ -207,13 +207,11 @@ pub fn show(window: &Rc<Window>) {
 pub fn follow_agent(key: &str, settings: &vox_linux::store::Settings) {
     let Some(stack) = STACK.with_borrow(glib::WeakRef::upgrade) else { return };
     let placements = [vox_core::call_layout::StripPlacement::Auto, vox_core::call_layout::StripPlacement::Side, vox_core::call_layout::StripPlacement::Below];
-    let sound = |key: &str| SOUND_CHOICES.iter().position(|(choice, _)| *choice == vox_core::sounds::SoundChoice::parse(key)).unwrap_or(1) as u32;
     let (id, on, selected) = match key {
         "sendSmallerPictures" => (SettingId::SendPicturesSmaller, Some(settings.send_smaller_pictures), None),
         "archivedBadgeAll" => (SettingId::CountEveryUnread, Some(settings.archived_badge_all), None),
         "pushToTalk" => (SettingId::PushToTalk, Some(settings.push_to_talk), None),
         "echoCancellation" => (SettingId::EchoCancellation, Some(settings.echo_cancellation), None),
-        "callSound" => (SettingId::CallSound, None, Some(sound(&settings.call_sound))),
         "callStrip" => {
             let current = vox_core::call_layout::StripPlacement::parse(&settings.call_strip);
             (SettingId::PeopleStrip, None, Some(placements.iter().position(|placement| *placement == current).unwrap_or(0) as u32))

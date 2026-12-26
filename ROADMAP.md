@@ -927,9 +927,6 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
   (AA asks 4.5:1; the same in GNOME's own sidebars).
 - **The Mac's light fill:** Grey is the default, Sky the alternative; the maintainer's to confirm.
 - **WebM, MKV and Ogg on the Mac** open in another app (option 1 built; recommended: keep it, no second media stack).
-- **`callSound` is still an agent's to change** (`mcp::act::SETTABLE`, both apps), though `never` silences a ring the
-  way `notifications` and `messageSound` (forbidden to agents) would silence messages. Recommend: forbid it too, for
-  the same reason.
 - **The release notes are the commit subjects,** and some read as the developers' ("Every text of the app through
   tr()"). Recommend: subjects written for users where they reach the notes, or a scope that keeps them out.
 - **FaceTime's default ringtone:** the Mac rings with Opening (ToneLibrary's default); iPhones have rung with

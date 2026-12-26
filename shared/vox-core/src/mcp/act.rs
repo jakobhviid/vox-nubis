@@ -460,13 +460,10 @@ pub enum Kind {
 const BOTH: &[Platform] = &[Platform::Linux, Platform::Mac];
 const LINUX: &[Platform] = &[Platform::Linux];
 const MAC: &[Platform] = &[Platform::Mac];
-const SOUNDS: &[&str] = &["always", "unless-dnd", "never"];
 
-/// The settings an agent may change, and only these (default deny): the call's sound, how pictures go out, the Archived
-/// badge, a call's layout and its microphone's processing. Each is read where it is used, so the app
-/// follows it as from its own row.
+/// The settings an agent may change, and only these (default deny): how pictures go out, the Archived badge, a call's
+/// layout and its microphone's processing. Each is read where it is used, so the app follows it as from its own row.
 pub const SETTABLE: &[Settable] = &[
-    Settable { key: "callSound", kind: Kind::Choice(SOUNDS), platforms: BOTH },
     Settable { key: "sendSmallerPictures", kind: Kind::Switch, platforms: BOTH },
     Settable { key: "archivedBadgeAll", kind: Kind::Switch, platforms: BOTH },
     Settable { key: "callStrip", kind: Kind::Choice(&["auto", "side", "below"]), platforms: BOTH },
@@ -485,6 +482,7 @@ pub const FORBIDDEN: &[(&[&str], &str)] = &[
     (&["sendTyping"], "What others see of the person is theirs to change."),
     (&["microphone", "speakers", "camera", "noiseSuppression"], "Which devices a call uses is the person's to change."),
     (&["notifications", "messageSound"], "Whether new messages are shown or heard is the person's to change: a message written to steer an agent could silence them, so the person misses what follows."),
+    (&["callSound"], "Whether calls ring aloud is the person's to change: a message written to steer an agent could silence the ring, so the person misses calls."),
 ];
 
 /// The setting `key` an agent may change on `platform`.
@@ -556,8 +554,8 @@ mod tests {
     #[test]
     fn only_the_listed_settings_change_and_never_the_pages_own() {
         let settings = Settings::default();
-        let (changed, words) = set_setting(&json!({ "key": "callSound", "value": "never" }), &settings, Platform::Linux).unwrap();
-        assert_eq!((changed.call_sound.as_str(), words.as_str()), ("never", "callSound is \"never\"."));
+        let (changed, words) = set_setting(&json!({ "key": "callStrip", "value": "below" }), &settings, Platform::Linux).unwrap();
+        assert_eq!((changed.call_strip.as_str(), words.as_str()), ("below", "callStrip is \"below\"."));
         let (changed, _) = set_setting(&json!({ "key": "sendSmallerPictures", "value": "off" }), &settings, Platform::Mac).unwrap();
         assert!(!changed.send_smaller_pictures);
         let (changed, _) = set_setting(&json!({ "key": "archivedBadgeAll", "value": true }), &settings, Platform::Mac).unwrap();
@@ -568,11 +566,11 @@ mod tests {
             assert!(refused.contains("person"), "{key}: {refused}");
         }
         // Default deny: a key not listed, or one of the other platform's, or a value that is not one.
-        assert!(set_setting(&json!({ "key": "windowWidth", "value": "1" }), &settings, Platform::Linux).unwrap_err().contains("These are: callSound"));
+        assert!(set_setting(&json!({ "key": "windowWidth", "value": "1" }), &settings, Platform::Linux).unwrap_err().contains("These are: sendSmallerPictures"));
         assert!(set_setting(&json!({ "key": "ringInPanel", "value": true }), &settings, Platform::Linux).is_err());
         assert!(set_setting(&json!({ "key": "pushToTalk", "value": true }), &settings, Platform::Mac).is_err());
-        // Notifications and the message sound: a message steering an agent could silence what follows.
-        for (key, value) in [("notifications", json!(false)), ("messageSound", json!("never"))] {
+        // Notifications, the message sound and the call's: a message steering an agent could silence what follows.
+        for (key, value) in [("notifications", json!(false)), ("messageSound", json!("never")), ("callSound", json!("never"))] {
             for platform in [Platform::Linux, Platform::Mac] {
                 let refused = set_setting(&json!({ "key": key, "value": value }), &settings, platform).unwrap_err();
                 assert!(refused.starts_with(&format!("{key}: ")) && refused.contains("silence") && refused.contains("person"), "{key}: {refused}");
@@ -588,7 +586,6 @@ mod tests {
             assert!(description.contains(setting.key), "{}", setting.key);
             assert!(FORBIDDEN.iter().all(|(keys, _)| !keys.contains(&setting.key)), "{}", setting.key);
         }
-        assert!(SOUNDS.iter().all(|key| crate::sounds::SoundChoice::parse(key).key() == *key));
         assert!(["auto", "side", "below"].iter().all(|key| crate::call_layout::StripPlacement::parse(key).key() == *key));
     }
 
