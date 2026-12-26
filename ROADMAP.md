@@ -131,12 +131,16 @@ s list poll stays with Client Push too.
     table stays unwritten. A reply in a thread is a send (stage 4a); renaming a thread and its level are direct
     writes with the person's ticket, not intents, so they show after the answer. Moving them into the store, with
     the list cached for an offline start, is open.
-  - *Offline, a marker seen is not pending* (D5): it goes again once the next list is answered; Mark Unread from Here
-    offline fails at once, the line put back and the error said, as other intents do until 4a.
+  - *Offline, a marker seen is not pending* (D5): it goes again once the next list is answered (seen in the lab on
+    both apps, within 10 s of the server coming back), and until then the row keeps the server's count; Mark Unread
+    from Here offline fails at once, the line put back and the error said, as other intents do until 4a.
   - *A Threads count needs the timeline:* the store counts the replies of a conversation whose timeline it has held
     this run, or kept on disk; one never opened since a reply came counts none (Talk keeps no mark per thread, and
     fetching every conversation's threads would cost a request each). The Mac's Threads popover marks its rows from
     the open timeline's threads only.
+  - *The Mac's thread pane takes the timeline off its foot:* opening or closing it leaves the main timeline scrolled
+    up with its jump button, so a reply seen in the pane, when it is the conversation's newest message, moves the
+    marker (and clears the row) only once the timeline is back at its foot. Seen in the lab on the Mac.
 - **The rest of the plan, below, is the agreed scope the design follows.**
 
 Why: many of the bugs fixed in the
