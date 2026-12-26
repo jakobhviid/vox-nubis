@@ -553,6 +553,12 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
   provider, so the server does not offer them there.
 - (both) **A message search's "more"** is counted from the hits read, so a hit left out as unreadable can end the paging
   one page early.
+- (both) **Talk turned off for the account after sign-in:** connecting refuses a server whose capabilities have no
+  Talk for the account, and tries again with the usual waits, but says nothing: no banner names why (the list stays
+  as cached). A banner of its own ("Talk is off for this account on the server"), on both apps, is to design.
+- (both) **The outbox kept from before is read in behind what the queue holds** (`restore_outboxes`): a message
+  queued in the first moments of a start, before that read, goes before the older unsent ones of its conversation.
+  Nothing is lost; putting them in front, where no message of the lane left yet, would keep their order.
 - (both) **A conversation deleted elsewhere,** while another is open, waits for the full list (up to 5 minutes); only
   the open one's and the window's return are sooner.
 - (lab) **vox-linux's tests crash on Ubuntu 24.04** (SIGSEGV inside GStreamer, after the camera tests, with

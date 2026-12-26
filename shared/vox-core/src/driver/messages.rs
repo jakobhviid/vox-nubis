@@ -195,17 +195,24 @@ impl AccountDriver {
     }
 
     /// Writes the conversation's sends as the queue has them now. Writes are taken one at a time with their snapshot,
-    /// so an older snapshot is never written over a newer one, and a restore never reads between the two.
+    /// so an older snapshot is never written over a newer one, and a restore never reads between the two. Where the
+    /// outboxes kept from before are not in the queue yet (a send in the first moments of a start), they are read in
+    /// first: the conversation's outbox is written whole, and would drop them.
     fn keep_outbox(&self, token: &str) {
         let Some(files) = self.files() else { return };
         let _writing = lock(&self.inner.outbox_writes);
-        let (key, outbox) = {
+        let (key, restored) = {
             let state = self.state();
             let Some(key) = state.session.as_ref().map(|session| session.account.key()).or_else(|| state.kept_account.as_ref().map(|key| key.as_str().to_string())) else {
                 return;
             };
-            (key, state.intents.outbox(token))
+            let restored = state.outboxes_restored.as_deref() == Some(key.as_str());
+            (key, restored)
         };
+        if !restored {
+            self.restore_outboxes_holding(&files, &key);
+        }
+        let outbox = self.state().intents.outbox(token);
         if let Err(error) = files.save_outbox(&key, token, &outbox) {
             log::error!("the outbox was not kept: {error}");
         }
@@ -215,8 +222,13 @@ impl AccountDriver {
     /// reference id): at a start, and as the account connects. A message that was on its way is unconfirmed.
     pub(super) fn restore_outboxes(&self, account: &str) {
         let Some(files) = self.files() else { return };
-        let key = AccountKey::from_kept(account);
         let _writing = lock(&self.inner.outbox_writes);
+        self.restore_outboxes_holding(&files, account);
+    }
+
+    /// [`Self::restore_outboxes`], the outboxes' writes already held.
+    fn restore_outboxes_holding(&self, files: &crate::files::AccountFiles, account: &str) {
+        let key = AccountKey::from_kept(account);
         let kept = files.outboxes(account);
         let mut tokens = Vec::new();
         {
@@ -235,6 +247,7 @@ impl AccountDriver {
                     }
                 }
             }
+            state.outboxes_restored = Some(account.to_owned());
         }
         if !tokens.is_empty() {
             log::info!("the outbox holds messages of {} conversations from before", tokens.len());
@@ -1155,6 +1168,29 @@ mod tests {
         assert!(files.outboxes(&account.key()).into_iter().all(|(_, outbox)| outbox.is_empty()), "{:?}", files.outboxes(&account.key()));
         assert!(!after.waiting_for_server().contains("t"));
         after.sign_out();
+    }
+
+    #[tokio::test]
+    async fn a_message_queued_before_the_kept_outbox_is_read_does_not_write_over_it() {
+        // The last run kept one message unsent.
+        let (_port, address) = free_port();
+        let account = account(address);
+        let files = files(&account);
+        let earlier = NewMessage::new(OutgoingContent::Text("from before".into()), None, None, None);
+        files.save_outbox(&account.key(), "t", &[earlier.outgoing(&IntentState::Waiting)]).unwrap();
+        // A start: a message is queued (the server out of reach) before the start reads the outbox kept.
+        let driver = driver(address, &files);
+        let (action, reference) = send(&driver, "new");
+        assert!(driver.act_and_wait(PERSON, action).await.unwrap().waiting);
+        let references = |outbox: Vec<Outgoing>| outbox.into_iter().map(|outgoing| outgoing.reference_id).collect::<Vec<_>>();
+        // Read in behind what the queue holds, as at every restore.
+        let expected = [reference, earlier.reference_id.clone()];
+        assert_eq!(references(files.outbox(&account.key(), "t")), expected, "the message kept from before is still on disk");
+        // The start's own read of the outbox then adds nothing twice.
+        driver.restore_outboxes(&account.key());
+        assert_eq!(references(driver.pending_in("t").0), expected);
+        assert_eq!(references(files.outbox(&account.key(), "t")), expected);
+        driver.sign_out();
     }
 
     #[tokio::test]

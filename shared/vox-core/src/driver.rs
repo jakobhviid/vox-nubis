@@ -297,6 +297,10 @@ struct State {
     /// The account read back at the start (`AccountDriver::restore`), before it connects: a message written then is
     /// kept in its outbox under it.
     kept_account: Option<AccountKey>,
+    /// The account whose outboxes kept on disk are in the queue (`AccountDriver::restore_outboxes`): before they are,
+    /// writing a conversation's outbox reads them in first, so a message queued in the first moments of a start never
+    /// writes over those kept from before.
+    outboxes_restored: Option<String>,
     /// Files whose upload broke off on the way, by reference id, and how often (`sending::UPLOAD_RETRIES`).
     upload_retries: HashMap<String, u32>,
     /// The intents' outcomes not yet taken (`AccountDriver::take_outcomes`), and whether the platform was told.
@@ -545,6 +549,7 @@ impl AccountDriver {
             participants: Default::default(),
             told_views: HashMap::new(),
             kept_account: None,
+            outboxes_restored: None,
             upload_retries: HashMap::new(),
             outcomes: Vec::new(),
             outcomes_told: false,
@@ -1055,6 +1060,7 @@ impl AccountDriver {
             state.scheduled_here.clear();
             state.intents = Queue::default();
             state.kept_account = None;
+            state.outboxes_restored = None;
             state.outcomes.clear();
             state.offline = false;
             state.offline_errors.clear();
