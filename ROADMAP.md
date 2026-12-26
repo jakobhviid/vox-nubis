@@ -501,6 +501,9 @@ Remove per client are built on both apps
     confirmation): to adjust once real agents use them.
   - *`set_setting`'s allowed list* (`mcp::act::SETTABLE`) grows only with settings whose apply path both apps have;
     everything else is refused by default.
+  - *send_message's answer names no message:* the driver's send keeps Talk's answer to itself, so an agent that wants
+    to react to what it sent, or reply to it, reads the conversation again first. To give the id once the store's
+    outbox answers with the message (docs/store.md, stage 2).
 - **Add and Remove per client, later:** Zed, Windsurf and LM Studio; VS Code's other profiles, VS Code Insiders and
   VSCodium; Codex's `CODEX_HOME` (a desktop app does not see a shell's environment). Install links (Cursor's, VS
   Code's `vscode:mcp/install`) or a Claude Desktop `.mcpb`, if the Flatpak's commands and file chooser turn out to be
