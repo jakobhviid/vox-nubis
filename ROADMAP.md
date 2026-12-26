@@ -424,6 +424,21 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### The sidebar, the details and Go To
 
+- (both) **Go To against its rules** (docs/palette.md, "The rules every list on the engine follows"). Found in the
+  docs and the code, not yet seen on screen:
+  - *⌘⌫ / Ctrl+Delete forgets a row* (rule 1): it goes, Forget in Privacy staying (Linux's
+    `Palette::forget_selected`, the Mac's Go To).
+  - *→ and Tab open a row's actions, and ⌘ + Return opens a conversation in a new window on the Mac* (rule 1): what
+    takes their place waits for the maintainer (below).
+  - *Rows that open a list in place carry no "›"* (rule 2): Conversations with, Messages from, Search Messages Here
+    and the Search Messages command; a screen reader hears "opens a list" too.
+  - *Forward picks with checkboxes* (rule 6): Linux's `forward_dialog.rs` (a check per conversation) and the Mac's
+    `ForwardSheet.swift` (a checkbox per row, Return checking the first) become a token field of conversations
+    completed by the engine, as the people picker is.
+  - *To audit on both apps, on screen:* every row's mark, Escape's levels, the first row highlighted before typing,
+    the verbs with an opposite (Mark as Read, Favorites, Mute, the camera, the hand, the chat, Archive) showing the
+    one that applies, the dimmed rows (New Thread in a lobby), and the lists of New Conversation, Add People and the
+    people picker.
 - (Mac) **The title's pill hangs below the toolbar** (`TitleHang`, `ConversationTitle`): macOS 26's toolbar stays 52
   points high, so the 40-point picture fills it and the pill sits over the conversation's top, with a hidden copy
   there taking its clicks. It assumes the 52 points; a toolbar of another height (a later macOS, a compact toolbar)
@@ -969,6 +984,16 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
 
 ## Waiting for the maintainer
 
+- **Go To: a person's and a conversation's rows** (docs/palette.md, rules 1 to 3). → and Tab go, so their other
+  actions need a place. Opening the conversation is the act people want most in a chat app, so Enter keeps opening
+  it (a person's one-to-one, or the empty composer). Recommended: Call, Video Call, Details, Search Messages Here,
+  Open in New Window, Conversations with and Messages from become commands on the open conversation (most are
+  commands already), the rows keeping no actions list. The alternatives: a few verbs on a typed person as rows of
+  their own ("Call Anna Berg", two or three at most), or Enter opening a "›" list with Chat first, which slows the
+  main use, jumping to a conversation.
+- **Go To: ⌘ + Return on the Mac** (a conversation in a new window) is a modifier on Enter, against rule 1, though a
+  Mac habit. Recommended: it goes from Go To, and Open in New Window stays a command on the open conversation, in the
+  menus and the sidebar's.
 - **File the KDE bug on the notification portal.** Vox Nubis does not meet it for a ringing call, but its other
   notifications go through the portal, and every GTK app in a Flatpak meets it with an urgent one. The report, as
   drafted:

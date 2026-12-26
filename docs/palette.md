@@ -33,6 +33,8 @@ The palette is called **Go To** (Go To… in menus) where a person sees it, the 
 - Keyboard areas: ⌘L / Ctrl+L to the composer, Escape back to it, typing in the timeline goes to the composer, message
   actions on modifier keys.
 - The engine is a shared Rust crate inside this repository first, with no Vox dependencies.
+- Every list on the engine follows the rules in section 2, "The rules every list on the engine follows" (settled
+  2026-12-26).
 
 **Decided by the maintainer** on the design's questions (2026-12-23); the sections below follow them:
 
@@ -89,7 +91,55 @@ client. Vox's choices are in sections 3 and 4.
 
 Getting to a place, or starting something done often, in a few keystrokes, faster than the mouse. It is not a second
 settings window and not a search engine. It is fast because what it returns is predictable, not because it holds
-everything.
+everything. It is also how a person learns the keys: every row shows its key, so the next time the palette is not
+needed.
+
+### The rules every list on the engine follows
+
+Settled with the maintainer on 2026-12-26 in Cera, the same author's app on this engine, after a picker there was
+built as a checklist with an Apply button and Shift+Return to turn a check: a form inside a palette, the opposite of
+what a palette is for. It was built as briefed and reviewed against the brief, because nothing written said what a
+palette is for in a way a review could check a picker against. These rules are that. They hold for the palette, for
+every picker on its engine and for every search field's suggestions, on both platforms, in every app built this way
+(Vox Nubis, Cera, Verso), and this document is their source. AGENTS.md makes them a hard rule. Where Vox's palette
+departs from them, ROADMAP.md says so ("Go To against its rules").
+
+**The test** every list, and every change to one, must pass: **from what is on the screen, can the person tell exactly
+what Enter will do, without remembering anything done earlier in the list?**
+
+1. **Enter is the only key that acts on a row.** A click is the same as Enter. ↑ and ↓ (and Page Up, Page Down, Home,
+   End) move the highlight; Escape goes back a level, and at the top closes, the focus going back where it was;
+   Backspace in an empty field goes back a level too. No modifier changes what Enter does, and no other key acts on a
+   row: no Shift+Return, no Tab or → for actions, no key that forgets a row, nothing that is not on the screen. The
+   keys that open the palette, switch it to another of its lists or close it (⌘K, ⌘⇧K) do not act on a row and stay.
+2. **A row shows what Enter does.** No mark: Enter does it now ("Mark as Read", "Start Call", a conversation's name).
+   A title ending in "…": Enter opens a window that asks for more ("New Group…", "Rename Conversation…"). A "›" at the
+   row's end: Enter opens a list in the same place (a row's actions, "Conversations with Anna"). Its kind is dim at the
+   end, with its key. A screen reader hears the mark too: "Anna Berg, Person, opens actions".
+3. **An object with one act people want most acts on Enter;** one without opens its actions, marked "›". The question
+   is asked of each kind of object in each app: a place goes there, a command does itself, a message found opens. An
+   actions list shows at the top which one it is (the name and what tells it apart from others of that name), then
+   its actions, each with its key, the most used first, filtered by typing; at most about seven.
+4. **Verbs on what is selected or open are rows,** shown only where there is something for them to act on.
+5. **A verb with an opposite** shows the row that applies and says which way it goes ("Mute" or "Unmute", "Add to
+   Favorites" or "Remove from Favorites"), never "Toggle". On a selection of several where only some have it, both
+   rows show, each saying how many it changes ("adds to 3", "removes from 2"), adding first; Enter makes every
+   selected item match the row picked.
+6. **No modes:** no checkboxes, no selecting several rows, no Apply or OK button, no key that changes what Enter does.
+   Two things are two picks; learning makes the second a keystroke or two. A task that truly needs several items at
+   once (a group's members, the conversations a message is forwarded to) is not a palette list but a form with a
+   token field, completed by the same engine, as the people picker is (DESIGN.md, "The people picker").
+7. **Rows hold still.** What is searched is gathered as the list opens and ordered only by what is typed and what is
+   learned; nothing that arrives later moves a row under the highlight (a server's results are appended, section 4,
+   "Ranking"). The first row is highlighted from the start, also before anything is typed.
+8. **A typed value shows what it was read as before Enter** (a time, as the day and hour it was read as); text that
+   cannot be read gives no row. Nothing acts on a guess the person cannot see.
+9. **A creation row** shows only when nothing matches the text exactly, always last, and says what it makes.
+10. **Commands that do not apply are left out,** not dimmed; a row is dimmed only while it waits (offline, in a
+    lobby), saying why. Destructive commands are in, with the app's usual confirmation; what can be undone is undone
+    with ⌘Z or Ctrl+Z and the toast, as from its button.
+
+How searching fits is each app's: Vox's is message mode (section 4), which follows rules 2, 7 and 8.
 
 ### What goes in
 
@@ -169,6 +219,7 @@ Answer each; any "no" keeps it out.
 5. Can its "applies when" be said in one line?
 6. If destructive: does the app already have a confirmation for it?
 7. Does it have a name and aliases that do not collide with an entry already in?
+8. Does it pass the rules' test (above): can the person tell from the screen what Enter on it does?
 
 ## 3. The inventory for Vox Nubis
 
@@ -362,6 +413,11 @@ filter is never typed as a prefix.
 
 **Forgetting one row:** ⌘⌫ / Ctrl+Delete on a row in the empty list (what shows before typing) removes it from there
 and from what was learned about it, as VS Code's "Remove from Recently Used" does. A plain Backspace never forgets.
+
+**Against the rules** (section 2): → and Tab, ⌘ + Return and ⌘⌫ / Ctrl+Delete are keys not on the screen (rule 1),
+and the rows that open a list in place (Conversations with Anna, Search Messages Here) carry no "›" (rule 2).
+Forgetting one row goes, Forget in Privacy staying; → and Tab go once what replaces them on a person's and a
+conversation's rows is settled (ROADMAP.md, "Go To against its rules").
 
 ### Message mode
 

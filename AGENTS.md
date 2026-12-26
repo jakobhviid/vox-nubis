@@ -44,6 +44,14 @@ a pure CLI, the adaptation is written down in ARCHITECTURE.md, "Note for the hou
   the savings that present themselves (the GPU where the machine has one, with a fallback; push over polling; few,
   coalesced timers; no work for what nobody sees; background work at low priority), never at the cost of a feature or
   the person's experience.
+- **Go To's rules bind every list on its engine** ([docs/palette.md](docs/palette.md), "The rules every list on the
+  engine follows"): the palette and the pickers that match with `shared/quickpick` (`vox-core`'s `palette`; Linux's
+  `palette.rs`, `people_picker.rs`, `new_conversation.rs`, `person_composer.rs`, `forward_dialog.rs`; the Mac's
+  `GoTo.swift`, `GoToCard.swift`, `NewConversation.swift`, `PersonComposer.swift`, `ForwardSheet.swift`). A brief,
+  design line or review that asks for a checkbox, an Apply button, a modifier on Enter or a key not shown on the
+  screen in one of them is wrong: raise it with the maintainer, never build it. Review a picker against the rules'
+  test, not only against its brief. Cera has the same rules (its DESIGN.md), so a change to them is agreed with the
+  maintainer and carried to Cera too, to keep the family one design.
 
 ## The docs, and which one to change
 
