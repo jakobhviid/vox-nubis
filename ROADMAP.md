@@ -24,14 +24,13 @@ unread. What is left of a step is below under its area.
 
 2.1.0 is out as stable. Of 3.0's seven rounds, 1 to 5 are merged, and so is everything the Mac adds up to the share
 extension's pictures. Left from these:
-- **Round 5b (branch `round-5b` in slot b, not pushed):** step 1, the federated pairs (`store::pairs`, D44 to D50),
-  and step 2, the Mac's Focus filter (D51 to D53), are committed, through the gate, the Mac's checks and the lab rows
-  on both apps. Next: step 3, D43's leftovers on the Mac (Go To's message mode, the people its server finds and
-  Conversations with, across accounts), and step 4, the smaller leftovers under "Left open by the accounts UI round".
-  *Lab state:* ind-vox-nc-1 and ind-vox-nc-release-1 have `federation_enabled` and `ocm_signed_request_disabled` on
-  (set them back at the round's end); sb-ann, sb-ben and sb-cat on nc-1 and sb-ann on release-1, passwords in
-  `~/scratch/round-5b/creds.env` (0600); the pair is "Federated review", host `jougsmda` on nc-1, proxy `zq3cja4g`
-  on release-1.
+- **Round 5b (branch `round-5b` in slot b, not pushed), done, waiting for review:** the federated pairs
+  (`store::pairs`, D44 to D50), the Mac's Focus filter (D51 to D53), Go To's search on every account (D26, D43), and
+  long labels alike cut where they differ (D20) with the Mac's sender pictures from their account, each through the
+  gate, the Mac's checks and the lab rows. Left: "Left open by round 5b" and "Left open by the accounts UI round"
+  below, and the GNOME row of Conversations with (To check, "In the GNOME VM"). The Talk servers' federation is off
+  again; the lab users sb-ann, sb-ben and sb-cat (nc-1) and sb-ann (release-1) stay, passwords in
+  `~/scratch/round-5b/creds.env` (0600).
 - (Mac) **The share sheet with two accounts:** the pictures beside the list per account (merged by hand when the
   share's pictures were rebased on round 4) are not tried in the lab: two accounts signed in, both accounts'
   pictures in the sheet, light and dark, and removing one account removes its folder.
