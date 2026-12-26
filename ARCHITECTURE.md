@@ -501,7 +501,8 @@ of the core's rules; the account's driver runs it.
   opens the account's database and moves 2.0's files into it (`vox_core::migration`): read, written in one batch
   merged with what is there (the outbox by each message's reference, so it is never added twice), read back, and
   only then each file renamed to `<name>.migrated`, so 2.0 finds none of them and sends nothing twice. Any failure
-  leaves the files, puts back what it changed, logs it and keeps the run to 2.0's files; the next start tries again.
+  leaves the files, puts back every table it changed but the cached runs (a cache, written again at the next try),
+  logs it and keeps the run to 2.0's files; the next start tries again.
   The renamed files stay through 3.x (ROADMAP.md).
 - **Loaded at start, kept as it changes:** the driver's `start` reads the cached list (`AccountList::restore`, as
   old as any request, so the first list fetched is a full one and replaces it) and the messages scheduled here

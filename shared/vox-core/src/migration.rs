@@ -18,8 +18,11 @@
 //! 4. What was written is read back: the store loads. Only then are the files renamed, each to `<name>.migrated`,
 //!    so 2.0 finds none of them and sends none of the outbox a second time.
 //! 5. Anything failing on the way leaves the files as they were and the run keeps to them ([`crate::files`]); where
-//!    the batch was written already, the outboxes it changed are put back as they were, so a message is never in
-//!    both places. The next start tries again.
+//!    the batch was written already, everything it wrote that the files hold is put back as it was before it (the
+//!    outboxes, drafts, call layouts, reading places, the manual order, the messages scheduled here, the stamp), so
+//!    nothing is in both places: a draft sent meanwhile does not come back, and a message scheduled here that posts
+//!    meanwhile is not queued again at the next try. The cached runs of messages are left: a cache, which the next
+//!    try writes again from the files. The next start tries again.
 //!
 //! **The renamed files** are kept, untouched, for going back: 2.0 ignores them, and a person may rename them back
 //! (WORKFLOWS.md). A later release deletes them (ROADMAP.md).
@@ -148,8 +151,9 @@ pub fn run(disk: &dyn Disk, files: &AccountFiles, account: &AccountKey) -> Resul
 
 /// Writes what was found into the database, reads it back and renames the files: how many moved.
 fn move_in(disk: &dyn Disk, account: &AccountKey, found: Vec<(Found, PathBuf)>) -> Result<usize, MigrationError> {
-    // The outboxes as the database holds them now, to merge into and to put back should anything fail.
-    let mut before: Vec<(String, Vec<Row>)> = Vec::new();
+    // What the database holds now of what the batch writes, to merge into and to put back should anything fail.
+    let mut before: Vec<Write> = Vec::new();
+    let kept = |table: Table, token: &str| -> Result<Write, MigrationError> { Ok(Write::Conversation { table, token: token.to_owned(), rows: disk.rows_of(account, table, token)? }) };
     let mut batch: Vec<Write> = Vec::new();
     let mut expected_outbox: Vec<(String, Vec<String>)> = Vec::new();
     let mut scheduled: Option<Vec<Waiting>> = None;
@@ -161,34 +165,41 @@ fn move_in(disk: &dyn Disk, account: &AccountKey, found: Vec<(Found, PathBuf)>) 
                 let known: HashSet<String> = merged.iter().map(|outgoing| outgoing.reference_id.clone()).collect();
                 merged.extend(outbox.iter().filter(|outgoing| !known.contains(&outgoing.reference_id)).cloned());
                 expected_outbox.push((token.clone(), outbox.iter().map(|outgoing| outgoing.reference_id.clone()).collect()));
-                before.push((token.clone(), held));
+                before.push(Write::Conversation { table: Table::Intents, token: token.clone(), rows: held });
                 batch.push(crate::files::outbox_write(token, &merged));
             }
             Found::Draft(token, draft) if !draft.is_empty() => {
+                before.push(kept(Table::Drafts, token)?);
                 batch.push(Write::Put { table: Table::Drafts, row: Row::new(token, 0, serde_json::to_string(draft).expect("serialisable")) });
             }
             Found::Draft(..) => {}
             Found::Layout(token, layout) => {
+                before.push(kept(Table::CallLayouts, token)?);
                 batch.push(Write::Put { table: Table::CallLayouts, row: Row::new(token, 0, serde_json::to_string(layout).expect("serialisable")) });
             }
             Found::Place(token, place) => {
+                before.push(kept(Table::ReadingPlaces, token)?);
                 batch.push(Write::Put { table: Table::ReadingPlaces, row: Row::new(token, 0, serde_json::to_string(place).expect("serialisable")) });
             }
             Found::Timeline(token, runs, opened) => batch.push(crate::files::timeline_write(token, runs, *opened)),
             Found::ManualOrder(order) => {
+                before.push(Write::Table { table: Table::ManualOrder, rows: disk.rows(account, Table::ManualOrder)? });
                 batch.push(Write::Table { table: Table::ManualOrder, rows: vec![Row::new("", 0, serde_json::to_string(order).expect("serialisable"))] });
             }
             Found::Scheduled(waiting) => scheduled = Some(waiting.clone()),
         }
     }
     if let Some(waiting) = scheduled {
-        let mut merged: Vec<Waiting> = rows(disk.rows(account, Table::ScheduledHere)?);
+        let held = disk.rows(account, Table::ScheduledHere)?;
+        before.push(Write::Table { table: Table::ScheduledHere, rows: held.clone() });
+        let mut merged: Vec<Waiting> = rows(held);
         for message in waiting {
             merged.retain(|kept| kept.id != message.id);
             merged.push(message);
         }
         batch.push(crate::files::scheduled_write(&merged));
     }
+    before.push(kept(Table::Meta, "migrated")?);
     batch.push(Write::Put {
         table: Table::Meta,
         row: Row::new("migrated", 0, serde_json::json!({ "at": crate::now_seconds(), "files": found.len() }).to_string()),
@@ -196,9 +207,8 @@ fn move_in(disk: &dyn Disk, account: &AccountKey, found: Vec<(Found, PathBuf)>) 
     disk.write(account, &batch)?;
 
     let put_back = |why: MigrationError| -> MigrationError {
-        let restore: Vec<Write> = before.iter().map(|(token, rows)| Write::Conversation { table: Table::Intents, token: token.clone(), rows: rows.clone() }).collect();
-        if let Err(error) = disk.write(account, &restore) {
-            log::error!("the outbox could not be put back as it was before the migration: {error}");
+        if let Err(error) = disk.write(account, &before) {
+            log::error!("the database could not be put back as it was before the migration: {error}");
         }
         why
     };
@@ -435,6 +445,52 @@ mod tests {
         let texts: Vec<OutgoingContent> = files.outbox(&key, "room").into_iter().map(|outgoing| outgoing.content).collect();
         assert_eq!(texts, [OutgoingContent::Text("message 0".into()), OutgoingContent::Text("from 2.0".into())]);
         assert_eq!(files.load(&key, "room").unwrap().text, "2.0's draft");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_migration_puts_back_everything_it_wrote_so_a_retry_brings_nothing_back() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = folder();
+        let (old, key) = as_2_0(&root);
+        let account = AccountKey::from_kept(key.clone());
+        old.save_outbox(&key, "room", &outbox()[3..]).unwrap();
+        old.save(&key, "room", &Draft { text: "typed".into(), ..Default::default() });
+        old.save_call_layout(&key, "room", &crate::call_layout::Remembered { layout: crate::call_layout::LayoutChoice::Speaker, hide_without_video: true }).unwrap();
+        old.save_reading_place(&key, "room", Some(ReadingPlace { message_id: 3, offset: 0.0 })).unwrap();
+        old.save_scheduled_here(&key, &[Waiting { id: "s1".into(), token: "room".into(), send_at: 4_000_000_000 }]).unwrap();
+        std::fs::write(old.account_file(&key, MANUAL_ORDER_FILE), r#"["room"]"#).unwrap();
+        // What the database held before: the run fails after its batch, as a file cannot be renamed.
+        let disk = Arc::new(MemoryDisk::default());
+        disk.open(&account).unwrap();
+        let before: Vec<(Table, Vec<Row>)> = Table::ALL.iter().map(|table| (*table, disk.rows(&account, *table).unwrap())).collect();
+        let drafts = file(&root, &key, "data", "drafts", "room").parent().unwrap().to_path_buf();
+        std::fs::set_permissions(&drafts, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let files = start(&root, &disk);
+        let refused = !files.uses_database(&key);
+        std::fs::set_permissions(&drafts, std::fs::Permissions::from_mode(0o700)).unwrap();
+        if !refused {
+            // Running as root, which renames anyway: nothing to check here.
+            let _ = std::fs::remove_dir_all(root);
+            return;
+        }
+        // Every table as it was before the batch, but the cache's runs, which the next try writes again.
+        for (table, rows) in before {
+            if matches!(table, Table::Runs | Table::Messages) {
+                continue;
+            }
+            assert_eq!(disk.rows(&account, table).unwrap(), rows, "{table:?} as before");
+        }
+        // Meanwhile the run keeps to the files: the draft is sent (its file goes), the scheduled message posts.
+        files.save(&key, "room", &Draft::default());
+        files.save_scheduled_here(&key, &[]).unwrap();
+        // The next start moves what the files hold then: nothing comes back.
+        let files = start(&root, &disk);
+        assert!(files.uses_database(&key));
+        assert_eq!(files.load(&key, "room"), None, "the sent draft does not come back");
+        assert!(files.scheduled_here(&key).is_empty(), "the posted message is not queued again");
+        assert_eq!(files.outbox(&key, "room"), outbox()[3..].to_vec());
         let _ = std::fs::remove_dir_all(root);
     }
 

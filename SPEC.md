@@ -1034,10 +1034,11 @@ folders only they can open; on the Mac, in the app's container):
   the first list from the server replaces it; drafts, the outbox and the messages scheduled here are as they were.
   The list is kept at most once a second while it changes.
 - **Sign Out** deletes both files.
-- **From 2.0.** The first start of 3.0 moves 2.0's files (drafts, the outbox, call layouts, places, cached runs; on
+- **From 2.0.** The first start of 2.1 moves 2.0's files (drafts, the outbox, call layouts, places, cached runs; on
   Linux the Manual order in `settings.json`, on the Mac in its defaults) into the database, reads them back, and
   only then renames each to `<name>.migrated`, so 2.0 finds none of them and sends nothing twice. Anything failing
-  leaves the files as they were, logs it and runs on them, saying nothing else; the next start tries again. The
+  leaves the files, and the database, as they were, logs it and runs on them, saying nothing else; the next start
+  tries again. The
   renamed files are kept through 3.x (WORKFLOWS.md, to rename them back for 2.0).
 
 ### A new version installed
