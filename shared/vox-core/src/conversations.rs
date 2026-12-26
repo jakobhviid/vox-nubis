@@ -227,6 +227,15 @@ pub fn notifications_off_words() -> &'static str {
     tr("Notifications off")
 }
 
+/// The words for a row's waiting look, the clock before its time while a change made here waits for the server to be
+/// reached again (`AccountDriver::waiting_for_server`): its tooltip, and the sentence a screen reader hears at the end
+/// of the row.
+pub fn waiting_words() -> &'static str {
+    // Translators: the tooltip of the clock on a conversation's row, and what a screen reader says at the end of the
+    // row, while a change made to it (a favourite, archived, read) waits for the server to be reached again.
+    tr("Waiting for the server")
+}
+
 /// Whether an archived conversation needs the person: an unread mention, an unread message in a one-to-one, or a
 /// call on. Plain unread messages in a group do not, so the archive stays calm.
 pub fn needs_attention(conversation: &Conversation) -> bool {

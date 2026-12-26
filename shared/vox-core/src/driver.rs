@@ -1699,6 +1699,8 @@ impl AccountDriver {
             first
         };
         log::info!("{} waits for the server", intent.action.what());
+        // Its row takes the waiting look (`AccountDriver::waiting_for_server`).
+        self.list_touched();
         if first {
             let (driver, signin) = (self.clone(), self.signin());
             self.spawn(async move {
@@ -1708,6 +1710,13 @@ impl AccountDriver {
                 }
             });
         }
+    }
+
+    /// The conversations with a change made here that waits for the server to be reached again (D5): their rows have
+    /// the waiting look until it goes, or is dropped after `store::intents::OFFLINE_LIMIT`. The list's feeds hear when
+    /// this changes.
+    pub fn waiting_for_server(&self) -> std::collections::HashSet<String> {
+        self.state().intents.conversations_waiting_for_server().into_iter().collect()
     }
 
     /// The server answers again: the intents that waited for it go, in their lanes' order.

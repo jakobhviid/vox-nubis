@@ -279,6 +279,10 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   date before, in the Mac's own formats.
 - **Notifications off** shows as a crossed-out bell after the name, as Messages marks a conversation whose alerts are
   hidden; VoiceOver adds "Notifications off".
+- **A change waiting for the server** (a favourite, the level, an archive or Mark Read made offline, shown at once)
+  puts a small `clock` before the time, secondary, as a pending message's clock in the timeline; a favourite's tile
+  has it before its name. Its help tag and VoiceOver say "Waiting for the server". Messages has no such state; the
+  clock is the app's own sign for "not yet on the server", one look for rows and messages.
 - **With more than one account** (below, "More than one account"), a row carries a small mark in its account's colour
   at its leading edge; with one account nothing shows.
 - **Selection:** the open conversation's row is selected, in the accent's fill. The arrow keys move the selection at

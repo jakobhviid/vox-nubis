@@ -4,7 +4,8 @@ import VoxCore
 /// A conversation's row (docs/mac-design.md, "The sidebar"), as Messages draws its own, with Talk's presence: the
 /// unread mark in a leading gutter (`UnreadMark`: a dot, or "@" for a mention), the picture at 40 points with a
 /// one-to-one's presence dot, the name in bold, the time at the trailing edge in the secondary colour with a small
-/// green handset while a call is on, the last message or the draft in two lines; a crossed-out
+/// green handset while a call is on and a clock while a change made here waits for the server (the waiting look, the
+/// clock a pending message has), the last message or the draft in two lines; a crossed-out
 /// bell when its notifications are off; a separator under the text, inset to it. VoiceOver reads it as
 /// one line, in Linux's words (`row_label`), the status and the unread count with it.
 struct ConversationRowView: View {
@@ -42,6 +43,10 @@ struct ConversationRowView: View {
                     if row.hasCall {
                         Image(systemName: "phone.fill").font(.caption2).foregroundStyle(selected ? Color.primary : Color.green)
                     }
+                    if row.waiting {
+                        Image(systemName: "clock").font(.caption2).foregroundStyle(.secondary)
+                            .help(Self.waitingWords)
+                    }
                     Text(time).font(.system(size: Self.timeSize)).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
                 }
                 preview
@@ -60,8 +65,12 @@ struct ConversationRowView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(rowLabel(row: row, time: time)
             + (row.notifications == .off ? ". " + tr("Notifications off", comment: "What VoiceOver says at the end of a conversation's row when its notifications are off.") : "")
-            + (showArchived ? ". " + tr("Archived", comment: "What VoiceOver says at the end of an archived conversation's row.") : ""))
+            + (showArchived ? ". " + tr("Archived", comment: "What VoiceOver says at the end of an archived conversation's row.") : "")
+            + (row.waiting ? ". " + Self.waitingWords : ""))
     }
+
+    /// The waiting look's tooltip and what VoiceOver says of it, Linux's words (`vox_core::conversations::waiting_words`).
+    static let waitingWords = tr("Waiting for the server", comment: "The tooltip of the clock on a conversation's row, and what VoiceOver says at the end of the row, while a change made to it (a favourite, archived, read) waits for the server to be reached again.")
 
     @ViewBuilder private var preview: some View {
         if row.draft {

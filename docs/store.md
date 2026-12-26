@@ -1135,9 +1135,13 @@ user, as the analysis did.
     answered (`AccountDriver::resume_intents`), when every lane waiting goes in order. After `OFFLINE_LIMIT` from its
     first such failure it is dropped unsent (`Queue::expired`), its fields put back, and its caller hears the error,
     which the apps word as before ("the server cannot be reached"). A timer per intent, as such failures are few.
-    Answer-first intents fail at once. Not built: the waiting look on the row (the design's "waiting look the pending
-    message has"): the row shows the change as if made; and the person's edits, deletions and reactions, which are
-    the conversation's commands and not intents yet. A start without the server has no session, so an intent then
+    Answer-first intents fail at once. The row's waiting look is the pending message's: a small clock before the
+    row's time (before a favourite's name on its tile), "Waiting for the server" in its tooltip and for the screen
+    reader, while any intent of that conversation waits for the server (`Queue::conversations_waiting_for_server`,
+    `AccountDriver::waiting_for_server`, the list touched as one starts and stops waiting, the bridge's
+    `ConversationRow.waiting`). Not a dimmed row or an italic name: the clock is the one sign both apps already give
+    for "not yet on the server", and the row stays readable. Not built: the person's edits, deletions and reactions,
+    which are the conversation's commands and not intents yet. A start without the server has no session, so an intent then
     fails at once as signed out.
   - *`ConversationDriver` writes into the store through a trait* (`conversation::ConversationStore`), which the
     account's driver attaches to the open conversations (`OpenConversations::attach`, from `watch_views`) and holds

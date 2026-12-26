@@ -284,7 +284,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   server's) once the server answered. A refusal puts the row back as the server has it, with a toast saying why
   (the Mac: the line at the sidebar's top), and that conversation is fetched again on its own. Offline (the server
   out of reach), read, favourite, the level and archive stay shown and go once the server answers again, in the
-  order made; one still waiting after 10 minutes is dropped, the row put back with the toast or line saying why
+  order made, the row (or the favourite's tile) showing a clock before its time while one waits, which a screen
+  reader says as "Waiting for the server"; one still waiting after 10 minutes is dropped, the row put back with the toast or line saying why
   ("the server cannot be reached"); leave and Mark as Unread fail at once. Nothing waiting is kept across a
   restart. Two changes before the first reached the server send only the last. A later list does not undo
   a change, nor does a list asked for before it put back anything else of the row (its unread count, its last

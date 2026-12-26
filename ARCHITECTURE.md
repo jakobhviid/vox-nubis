@@ -355,7 +355,9 @@ of the core's rules; the account's driver runs it.
   lists; its lane holds, other lanes are tried, and every lane that waits goes again once a list is answered
   (`AccountDriver::resume_intents`). One still waiting `intents::OFFLINE_LIMIT` (10 minutes) after its first such
   failure is dropped unsent (`Queue::expired`), its fields put back and its caller given the error that held it, so
-  the app says why as for a refusal. Kept in memory for the run, never on disk: an archive replayed hours later
+  the app says why as for a refusal. While one waits, its conversation's row (and favourite's tile) shows a clock
+  before its time, "Waiting for the server" (`AccountDriver::waiting_for_server`, the bridge's `ConversationRow.waiting`),
+  as the pending message's clock does. Kept in memory for the run, never on disk: an archive replayed hours later
   would fight what was done elsewhere meanwhile. What waits for the answer (Leave, Delete, a new one-to-one, Mark
   Unread, Mark Unread from Here) fails at once. Unarchiving after the person wrote is an intent too, of `Origin::Consequence` (its `of` none until the send is
   an intent itself).

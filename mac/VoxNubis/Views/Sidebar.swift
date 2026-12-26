@@ -339,12 +339,14 @@ struct FavoritesGrid: View {
                             .foregroundStyle(.white, .green)
                     }
                 }
-            Text(row.name)
+            // The waiting look before the name, as the row has it before its time.
+            (row.waiting ? Text("\(Image(systemName: "clock")) \(row.name)") : Text(row.name))
                 .font(.system(size: 11, weight: chosen ? .semibold : .regular))
                 .foregroundStyle(emphasized ? Color.white : chosen ? Color.primary : Color.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .padding(.horizontal, 4)
+                .help(row.waiting ? ConversationRowView.waitingWords : "")
         }
         .frame(maxWidth: .infinity)
         .padding(.top, Self.tileInset).padding(.bottom, Self.tileInset - 1)
@@ -371,7 +373,8 @@ struct FavoritesGrid: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(rowLabel(row: row, time: time)
-            + (row.notifications == .off ? ". " + tr("Notifications off", comment: "What VoiceOver says at the end of a conversation's row when its notifications are off.") : ""))
+            + (row.notifications == .off ? ". " + tr("Notifications off", comment: "What VoiceOver says at the end of a conversation's row when its notifications are off.") : "")
+            + (row.waiting ? ". " + ConversationRowView.waitingWords : ""))
         .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { list.selection = row.token }
         .accessibilityAction(named: tr("Remove from Favorites", comment: "A VoiceOver action on a favourite conversation.")) { list.setFavorite(row.token, false) }

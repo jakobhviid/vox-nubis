@@ -27,7 +27,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 259 | 267 |
+| Built | 260 | 268 |
 | Partly | 1 | 7 |
 | Not built | 15 | 18 |
 | N/A | 35 | 18 |
@@ -35,7 +35,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 10 |
 
-Of the 310 rows, 184 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+Of the 311 rows, 185 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 19 are **not yet** (a step brings it), 102 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
@@ -276,6 +276,7 @@ The rows behind each are marked **gap** in the tables below.
 | Notifications-off mark in the row | Built | Built | |
 | Row menu | Built | Built [1] | |
 | A row's change shows at once, back and said where refused [16] | Built | Built | |
+| A change waiting for the server marks its row or tile (a clock) [16] | Built | Built | |
 | Swipes on a row | N/A | Built (unchecked) [14] | on purpose |
 | Arrow keys open after a rest | N/A [2] | Built | on purpose |
 | Archived | Built (the filter) [15] | Built (the filter) [15] | |
@@ -386,7 +387,9 @@ The rows behind each are marked **gap** in the tables below.
 16. Both through the store (ARCHITECTURE.md, "The store"; store stage 1): each row action is an intent the core runs,
    shown at once (Leave and Mark as Unread once answered), the row put back where the server refuses, said in a toast
    on Linux and at the sidebar's top on the Mac, and only that conversation fetched again. A message from someone else
-   in an open archived conversation, or a notice that changes a conversation, has the core fetch it at once.
+   in an open archived conversation, or a notice that changes a conversation, has the core fetch it at once. One made
+   while the server is out of reach waits for it, and its row (or favourite's tile) shows a small clock before the
+   time, "Waiting for the server", until it went (the core's `waiting_for_server`).
 17. Both through the store's database (ARCHITECTURE.md, "The store"; store stage 2): the core reads the list last
    kept and the messages scheduled here before it connects, and keeps them as they change.
 

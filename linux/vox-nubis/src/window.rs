@@ -2037,7 +2037,8 @@ impl Window {
         let (Some(conversation), Some(row)) = (self.driver.conversation(token), self.rows.borrow().get(token).cloned()) else { return };
         let own_user = self.kept_account().map(|account| account.user_id).unwrap_or_default();
         let archived_shown = self.state.borrow().show == Show::Archived;
-        row.show(self, &self.driver.list(), &conversation, &own_user, conversation.is_archived && !archived_shown);
+        let waiting = self.driver.waiting_for_server().contains(token);
+        row.show(self, &self.driver.list(), &conversation, &own_user, conversation.is_archived && !archived_shown, waiting);
     }
 
     /// Signs in with what is kept, or from the environment (a lab session), or shows the sign-in page.
@@ -2418,6 +2419,8 @@ impl Window {
         let grid = grid_chosen && show == Show::All;
         let mut wanted_tiles: Vec<gtk::FlowBoxChild> = Vec::new();
         let own_user = self.kept_account().map(|account| account.user_id).unwrap_or_default();
+        // The rows whose change waits for the server have the waiting look.
+        let waiting = self.driver.waiting_for_server();
         // Favourites (Talk's pinned conversations, the same on every device) in a section of their own, over All
         // Conversations.
         let sections = show == Show::All
@@ -2443,7 +2446,7 @@ impl Window {
                         tile
                     }
                 };
-                tile.show(self, &all, conversation, &own_user);
+                tile.show(self, &all, conversation, &own_user, waiting.contains(&conversation.token));
                 wanted_tiles.push(tile.child.clone());
                 continue;
             }
@@ -2456,7 +2459,7 @@ impl Window {
                     row
                 }
             };
-            row.show(self, &all, conversation, &own_user, conversation.is_archived && show != Show::Archived);
+            row.show(self, &all, conversation, &own_user, conversation.is_archived && show != Show::Archived, waiting.contains(&conversation.token));
             wanted.push(row.row.clone());
         }
         self.show_filter(show, shown.is_empty(), archived_badge, archived_attention, count_all);
@@ -3514,6 +3517,8 @@ struct RowFace {
     /// The other person's status, in a one-to-one.
     status: Option<String>,
     notifications_off: bool,
+    /// A change made here waits for the server to be reached again: a clock before the time (the waiting look).
+    waiting: bool,
 }
 
 /// A conversation's row in the list (DESIGN.md, "The main window"): the avatar with the other person's status dot in
@@ -3528,6 +3533,8 @@ struct ConversationRow {
     call: gtk::Image,
     star: gtk::Image,
     archived: gtk::Image,
+    /// The waiting look: the clock a pending message has, before the time.
+    waiting: gtk::Image,
     time: gtk::Label,
     preview_icon: gtk::Image,
     /// "Draft:" in the accent colour, before a draft's text.
@@ -3550,6 +3557,7 @@ impl ConversationRow {
         let call = gtk::Image::builder().icon_name("call-start-symbolic").tooltip_text(tr("A call is on")).css_classes(["accent"]).visible(false).build();
         let star = gtk::Image::builder().icon_name("starred-symbolic").pixel_size(12).tooltip_text(tr("Favorite")).css_classes(["dim-label"]).visible(false).build();
         let archived = gtk::Image::builder().icon_name("folder-symbolic").pixel_size(12).tooltip_text(tr("Archived")).css_classes(["dim-label"]).visible(false).build();
+        let waiting = waiting_mark();
         let time = gtk::Label::builder().css_classes(["dim-label", "caption", "numeric"]).build();
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         top.append(&name);
@@ -3558,6 +3566,7 @@ impl ConversationRow {
         top.append(&call);
         top.append(&star);
         top.append(&archived);
+        top.append(&waiting);
         top.append(&time);
         // A symbolic icon rather than an emoji before a call's events: the app's own marks draw without an emoji font.
         let preview_icon = gtk::Image::builder().icon_name("call-start-symbolic").pixel_size(12).css_classes(["dim-label"]).visible(false).build();
@@ -3580,12 +3589,12 @@ impl ConversationRow {
         content.append(&text);
         let row = gtk::ListBoxRow::builder().child(&content).build();
         row.set_widget_name(token);
-        Self { row, avatar, status_dot, name, muted, call, star, archived, time, preview_icon, draft_mark, preview, badge, face: RefCell::new(None), avatar_key: RefCell::new(String::new()) }
+        Self { row, avatar, status_dot, name, muted, call, star, archived, waiting, time, preview_icon, draft_mark, preview, badge, face: RefCell::new(None), avatar_key: RefCell::new(String::new()) }
     }
 
     /// Shows the conversation as it is now, changing only what differs from what the row shows. `list` holds its
     /// breakout rooms, whose unread messages that alert its badge counts (`vox_core::sidebar::row_unread`).
-    fn show(&self, window: &Rc<Window>, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own_user: &str, archived_mark: bool) {
+    fn show(&self, window: &Rc<Window>, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own_user: &str, archived_mark: bool, waiting: bool) {
         let avatar_key = format!("{}:{}:{}", conversation.token, conversation.avatar_version, adw::StyleManager::default().is_dark());
         if *self.avatar_key.borrow() != avatar_key {
             self.avatar.set_text(Some(&conversation.display_name));
@@ -3595,7 +3604,7 @@ impl ConversationRow {
                 *self.avatar_key.borrow_mut() = avatar_key;
             }
         }
-        let face = RowFace::of(window, list, conversation, own_user, archived_mark);
+        let face = RowFace::of(window, list, conversation, own_user, archived_mark, waiting);
         if self.face.borrow().as_ref() == Some(&face) {
             return;
         }
@@ -3614,6 +3623,7 @@ impl ConversationRow {
         self.call.set_visible(face.has_call);
         self.star.set_visible(face.favorite);
         self.archived.set_visible(face.archived);
+        self.waiting.set_visible(face.waiting);
         self.time.set_label(&face.time);
         self.preview.set_label(&face.preview.text);
         self.draft_mark.set_visible(face.preview.draft);
@@ -3628,7 +3638,7 @@ impl ConversationRow {
 impl RowFace {
     /// What a conversation's row (or tile) shows now. `list` holds its breakout rooms, whose unread messages that
     /// alert its badge counts (`vox_core::sidebar::row_unread`).
-    fn of(window: &Rc<Window>, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own_user: &str, archived_mark: bool) -> Self {
+    fn of(window: &Rc<Window>, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own_user: &str, archived_mark: bool, waiting: bool) -> Self {
         let unread = vox_core::sidebar::row_unread(list, conversation);
         RowFace {
             name: conversation.display_name.clone(),
@@ -3643,6 +3653,7 @@ impl RowFace {
             capsule: vox_core::sidebar::Capsule::of(conversation, unread),
             status: conversation.status.clone().filter(|_| conversation.kind == ConversationType::OneToOne),
             notifications_off: vox_core::conversations::notifications_off(conversation),
+            waiting,
         }
     }
 
@@ -3658,12 +3669,27 @@ impl RowFace {
             // Translators: what a screen reader says at the end of an archived conversation's row.
             label.push_str(&format!(", {}", tr("archived")));
         }
+        if face.waiting {
+            vox_core::labels::add_sentence(&mut label, vox_core::conversations::waiting_words());
+        }
         label
     }
 }
 
 /// The size of a favourite's picture in the grid.
 const TILE_PICTURE: i32 = 56;
+
+/// A row's or a tile's waiting look (`vox_core::conversations::waiting_words`): the clock a pending message has, dim,
+/// hidden until a change made here waits for the server.
+fn waiting_mark() -> gtk::Image {
+    gtk::Image::builder()
+        .icon_name("document-open-recent-symbolic")
+        .pixel_size(12)
+        .tooltip_text(vox_core::conversations::waiting_words())
+        .css_classes(["dim-label"])
+        .visible(false)
+        .build()
+}
 
 /// A favourite in the grid (Show Favorites as a Grid; DESIGN.md, "The main window"): its round picture with the other
 /// person's presence dot in a one-to-one and the unread capsule at its upper right, as the Mac's grid has them, and the
@@ -3675,6 +3701,8 @@ struct FavoriteTile {
     status_dot: gtk::Box,
     badge: gtk::Label,
     call: gtk::Image,
+    /// The waiting look, before the name.
+    waiting: gtk::Image,
     name: gtk::Label,
     face: RefCell<Option<RowFace>>,
     avatar_key: RefCell<String>,
@@ -3690,19 +3718,21 @@ impl FavoriteTile {
         let call = gtk::Image::builder().icon_name("call-start-symbolic").pixel_size(12).tooltip_text(tr("A call is on")).css_classes(["accent"]).visible(false).build();
         // As narrow as the tile is: the name ellipsizes rather than widen it.
         let name = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(1).hexpand(true).css_classes(["caption"]).build();
+        let waiting = waiting_mark();
         let name_line = gtk::Box::builder().spacing(3).build();
         name_line.append(&call);
+        name_line.append(&waiting);
         name_line.append(&name);
         let content = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).build();
         content.append(&picture);
         content.append(&name_line);
         let child = gtk::FlowBoxChild::builder().child(&content).build();
         child.set_widget_name(token);
-        Self { child, avatar, status_dot, badge, call, name, face: RefCell::new(None), avatar_key: RefCell::new(String::new()) }
+        Self { child, avatar, status_dot, badge, call, waiting, name, face: RefCell::new(None), avatar_key: RefCell::new(String::new()) }
     }
 
     /// Shows the conversation as it is now, changing only what differs, as a row does.
-    fn show(&self, window: &Rc<Window>, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own_user: &str) {
+    fn show(&self, window: &Rc<Window>, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own_user: &str, waiting: bool) {
         let avatar_key = format!("{}:{}:{}", conversation.token, conversation.avatar_version, adw::StyleManager::default().is_dark());
         if *self.avatar_key.borrow() != avatar_key {
             self.avatar.set_text(Some(&conversation.display_name));
@@ -3712,7 +3742,7 @@ impl FavoriteTile {
                 *self.avatar_key.borrow_mut() = avatar_key;
             }
         }
-        let face = RowFace::of(window, list, conversation, own_user, false);
+        let face = RowFace::of(window, list, conversation, own_user, false, waiting);
         if self.face.borrow().as_ref() == Some(&face) {
             return;
         }
@@ -3723,6 +3753,7 @@ impl FavoriteTile {
         let unread = face.unread > 0;
         self.name.set_css_classes(if unread { &["caption-heading"] } else { &["caption"] });
         self.call.set_visible(face.has_call);
+        self.waiting.set_visible(face.waiting);
         util::show_capsule(&self.badge, face.capsule.as_ref(), face.unread, face.mentioned);
         util::show_status(&self.status_dot, face.status.as_deref());
         self.child.update_property(&[gtk::accessible::Property::Label(&face.label())]);

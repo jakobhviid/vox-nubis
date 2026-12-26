@@ -516,6 +516,21 @@ impl<W> Queue<W> {
         self.entries.iter().find(|queued| queued.intent.action.lane() == *lane).is_some_and(|queued| queued.state == IntentState::Waiting && queued.offline_since.is_some())
     }
 
+    /// The conversations with a change waiting for the server to be reached again, each once: their lane's first intent
+    /// went and found it out of reach, and it and those behind it wait (the row's waiting look).
+    pub fn conversations_waiting_for_server(&self) -> Vec<String> {
+        let mut tokens: Vec<String> = Vec::new();
+        for queued in &self.entries {
+            let lane = queued.intent.action.lane();
+            if let Some(conversation) = queued.intent.action.conversation() {
+                if !tokens.contains(&conversation.token) && self.waits_for_server(&lane) {
+                    tokens.push(conversation.token.clone());
+                }
+            }
+        }
+        tokens
+    }
+
     /// The lanes with an intent waiting, each once, in the order of their oldest.
     pub fn lanes_waiting(&self) -> Vec<Lane> {
         let mut lanes = Vec::new();
@@ -709,12 +724,14 @@ mod tests {
         queue.sent(archive.id, Clock::START);
         assert!(queue.wait_for_server(archive.id, start));
         assert!(queue.waits_for_server(&lane));
+        assert_eq!(queue.conversations_waiting_for_server(), ["a"], "its row has the waiting look");
         assert_eq!(queue.next(&lane).map(|intent| intent.id), Some(archive.id), "first in its lane, to go again");
         // A favourite behind it on the same conversation waits its turn; another conversation's goes.
         push(&mut queue, Action::SetFavorite { conversation: key("a"), favorite: true });
         let other = push(&mut queue, Action::SetFavorite { conversation: key("b"), favorite: true });
         assert_eq!(queue.lanes_waiting(), [lane.clone(), Lane::State(key("b"))]);
         assert!(!queue.waits_for_server(&Lane::State(key("b"))), "not tried yet");
+        assert_eq!(queue.conversations_waiting_for_server(), ["a"], "one not tried yet does not wait for the server");
         // Tried again and out of reach again, it keeps the time of its first failure.
         queue.sent(archive.id, Clock::from_ticks(2));
         queue.wait_for_server(archive.id, start + Duration::from_secs(60));

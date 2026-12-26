@@ -681,6 +681,7 @@ async fn an_archive_offline_shows_at_once_and_goes_when_the_server_answers() {
     assert_eq!(replay.writes(), ["POST /ocs/v2.php/apps/spreed/api/v4/room/a/archive"], "tried once");
     assert!(replay.driver.conversation("a").unwrap().is_archived, "shown at once, and kept while the server is out of reach");
     assert!(!outcome.is_finished(), "the caller hears nothing yet: it waits for the server");
+    assert!(replay.driver.waiting_for_server().contains("a"), "its row has the waiting look");
     // A list that cannot be fetched changes nothing; neither does the next intent on the same row, which waits behind.
     replay.run(&Step::List).await;
     assert!(replay.driver.conversation("a").unwrap().is_archived);
@@ -692,6 +693,7 @@ async fn an_archive_offline_shows_at_once_and_goes_when_the_server_answers() {
     assert_eq!(replay.writes(), ["POST /ocs/v2.php/apps/spreed/api/v4/room/a/archive"; 2], "sent again once the server answered");
     assert_eq!(replay.world.lock().unwrap().conversations["a"]["isArchived"], true);
     assert!(replay.driver.conversation("a").unwrap().is_archived);
+    assert!(replay.driver.waiting_for_server().is_empty(), "sent: the waiting look goes");
     replay.driver.sign_out();
 }
 

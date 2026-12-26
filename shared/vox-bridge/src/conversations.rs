@@ -193,6 +193,9 @@ pub struct ConversationRow {
     /// Replies from others not seen in its threads (`vox_core::store::read`): the toolbar's Threads count, there
     /// whether its timeline opened before the window or not.
     pub thread_replies: u32,
+    /// A change made here waits for the server to be reached again (`AccountDriver::waiting_for_server`): the row's
+    /// waiting look, a clock before its time, as a pending message has.
+    pub waiting: bool,
 }
 
 impl ConversationRow {
@@ -255,6 +258,7 @@ impl ConversationRow {
             avatar_version: conversation.avatar_version.clone(),
             link,
             thread_replies,
+            waiting: false,
         }
     }
 }
@@ -431,6 +435,7 @@ fn make_rows(driver: &vox_core::driver::AccountDriver, files: &vox_core::files::
     let link = |token: &str| session.as_ref().map(|session| session.client.conversation_link(token)).unwrap_or_default();
     let talk = session.as_ref().map(Session::talk);
     let threads = driver.threads_replies();
+    let waiting = driver.waiting_for_server();
     rows.map(|row| {
         let capabilities = match &talk {
             Some(talk) => vox_core::allowed::ConversationCapabilities::of(talk, &row.conversation),
@@ -438,7 +443,9 @@ fn make_rows(driver: &vox_core::driver::AccountDriver, files: &vox_core::files::
         };
         let token = row.conversation.token.clone();
         let replies = threads.get(&token).copied().unwrap_or(0);
-        ConversationRow::with_threads(&row.conversation, row.unread, &own_user, drafts.get(&token), link(&token), &capabilities, replies)
+        let mut made = ConversationRow::with_threads(&row.conversation, row.unread, &own_user, drafts.get(&token), link(&token), &capabilities, replies);
+        made.waiting = waiting.contains(&token);
+        made
     })
 }
 
