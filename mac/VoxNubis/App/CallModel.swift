@@ -445,7 +445,9 @@ final class CallModel {
         VideoTiles.shared.forgetAll()
         miniKey = nil
         miniEnding = nil
-        CallWindowWatch.shared.reset()
+        // The window kept for another call (a swap with the call on hold, or the held one back) stays watched, or the
+        // mini window would show beside it.
+        CallWindowWatch.shared.reset(keepingWindow: keepingWindow && NSApp.windows.contains { $0.identifier?.rawValue.hasPrefix("call") == true && $0.isVisible })
         chatShown = false
         followChatShown()
         token = nil

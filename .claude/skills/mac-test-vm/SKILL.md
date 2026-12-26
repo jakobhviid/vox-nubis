@@ -186,6 +186,11 @@ Seen on macOS 27.2.1:
   too), and `combo cmd k` may do nothing. Type and press keys with modifiers through System Events instead:
   `$V sh 'osascript -e "tell application \"System Events\" to keystroke \"k\" using command down"'` (on the VM only;
   never `osascript` over SSH on the maintainer's Mac).
+- **Typing an "f" into the people picker's field can send the window full screen,** after which `shot` shows stale
+  frames. Paste rather than type: `printf %s "text" | ssh verso-mac-vm1 pbcopy` puts it on the session's clipboard
+  (also a password, read from a file and never printed), then System Events' `keystroke "v" using command down`
+  pastes it; `vm.sh combo cmd v` pastes nothing in Safari's sign-in page. Put something else on the clipboard after
+  a password.
 - **System Events sees no further than a list's cells:** a SwiftUI `List` row's label and its custom actions are not
   in `ui`'s tree. A small Swift tool on the VM reads them through `AXUIElementCopyAttributeValue` (the Command Line
   Tools have `swiftc`; the SSH session is trusted for accessibility).

@@ -264,11 +264,12 @@ final class CallWindowWatch {
         }
     }
 
-    /// The call is over: the rule starts afresh and the panel goes.
-    func reset() {
+    /// The call is over: the rule starts afresh and the panel goes. `keepingWindow`: the call window stays for another
+    /// call (a swap with the call on hold), so it is still watched as open.
+    func reset(keepingWindow: Bool = false) {
         ticking?.cancel()
         ticking = nil
-        windowOpen = false
+        if !keepingWindow { windowOpen = false }
         _ = rule.reset()
         MiniWindow.shared.hide()
     }

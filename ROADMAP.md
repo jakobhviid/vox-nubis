@@ -22,15 +22,16 @@ unread. What is left of a step is below under its area.
 
 ## In flight, to resume
 
-2.1.0 is out as stable. Of 3.0's seven rounds, 1 to 5 are merged, and so is everything the Mac adds up to the share
+2.1.0 is out as stable. Of 3.0's seven rounds, 1 to 5b are merged and 6 is waiting for review, and so is everything the Mac adds up to the share
 extension's pictures. Left from these:
-- **Round 5b (branch `round-5b` in slot b, not pushed), done, waiting for review:** the federated pairs
-  (`store::pairs`, D44 to D50), the Mac's Focus filter (D51 to D53), Go To's search on every account (D26, D43), and
-  long labels alike cut where they differ (D20) with the Mac's sender pictures from their account, each through the
-  gate, the Mac's checks and the lab rows. Left: "Left open by round 5b" and "Left open by the accounts UI round"
-  below, and the GNOME row of Conversations with (To check, "In the GNOME VM"). The Talk servers' federation is off
-  again; the lab users sb-ann, sb-ben and sb-cat (nc-1) and sb-ann (release-1) stay, passwords in
-  `~/scratch/round-5b/creds.env` (0600).
+- **Round 6 (branch `round-6` in slot b, not pushed), done, waiting for review:** call waiting on both apps (End &
+  Answer, Hold & Answer, Decline, the soft sound), the held call's media (`Call::set_held`), the call window's "On
+  hold: ..." bar with Resume, and a held call through the one call manager across accounts (D54 to D58), each through
+  the gate, the Mac's checks and the lab rows on GNOME and the Mac's test VM, one account, through the HPB. Left:
+  "Left open by round 6" below; Move Here is not built (below, under its item). Then round 7, the release pass.
+- **Round 5b:** left from it, "Left open by round 5b" and "Left open by the accounts UI round" below, and the GNOME
+  row of Conversations with (To check, "In the GNOME VM"). The Talk servers' federation is off; the lab users sb-ann,
+  sb-ben and sb-cat (nc-1) and sb-ann (release-1) stay, passwords in `~/scratch/round-5b/creds.env` (0600).
 - (Mac) **The share sheet with two accounts:** the pictures beside the list per account (merged by hand when the
   share's pictures were rebased on round 4) are not tried in the lab: two accounts signed in, both accounts'
   pictures in the sheet, light and dark, and removing one account removes its folder.
@@ -255,6 +256,17 @@ s list poll stays with Client Push too.
     their account; `list_all_conversations` (Read) has every account's.
   - *A conversation open as a Focus starts* stays open in its window, though its account is hidden, as with the
     filter chosen by hand.
+- **Left open by round 6** (call waiting and Hold; docs/store.md, "Made in round 6"):
+  - *The held conversation's call bar and header* offer Join, which resumes the held call (D58), rather than saying
+    "On hold" with Resume.
+  - *Untried in the lab:* a third call while one is held (End & Answer and Decline alone), and a hold across two
+    accounts; both have Rust tests (`store::calls`, `driver::accounts`). On the Mac, Quit with a current and a held
+    call (Quit with a held call alone leaves it).
+  - *A ring missed once on the Mac:* a call started again in the conversation just hung up (another call held, then
+    resumed) did not ring, though Talk made its call notification; the same steps rang twice after. To find.
+  - *The account's own status after a hang-up with a call held* showed Online on both apps until the next join: the
+    "In a call" status is Talk's, which follows the last leave.
+  - *A held tile:* Linux keeps the last frame of a held call's video, the Mac shows the person's letter.
 - **The rest of the plan, below, is the agreed scope the design follows.**
 
 Why: many of the bugs fixed in the
@@ -283,7 +295,10 @@ hover bar on two rows.
   one read marker (on disk since stage 3).
 - **Move Here** for a call the account is in on another device, Vox to Vox: a signaling message to the account's own
   old session telling it to leave, after Join Here. Talk's phone and web clients cannot follow it, so they keep Join
-  Here alone (what 2.0.0 offers, as Talk does). Optional.
+  Here alone (what 2.0.0 offers, as Talk does). Optional, and not built in round 6: it needs a message of Vox Nubis's
+  own over both signalings (the HPB's `message` to a session, the internal signaling's to a session id), which the
+  old session must trust as the same account's, handled in `vox_call` on both apps, and a check with two Vox Nubis
+  clients on one account; the round went to call waiting on both apps.
 - **Out of scope:** Talk's own limits (one read marker, no version per conversation, polling where Client Push does
   not run), and decisions of what Vox Nubis may change on the server (the review's B2).
 - **Design requirements, decided with the store:**
@@ -343,9 +358,8 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
   holding keeps the first call connected with the microphone and camera off and its sound muted (the others see one
   muted), receiving no video (with the HPB unsubscribed; peer to peer, muted locally); the call window says "On hold:
   Design review" with Resume. One account needs call waiting too: designed once, above the accounts. The rules are
-  built (store stage 4b, `store::calls::CallManager`: how a ring shows during a call, Hold & Answer, Resume, with
-  tests, keyed by `ConversationKey`); not built: the waiting ring's look in the panel and dialog, its three buttons,
-  the held call's media and the call window's "On hold" line.
+  built on both apps (store stage 4b's `store::calls::CallManager`, keyed by `ConversationKey`; docs/store.md, "Made
+  in round 6"); above, "Left open by round 6".
 - **Settings unified as far as they can be:** the app's value is the preference; changed in Vox Nubis it goes to every
   account. An account added gets the app's values then (the person's action), with a notice listing what changed and
   Undo. A value changed elsewhere is not fought. What cannot be one: a path on one server (the attachments folder),
