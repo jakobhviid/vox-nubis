@@ -3253,6 +3253,37 @@ windows and does what the design says with them:
 - **The open conversation is kept across launches** in the app's defaults, as Messages keeps its own, whatever the
   system's window restoration does; conversation windows come back only with the system's.
 
+### The Mac's own integration
+
+Spotlight's conversations, Handoff and the Dock icon's Send To (SPEC.md, "The Mac's own integration"), each through
+the API macOS designs for it rather than Linux's way:
+- **Spotlight is Core Spotlight's index, not a search provider** (`Spotlight.swift`): macOS gives apps no live query
+  as GNOME Shell's provider is, so the app writes items for the system to keep. That decides what goes in: the
+  index lives outside the app, on disk, where no setting of the app reaches it, so it holds only what the Mac's own
+  search may show, names and pictures (the core's `sidebar::system_indexed`, through `Account.systemIndexed`), never
+  message text (the app is a view with a cache, PRINCIPLES.md, 5) and never a sensitive conversation. Linux's
+  provider shows a sensitive conversation's name without its preview, as it answers from memory at the moment of the
+  search.
+- **Following the list without rewriting it:** a few seconds after the list changes, the app compares the
+  conversations to index with what it wrote before (kept in its defaults, keyed by item, with what each was written
+  from: name, picture version, kind), writes what changed and removes what went. A message changes nothing there,
+  so a busy conversation costs a comparison, not a write. Signing out deletes the app's own named index whole.
+- **Named by account and token** (`ConversationRef`, the core's `ConversationKey`): an item's identifier is
+  `conversation/<token>/<account>` and its domain the account, Handoff's user info the same two, so more than one
+  account needs no change of format.
+- **Plain content, not a message:** an item typed `public.message` is opened by Mail, so the items are
+  `public.content`, which macOS opens in the app that wrote them. Only the title is set: with a display name too,
+  Spotlight shows an empty part before a dash.
+- **Handoff is the window's `NSUserActivity`** (`Handoff.swift`), which AppKit makes current while the window is key
+  and resigns as another takes the key. SwiftUI's `userActivity` modifier refreshed its activity about every 30 s,
+  so after picking another conversation the old one was advertised meanwhile; the window's own activity follows the
+  selection at once. It carries Talk's link as `webpageURL` once the account is connected (none before: the link
+  needs the session).
+- **Send To takes a drop through a document type of rank None** (`DockDrop.swift`, Info.plist): the Dock accepts a
+  drop only on an app that declares the type, and the rank None is the one that never opens a file by itself, so Vox
+  Nubis never becomes a default app. With no document class, AppKit hands the files to `application(_:open:)`, beside
+  the login item helper's URL.
+
 ## Across the platforms
 
 ### Vox Nubis for AI agents

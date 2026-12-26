@@ -683,6 +683,13 @@ impl Account {
         self.rows([&conversation]).pop()
     }
 
+    /// The conversations the Mac's Spotlight indexes, by name and picture (`vox_core::sidebar::system_indexed`): none
+    /// marked sensitive.
+    pub fn system_indexed(&self) -> Vec<ConversationRow> {
+        let list = self.driver.list();
+        self.rows(sidebar::system_indexed(&list))
+    }
+
     /// Go to Conversation's matches for what is typed, at most `limit` (`vox_core::sidebar::quick_switch`).
     pub fn quick_switch(&self, term: String, limit: u32) -> Vec<ConversationRow> {
         let list = self.driver.list();

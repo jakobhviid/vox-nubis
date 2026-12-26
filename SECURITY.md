@@ -47,6 +47,12 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
   for which the app donates the sender (their name, user id and picture) and the conversation's id to the system's
   intents store, which macOS keeps for the notification's picture, Focus and suggestions; never what they said (a
   sensitive conversation's notification carries the server's subject only).
+- **What Spotlight keeps** (the Mac): the names and pictures of your conversations, in the system's Spotlight index,
+  which macOS keeps on disk outside the app's container; never message text, never a conversation marked sensitive.
+  Signing out empties it.
+- **What Handoff is told** (the Mac): the conversation in the window in front (its name, the account and the
+  conversation's token, and its Talk link) is the Mac's current activity, which macOS offers to your other devices on
+  the same Apple account; never one marked sensitive.
 - **What an AI agent may see,** off until you switch it on (Let AI Agents Use Vox Nubis, in Preferences, AI Agents, on
   Linux and Settings, AI Agents, on the Mac): while it is on, a program you run on the same computer may use Vox Nubis
   through `vox-nubis --mcp` (SPEC.md, "Vox Nubis for AI agents"), on a socket only your own processes can open (on Linux

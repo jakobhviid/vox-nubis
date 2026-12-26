@@ -143,6 +143,7 @@ final class ConversationList {
     /// Signed in, connected or not: the account's key names its Manual order.
     func signedIn(key: String) {
         accountKey = key
+        Spotlight.shared.signedIn(key: key)
         if openToken == nil, let kept = UserDefaults.standard.string(forKey: Self.openKey) {
             openToken = kept
             account.setOpen(token: following)
@@ -218,6 +219,7 @@ final class ConversationList {
         delivered.apply(changes)
         if delivered != before {
             generation &+= 1
+            Spotlight.shared.listChanged()
             present()
         }
     }

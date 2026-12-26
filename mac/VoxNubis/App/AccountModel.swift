@@ -232,6 +232,8 @@ final class AccountModel {
     /// After a sign-out, by the person or by the server: the sign-in page's address field holds the server signed out
     /// of, unless something is typed there already, and the pictures drawn for the account are forgotten.
     private func afterSignOut() {
+        // Spotlight's conversations go with the account.
+        Spotlight.shared.signedOut()
         // The next sign-in may be another person's: their pictures are drawn anew, not the last one's.
         Pictures.shared.forgetAll()
         unarchiveNote = nil

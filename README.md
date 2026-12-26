@@ -28,7 +28,8 @@ Nextcloud 35.x with Talk 25, and Nextcloud 34.0.7 with Talk 24.0.11. When Nextcl
   bar (where the desktop has a tray) and calls answered straight from their notification.
 - **The Mac,** from 1.2.0, on the same Rust core: chat drawn as the Mac's own apps draw it, calls with CallKit's
   ringing panel, notifications you answer from, files dropped on its Dock icon sent to a conversation you pick, Handoff of the open conversation, VoiceOver, and Danish as on GNOME. [docs/parity.md](docs/parity.md) lists what each app has and why where they differ.
-- **Searching from the desktop:** GNOME's search and Plasma's KRunner find conversations and people.
+- **Searching from the desktop:** GNOME's search and Plasma's KRunner find conversations and people, and the Mac's
+  Spotlight finds conversations.
 - **AI agents,** off until you switch them on: an agent on your computer (Claude Code, Codex and others) can then read
   every conversation but those marked sensitive, and with Allow Acting for You send messages, react, set your status
   and change a few settings, each message and Do Not Disturb shown to you first. Words in others' messages can steer

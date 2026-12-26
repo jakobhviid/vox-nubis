@@ -129,7 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SendTo.shared.receive(files)
     }
 
-    /// An activity continued on this Mac: a Handoff from another (Handoff.swift).
+    /// An activity continued on this Mac: a Handoff from another, or a Spotlight item opened (Handoff.swift).
     func application(_ application: NSApplication, continue userActivity: NSUserActivity,
                      restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void) -> Bool {
         Handoff.continued(userActivity)

@@ -1242,6 +1242,12 @@ as the new version on its own (`vox_core::update_restart`; ARCHITECTURE.md, "Res
   signed in to the same account, else the browser opens Talk's web app at the link. A conversation marked sensitive
   is not offered, so its name never shows on other devices, and no window offers one while none is open. The
   activity is never indexed for Spotlight.
+- **Spotlight** finds the account's conversations by name, each with its picture as the sidebar draws it, and its
+  result opens the conversation in the main window (or brings its own window forward). Never in the index: message
+  text, a conversation marked sensitive (it leaves the index within seconds of being marked, and comes back when
+  unmarked), breakout rooms and Talk's changelog. A conversation left, deleted or gone from the list leaves the index a
+  few seconds after the list knows; signing out, by the person or by the server, empties it. A result whose
+  conversation is no longer the signed-in account's is removed when it is opened.
 
 ### Statuses
 

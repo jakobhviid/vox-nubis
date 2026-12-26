@@ -1,4 +1,5 @@
 import AppKit
+import CoreSpotlight
 import SwiftUI
 import VoxCore
 
@@ -64,18 +65,24 @@ enum Handoff {
         return url
     }
 
-    /// An activity continued here, Handoff's from another Mac. Whether it was ours.
+    /// An activity continued here: Handoff's from another Mac, or a Spotlight item opened (`Spotlight`). Whether it
+    /// was ours.
     static func continued(_ activity: NSUserActivity) -> Bool {
-        guard activity.activityType == type, let ref = ConversationRef(userInfo: activity.userInfo) else { return false }
+        let spotlight = activity.activityType == CSSearchableItemActionType
+        let ref = spotlight
+            ? (activity.userInfo?[CSSearchableItemActivityIdentifier] as? String).flatMap(ConversationRef.init(identifier:))
+            : activity.activityType == type ? ConversationRef(userInfo: activity.userInfo) : nil
+        guard let ref else { return false }
         let account = AppModel.shared.account
         guard account.phase == .signedIn, account.details?.key == ref.account,
               account.list.row(ref.token) != nil else {
-            // Another account's, or one gone: its link still opens it in Talk's web app.
-            Log.app.info("continued: a handoff for a conversation not here")
-            if let link = activity.webpageURL { NSWorkspace.shared.open(link) }
+            // Another account's, or one gone: Handoff's link still opens it in Talk's web app, and a Spotlight item
+            // left behind goes.
+            Log.app.info("continued: \(spotlight ? "a Spotlight item" : "a handoff", privacy: .public) for a conversation not here")
+            if spotlight { Spotlight.shared.forget(ref) } else if let link = activity.webpageURL { NSWorkspace.shared.open(link) }
             return true
         }
-        Log.app.info("continued: a handoff opens its conversation")
+        Log.app.info("continued: \(spotlight ? "a Spotlight item" : "a handoff", privacy: .public) opens its conversation")
         Opening.show(ref.token)
         return true
     }

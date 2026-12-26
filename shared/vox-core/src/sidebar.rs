@@ -9,7 +9,7 @@
 use crate::conversations::{alerts, archived_badge, ConversationList, SortOrder};
 use crate::list_filter::ListFilter;
 use quickpick::{Candidate, Entry, Kind, Pattern, Query, Ranker, Store};
-use talk_api::conversations::Conversation;
+use talk_api::conversations::{Conversation, ConversationType};
 
 /// How long rows hold still after the pointer moved over the list, so a click aimed at one row never opens another:
 /// a list that changes meanwhile keeps the rows shown in their places until the pointer rests or leaves.
@@ -157,6 +157,16 @@ pub fn sections<'a>(list: &'a ConversationList, wanted: &Wanted) -> Sections<'a>
     Sections { favorites, conversations, shown, archived_badge: badge, archived_attention: attention }
 }
 
+/// The conversations the desktop's own index may hold (the Mac's Spotlight; SPEC.md, "The Mac's own integration"):
+/// those the list shows as rows, by name and picture, but never one marked sensitive, whose name the person keeps out
+/// of what others see, nor the changelog, which is Talk's news and no conversation of the person's. The system keeps
+/// its index outside the app, so what goes in is only what may be seen on the Mac's own search.
+pub fn system_indexed(list: &ConversationList) -> Vec<&Conversation> {
+    list.all()
+        .filter(|conversation| listed(conversation) && !conversation.is_sensitive && conversation.kind != ConversationType::Changelog)
+        .collect()
+}
+
 /// Go to Conversation's matches for what is typed, at most `limit`, ranked as Go To ranks them (`quickpick`: the
 /// whole name, then its start or initials, then word starts, then anywhere; archived ones a tier lower); with nothing
 /// typed, the unread first, then the most recent.
@@ -265,6 +275,24 @@ mod tests {
         room.unread_mention = mention;
         room.notification_level = level;
         room
+    }
+
+    #[test]
+    fn the_systems_index_leaves_out_sensitive_conversations_breakout_rooms_and_the_changelog() {
+        let mut secret = conversation("secret", "Board", 3, false, false, 0);
+        secret.is_sensitive = true;
+        let mut news = conversation("news", "Talk updates", 2, false, false, 0);
+        news.kind = ConversationType::Changelog;
+        let all = list(vec![
+            conversation("team", "Team", 5, true, false, 0),
+            conversation("old", "Old project", 1, false, true, 0),
+            secret,
+            news,
+            room("room", "team", 0, false, 0),
+        ]);
+        let mut indexed = tokens(&system_indexed(&all));
+        indexed.sort();
+        assert_eq!(indexed, vec!["old", "team"], "the archived one stays findable; sensitive, the changelog and a breakout room do not go in");
     }
 
     #[test]

@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 265 | 275 |
+| Built | 265 | 276 |
 | Partly | 1 | 7 |
-| Not built | 13 | 15 |
+| Not built | 13 | 14 |
 | N/A | 36 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 10 |
 
 Of the 315 rows, 188 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-19 are **not yet** (a step brings it), 105 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
+18 are **not yet** (a step brings it), 106 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 2 gap rows make the 2 items below.
 
 ### The gaps, with a recommendation
@@ -913,7 +913,7 @@ Each platform's own; a row only one platform can have is N/A on the other.
 | GNOME Shell search provider | Built [2] | N/A | on purpose |
 | KRunner | Built (unchecked) [2] | N/A | on purpose |
 | Files dropped on the Dock icon: Send To | N/A | Built [3] | on purpose |
-| Spotlight: conversations | N/A | Not built | not yet (step 13) |
+| Spotlight: conversations | N/A | Built [5] | on purpose |
 | Share extension | N/A | Not built | not yet (step 13) |
 | Handoff | N/A | Built [4] | on purpose |
 | Quick Look | N/A | Built | on purpose |
@@ -935,6 +935,9 @@ Each platform's own; a row only one platform can have is N/A on the other.
 4. The key window's conversation, with its Talk link, not offered for a sensitive one (SPEC.md, "The Mac's own
    integration"). Checked on the test VM up to the system making it the item to advertise; continuing it on another
    device needs real hardware (ROADMAP.md). GNOME has no Handoff.
+5. Core Spotlight's index of the conversations' names and pictures, which macOS keeps; a result opens the
+   conversation. Linux's way is the search provider above, answering live. The Mac leaves sensitive conversations
+   out of the index, where Linux shows their names without a preview (ARCHITECTURE.md, "The Mac's own integration").
 
 ## AI agents (MCP)
 

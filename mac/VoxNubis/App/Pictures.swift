@@ -140,7 +140,10 @@ struct ConversationPicture: View {
             .accessibilityHidden(true)
     }
 
-    private var fallback: PictureCircle.Fallback {
+    private var fallback: PictureCircle.Fallback { Self.fallback(row) }
+
+    /// What a conversation without a picture shows: a one-to-one's initials, else its kind's symbol.
+    static func fallback(_ row: ConversationRow) -> PictureCircle.Fallback {
         switch row.kind {
         case .oneToOne, .formerOneToOne: .initials(row.name)
         case .noteToSelf: .symbol("note.text")
