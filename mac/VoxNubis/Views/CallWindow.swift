@@ -4,7 +4,8 @@ import VoxCore
 
 /// The call's window (docs/mac-design.md, "The call window"): dark whatever the system's appearance, as FaceTime's is;
 /// the conversation's name as its title with one state as its subtitle, the layout (Grid, Speaker View) at the title
-/// bar's trailing end; the tiles where the core's layout puts them (`vox_core::call_layout`, through the bridge), each
+/// bar's trailing end; the tiles where the core's layout puts them (`vox_core::call_layout`, through the bridge; the
+/// grid's pages with a pager under it, Page Up and Page Down), each
 /// with its video or picture, its name, a muted microphone, a numbered raised hand and a blue ring while speaking; one
 /// glass bar of controls at the foot (Microphone and Camera with their devices, Share Screen, Raise Hand, Reactions,
 /// More, Leave with End Call for Everyone for moderators); "You are muted" over it with Unmute; ⌥Space held to talk
@@ -59,6 +60,12 @@ struct CallWindowView: View {
                 return .handled
             }
             .onChange(of: focused) { _, isFocused in if !isFocused { model.talk(false) } }
+            // The grid's pages, as on Linux.
+            .onKeyPress(keys: [.pageUp, .pageDown]) { press in
+                guard model.paged else { return .ignored }
+                model.turnPage(press.key == .pageDown)
+                return .handled
+            }
             // Escape leaves full screen, as in FaceTime and a video player.
             .onExitCommand {
                 guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("call") == true }), window.styleMask.contains(.fullScreen) else { return }
@@ -165,13 +172,22 @@ struct CallWindowView: View {
                 tile(other)
                 if let own { tile(own).frame(width: corner, height: corner * 9 / 16).padding(12).shadow(radius: 8) }
             }
-        case .grid(let tiles, let across, _, _):
+        case .grid(let tiles, let across, let page, let pages, let cells):
+            // Laid out for the page's cells, so a later page's tiles keep the first page's size, from its upper left;
+            // the pager under the grid while there is more than one page.
+            let paged = pages > 1
+            let height = size.height - (paged ? Pager.height + 10 : 0)
             let columns = max(1, Int(across))
-            let rows = max(1, Int(ceil(Double(tiles.count) / Double(columns))))
-            let width = min((size.width - CGFloat(columns - 1) * 10) / CGFloat(columns),
-                            ((size.height - CGFloat(rows - 1) * 10) / CGFloat(rows)) * 16 / 9)
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(max(80, width)), spacing: 10), count: columns), spacing: 10) {
-                ForEach(tiles, id: \.self) { key in tile(key).frame(height: max(45, width * 9 / 16)) }
+            let rows = max(1, Int(ceil(Double(max(Int(cells), tiles.count)) / Double(columns))))
+            let width = max(80, min((size.width - CGFloat(columns - 1) * 10) / CGFloat(columns),
+                                    ((height - CGFloat(rows - 1) * 10) / CGFloat(rows)) * 16 / 9))
+            VStack(spacing: 10) {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(width), spacing: 10), count: columns), spacing: 10) {
+                    ForEach(tiles, id: \.self) { key in tile(key).frame(height: max(45, width * 9 / 16)) }
+                }
+                .frame(width: CGFloat(columns) * width + CGFloat(columns - 1) * 10,
+                       height: CGFloat(rows) * max(45, width * 9 / 16) + CGFloat(rows - 1) * 10, alignment: .topLeading)
+                if paged { Pager(page: page, pages: pages) { model.turnPage($0) } }
             }
         case .stage(let onStage, let strip, let below):
             let layout = below ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
@@ -391,6 +407,41 @@ private struct CallChatPane: View {
 
     var body: some View {
         ConversationPane(model: timeline, here: row.here)
+    }
+}
+
+/// The pager under a call's grid while it has more than one page, as Linux's: Previous Page, "1 of 2", Next Page, in a
+/// glass capsule; Page Up and Page Down turn them too.
+private struct Pager: View {
+    static let height: CGFloat = 36
+    let page: UInt32
+    let pages: UInt32
+    let turn: (Bool) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            arrow("chevron.left", help: tr("Previous Page (Page Up)", comment: "The buttons that move between pages of tiles in a call, with their keys. VoiceOver says the words before the parenthesis."), forward: false)
+                .disabled(page == 0)
+            Text(CallModel.pageWords(page: page, pages: pages))
+                .monospacedDigit()
+                .padding(.horizontal, 4)
+            arrow("chevron.right", help: tr("Next Page (Page Down)", comment: "The buttons that move between pages of tiles in a call, with their keys. VoiceOver says the words before the parenthesis."), forward: true)
+                .disabled(page + 1 >= pages)
+        }
+        .padding(.horizontal, 6)
+        .frame(height: Self.height)
+        .glassEffect(.regular, in: .capsule)
+    }
+
+    private func arrow(_ symbol: String, help: String, forward: Bool) -> some View {
+        Button {
+            turn(forward)
+        } label: {
+            Image(systemName: symbol).font(.body.weight(.semibold)).frame(width: 30, height: 30).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(help.components(separatedBy: " (").first ?? help)
     }
 }
 

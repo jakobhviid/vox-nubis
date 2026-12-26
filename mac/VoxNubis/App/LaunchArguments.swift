@@ -26,6 +26,9 @@ struct LaunchArguments: Equatable {
     var testCamera = false
     /// The video codecs a call offers in place of the chosen ones (`-codecs h264,vp8`), as Linux's `VOX_NUBIS_CODECS`.
     var codecs: String?
+    /// Tiles to a page of a call's grid, fewer than the core's sixteen (`-callPageSize 4`), for a check of the pages
+    /// with few people.
+    var callPageSize: Int?
     /// AI agents on, with Allow Using the Window, kept in the settings as their switches keep them (`-aiAgents YES`):
     /// a checking agent's test profile (AGENTS.md, "Checking the apps through MCP"); `-aiAgentsAct YES` turns on Allow
     /// Acting for You too.
@@ -57,6 +60,7 @@ struct LaunchArguments: Equatable {
         testTone = values["testTone"].flatMap(Double.init).flatMap { $0 > 0 && $0 < 20_000 ? $0 : nil }
         testCamera = yes("testCamera")
         codecs = values["codecs"].flatMap { $0.isEmpty ? nil : $0 }
+        callPageSize = values["callPageSize"].flatMap(Int.init).flatMap { $0 > 0 ? $0 : nil }
         aiAgents = yes("aiAgents")
         aiAgentsAct = yes("aiAgentsAct")
     }

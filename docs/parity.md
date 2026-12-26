@@ -450,7 +450,7 @@ and through the HPB (ROADMAP.md, M3, step 12, for what was not).
 | Screen sharing | Built (portal) | Built (ScreenCaptureKit) | |
 | Small window while sharing | Built (Compact View) | Built (the mini window) | |
 | A preview of one's own share | Not built | Not built | gap |
-| Grid, speaker view, pages, pin | Built | Partly (no pages) | not yet: pages (step 12) |
+| Grid, speaker view, pages, pin | Built | Partly (no Pin for Me) | not yet: pin (2.1) |
 | A share in its own window, zoom | Built | Partly (large on the stage) | not yet (step 12) |
 | Raised hands numbered, hand toast | Built | Built (a notice) | |
 | Reactions in a call | Built | Built | |

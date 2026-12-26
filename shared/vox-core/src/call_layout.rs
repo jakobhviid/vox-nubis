@@ -161,8 +161,9 @@ pub enum Arrangement {
     /// One other, filling the stage, and one's own tile in a corner (unless hidden).
     Solo { other: String, own: Option<String> },
     /// A page of the grid: its tiles in order, `across` to a line; `page` of `pages`, from 0. `across` is the first
-    /// page's, so a last page that is not full keeps its tiles' size.
-    Grid { tiles: Vec<String>, across: u32, page: usize, pages: usize },
+    /// page's, so a last page that is not full keeps its tiles' size; `cells` is what the page is laid out for
+    /// ([`Arrangement::grid_cells`]).
+    Grid { tiles: Vec<String>, across: u32, page: usize, pages: usize, cells: usize },
     /// One tile on the stage, the rest in the strip at its side or below it.
     Stage { stage: String, strip: Vec<String>, side: StripSide },
 }
@@ -182,8 +183,7 @@ impl Arrangement {
     /// last one's tiles are as large as the first one's and the rest of it stays empty. 0 outside the grid.
     pub fn grid_cells(&self) -> usize {
         match self {
-            Self::Grid { pages, .. } if *pages > 1 => PAGE_SIZE,
-            Self::Grid { tiles, .. } => tiles.len(),
+            Self::Grid { cells, .. } => *cells,
             _ => 0,
         }
     }
@@ -241,6 +241,8 @@ pub struct LayoutState {
     /// Shares shown in a window of their own.
     popped_out: Vec<String>,
     page: usize,
+    /// Tiles to a page of the grid where it is not [`PAGE_SIZE`] (0): a Dev build's, for a check with fewer people.
+    pub page_size: usize,
     /// The others' tiles in the order last shown, so a tile moves only when the first page must take someone in.
     order: Vec<String>,
 }
@@ -333,6 +335,11 @@ impl LayoutState {
         }
     }
 
+    /// Tiles to a page of the grid: [`PAGE_SIZE`], unless [`LayoutState::page_size`] says fewer.
+    pub fn page_size(&self) -> usize {
+        if self.page_size == 0 { PAGE_SIZE } else { self.page_size.min(PAGE_SIZE) }
+    }
+
     /// The grid's next (`forward`) or previous page; whether there is one. The page is checked against the grid's
     /// pages at the next arrangement.
     pub fn turn_page(&mut self, forward: bool, pages: usize) -> bool {
@@ -383,7 +390,8 @@ impl LayoutState {
         let people: Vec<&Tile> = visible.iter().copied().filter(|tile| tile.kind == TileKind::Person).collect();
 
         // The first page takes in whoever is more relevant than someone on it.
-        let slots = PAGE_SIZE.saturating_sub(own.iter().count() + pinned.iter().count());
+        let page_size = self.page_size();
+        let slots = page_size.saturating_sub(own.iter().count() + pinned.iter().count());
         self.promote(&people, pinned.as_deref(), slots, now_ms);
         let ordered: Vec<String> = self.order.iter().filter(|key| people.iter().any(|tile| tile.key == **key) && pinned.as_deref() != Some(key.as_str())).cloned().collect();
 
@@ -412,10 +420,10 @@ impl LayoutState {
             return Arrangement::Solo { other: people[0].key.clone(), own };
         }
         let all: Vec<String> = pinned.into_iter().chain(own).chain(ordered).collect();
-        let pages = all.len().div_ceil(PAGE_SIZE).max(1);
+        let pages = all.len().div_ceil(page_size).max(1);
         self.page = self.page.min(pages - 1);
-        let tiles: Vec<String> = all.into_iter().skip(self.page * PAGE_SIZE).take(PAGE_SIZE).collect();
-        let cells = if pages > 1 { PAGE_SIZE } else { tiles.len() };
+        let tiles: Vec<String> = all.into_iter().skip(self.page * page_size).take(page_size).collect();
+        let cells = if pages > 1 { page_size } else { tiles.len() };
         let across = match cells {
             _ if narrow => 1,
             0 | 1 => 1,
@@ -423,7 +431,7 @@ impl LayoutState {
             5..=9 => 3,
             _ => 4,
         };
-        Arrangement::Grid { tiles, across, page: self.page, pages }
+        Arrangement::Grid { tiles, across, page: self.page, pages, cells }
     }
 
     /// The one tile of a stage of one (the Mac's mini window, Linux's Compact View): a shared screen, else the pinned
@@ -530,7 +538,7 @@ mod tests {
 
     fn grid(arrangement: &Arrangement) -> (Vec<String>, u32, usize, usize) {
         match arrangement {
-            Arrangement::Grid { tiles, across, page, pages } => (tiles.clone(), *across, *page, *pages),
+            Arrangement::Grid { tiles, across, page, pages, .. } => (tiles.clone(), *across, *page, *pages),
             other => panic!("not a grid: {other:?}"),
         }
     }
@@ -730,6 +738,19 @@ mod tests {
         let one_page = arrange(&mut state, &people(10));
         assert_eq!((grid(&one_page).1, grid(&one_page).2, one_page.grid_cells()), (4, 0, 11));
         assert!(!state.turn_page(false, 1));
+    }
+
+    #[test]
+    fn a_smaller_page_size_pages_fewer_people() {
+        let mut state = LayoutState { page_size: 4, ..LayoutState::default() };
+        let tiles = people(5);
+        let first = arrange(&mut state, &tiles);
+        assert_eq!((grid(&first).0.len(), grid(&first).1, grid(&first).3, first.grid_cells()), (4, 2, 2, 4));
+        assert!(state.turn_page(true, 2));
+        let second = arrange(&mut state, &tiles);
+        assert_eq!((grid(&second).0.len(), grid(&second).2, second.grid_cells()), (2, 1, 4), "the last page keeps the first's size");
+        // Never more than a full page's sixteen.
+        assert_eq!(LayoutState { page_size: 40, ..LayoutState::default() }.page_size(), PAGE_SIZE);
     }
 
     #[test]

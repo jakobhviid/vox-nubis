@@ -141,6 +141,9 @@ pub struct JoinRequest {
     /// The video codecs to offer in place of the chosen ones, as `VOX_NUBIS_CODECS` on Linux (`h264,vp8`): a Dev
     /// build's `-codecs`, for checks; empty for the chosen ones.
     pub codecs: String,
+    /// Tiles to a page of the grid, fewer than the core's sixteen: a Dev build's `-callPageSize`, for a check of the
+    /// pages with few people; 0 for the core's.
+    pub page_size: u32,
 }
 
 /// Someone else in the call.
@@ -167,8 +170,9 @@ pub enum CallArrangement {
     Waiting { own: Option<String> },
     /// One other filling the stage, one's own small in a corner.
     Solo { other: String, own: Option<String> },
-    /// A page of the grid, `across` tiles to a line.
-    Grid { tiles: Vec<String>, across: u32, page: u32, pages: u32 },
+    /// A page of the grid, `across` tiles to a line: `page` of `pages`, from 0, laid out for `cells` tiles (a later
+    /// page's keep the first page's size, from its upper left).
+    Grid { tiles: Vec<String>, across: u32, page: u32, pages: u32, cells: u32 },
     /// One tile on the stage, the others in a strip at its side, or below it.
     Stage { stage: String, strip: Vec<String>, below: bool },
 }
@@ -178,7 +182,7 @@ impl From<Arrangement> for CallArrangement {
         match arrangement {
             Arrangement::Waiting { own } => CallArrangement::Waiting { own },
             Arrangement::Solo { other, own } => CallArrangement::Solo { other, own },
-            Arrangement::Grid { tiles, across, page, pages } => CallArrangement::Grid { tiles, across, page: page as u32, pages: pages as u32 },
+            Arrangement::Grid { tiles, across, page, pages, cells } => CallArrangement::Grid { tiles, across, page: page as u32, pages: pages as u32, cells: cells as u32 },
             Arrangement::Stage { stage, strip, side } => CallArrangement::Stage { stage, strip, below: side == StripSide::Below },
         }
     }
@@ -459,6 +463,8 @@ struct RunState {
     /// The participants' shared screens shown, in the order they came: their tile keys and names.
     screens: Vec<(String, String)>,
     layout: LayoutState,
+    /// The grid's pages at the last arrangement, for turning them.
+    pages: usize,
     /// When each tile was last given a picture, how many it got and the last one's size.
     last_picture: HashMap<String, Instant>,
     pictures: HashMap<String, u64>,
@@ -1036,7 +1042,20 @@ impl CallSession {
         let now = self.running.now_ms();
         let mut state = locked(&self.running.state);
         let tiles = Running::tiles(&state, own_camera_on);
-        state.layout.arrange(&tiles, now, width, height, narrow).into()
+        let arrangement = state.layout.arrange(&tiles, now, width, height, narrow);
+        state.pages = match &arrangement {
+            Arrangement::Grid { pages, .. } => *pages,
+            _ => 1,
+        };
+        arrangement.into()
+    }
+
+    /// The grid's next (`forward`) or previous page (its pager's buttons, Page Down and Page Up): whether there is
+    /// one; the window arranges again.
+    pub fn turn_page(&self, forward: bool) -> bool {
+        let mut state = locked(&self.running.state);
+        let pages = state.pages;
+        state.layout.turn_page(forward, pages)
     }
 
     /// The one tile of the mini window's stage (`vox_core::call_layout::LayoutState::mini_stage`): a shared screen,
@@ -1255,6 +1274,8 @@ impl Account {
                 return Err(error);
             }
         };
+        let mut layout = LayoutState::new(remembered, strip);
+        layout.page_size = request.page_size as usize;
         let running = Arc::new(Running {
             generation,
             token: token.clone(),
@@ -1266,7 +1287,7 @@ impl Account {
             account_key: account_key.clone(),
             stopped: AtomicBool::new(false),
             started: Instant::now(),
-            state: Mutex::new(RunState { layout: LayoutState::new(remembered, strip), ..RunState::default() }),
+            state: Mutex::new(RunState { layout, ..RunState::default() }),
             microphone_level: AtomicI32::new(-9600),
             speakers_level: AtomicI32::new(-9600),
             camera_pictures: AtomicU64::new(0),

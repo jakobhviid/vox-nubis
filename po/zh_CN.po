@@ -39,8 +39,8 @@ msgstr ""
 #: linux/vox-nubis/src/call_window.rs:1591
 #: linux/vox-nubis/src/prejoin.rs:135
 #: shared/vox-core/src/settings_rows.rs:555
-#: mac/VoxNubis/Views/CallWindow.swift:530
-#: mac/VoxNubis/Views/CallWindow.swift:685
+#: mac/VoxNubis/Views/CallWindow.swift:581
+#: mac/VoxNubis/Views/CallWindow.swift:736
 msgid "Camera"
 msgstr ""
 
@@ -64,8 +64,8 @@ msgstr ""
 #: linux/vox-nubis/src/call_window.rs:2405
 #: linux/vox-nubis/src/prejoin.rs:101
 #: shared/vox-core/src/palette/commands.rs:228
-#: mac/VoxNubis/Views/CallWindow.swift:249
-#: mac/VoxNubis/Views/CallWindow.swift:353
+#: mac/VoxNubis/Views/CallWindow.swift:265
+#: mac/VoxNubis/Views/CallWindow.swift:369
 #: mac/VoxNubis/Views/MiniWindow.swift:443
 msgid "Unmute"
 msgstr ""
@@ -78,7 +78,7 @@ msgstr ""
 #: linux/vox-nubis/src/prejoin.rs:71
 #: linux/vox-nubis/src/prejoin.rs:101
 #: shared/vox-core/src/palette/commands.rs:227
-#: mac/VoxNubis/Views/CallWindow.swift:249
+#: mac/VoxNubis/Views/CallWindow.swift:265
 #: mac/VoxNubis/Views/MiniWindow.swift:443
 msgid "Mute"
 msgstr ""
@@ -628,8 +628,8 @@ msgstr ""
 #: mac/VoxNubis/Views/AccountFoot.swift:183
 #: mac/VoxNubis/Views/BreakoutRooms.swift:56
 #: mac/VoxNubis/Views/BreakoutRooms.swift:62
-#: mac/VoxNubis/Views/CallWindow.swift:72
-#: mac/VoxNubis/Views/CallWindow.swift:720
+#: mac/VoxNubis/Views/CallWindow.swift:79
+#: mac/VoxNubis/Views/CallWindow.swift:771
 #: mac/VoxNubis/Views/CertificateSheet.swift:60
 #: mac/VoxNubis/Views/Composer.swift:189
 #: mac/VoxNubis/Views/ComposerTextView.swift:299
@@ -680,7 +680,7 @@ msgstr "重命名"
 #: mac/VoxNubis/Views/BreakoutRooms.swift:148
 #: mac/VoxNubis/Views/BreakoutRooms.swift:152
 #: mac/VoxNubis/Views/CallBar.swift:36
-#: mac/VoxNubis/Views/CallWindow.swift:722
+#: mac/VoxNubis/Views/CallWindow.swift:773
 #: mac/VoxNubis/Views/NewConversation.swift:450
 #: mac/VoxNubis/Views/NewConversation.swift:454
 msgid "Join"
@@ -800,20 +800,24 @@ msgid "{name} (you)"
 msgstr ""
 
 #. the buttons that move between pages of tiles in a call, with their keys.
+#. The buttons that move between pages of tiles in a call, with their keys. VoiceOver says the words before the parenthesis.
 #: linux/vox-nubis/src/call_window.rs:528
+#: mac/VoxNubis/Views/CallWindow.swift:423
 msgid "Previous Page (Page Up)"
 msgstr ""
 
+#. The buttons that move between pages of tiles in a call, with their keys. VoiceOver says the words before the parenthesis.
 #: linux/vox-nubis/src/call_window.rs:529
+#: mac/VoxNubis/Views/CallWindow.swift:428
 msgid "Next Page (Page Down)"
 msgstr ""
 
 #. the subtitle of a call's window while it joins.
 #. The green toolbar button while joining a call.
 #: linux/vox-nubis/src/call_window.rs:557
-#: mac/VoxNubis/App/CallModel.swift:479
+#: mac/VoxNubis/App/CallModel.swift:480
 #: mac/VoxNubis/Views/CallBar.swift:126
-#: mac/VoxNubis/Views/CallWindow.swift:160
+#: mac/VoxNubis/Views/CallWindow.swift:167
 msgid "Joining"
 msgstr ""
 
@@ -874,13 +878,13 @@ msgstr ""
 
 #. The call window's subtitle before one has joined the call.
 #: linux/vox-nubis/src/call_window.rs:662
-#: mac/VoxNubis/App/CallModel.swift:478
+#: mac/VoxNubis/App/CallModel.swift:479
 msgid "Not Joined Yet"
 msgstr ""
 
 #. The call window's subtitle when the call could not be joined.
 #: linux/vox-nubis/src/call_window.rs:793
-#: mac/VoxNubis/App/CallModel.swift:480
+#: mac/VoxNubis/App/CallModel.swift:481
 msgid "Could not join"
 msgstr ""
 
@@ -928,10 +932,10 @@ msgstr ""
 #: linux/vox-nubis/src/message.rs:1143
 #: shared/vox-core/src/labels.rs:63
 #: shared/vox-core/src/reactions.rs:59
-#: mac/VoxNubis/App/CallModel.swift:617
-#: mac/VoxNubis/App/CallModel.swift:684
-#: mac/VoxNubis/Views/CallWindow.swift:623
-#: mac/VoxNubis/Views/CallWindow.swift:627
+#: mac/VoxNubis/App/CallModel.swift:618
+#: mac/VoxNubis/App/CallModel.swift:703
+#: mac/VoxNubis/Views/CallWindow.swift:674
+#: mac/VoxNubis/Views/CallWindow.swift:678
 #: mac/VoxNubis/Views/ThreadPane.swift:490
 msgid "You"
 msgstr ""
@@ -939,15 +943,15 @@ msgstr ""
 #. the button that sends an emoji as a reaction in a call.
 #. The button that sends an emoji as a reaction in a call.
 #: linux/vox-nubis/src/call_window.rs:1008
-#: mac/VoxNubis/Views/CallWindow.swift:404
+#: mac/VoxNubis/Views/CallWindow.swift:455
 msgid "React"
 msgstr ""
 
 #. the tooltip of the button beside Mute that chooses the microphone and the speakers.
 #. The tooltip of the call window's menu of microphones and speakers.
 #: linux/vox-nubis/src/call_window.rs:1045
-#: mac/VoxNubis/Views/CallWindow.swift:512
-#: mac/VoxNubis/Views/CallWindow.swift:514
+#: mac/VoxNubis/Views/CallWindow.swift:563
+#: mac/VoxNubis/Views/CallWindow.swift:565
 msgid "Microphone and Speakers"
 msgstr ""
 
@@ -955,7 +959,7 @@ msgstr ""
 #. The menu beside a call's red button: ends the call for every participant, after asking.
 #: linux/vox-nubis/src/call_window.rs:1051
 #: shared/vox-core/src/palette/commands.rs:242
-#: mac/VoxNubis/Views/CallWindow.swift:300
+#: mac/VoxNubis/Views/CallWindow.swift:316
 msgid "End Call for Everyone…"
 msgstr ""
 
@@ -973,7 +977,7 @@ msgstr ""
 
 #. The call window's stage while nobody else is in the call.
 #: linux/vox-nubis/src/call_window.rs:1100
-#: mac/VoxNubis/Views/CallWindow.swift:160
+#: mac/VoxNubis/Views/CallWindow.swift:167
 msgid "Waiting for others to join"
 msgstr ""
 
@@ -1033,12 +1037,12 @@ msgstr ""
 #: linux/vox-nubis/src/call_window.rs:1579
 #: linux/vox-nubis/src/preferences.rs:828
 #: linux/vox-nubis/src/prejoin.rs:251
-#: mac/VoxNubis/Views/CallWindow.swift:495
-#: mac/VoxNubis/Views/CallWindow.swift:501
-#: mac/VoxNubis/Views/CallWindow.swift:531
-#: mac/VoxNubis/Views/CallWindow.swift:687
-#: mac/VoxNubis/Views/CallWindow.swift:692
-#: mac/VoxNubis/Views/CallWindow.swift:708
+#: mac/VoxNubis/Views/CallWindow.swift:546
+#: mac/VoxNubis/Views/CallWindow.swift:552
+#: mac/VoxNubis/Views/CallWindow.swift:582
+#: mac/VoxNubis/Views/CallWindow.swift:738
+#: mac/VoxNubis/Views/CallWindow.swift:743
+#: mac/VoxNubis/Views/CallWindow.swift:759
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:114
 msgid "System Default"
 msgstr ""
@@ -1047,8 +1051,8 @@ msgstr ""
 #: linux/vox-nubis/src/call_window.rs:1588
 #: linux/vox-nubis/src/prejoin.rs:133
 #: shared/vox-core/src/settings_rows.rs:531
-#: mac/VoxNubis/Views/CallWindow.swift:494
-#: mac/VoxNubis/Views/CallWindow.swift:691
+#: mac/VoxNubis/Views/CallWindow.swift:545
+#: mac/VoxNubis/Views/CallWindow.swift:742
 msgid "Microphone"
 msgstr ""
 
@@ -1056,8 +1060,8 @@ msgstr ""
 #: linux/vox-nubis/src/call_window.rs:1589
 #: linux/vox-nubis/src/prejoin.rs:134
 #: shared/vox-core/src/settings_rows.rs:543
-#: mac/VoxNubis/Views/CallWindow.swift:500
-#: mac/VoxNubis/Views/CallWindow.swift:707
+#: mac/VoxNubis/Views/CallWindow.swift:551
+#: mac/VoxNubis/Views/CallWindow.swift:758
 msgid "Speakers"
 msgstr ""
 
@@ -1111,8 +1115,8 @@ msgstr ""
 #. a toast in a call when one speaks while muted.
 #. The notice in the call window when one speaks while muted.
 #: linux/vox-nubis/src/call_window.rs:2405
-#: mac/VoxNubis/App/CallModel.swift:425
-#: mac/VoxNubis/Views/CallWindow.swift:352
+#: mac/VoxNubis/App/CallModel.swift:426
+#: mac/VoxNubis/Views/CallWindow.swift:368
 msgid "You are muted"
 msgstr ""
 
@@ -1125,14 +1129,14 @@ msgstr ""
 
 #. The call window's subtitle while the call connects again.
 #: linux/vox-nubis/src/call_window.rs:2578
-#: mac/VoxNubis/App/CallModel.swift:483
+#: mac/VoxNubis/App/CallModel.swift:484
 msgid "Reconnecting"
 msgstr ""
 
 #. a participant whose name is not known yet, in a call.
 #. someone whose name is not known, in the line under the messages (Someone is typing…).
 #: linux/vox-nubis/src/call_window.rs:2649
-#: shared/vox-bridge/src/calls.rs:748
+#: shared/vox-bridge/src/calls.rs:754
 #: shared/vox-core/src/typing.rs:109
 msgid "Someone"
 msgstr ""
@@ -1144,15 +1148,17 @@ msgstr ""
 #. the subtitle of a call's window after the call ended.
 #. The call window's subtitle once the call ended.
 #: linux/vox-nubis/src/call_window.rs:2708
-#: mac/VoxNubis/App/CallModel.swift:481
+#: mac/VoxNubis/App/CallModel.swift:482
 msgid "Ended"
 msgstr ""
 
 #. the picture viewer's subtitle: which picture of how many (3 of 12).
+#. The pager under a call's grid of tiles: which page shows, of how many.
 #. The find bar in a conversation: which match shows, of how many. {count} may end in + when there are more.
 #: linux/vox-nubis/src/call_window.rs:2879
 #: linux/vox-nubis/src/conversation.rs:3833
 #: linux/vox-nubis/src/viewer.rs:247
+#: mac/VoxNubis/App/CallModel.swift:676
 #: mac/VoxNubis/App/Find.swift:51
 msgid "{position} of {count}"
 msgstr ""
@@ -1197,7 +1203,7 @@ msgstr ""
 #. the name of a guest who gave none.
 #: linux/vox-nubis/src/call_window.rs:3261
 #: linux/vox-nubis/src/conversation.rs:3581
-#: shared/vox-bridge/src/calls.rs:502
+#: shared/vox-bridge/src/calls.rs:508
 #: shared/vox-core/src/details.rs:183
 #: shared/vox-core/src/forward.rs:91
 #: shared/vox-core/src/labels.rs:75
@@ -1208,7 +1214,7 @@ msgstr ""
 
 #. The call window's subtitle while nobody else is in the call.
 #: linux/vox-nubis/src/call_window.rs:3381
-#: mac/VoxNubis/App/CallModel.swift:484
+#: mac/VoxNubis/App/CallModel.swift:485
 msgid "Waiting for Others"
 msgstr ""
 
@@ -1216,7 +1222,7 @@ msgstr ""
 #. The call window's subtitle while the call connects.
 #: linux/vox-nubis/src/call_window.rs:3381
 #: linux/vox-nubis/src/window.rs:624
-#: mac/VoxNubis/App/CallModel.swift:485
+#: mac/VoxNubis/App/CallModel.swift:486
 msgid "Connecting"
 msgstr ""
 
@@ -3114,7 +3120,7 @@ msgstr ""
 #. The tooltip of the call window's menu button.
 #. The small toolbar beside a message under the pointer; More opens the message's menu.
 #: linux/vox-nubis/src/message.rs:2361
-#: mac/VoxNubis/Views/CallWindow.swift:288
+#: mac/VoxNubis/Views/CallWindow.swift:304
 #: mac/VoxNubis/Views/TimelineRows.swift:1026
 msgid "More"
 msgstr ""
@@ -3898,7 +3904,7 @@ msgstr ""
 #. a group in Preferences, Calls: how a call's tiles are laid out.
 #. The call window's choice between Grid and Speaker View.
 #: linux/vox-nubis/src/preferences.rs:857
-#: mac/VoxNubis/Views/CallWindow.swift:116
+#: mac/VoxNubis/Views/CallWindow.swift:123
 msgid "Layout"
 msgstr ""
 
@@ -4026,7 +4032,7 @@ msgstr ""
 #: linux/vox-nubis/src/prejoin.rs:221
 #: shared/vox-core/src/palette/commands.rs:230
 #: mac/VoxNubis/Views/CallBar.swift:93
-#: mac/VoxNubis/Views/CallWindow.swift:262
+#: mac/VoxNubis/Views/CallWindow.swift:278
 #: mac/VoxNubis/Views/MiniWindow.swift:445
 msgid "Turn Camera Off"
 msgstr ""
@@ -4035,7 +4041,7 @@ msgstr ""
 #: linux/vox-nubis/src/prejoin.rs:221
 #: shared/vox-core/src/palette/commands.rs:229
 #: mac/VoxNubis/Views/CallBar.swift:93
-#: mac/VoxNubis/Views/CallWindow.swift:262
+#: mac/VoxNubis/Views/CallWindow.swift:278
 #: mac/VoxNubis/Views/MiniWindow.swift:445
 msgid "Turn Camera On"
 msgstr ""
@@ -4610,7 +4616,7 @@ msgstr ""
 
 #: linux/vox-nubis/src/window.rs:788
 #: linux/vox-nubis/src/window.rs:1191
-#: shared/vox-bridge/src/calls.rs:413
+#: shared/vox-bridge/src/calls.rs:417
 msgid "The call has ended"
 msgstr ""
 
@@ -4619,7 +4625,7 @@ msgid "The call's conversation is not in the list"
 msgstr ""
 
 #: linux/vox-nubis/src/window.rs:1071
-#: shared/vox-bridge/src/calls.rs:1378
+#: shared/vox-bridge/src/calls.rs:1399
 msgid "The call could not be ended for everyone. You left it; it goes on for the others."
 msgstr ""
 
@@ -4758,7 +4764,7 @@ msgstr ""
 #. What VoiceOver calls a call's red button that leaves the call.
 #. The button that leaves the conversation, in its question.
 #: linux/vox-nubis/src/window.rs:1865
-#: mac/VoxNubis/Views/CallWindow.swift:297
+#: mac/VoxNubis/Views/CallWindow.swift:313
 #: mac/VoxNubis/Views/MainWindow.swift:504
 #: mac/VoxNubis/Views/MiniWindow.swift:473
 msgid "Leave"
@@ -6585,7 +6591,7 @@ msgstr ""
 
 #. A call's layout: the one who speaks, large.
 #: shared/vox-core/src/palette/commands.rs:235
-#: mac/VoxNubis/Views/CallWindow.swift:118
+#: mac/VoxNubis/Views/CallWindow.swift:125
 msgid "Speaker View"
 msgstr ""
 
@@ -7199,8 +7205,8 @@ msgstr ""
 #. a button in the Mac's Settings, Audio and Video: opens the system's menu of the camera's effects (Portrait, Studio Light, Reactions).
 #. The call window's menu item that opens macOS's Video Effects, as macOS names them.
 #: shared/vox-core/src/settings_rows.rs:569
-#: mac/VoxNubis/Views/CallWindow.swift:278
-#: mac/VoxNubis/Views/CallWindow.swift:537
+#: mac/VoxNubis/Views/CallWindow.swift:294
+#: mac/VoxNubis/Views/CallWindow.swift:588
 msgid "Video Effects…"
 msgstr ""
 
@@ -7570,30 +7576,30 @@ msgid "Time of Day"
 msgstr ""
 
 #. What VoiceOver says when one's own microphone is turned on in a call.
-#: mac/VoxNubis/App/CallModel.swift:319
+#: mac/VoxNubis/App/CallModel.swift:320
 msgid "Unmuted"
 msgstr ""
 
 #. The call window's subtitle: how long the call has run (12:34) and how many are in it, oneself included.
-#: mac/VoxNubis/App/CallModel.swift:490
+#: mac/VoxNubis/App/CallModel.swift:491
 msgid "{length} · {count} person"
 msgid_plural "{length} · {count} people"
 msgstr[0] ""
 
 #. In the call window, when the camera is not allowed: where macOS allows it, as its System Settings names the places.
-#: mac/VoxNubis/App/CallModel.swift:509
+#: mac/VoxNubis/App/CallModel.swift:510
 msgid "The camera is not allowed: System Settings, Privacy & Security, Camera"
 msgstr ""
 
 #. In the call window, when the camera was asked for and the Mac has none.
 #. Settings, Audio and Video, where the camera's preview would be.
-#: mac/VoxNubis/App/CallModel.swift:536
+#: mac/VoxNubis/App/CallModel.swift:537
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:66
 msgid "No camera connected"
 msgstr ""
 
 #. In the call window, when the camera stopped by itself.
-#: mac/VoxNubis/App/CallModel.swift:537
+#: mac/VoxNubis/App/CallModel.swift:538
 msgid "The camera stopped: it may have been unplugged or taken by another app"
 msgstr ""
 
@@ -7934,7 +7940,7 @@ msgstr ""
 
 #. The call window's title in the Window menu.
 #: mac/VoxNubis/App/VoxNubisApp.swift:50
-#: mac/VoxNubis/Views/CallWindow.swift:88
+#: mac/VoxNubis/Views/CallWindow.swift:95
 #: mac/VoxNubis/Views/MiniWindow.swift:86
 #: mac/VoxNubis/Views/MiniWindow.swift:89
 #: mac/VoxNubis/Views/MiniWindow.swift:354
@@ -8009,13 +8015,13 @@ msgstr ""
 
 #. The tooltip of the toolbar's camera button during a call, with its key.
 #: mac/VoxNubis/Views/CallBar.swift:96
-#: mac/VoxNubis/Views/CallWindow.swift:261
+#: mac/VoxNubis/Views/CallWindow.swift:277
 msgid "Turn Camera Off (⇧⌘O)"
 msgstr ""
 
 #. The tooltip of the toolbar's camera button during a call, with its key.
 #: mac/VoxNubis/Views/CallBar.swift:96
-#: mac/VoxNubis/Views/CallWindow.swift:261
+#: mac/VoxNubis/Views/CallWindow.swift:277
 msgid "Turn Camera On (⇧⌘O)"
 msgstr ""
 
@@ -8045,157 +8051,157 @@ msgid "Back to the conversation list"
 msgstr ""
 
 #. The question before a moderator ends the call for everyone.
-#: mac/VoxNubis/Views/CallWindow.swift:70
+#: mac/VoxNubis/Views/CallWindow.swift:77
 msgid "End the call for everyone?"
 msgstr ""
 
 #. A moderator's way to end a call, for every participant.
-#: mac/VoxNubis/Views/CallWindow.swift:71
-#: mac/VoxNubis/Views/CallWindow.swift:307
-#: mac/VoxNubis/Views/CallWindow.swift:308
+#: mac/VoxNubis/Views/CallWindow.swift:78
+#: mac/VoxNubis/Views/CallWindow.swift:323
+#: mac/VoxNubis/Views/CallWindow.swift:324
 msgid "End Call for Everyone"
 msgstr ""
 
 #. Below the question before a moderator ends the call for everyone. {name} is the conversation's name.
-#: mac/VoxNubis/Views/CallWindow.swift:74
+#: mac/VoxNubis/Views/CallWindow.swift:81
 msgid "Everyone in “{name}” leaves the call."
 msgstr ""
 
 #. A call's layout: everyone in tiles of one size.
-#: mac/VoxNubis/Views/CallWindow.swift:117
+#: mac/VoxNubis/Views/CallWindow.swift:124
 msgid "Grid"
 msgstr ""
 
 #. The tooltip of the call window's layout choice, with its keys.
-#: mac/VoxNubis/Views/CallWindow.swift:123
+#: mac/VoxNubis/Views/CallWindow.swift:130
 msgid "Grid (⌥⌘1) or Speaker View (⌥⌘2)"
 msgstr ""
 
 #. The call window once the call ended.
-#: mac/VoxNubis/Views/CallWindow.swift:132
+#: mac/VoxNubis/Views/CallWindow.swift:139
 msgid "The Call Ended"
 msgstr ""
 
 #. The call window when the call could not be joined.
-#: mac/VoxNubis/Views/CallWindow.swift:132
+#: mac/VoxNubis/Views/CallWindow.swift:139
 msgid "Could Not Join"
 msgstr ""
 
 #. The call window's title bar button that shows or hides the call's conversation beside the call.
-#: mac/VoxNubis/Views/CallWindow.swift:215
+#: mac/VoxNubis/Views/CallWindow.swift:231
 msgctxt "call"
 msgid "Chat"
 msgstr ""
 
 #. The tooltip of the call window's Chat button while the chat shows beside the call, with its key.
-#: mac/VoxNubis/Views/CallWindow.swift:232
+#: mac/VoxNubis/Views/CallWindow.swift:248
 msgid "Hide Chat (⇧⌘C)"
 msgstr ""
 
 #. The tooltip of the call window's Chat button while the chat is hidden, with its key.
-#: mac/VoxNubis/Views/CallWindow.swift:233
+#: mac/VoxNubis/Views/CallWindow.swift:249
 msgid "Show Chat (⇧⌘C)"
 msgstr ""
 
 #. The tooltip of the call window's microphone button, with its key.
-#: mac/VoxNubis/Views/CallWindow.swift:248
+#: mac/VoxNubis/Views/CallWindow.swift:264
 msgid "Unmute (⇧⌘M)"
 msgstr ""
 
 #. The tooltip of the call window's microphone button, with its key.
-#: mac/VoxNubis/Views/CallWindow.swift:248
+#: mac/VoxNubis/Views/CallWindow.swift:264
 msgid "Mute (⇧⌘M)"
 msgstr ""
 
 #. The tooltip of the call window's screen button, with its key. VoiceOver says the words before the parenthesis.
-#: mac/VoxNubis/Views/CallWindow.swift:267
+#: mac/VoxNubis/Views/CallWindow.swift:283
 msgid "Share Screen (⇧⌘E)"
 msgstr ""
 
 #. The tooltip of the call window's screen button, with its key. VoiceOver says the words before the parenthesis.
-#: mac/VoxNubis/Views/CallWindow.swift:267
+#: mac/VoxNubis/Views/CallWindow.swift:283
 msgid "Stop Sharing (⇧⌘E)"
 msgstr ""
 
 #. The tooltip of the call window's hand button, with its key. VoiceOver says the words before the parenthesis.
-#: mac/VoxNubis/Views/CallWindow.swift:272
+#: mac/VoxNubis/Views/CallWindow.swift:288
 msgid "Lower Hand (⇧⌘Y)"
 msgstr ""
 
 #. The tooltip of the call window's hand button, with its key. VoiceOver says the words before the parenthesis.
-#: mac/VoxNubis/Views/CallWindow.swift:272
+#: mac/VoxNubis/Views/CallWindow.swift:288
 msgid "Raise Hand (⇧⌘Y)"
 msgstr ""
 
 #. The call window's menu item that shows the small call window.
-#: mac/VoxNubis/Views/CallWindow.swift:279
+#: mac/VoxNubis/Views/CallWindow.swift:295
 msgid "Show Mini Window"
 msgstr ""
 
 #. The tooltip of a call's red button that leaves the call, with its key.
-#: mac/VoxNubis/Views/CallWindow.swift:296
+#: mac/VoxNubis/Views/CallWindow.swift:312
 #: mac/VoxNubis/Views/MiniWindow.swift:472
 msgid "Leave (⇧⌘H)"
 msgstr ""
 
 #. The tooltip of the call window's menu of cameras.
-#: mac/VoxNubis/Views/CallWindow.swift:544
-#: mac/VoxNubis/Views/CallWindow.swift:546
+#: mac/VoxNubis/Views/CallWindow.swift:595
+#: mac/VoxNubis/Views/CallWindow.swift:597
 msgid "Cameras and Video Effects"
 msgstr ""
 
 #. What VoiceOver adds after a call tile's name while that person's microphone is off.
-#: mac/VoxNubis/Views/CallWindow.swift:609
+#: mac/VoxNubis/Views/CallWindow.swift:660
 msgid "muted"
 msgstr ""
 
 #. What VoiceOver adds after a call tile's name while that person speaks.
-#: mac/VoxNubis/Views/CallWindow.swift:610
+#: mac/VoxNubis/Views/CallWindow.swift:661
 msgid "speaking"
 msgstr ""
 
 #. What VoiceOver adds after a call tile's name while that person's camera is on.
-#: mac/VoxNubis/Views/CallWindow.swift:611
+#: mac/VoxNubis/Views/CallWindow.swift:662
 msgid "camera on"
 msgstr ""
 
 #. The title of the sheet before joining a call, with the camera and microphone.
-#: mac/VoxNubis/Views/CallWindow.swift:667
+#: mac/VoxNubis/Views/CallWindow.swift:718
 msgid "Join the Call"
 msgstr ""
 
 #. The join sheet's preview while the camera is off.
-#: mac/VoxNubis/Views/CallWindow.swift:677
+#: mac/VoxNubis/Views/CallWindow.swift:728
 msgid "Camera Off"
 msgstr ""
 
 #. What VoiceOver calls the camera's picture in Settings, Audio and Video.
-#: mac/VoxNubis/Views/CallWindow.swift:683
+#: mac/VoxNubis/Views/CallWindow.swift:734
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:70
 msgid "Camera Preview"
 msgstr ""
 
 #. The join sheet's choice of camera.
-#: mac/VoxNubis/Views/CallWindow.swift:686
+#: mac/VoxNubis/Views/CallWindow.swift:737
 msgid "Camera Device"
 msgstr ""
 
 #. Settings, Audio and Video: the microphone's level meter, and its name for VoiceOver.
-#: mac/VoxNubis/Views/CallWindow.swift:696
-#: mac/VoxNubis/Views/CallWindow.swift:704
+#: mac/VoxNubis/Views/CallWindow.swift:747
+#: mac/VoxNubis/Views/CallWindow.swift:755
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:25
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:31
 msgid "Input Level"
 msgstr ""
 
 #. Settings, Audio and Video, when the microphone is not allowed: where macOS allows it, as its System Settings names the places.
-#: mac/VoxNubis/Views/CallWindow.swift:698
+#: mac/VoxNubis/Views/CallWindow.swift:749
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:130
 msgid "Not allowed: System Settings, Privacy & Security, Microphone"
 msgstr ""
 
 #. The join sheet's switch: join the call with the microphone off.
-#: mac/VoxNubis/Views/CallWindow.swift:712
+#: mac/VoxNubis/Views/CallWindow.swift:763
 msgid "Join Muted"
 msgstr ""
 

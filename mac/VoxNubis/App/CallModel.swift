@@ -210,7 +210,8 @@ final class CallModel {
         stage = .joining
         let generation = generation
         let request = JoinRequest(muted: joinMuted, voiceProcessing: audio.voiceProcessing, recordingConsent: plan.consent,
-                                  cameraOn: cameraOn, codecs: LaunchArguments.current.codecs ?? "")
+                                  cameraOn: cameraOn, codecs: LaunchArguments.current.codecs ?? "",
+                                  pageSize: UInt32(LaunchArguments.current.callPageSize ?? 0))
         let listener = Listener(generation: generation, updates: updates)
         Task {
             do {
@@ -661,6 +662,24 @@ final class CallModel {
         self.layout = layout
         session?.setLayout(layout: layout)
         rearrange()
+    }
+
+    /// The grid's next or previous page (the pager's buttons, Page Down and Page Up); VoiceOver hears where it is.
+    func turnPage(_ forward: Bool) {
+        guard let session, session.turnPage(forward: forward) else { return }
+        rearrange()
+        if case .grid(_, _, let page, let pages, _) = arrangement { VoiceOver.say(Self.pageWords(page: page, pages: pages)) }
+    }
+
+    /// "2 of 3": the grid's page, as the pager says it.
+    static func pageWords(page: UInt32, pages: UInt32) -> String {
+        tr("{position} of {count}", ["position": page + 1, "count": pages], comment: "The pager under a call's grid of tiles: which page shows, of how many.")
+    }
+
+    /// The grid has more than one page.
+    var paged: Bool {
+        if case .grid(_, _, _, let pages, _) = arrangement { return pages > 1 }
+        return false
     }
 
     /// A tile clicked: onto the stage, or back.

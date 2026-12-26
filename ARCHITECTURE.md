@@ -2426,8 +2426,8 @@ The choices made so far, each the system's own:
   App Group, URL scheme (`vox-nubis-dev:`) and settings, so it runs beside a release. It takes launch arguments for
   scripts (`LaunchArguments.swift`: a server address to check, a login item to register, a feed to update from, its
   Keychain items to forget, a folder for a call's audio tracks, a test tone sent in place of the microphone, colour
-  bars sent in place of the camera with `-testCamera YES`, the video codecs a call offers with `-codecs h264,vp8`); a
-  release takes none. `mac/dev-app.sh` builds it signed with Apple Development, installs it in `/Applications` and
+  bars sent in place of the camera with `-testCamera YES`, the video codecs a call offers with `-codecs h264,vp8`,
+  fewer tiles to a page of a call's grid with `-callPageSize 4`); a release takes none. `mac/dev-app.sh` builds it signed with Apple Development, installs it in `/Applications` and
   starts it. Its Keychain access group needs a provisioning profile ("The Keychain"): Xcode provisions it from the
   command line through the App Store Connect API key, as the team's wildcard development profile ("Mac Team
   Provisioning Profile: *"), which lists the team's registered Macs, the test VM among them; it runs on those alone.
@@ -2867,6 +2867,10 @@ bridge's `video` and `calls`). The engine, its codec plan and the layout are `vo
   them, with the core's limit at once. Others' hands raised are said by the core's `HandToast`, kept per call in the
   bridge (made again at each join, so hands up before it are not said; one's own session left out):
   `CallUpdate::HandToast` with the words to show or grow, or with none once every hand they named is down.
+- **The grid's pages are the core's:** `CallArrangement::Grid` carries the page, the count and the cells a page is
+  laid out for (`Arrangement::grid_cells`), and `CallSession::turn_page` turns them against the last arrangement's
+  count, as Linux's pager does. `LayoutState::page_size` makes a page hold fewer than sixteen for a check (a Dev
+  build's `-callPageSize`, through `JoinRequest`); a release has no way to set it.
 
 ### The Keychain
 

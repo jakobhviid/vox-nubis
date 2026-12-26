@@ -1242,9 +1242,15 @@ call bar, the toolbar's capsule, "You are muted" and push to talk are as below; 
   s, as Linux's; at most 12 at once (`REACTIONS_AT_ONCE`). With Reduce Motion it fades where it appeared. They let
   every click through to the tiles, and VoiceOver hears others' at low priority in the core's words ("Bob reacted
   with 👍").
-- **The layouts** are the core's, but the grid shows its first page only, one's own tile in a corner stays at the
-  bottom right, and a tile has no context menu (Pin for Me, Open in New Window); a shared screen shows fitted on the
-  stage, with no window of its own and no zoom.
+- **The layouts** are the core's, but one's own tile in a corner stays at the bottom right, and a tile has no context
+  menu (Pin for Me, Open in New Window); a shared screen shows fitted on the stage, with no window of its own and no
+  zoom.
+- **The grid's pages** (more than 16 tiles) turn with a pager under the grid, as Linux's: Previous Page, "1 of 2" and
+  Next Page in a glass capsule, and Page Up and Page Down in the call window. The page and the count are the core's
+  (`LayoutState::arrange`, through the bridge with the cells a page is laid out for), so a later page's tiles keep the
+  first page's size, from its upper left. VoiceOver hears the page after a turn ("2 of 2"), and the arrows' labels
+  are the tooltips' words. A Dev build's `-callPageSize N` makes a page hold fewer tiles, for a check with few
+  people.
 - **The recording's mark** is as designed below. Checked on the test VM against the HPB lab with a stand-in
   recording server, in English and Danish, light and dark: the consent sheet and its Cancel, Soon, Recording, Failed
   and stopped, the mini window's dot, the tooltips, and with VoiceOver each change said.
