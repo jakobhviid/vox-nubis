@@ -494,6 +494,10 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### Core, the API and the lab
 
+- (lab) **The pool's Ubuntu and Arch machines did not build** (2026-12-26, warming `lab/pool.sh`): Arch's `pacman`
+  timed out on a slow mirror (likely passing), and the Ubuntu 26.04 VM stopped while cloud-init ran (cause not read).
+  Both were deleted; the next lease builds them again. The first round that needs one fixes its recipe in
+  `lab/gnome-vm/up.sh`.
 - (lab) **`push_contract`'s two host checks fail on the lab** (2026-12-25): the lab env's Client Push host differs from
   the one the server's capabilities announce (the lab answers with its tunnel name). Read-only tests; make the env
   take the host from the capabilities, or the tests compare the path alone. `sending_does_not_take_the_server_away`
