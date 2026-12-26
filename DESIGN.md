@@ -1175,7 +1175,7 @@ SPEC.md, "More than one account", says what it does; here, how it looks on GNOME
   purple, red, teal, yellow, pink, slate), a lighter shade where the style is dark. The palette's order puts far
   colours first, and the one offered is the first no other account has. The conversation's header line carries it
   the same way ("Work · 3 people"), the composer's placeholder ends "as Work", the call window's title ends "· Work",
-  and Go To's rows carry it on their second line.
+  a favourite's tile has it under its name, and Go To's rows carry it on their second line.
 - **The account menu** at the sidebar's foot keeps the first account's picture and status (a status set there goes to
   every account): under Status, an Accounts section lists each account, "Work: Ann Smith on cloud.acme.example" (the
   label only where there is one), each opening that account's settings, then Add Account…. Sign Out… shows while

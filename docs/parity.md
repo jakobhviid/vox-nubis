@@ -33,7 +33,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | N/A | 37 | 18 |
 | In work | 0 | 6 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 8 | 10 |
+| Of the built, unchecked | 4 | 10 |
 
 Of the 320 rows, 187 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 16 are **not yet** (a step brings it), 109 **on purpose**, 5 **in work**, 2 **gaps** and 1 **unclear**, counted from
@@ -735,11 +735,11 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Status message | Built | Built [2] | |
 | Presence heartbeat | Built | Built | |
 | The account at the sidebar's foot | Built | Built [6] | not yet |
-| More than one account: add and remove | Built (unchecked) | In work | in work (the accounts UI round) |
+| More than one account: add and remove | Built | In work | in work (the accounts UI round) |
 | Account labels (row, header, composer, notifications, Go To, call window) | Built (unchecked) | In work | in work (the accounts UI round) |
-| The account filter | Built (unchecked) | In work | in work (the accounts UI round) |
-| An account's settings (label, colour, lasting status, Remove) | Built (unchecked) | In work | in work (the accounts UI round) |
-| New Conversation "As" an account | Built (unchecked) | In work | in work (the accounts UI round) |
+| The account filter | Built | In work | in work (the accounts UI round) |
+| An account's settings (label, colour, lasting status, Remove) | Built | In work | in work (the accounts UI round) |
+| New Conversation "As" an account | Built | In work | in work (the accounts UI round) |
 | Focus filter per account | N/A | In work | on purpose: GNOME has no Focus; the filter by hand |
 
 1. The Mac adds Show Certificate… (the system's panel). Its browser half is unchecked: the lab has no HTTPS.

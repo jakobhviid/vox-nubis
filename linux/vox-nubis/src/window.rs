@@ -4382,8 +4382,9 @@ impl FavoriteTile {
         content.append(&name_line);
         let account = util::account_pill();
         account.set_halign(gtk::Align::Center);
+        // A label is 12 characters at most unless one chose a longer one (`vox_core::accounts::shorten`).
         account.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        account.set_max_width_chars(1);
+        account.set_max_width_chars(12);
         content.append(&account);
         let child = gtk::FlowBoxChild::builder().child(&content).build();
         child.set_widget_name(token);
