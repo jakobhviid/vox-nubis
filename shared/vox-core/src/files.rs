@@ -362,6 +362,20 @@ impl AccountFiles {
         }
     }
 
+    /// The account's own picture as last fetched, for the sidebar's foot before the first connection (a start without
+    /// the server). Kept in the account's cache folder, so it goes with the cache on signing out.
+    pub fn own_picture(&self, account: &str) -> Option<Vec<u8>> {
+        std::fs::read(self.paths.account_cache(account).join("own-picture")).ok()
+    }
+
+    /// Keeps the account's own picture, only while the account is kept ([`AccountFiles::keeps`]).
+    pub fn keep_own_picture(&self, account: &str, bytes: &[u8]) -> std::io::Result<()> {
+        if !self.keeps(account) {
+            return Ok(());
+        }
+        write_file(&self.paths.account_cache(account).join("own-picture"), bytes)
+    }
+
     /// Where a conversation was left (`crate::reading_place`), kept with the cache, so it goes with it on signing
     /// out.
     pub fn reading_place(&self, account: &str, token: &str) -> Option<ReadingPlace> {
@@ -774,6 +788,20 @@ mod tests {
         // A view closing just after signing out writes its cache and its place: nothing is left behind.
         files.cache_timeline(&key, "abc", &[CachedRun { from: 1, to: 1, messages: vec![message(1)] }]).unwrap();
         files.save_reading_place(&key, "abc", Some(ReadingPlace { message_id: 1, offset: 0.0 })).unwrap();
+        assert!(!root.join("cache").exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn keeps_the_own_picture_for_a_start_without_the_server_and_forgets_it() {
+        let (root, files, key) = signed_in();
+        assert_eq!(files.own_picture(&key), None);
+        files.keep_own_picture(&key, b"png").unwrap();
+        assert_eq!(files.own_picture(&key).as_deref(), Some(&b"png"[..]));
+        files.forget_account(&[]).unwrap();
+        assert_eq!(files.own_picture(&key), None);
+        // Fetched just after signing out: nothing is left behind.
+        files.keep_own_picture(&key, b"png").unwrap();
         assert!(!root.join("cache").exists());
         let _ = std::fs::remove_dir_all(root);
     }

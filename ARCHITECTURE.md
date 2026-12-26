@@ -480,7 +480,8 @@ of the core's rules; the account's driver runs it.
   `vox_disk::SqliteDisk` implements it on both apps (D1, D2); `MemoryDisk` serves the tests.
 - **Two database files per account:** `data/<account>/state.sqlite3` (the outbox, drafts, call layouts, the manual
   order, the messages scheduled here, the thread replies seen past the read marker) and `cache/<account>/cache.sqlite3` (the cached list, the conversations' runs
-  of messages, threads and participants, the places they were left at, the offline search's index), on one connection with the cache attached,
+  of messages, threads and participants, the places they were left at, the offline search's index; beside it the
+  account's own picture as last fetched, for the sidebar's foot before the first connection), on one connection with the cache attached,
   in WAL mode, private to their owner (0600 in folders 0700), the cache with `secure_delete`. Each table is rows of
   the store's JSON by conversation and number, so a field Talk adds needs no step. Versions are each file's
   `user_version`: the state file goes forward by numbered steps and one of a later version is refused; a cache of

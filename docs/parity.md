@@ -732,7 +732,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Status | Built | Built [3] | |
 | Status message | Built | Built [2] | |
 | Presence heartbeat | Built | Built | |
-| The account at the sidebar's foot | Built | Built | |
+| The account at the sidebar's foot | Built | Built [6] | not yet |
 | More than one account | Not built | Not built | (M2, to be designed) |
 
 1. The Mac adds Show Certificate… (the system's panel). Its browser half is unchecked: the lab has no HTTPS.
@@ -748,6 +748,9 @@ Both take what notifies from the core (`vox_core::notifications`).
 5. Needs an account signed in over HTTPS; the lab signs in over HTTP only. Trusting a certificate, its row in
    Settings and Remove (after which the app asks again) were checked on the test VM with a TLS stand-in in front of
    the lab.
+6. Before the first connection (a start without the server) Linux's foot shows the kept account's name and its
+   picture as last fetched (`AccountFiles::own_picture`); the Mac's is empty until it connects, as its
+   `AccountModel.details` comes with the connection (ROADMAP.md, "Left open by the threads stage").
 
 ## Running in the background
 

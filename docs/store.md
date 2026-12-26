@@ -1507,6 +1507,10 @@ user, as the analysis did.
     2 for the table, so a cache of version 1 is dropped and made again once, as any cache of another version is. Tests:
     `what_the_disk_kept_shows_until_the_server_answers`,
     `a_start_without_the_server_shows_the_participants_as_last_kept`.
+  - *Linux's account foot before the first connection* (left open by stage 2): the name of the account kept from the
+    last run, and its picture as last fetched, kept as a file in the account's cache folder
+    (`AccountFiles::own_picture`, written once fetched, gone with the cache). Test:
+    `keeps_the_own_picture_for_a_start_without_the_server_and_forgets_it`.
   - *Left:* see ROADMAP.md, "Left open by the threads stage".
 
 After the store, in ROADMAP.md's order: MCP's Read and Act on the intents (section 10), then more than one account

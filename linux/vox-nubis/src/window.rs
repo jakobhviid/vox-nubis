@@ -2058,6 +2058,7 @@ impl Window {
             return;
         };
         self.stack.set_visible_child_name("loading");
+        self.show_account(&account);
         self.driver.start(account);
     }
 
@@ -2138,9 +2139,7 @@ impl Window {
         let Some(session) = self.session() else { return };
         // Places conversations were left at outlive the app, kept with the account's cache (`vox_core::reading_place`).
         self.reading_places.borrow_mut().keep_in(self.store.files().clone(), &session.account.key());
-        self.account_avatar.set_text(Some(&session.account.display_name));
-        self.account_name.set_label(&session.account.display_name);
-        self.account_card_name.set_label(&session.account.display_name);
+        self.show_account(&session.account);
         // Connected: the status is told once the server answers, never assumed before.
         if self.driver.own_status().is_none() {
             self.show_own_status(&vox_core::statuses::Own::NotKnown);
@@ -2151,16 +2150,33 @@ impl Window {
         self.render_list();
     }
 
+    /// The account at the sidebar's foot: its name, and its picture as last fetched (`AccountFiles::own_picture`), so a
+    /// start shows them before it connects, and one without the server too.
+    fn show_account(&self, account: &Account) {
+        self.account_avatar.set_text(Some(&account.display_name));
+        self.account_name.set_label(&account.display_name);
+        self.account_card_name.set_label(&account.display_name);
+        if let Some(texture) = self.store.files().own_picture(&account.key()).and_then(|bytes| util::texture(&bytes)) {
+            self.account_avatar.set_custom_image(Some(&texture));
+        }
+    }
+
+    /// The account's picture from the server, kept for the next start.
     fn load_account_avatar(self: &Rc<Self>, session: &Session) {
         let client = session.client.clone();
         let user = session.account.user_id.clone();
+        let key = session.account.key();
         let dark = adw::StyleManager::default().is_dark();
         tasks::run(async move { client.user_avatar(&user, 64, dark).await.ok() }, glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |bytes: Option<Vec<u8>>| {
-                if let Some(texture) = bytes.and_then(|bytes| util::texture(&bytes)) {
+                let Some(bytes) = bytes else { return };
+                if let Some(texture) = util::texture(&bytes) {
                     this.account_avatar.set_custom_image(Some(&texture));
+                    if let Err(error) = this.store.files().keep_own_picture(&key, &bytes) {
+                        log::warn!("the account's picture was not kept: {error}");
+                    }
                 }
             }
         ));
