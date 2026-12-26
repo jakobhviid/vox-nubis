@@ -564,7 +564,8 @@ Built, not yet seen where it matters.
   dropped: each try waits the 10 s connect timeout).
 - A forward of a file its owner does not let be shared (withheld and said), against the lab.
 - The call window's Reactions submenu in the Call menu, and its controls held while Tab moves the focus through them
-  (built, not seen on the VM).
+  (built, not seen on the VM). A last grid page with fewer tiles than a page holds puts them at the top left (seen
+  with `-callPageSize 2`, a lone tile on page 2): compare with Linux and centre them if Linux does.
 - Drops on a row: several files at once, a picture or a link from Safari, a drop while signed out.
 - Background: the closed main window's view told it is not shown, so Talk notifies (`ConversationList.mainWindowShown`);
   the login item helper quitting when the app runs; the login item from a released build.
