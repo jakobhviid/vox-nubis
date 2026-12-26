@@ -3,7 +3,8 @@
 //! protocol, so it is the call's own window made small: one tile from the core's stage choice
 //! (`call_layout::LayoutState::mini_stage`), its header hidden so the whole window drags, `.osd` controls over the
 //! tile's foot while the pointer is over it (or the keyboard is in them), and one's own state always shown at its top:
-//! muted, raised hands, recording, and a line for sharing, reconnecting and the end (`vox_core::mini_call`).
+//! muted, raised hands, recording, and a line for sharing, reconnecting and the end (`vox_core::mini_call`). While
+//! one's own screen is shared, a small preview of it sits in the upper right corner (`mini_call::own_share_size`).
 //!
 //! These are its widgets; the call window wires them to the call (`call_window`).
 
@@ -11,6 +12,8 @@ use adw::prelude::*;
 use gtk::glib;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use vox_core::i18n::tr;
 use vox_core::mini_call::{self, Badges, Line};
 
@@ -41,6 +44,14 @@ pub struct CompactView {
     hide_after: RefCell<Option<glib::SourceId>>,
     /// The keyboard is in the controls: they stay.
     focus_inside: Cell<bool>,
+    /// One's own share as the others see it, in the upper right corner while sharing.
+    pub own_share: gtk::Overlay,
+    own_share_picture: gtk::Picture,
+    /// The preview's size for the share's shape: the stage places it (`own_share_place`), as a picture asks for its
+    /// texture's own size.
+    own_share_aspect: Cell<f64>,
+    /// The Compact View shows: the share's thread hands over pictures for the preview only then.
+    pub preview_wanted: Arc<AtomicBool>,
 }
 
 fn pill(child: &impl IsA<gtk::Widget>, class: &str) -> gtk::Box {
@@ -99,7 +110,39 @@ impl CompactView {
             .margin_bottom(8)
             .visible(false)
             .build();
-        let view = Rc::new(CompactView { top, muted, hands, hands_label, recording, line, unread, unread_label, revealer, mute, camera, hand, stop, back, leave, hide_after: RefCell::new(None), focus_inside: Cell::new(false) });
+        let own_share_picture = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).can_shrink(true).build();
+        own_share_picture.set_accessible_role(gtk::AccessibleRole::Img);
+        own_share_picture.update_property(&[gtk::accessible::Property::Label(mini_call::own_share_label())]);
+        let own_share = gtk::Overlay::builder()
+            .child(&own_share_picture)
+            .overflow(gtk::Overflow::Hidden)
+            .css_classes(["call-compact-own-share"])
+            .tooltip_text(mini_call::own_share_label())
+            .visible(false)
+            .build();
+        let view = Rc::new(CompactView {
+            top,
+            muted,
+            hands,
+            hands_label,
+            recording,
+            line,
+            unread,
+            unread_label,
+            revealer,
+            mute,
+            camera,
+            hand,
+            stop,
+            back,
+            leave,
+            hide_after: RefCell::new(None),
+            focus_inside: Cell::new(false),
+            own_share,
+            own_share_picture,
+            own_share_aspect: Cell::new(16.0 / 9.0),
+            preview_wanted: Arc::new(AtomicBool::new(false)),
+        });
         // While the keyboard is in the controls they stay; they hide again a while after it leaves.
         let focus = gtk::EventControllerFocus::new();
         focus.connect_enter(glib::clone!(
@@ -126,9 +169,33 @@ impl CompactView {
     pub fn set_shown(&self, shown: bool) {
         self.top.set_visible(shown);
         self.revealer.set_visible(shown);
+        self.preview_wanted.store(shown, Ordering::Relaxed);
         if !shown {
             self.reveal(false);
+            self.show_own_share(None);
         }
+    }
+
+    /// One's own share's latest picture, `aspect` its width over its height; `None` hides the preview (the share
+    /// ended, or the Compact View went).
+    pub fn show_own_share(&self, picture: Option<(&gtk::gdk::Texture, f64)>) {
+        let Some((texture, aspect)) = picture.filter(|_| self.preview_wanted.load(Ordering::Relaxed)) else {
+            self.own_share.set_visible(false);
+            self.own_share_picture.set_paintable(None::<&gtk::gdk::Paintable>);
+            return;
+        };
+        if (self.own_share_aspect.replace(aspect) - aspect).abs() > 0.01 {
+            self.own_share.queue_resize();
+        }
+        self.own_share_picture.set_paintable(Some(texture));
+        self.own_share.set_visible(true);
+    }
+
+    /// Where the preview goes on a stage `stage_width` wide: its upper right corner, 8 pixels in, the core's size.
+    pub fn own_share_place(&self, stage_width: i32) -> gtk::gdk::Rectangle {
+        let (width, height) = mini_call::own_share_size(f64::from(stage_width), self.own_share_aspect.get());
+        let (width, height) = (width as i32, height as i32);
+        gtk::gdk::Rectangle::new((stage_width - width - 8).max(0), 8, width, height)
     }
 
     /// The call is over: no controls any more, only the state's line until the window goes.

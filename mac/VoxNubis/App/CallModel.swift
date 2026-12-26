@@ -589,6 +589,7 @@ final class CallModel {
     func pictureCame(_ key: String) {
         guard token != nil else { return }
         if key == VideoTiles.own && !cameraOn { return }
+        if key == VideoTiles.ownScreen && sharing == nil { return }
         pictured.insert(key)
     }
 
@@ -631,6 +632,8 @@ final class CallModel {
         session.setScreenShare(on: true)
         session.setCompact(compact: true)
         sharing = sharingTitle(wholeScreen: wholeScreen, app: app)
+        // Its preview's first picture may have come before the share was said to start.
+        if VideoTiles.shared.fresh(VideoTiles.ownScreen, within: 3) { pictured.insert(VideoTiles.ownScreen) }
         rearrange()
         CallWindowWatch.shared.update()
         // The window gets out of the way: the mini window says what is shared, with Stop (docs/mac-design.md).
@@ -641,6 +644,7 @@ final class CallModel {
         Log.call.info("screen: ended: \(why, privacy: .public)")
         guard sharing != nil else { return }
         sharing = nil
+        forgetPicture(VideoTiles.ownScreen)
         session?.setScreenShare(on: false)
         session?.setCompact(compact: false)
         rearrange()

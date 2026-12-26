@@ -596,9 +596,11 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   count, the recording dot, the conversation's unread messages (the list's count; a click goes back to the full view
   with the chat panel open), and a line for "Sharing Your Screen" (red), "Reconnecting…" or the end ("Call ended",
   "Connection lost", "Bob ended the call", who ended it from the conversation's last message), the end shown 3 s
-  before the window closes. The controls (Mute, Camera, Raise Hand, Stop while sharing, Back to Full View, Leave
-  Call) show while the pointer moves over it or a key is pressed and hide 3 s after, not while the keyboard is in
-  them. Back to Full View, a double click or Escape restore the window (its size made to fit its monitor, less 64
+  before the window closes. While one shares, a small preview of the share sits in the upper right corner (the
+  picture the others get, five a second, 30% of the width), and goes when the share stops; the Mac's mini window and
+  its call window's stage show the same. The controls (Mute, Camera, Raise Hand, Stop while sharing, Back to Full
+  View, Leave Call) show while the pointer moves over it or a key is pressed and hide 3 s after, not while the
+  keyboard is in them. Back to Full View, a double click or Escape restore the window (its size made to fit its monitor, less 64
   pixels each way for a top bar or a dock); so does the share ending, when the share
   brought it. Closing the window still leaves the call. The first time ever, a toast says to choose Always on Top in
   the window menu (Alt+Space) (`toldAlwaysOnTop`). In Compact View Orca hears the line as it changes.

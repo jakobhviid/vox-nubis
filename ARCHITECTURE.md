@@ -1246,6 +1246,10 @@ participant's playback stream for the app to pull, mixed, every 10 ms. Only nego
   once in a mesh keep both (*verified* each way between two Vox Nubis clients, mesh and HPB, and to Talk Desktop
   in a mesh). GNOME's screencast says its pixels are 1/2147483647 wide; the capture sets them square before
   scaling, which otherwise overflows and stops the stream.
+- **One's own share, previewed** (`vox_core::mini_call::own_share_size`): the frames sent are the ones shown, copied
+  from the share's own thread every 200 ms (`OWN_SHARE_EVERY_MS`). Linux copies them only while the Compact View
+  shows, and draws them as an I420 texture; the Mac hands an NV12 copy to its video tiles as `own-screen` while it
+  shares, as the call window's stage shows it too. The last picture goes when the share stops.
 
 ### Audio
 

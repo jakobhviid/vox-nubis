@@ -36,8 +36,6 @@ restart after an update, so that one hop took a click on "Install and Relaunch")
 ## 2.1: the Mac's group calls first
 
 Agreed with the maintainer on 2026-12-25, after 2.0.0, in this order:
-- (both) **A preview of one's own screen share** (Linux's Compact View, the Mac's mini window). `docs/parity.md`'s gap
-  2.
 - (both) **The website** (a priority before the public release, the maintainer, 2026-12-23): `site/` has a first page
   and the feed; Verso's full page is the pattern (`style.css`, the screenshots, `llms.txt`, the social preview; Verso's
   DESIGN.md, "The website"), and its place on `jakob.hviid.phd` (the `jakobhviid.github.io` repository) beside Verso
@@ -377,6 +375,8 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 - (both) **The account shows Offline for up to 30 s while a call moves** between a breakout room and its parent: on
   the Mac's test VM the server's own status went to offline as the old call was left and back to busy, "In a call",
   after the new one was joined. Not yet read: whether Talk does it, and whether Linux shows the same.
+- (Linux) **A preview of one's own share in the full call window:** only the Compact View has it; the Mac's call
+  window shows it on its stage too.
 - (Linux) **Background blur or replacement,** later, for its cost in battery.
 - (Linux) **Plasma's real floating window** for the compact call: a layer-shell surface or the `xx-pip` protocol where
   KWin offers it, so it floats without Always on Top.
@@ -673,7 +673,7 @@ Built, not yet seen where it matters.
 
 - VO-Command-Space on a message (the actions menu; the VM's synthetic keys open the Character Viewer instead).
 - Recording a voice message: the button's label as it turns into Stop and Send, "Recording" and the notices said,
-  the recorder's Delete and Play.
+  the recorder's Delete and Play; and the preview of one's own share in the mini window.
 - Drops (none has an accessible path but Forward…), the composer's tokens and the mention list, the sheets' tokens, the
   rename field and Reply Privately, Go To's message actions, the filter button and its badge, the Threads pill and
   counts, the favourites grid and the centred title, the player and a voice message (Space on a focused one), the
@@ -738,7 +738,7 @@ Built, not yet seen where it matters.
   Vote and End Poll, the Up step in the sidebar.
 - Orca started by hand rather than by GNOME's switch, with the controls over video (they should stay).
 - Recording a voice message: the button's names (Record Voice Message, Stop Recording, Send Voice Message), "Recording"
-  and the length said, the refusal in a call.
+  and the length said, the refusal in a call, the preview of one's own share in the Compact View.
 - Low priority announcements through a real voice. In the lab VM Orca stops answering after a few events (the speech
   log ends inside an AT-SPI call to the app): whether the app or Orca waits, and whether it happens on a real desktop.
   Until then a passive AT-SPI listener logs what the app tells a screen reader.
@@ -780,7 +780,7 @@ Built, not yet seen where it matters.
 - The controls over video: whether the sandbox reaches `org.a11y.Bus` (without it they hide under a screen reader too);
   the floating pill; the global mute key.
 - Its VA-API path on a GPU (checked without one); the bell; the favourites design pass.
-- Recording a voice message (the microphone through PipeWire in the sandbox).
+- Recording a voice message (the microphone through PipeWire in the sandbox) and its preview of one's own share.
 
 ### Other desktops and setups
 

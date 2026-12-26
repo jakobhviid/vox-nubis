@@ -13,6 +13,9 @@ import VoxCore
 /// ScreenCaptureKit sends a picture only when something changed; the last one is sent again every half second while
 /// nothing does, so a newcomer, or one who lost a packet, gets a keyframe soon (the encoder makes one at least every
 /// two seconds of pictures).
+///
+/// One's own share is previewed (the mini window, the call window's stage; `vox_core::mini_call::own_share_size`) from a copy of
+/// the picture sent, a few a second (`miniOwnShareEveryMs`), so the preview holds none of the stream's own buffers.
 final class ScreenShare: NSObject, SCContentSharingPickerObserver, SCStreamDelegate, SCStreamOutput, @unchecked Sendable {
     /// Each picture, from the share's queue, for the call.
     var onPicture: (@Sendable (VideoPicture) -> Void)?
@@ -27,6 +30,8 @@ final class ScreenShare: NSObject, SCContentSharingPickerObserver, SCStreamDeleg
     private var last: VideoPicture?
     private var lastSent = Date.distantPast
     private var repeater: DispatchSourceTimer?
+    private var previewed = Date.distantPast
+    private let previewEvery = Double(miniOwnShareEveryMs()) / 1000
 
     /// Opens the system's picker; the share starts once something is chosen.
     @MainActor func pick() {
@@ -136,7 +141,10 @@ final class ScreenShare: NSObject, SCContentSharingPickerObserver, SCStreamDeleg
             let picture = Date().timeIntervalSince(lastSent) >= 0.5 ? last : nil
             if picture != nil { lastSent = Date() }
             lock.unlock()
-            if let picture { onPicture?(picture) }
+            if let picture {
+                onPicture?(picture)
+                preview(picture)
+            }
         }
         timer.resume()
         lock.lock()
@@ -157,6 +165,17 @@ final class ScreenShare: NSObject, SCContentSharingPickerObserver, SCStreamDeleg
         lastSent = Date()
         lock.unlock()
         onPicture?(picture)
+        preview(picture)
+    }
+
+    /// One's own share's preview, a few pictures a second, as a copy of its own.
+    private func preview(_ picture: VideoPicture) {
+        lock.lock()
+        let due = Date().timeIntervalSince(previewed) >= previewEvery && stream != nil
+        if due { previewed = Date() }
+        lock.unlock()
+        guard due, let copy = PixelBuffers.nv12(picture) else { return }
+        VideoTiles.shared.deliver(VideoTiles.ownScreen, copy)
     }
 
     func stream(_ stream: SCStream, didStopWithError error: any Error) {

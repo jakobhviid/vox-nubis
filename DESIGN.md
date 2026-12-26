@@ -947,7 +947,11 @@ at least three seconds; in silence the last speaker stays), else the first other
 at the upper left, one's own state is always shown: a muted badge, raised hands with their count, the recording dot,
 the call's conversation's unread messages (mail-unread and the count, as the conversation list counts them; a click
 goes back to the full view with the chat panel open), and a line for "Sharing Your Screen" (red), "Reconnecting…", or the end ("Call ended", "Bob ended the call"), which
-stays three seconds before the window closes. The controls are an `.osd` toolbar at the bottom, in a revealer: they
+stays three seconds before the window closes. While one's own screen or window is shared, a small preview of it
+sits in the upper right corner (30% of the window's width, 72 to 160 pixels, in the share's own shape, rounded, on
+black; `mini_call::own_share_size`): the picture the others get, five times a second, so a wrong or private window
+shared is seen at once. It goes when the share stops or the window leaves Compact View; Orca calls it "Your shared
+screen, as the others see it". The controls are an `.osd` toolbar at the bottom, in a revealer: they
 show while the pointer moves over the window or a key is pressed, and hide three seconds after, never while the
 keyboard is in them; while they show, the tile's name steps aside. They are Mute, Camera, Raise Hand, Stop (while
 sharing), Back to Full View, and Leave Call (`.destructive-action`). Back to Full View, a double click, or Escape

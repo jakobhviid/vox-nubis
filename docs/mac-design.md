@@ -1458,6 +1458,13 @@ the call's length and the recording dot (while it records or starts, not once it
 click brings back the call window with its Chat inspector open. The line's words and the badges'
 spoken label are the core's (`mini_line`, `mini_badges_label`).
 
+**One's own share, previewed:** while one shares a screen or a window, a small picture of it sits in the upper right
+corner, under the call's length (30% of the panel's width, 72 to 160 points, 16:9 with the share fitted in on black,
+corner radius 8; `mini_own_share_size`): the frames the others get, five a second, so a wrong or private window
+shared is seen at once. The call window's stage carries the same preview in its upper right corner (while sharing it
+shows one tile, without one's own). It goes when the share stops. VoiceOver calls it "Your shared screen, as the
+others see it" (`mini_own_share_label`).
+
 **On hover,** a glass capsule: Mute, Camera, Raise Hand, Stop (while sharing), Back to Call, and Leave, a solid red
 capsule with a white handset, as the call window's Leave. Leave is a red fill, not tinted glass, which turns grey in a
 window that is not key (the panel never is), and the capsule's glass is a layer behind the buttons, since a fill inside

@@ -27,28 +27,26 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 261 | 269 |
+| Built | 262 | 270 |
 | Partly | 1 | 7 |
-| Not built | 14 | 17 |
+| Not built | 13 | 16 |
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 10 |
 
-Of the 311 rows, 186 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-19 are **not yet** (a step brings it), 102 **on purpose**, 3 **gaps** and 1 **unclear**, counted from the rows' first
-words and last column. The 3 gap rows make the 3 items below.
+Of the 311 rows, 187 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+19 are **not yet** (a step brings it), 102 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
+words and last column. The 2 gap rows make the 2 items below.
 
 ### The gaps, with a recommendation
 
 Both apps:
 1. **Captions on files** (Talk's `media-caption`): both send the text as a message of its own. A design question
    already in M2's Talk compatibility list. Recommend: the maintainer decides; fine to keep as is meanwhile.
-2. **A preview of one's own screen share:** neither. Recommend: M4, "Call basics from Teams" (Linux's small sharing
-   window, the Mac's mini window).
 
 Linux only:
-3. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
+2. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
    record as on purpose (GNOME's chat apps keep one window).
 
 Mac only (open items or designed parts that no step owns):
@@ -465,7 +463,7 @@ video, the Dock's bounce while ringing and the menu bar item's ring and call row
 | Continuity Camera | N/A | Built (unchecked) [13] | on purpose |
 | Screen sharing | Built (portal) | Built (ScreenCaptureKit) | |
 | Small window while sharing | Built (Compact View) | Built (the mini window) | |
-| A preview of one's own share | Not built | Not built | gap |
+| A preview of one's own share | Built [18] | Built [18] | |
 | Grid, speaker view, pages, pin | Built | Built | |
 | A share in its own window, zoom | Built | Built [17] | |
 | Raised hands numbered, hand toast | Built | Built (a notice) | |
@@ -569,6 +567,10 @@ video, the Dock's bounce while ringing and the menu bar item's ring and call row
    the zoom in its toolbar, ⌘+, ⌘−, ⌥⌘0 and Actual Size in the View menu while it is in front, a pinch
    (`docs/mac-design.md`, "Calls", "A shared screen's window"). Checked on the test VM with a browser peer's share; the
    pinch is not (the VM takes no synthetic magnify gesture).
+18. While one shares (2.1), a small picture of the share, as the others get it, sits in the small window's upper
+   right corner (`vox_core::mini_call::own_share_size`, five pictures a second): Linux's Compact View, the Mac's mini
+   window under the call's length and its call window's stage. Linux's full call window has none; it goes when the
+   share stops. Checked on both VMs, each sharing to the other app, the preview gone once the share stopped.
 
 ## Notifications
 

@@ -16,6 +16,10 @@
 //!   what this client shares, joining, "Still in the call" the first time, then the stage's name.
 //! - **Its badges** ([`Badges`]): muted, the raised hands' count, recording, and the call's chat unread.
 //! - **What a screen reader hears** ([`announcement`]): muting, sharing and the end, as they change.
+//! - **One's own share, previewed** ([`own_share_size`], [`OWN_SHARE_EVERY_MS`], [`own_share_label`]): while this
+//!   client shares, a small picture of what the others see in the upper right corner (the badges have the upper left,
+//!   the controls the foot), so a wrong window or a private one shared is seen at once. A few pictures a second, as
+//!   it is a check, not a second stage, and none while the small window does not show.
 //! - **Where the Mac's panel goes** ([`Corner`], [`Place`]): the nearest corner on release, clear of the Dock and the
 //!   menu bar, 16:9 from [`MIN_WIDTH`] to [`MAX_WIDTH`] points.
 //!
@@ -391,6 +395,24 @@ pub fn announcement(before: &Heard, now: &Heard) -> Option<String> {
     None
 }
 
+/// How often one's own share's preview takes a new picture (five a second): enough to see what is shared and that it
+/// moves, at a fraction of a stage's cost.
+pub const OWN_SHARE_EVERY_MS: u64 = 200;
+
+/// The preview of one's own share in a small window `window_width` wide: a quarter of it and more (72 to 160 points or
+/// pixels), in the share's own shape (`aspect`, width over height), no taller than wide.
+pub fn own_share_size(window_width: f64, aspect: f64) -> (f64, f64) {
+    let width = if window_width.is_finite() { (window_width * 0.3).clamp(72.0, 160.0).round() } else { 96.0 };
+    let aspect = if aspect.is_finite() && aspect > 0.0 { aspect.max(1.0) } else { 16.0 / 9.0 };
+    (width, (width / aspect).round())
+}
+
+/// What a screen reader calls the preview of one's own share.
+pub fn own_share_label() -> &'static str {
+    // Translators: what a screen reader calls the small picture of one's own shared screen in a call's small window.
+    tr("Your shared screen, as the others see it")
+}
+
 /// The narrowest and widest the Mac's mini window is (points), always 16:9, and its width at first.
 pub const MIN_WIDTH: f64 = 240.0;
 pub const MAX_WIDTH: f64 = 480.0;
@@ -492,6 +514,19 @@ impl Place {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn one_s_own_share_is_previewed_small_in_its_shape() {
+        use super::own_share_size;
+        // Linux's Compact View, and the Mac's mini window at first, at its narrowest and widest.
+        assert_eq!(own_share_size(384.0, 16.0 / 9.0), (115.0, 65.0));
+        assert_eq!(own_share_size(320.0, 16.0 / 9.0), (96.0, 54.0));
+        assert_eq!(own_share_size(240.0, 4.0 / 3.0), (72.0, 54.0));
+        assert_eq!(own_share_size(1200.0, 16.0 / 9.0), (160.0, 90.0));
+        // A tall window shared is no taller than the preview is wide.
+        assert_eq!(own_share_size(320.0, 0.5), (96.0, 96.0));
+        assert_eq!(own_share_size(f64::NAN, f64::NAN), (96.0, 54.0));
+    }
+
     use super::*;
 
     fn seen(view: CallView) -> Seen {

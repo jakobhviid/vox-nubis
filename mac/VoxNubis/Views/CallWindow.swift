@@ -213,6 +213,9 @@ struct CallWindowView: View {
             GeometryReader { geometry in
                 arranged(in: geometry.size)
                     .frame(width: geometry.size.width, height: geometry.size.height)
+                    // One's own share as the others see it, in the stage's upper right corner while sharing (the
+                    // stage shows one tile then, without one's own).
+                    .overlay(alignment: .topTrailing) { OwnSharePreview(within: geometry.size.width).padding(8) }
                     // Laid out as if the controls were under the stage while they float over it, so the strip's
                     // side does not change as they move there and back.
                     .onChange(of: geometry.size.height - (floats ? controlsSize.height + 2 * Self.barPadding : 0), initial: true) { _, height in

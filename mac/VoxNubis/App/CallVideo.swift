@@ -12,6 +12,8 @@ final class VideoTiles: @unchecked Sendable {
     static let shared = VideoTiles()
     /// One's own tile's key: the bridge's `OWN_TILE`.
     static let own = "own"
+    /// One's own shared screen, previewed (`ScreenShare`).
+    static let ownScreen = "own-screen"
 
     private let lock = NSLock()
     private var latest: [String: CVPixelBuffer] = [:]

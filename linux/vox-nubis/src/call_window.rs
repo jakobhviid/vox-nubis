@@ -1893,14 +1893,36 @@ impl CallWindow {
                 call.set_screen_share(true);
                 let flowing = Arc::new(AtomicBool::new(true));
                 let running = flowing.clone();
+                // One's own share previewed in the Compact View, a few pictures a second while it shows.
+                let (preview_tx, preview_rx) = async_channel::bounded::<vox_linux::media::CameraFrame>(1);
+                let preview_wanted = this.compact.preview_wanted.clone();
                 std::thread::spawn(move || {
                     let (_capture, frames) = frames;
                     let runtime = tasks::runtime();
+                    let every = Duration::from_millis(mini_call::OWN_SHARE_EVERY_MS);
+                    let mut previewed: Option<std::time::Instant> = None;
                     while running.load(Ordering::Relaxed) {
                         let Ok(frame) = frames.recv_timeout(Duration::from_millis(200)) else { continue };
+                        if preview_wanted.load(Ordering::Relaxed) && previewed.is_none_or(|at| at.elapsed() >= every) {
+                            previewed = Some(std::time::Instant::now());
+                            let _ = preview_tx.try_send(vox_linux::media::CameraFrame { width: frame.width, height: frame.height, data: frame.data.clone() });
+                        }
                         if let Ok(picture) = vox_call::video::I420Frame::new(frame.width, frame.height, frame.data) {
                             let _ = runtime.block_on(call.push_screen(&picture));
                         }
+                    }
+                });
+                let weak = Rc::downgrade(&this);
+                glib::spawn_future_local(async move {
+                    while let Ok(frame) = preview_rx.recv().await {
+                        let Some(this) = weak.upgrade() else { return };
+                        let aspect = f64::from(frame.width) / f64::from(frame.height.max(1));
+                        let (texture, _) = this.video.i420_texture(vox_call::video::I420Frame { width: frame.width, height: frame.height, data: frame.data });
+                        this.compact.show_own_share(Some((&texture, aspect)));
+                    }
+                    // The share ended: its thread let go of the sender.
+                    if let Some(this) = weak.upgrade() {
+                        this.compact.show_own_share(None);
                     }
                 });
                 // GNOME's own Stop (its top bar's sharing indicator) ends the share as ours does.
@@ -2008,6 +2030,13 @@ impl CallWindow {
         stage.set_measure_overlay(&compact.top, false);
         stage.add_overlay(&compact.revealer);
         stage.set_measure_overlay(&compact.revealer, false);
+        stage.add_overlay(&compact.own_share);
+        stage.set_measure_overlay(&compact.own_share, false);
+        let placed = Rc::downgrade(&compact);
+        stage.connect_get_child_position(move |stage, widget| {
+            let compact = placed.upgrade()?;
+            (widget == compact.own_share.upcast_ref::<gtk::Widget>()).then(|| compact.own_share_place(stage.width()))
+        });
         // The whole window drags in the Compact View, as its header is hidden; a double click goes back to the full
         // view.
         let drag = gtk::GestureDrag::builder().button(gtk::gdk::BUTTON_PRIMARY).build();

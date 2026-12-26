@@ -234,6 +234,26 @@ pub fn mini_size(width: f64) -> MiniPair {
     MiniPair { first: width, second: height }
 }
 
+/// The preview of one's own share in a window (or tile) `width` points wide, for a share `aspect` wide over high
+/// (`vox_core::mini_call::own_share_size`).
+#[uniffi::export]
+pub fn mini_own_share_size(width: f64, aspect: f64) -> MiniPair {
+    let (width, height) = mini_call::own_share_size(width, aspect);
+    MiniPair { first: width, second: height }
+}
+
+/// What VoiceOver calls the preview of one's own share.
+#[uniffi::export]
+pub fn mini_own_share_label() -> String {
+    mini_call::own_share_label().to_string()
+}
+
+/// How often the preview of one's own share takes a new picture, in milliseconds.
+#[uniffi::export]
+pub fn mini_own_share_every_ms() -> u64 {
+    mini_call::OWN_SHARE_EVERY_MS
+}
+
 /// The corner nearest where the mini window was let go, in the screen's usable area.
 #[uniffi::export]
 pub fn mini_nearest_corner(frame: MiniRect, area: MiniRect) -> MiniCorner {

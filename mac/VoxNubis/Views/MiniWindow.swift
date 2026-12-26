@@ -324,7 +324,16 @@ private struct MiniCallPanel: View {
             picture(key)
         }
         .overlay(alignment: .topLeading) { badges(line) }
-        .overlay(alignment: .topTrailing) { length }
+        .overlay(alignment: .topTrailing) {
+            // The call's length, and under it one's own share while sharing.
+            GeometryReader { geometry in
+                VStack(alignment: .trailing, spacing: 0) {
+                    length
+                    OwnSharePreview(within: geometry.size.width).padding(.horizontal, 8)
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
         .overlay(alignment: .bottomLeading) {
             if !controlsShown, let key {
                 Text(model.name(of: key))

@@ -649,6 +649,13 @@ button.thread-pill {
   padding: 2px 8px;
 }
 
+/* One's own share, previewed in the Compact View's upper right corner: a small tile lifted off the stage. */
+.call-compact-own-share {
+  border-radius: 8px;
+  background-color: black;
+  box-shadow: 0 2px 10px alpha(black, 0.5), 0 0 0 1px alpha(white, 0.25);
+}
+
 .call-compact-line {
   font-weight: bold;
 }
