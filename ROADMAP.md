@@ -116,6 +116,15 @@ s list poll stays with Client Push too.
     log, kept in memory meanwhile). The intents' queue holds the outbox; D5's pending intents join it in 4a.
   - *Drafts are written on the caller's thread,* as their files were (a small transaction); batching them with the
     list is open if it shows in a profile.
+  - *A conversation picked before the first connection* does not show its cached messages: Linux opens nothing until
+    connected (picked again then), the Mac says it cannot open yet and opens it by itself once connected. Reading the
+    cached runs before connecting is a later stage's.
+  - *The Mac's sidebar search asks the server only;* cached messages are found by Go To's message mode (⇧⌘K), as on
+    Linux, where the search button opens Go To.
+  - *Back to 2.0.0 and forward twice:* a file 2.0.0 writes after going back is moved again at the next start, and
+    its `.migrated` copy replaces the earlier one (the database already held what that one had).
+  - *Not checked in the lab yet:* the Mac's message scheduled here and posted while the app was closed
+    (docs/parity.md).
 - **The rest of the plan, below, is the agreed scope the design follows.**
 
 Why: many of the bugs fixed in the

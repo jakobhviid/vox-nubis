@@ -706,8 +706,8 @@ message that came after the conversation was left is in the list only after its 
 message gone to wins over both. The view keeps bringing the place's row into view until it is laid out, as a view
 just opened has no size yet and the list loses a scroll asked of it then; only the newest placing runs, so the
 cached run's and the server's do not pull against each other. The
-order is the core's, so the Mac's timeline takes the same; the Mac's bridge keeps its places in memory only so far
-(ROADMAP.md). The cache keeps the run around the place before the others ("A cache, not a store"), so after a new
+order is the core's, so the Mac's timeline takes the same, its places kept with the account's cache too
+(`vox_bridge::reading`). The cache keeps the run around the place before the others ("A cache, not a store"), so after a new
 start the place shows at once, offline too, and the server's answers replace its messages. Signing out forgets the
 places: the cache folder goes with the account, and nothing is written there for an account that is not kept.
 Alternatives that lost: keeping places in memory only, which lost every place at each start; the place inside the

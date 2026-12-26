@@ -33,7 +33,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 6 | 11 |
+| Of the built, unchecked | 3 | 9 |
 
 Of the 309 rows, 175 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 28 are **not yet** (a step brings it), 101 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
@@ -266,7 +266,7 @@ The rows behind each are marked **gap** in the tables below.
 |---|---|---|---|
 | The list: favourites, sections | Built (a grid by default, rows as an option) [11] | Built (a grid) [11] | on purpose |
 | Sort orders, Manual by dragging | Built | Built | |
-| The list at a start without the server, from the cache [17] | Built (unchecked) | Built (unchecked) | |
+| The list at a start without the server, from the cache [17] | Built | Built | |
 | Rows hold still under the pointer | Built | Built | |
 | Presence dots | Built | Built [10] | |
 | Unread in the list | Built (bold, a count capsule) | Built (a gutter dot, "@") [10] | on purpose (each platform's own mark) |
@@ -282,7 +282,7 @@ The rows behind each are marked **gap** in the tables below.
 | Archive's Undo | Built (toast) | Built (⌘Z) | on purpose |
 | An open archived conversation says so | Built (the subtitle) | Built (a bar) [15] | on purpose |
 | Sending a message unarchives | Built | Built | |
-| A message scheduled here, posted while the app was closed, unarchives at the next start [17] | Built (unchecked) | Built (unchecked) | |
+| A message scheduled here, posted while the app was closed, unarchives at the next start [17] | Built | Built (unchecked) | |
 | Someone writing in an open archived conversation brings it back at once [16] | Built | Built | |
 | Leave, with Archive Instead | Built | Built | |
 | Next and previous conversation, unread | Built (Alt+↑, Alt+↓) | Built (⌃Tab, ⌥⌘↓) [13] | on purpose (keys) |
@@ -402,7 +402,7 @@ The rows behind each are marked **gap** in the tables below.
 | Forget a row (Ctrl+Delete, ⌘⌫) | Built | Built | |
 | Forget What Go To Has Learned | Built | Built [5] | |
 | Learned order kept on the device | Built | Built | |
-| Messages found without the server, from the cache [7] | Built (unchecked) | Built (unchecked) | |
+| Messages found without the server, from the cache [7] | Built | Built | |
 | Open in a new window (⌘Return) | N/A | Built | on purpose |
 
 1. The maintainer's decision 7 (`docs/palette.md`): on Linux the search button and typing in the list open Go To; on

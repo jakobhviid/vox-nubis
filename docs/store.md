@@ -1011,7 +1011,9 @@ user, as the analysis did.
     (`manual-order.json`, `scheduled-here.json` in the account's data folder), which the next migration takes in.
   - *How long the renamed files stay:* through 3.x; a later release deletes them (ROADMAP.md). Going back to 2.0.0
     runs on whatever files 2.0 finds, without what moved; WORKFLOWS.md says how to rename them back, deleting the
-    databases with it, as a database kept beside an outbox renamed back would send its messages a second time.
+    databases with it, as a database kept beside an outbox renamed back would send its messages a second time. A
+    file 2.0.0 wrote after going back is moved at the next start too, and its copy replaces the earlier `.migrated`
+    one, whose contents the database already held.
   - *The tables are one shape,* `(token, item, row)` with the store's JSON in `row`, and typed batches
     (`store::disk::Write`), rather than 6.3's columns: messages carry their words for the index, conversations
     whether they are sensitive. A field Talk adds needs no step.
