@@ -39,6 +39,8 @@ struct RawCapabilities {
     notify_push: Option<serde_json::Value>,
     #[serde(default)]
     user_status: Option<serde_json::Value>,
+    #[serde(default)]
+    notifications: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -72,6 +74,9 @@ pub struct Capabilities {
     /// What its user_status app takes (`user_status`), when the app is on; without it, nobody there has a status
     /// and every status request is 404 ([`crate::user_status`]).
     pub user_status: Option<UserStatusSupport>,
+    /// Whether the notifications app answers (`notifications => ocs-endpoints`): without it there is no list of
+    /// notifications, and calls ring from the conversation list.
+    pub notifications: bool,
 }
 
 /// `user_status`: the app is on (`enabled`), with what it takes.
@@ -105,6 +110,13 @@ impl From<CapabilitiesData> for Capabilities {
             reference_api,
             push: data.capabilities.notify_push.as_ref().and_then(PushEndpoints::from_capability),
             user_status: data.capabilities.user_status.as_ref().and_then(UserStatusSupport::from_capability),
+            notifications: data
+                .capabilities
+                .notifications
+                .as_ref()
+                .and_then(|notifications| notifications.get("ocs-endpoints"))
+                .and_then(serde_json::Value::as_array)
+                .is_some_and(|endpoints| !endpoints.is_empty()),
         }
     }
 }
@@ -236,6 +248,15 @@ mod tests {
         let capabilities = Capabilities::from(serde_json::from_str::<CapabilitiesData>(body).unwrap());
         assert!(capabilities.talk.is_none() && !capabilities.reference_api);
         assert!(capabilities.user_status.is_none(), "no user_status: the app is off");
+        assert!(!capabilities.notifications, "no notifications app: calls ring from the list");
+    }
+
+    #[test]
+    fn the_notifications_app_answers_where_it_names_its_endpoints() {
+        let body = r#"{"version":{"major":35,"minor":0,"micro":4,"string":"35.0.4"},"capabilities":{"core":{},
+            "notifications":{"ocs-endpoints":["list","get","delete","delete-all","icons","rich-strings","action-web","user-status","exists"],
+              "push":["devices","object-data","delete"],"admin-notifications":["ocs","cli"]}}}"#;
+        assert!(Capabilities::from(serde_json::from_str::<CapabilitiesData>(body).unwrap()).notifications);
     }
 
     #[test]

@@ -635,7 +635,7 @@ mod tests {
             config: json!({}),
         };
         let server_version = talk_api::capabilities::ServerVersion { major: 32, minor: 0, micro: 0, string: "32.0.0".into() };
-        let capabilities = Capabilities { server: server_version, talk: Some(talk), reference_api: false, push: None, user_status: None };
+        let capabilities = Capabilities { server: server_version, talk: Some(talk), reference_api: false, push: None, user_status: None, notifications: false };
         let account = crate::account::Account { server: server.into(), login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), trusted_certificates: Vec::new() };
         Session { account, client, capabilities, network: Default::default() }
     }

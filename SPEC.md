@@ -118,7 +118,12 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   details' Calls switch). Before a call rings, the app checks: it reads the chat's newest messages where the list does
   not say who started it, and asks the server at once whether the call rings for the account (where the server has
   `call-notification-state-api`), 3 seconds at most for each. A call held back is never a missed call, and the
-  conversation's row and call bar still show it.
+  conversation's row and call bar still show it. **Where the server has Nextcloud's notifications app,** a call rings
+  from Talk's call notification for the account, as Talk's own clients ring, so it rings where Talk rings and only
+  there (not for a call the account starts, nor one a moderator started silent for the account); a moderator's Ring
+  Again rings it again, even after it was declined or rang out; and a call answered on another device stops ringing as
+  its notification goes (with Client Push, within seconds). Without the notifications app, calls ring from the
+  conversation list, checked as above.
 - **The conversation list's filter** (`vox_core::list_filter`, the same rule on the Mac, docs/mac-design.md, "The
   sidebar"): one button at the sidebar's top whose menu has Show and Sort By. Show is one of All Conversations (every
   conversation not archived; the favourites as the app draws them), Unread (those with something unread, a breakout
@@ -1054,8 +1059,8 @@ as the new version on its own (`vox_core::update_restart`; ARCHITECTURE.md, "Res
 - A new notification alerts once, when the server says it should, and not when it is about the conversation the
   person is looking at, nor the one shown beside a call. Two notifications about the same message alert once; each
   reaction alerts, two people reacting to one message too.
-- Only Talk's notifications alert, and a call's does not: a call rings from the conversation list, checked first
-  ("The window (Linux)", "Sounds").
+- Only Talk's notifications alert, and a call's does not: it rings instead, checked first ("The window (Linux)",
+  "Sounds"), and its going stops the ring.
   Nextcloud's other apps' notifications are left to the desktop's Nextcloud client.
 - A message's alert reads as the list does: the conversation's name, then the text, "Bob: ..." in a group; in a
   sensitive conversation, the server's subject in place of the text. A reaction to one of the account's messages
@@ -1115,8 +1120,8 @@ as the new version on its own (`vox_core::update_restart`; ARCHITECTURE.md, "Res
 - A call rings while its notification shows, until the person joins it here, dismisses it, or it ends; at most 45
   seconds. With its sound off it rings silently, ending the same way (its dialog goes with it). Where the server has `call-notification-state-api`, the app asks whether it should still
   ring every 2 seconds, as Talk's own clients do, and at once when the conversation's chat says someone joined or left
-  the call or that it ended (Talk writes that there at once), so a ring stops within about a second: answered on
-  another device, it stops and its notification goes (a stop Talk gives because a
+  the call or that it ended (Talk writes that there at once), and when its call notification goes from the server, so
+  a ring stops within about a second: answered on another device, it stops and its notification goes (a stop Talk gives because a
   run killed in an earlier call left its session there, while the chat shows the account neither joined nor left
   this call, does not count: the call rings on); ended before anyone answered, it stops and the notification becomes a
   missed call, "Missed call from Bob" (in a group "Missed call in Design review") with when it rang, "At 14:05" (in a

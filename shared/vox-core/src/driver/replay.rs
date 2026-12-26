@@ -100,6 +100,14 @@ impl World {
                         conversation["callStartTime"] = start["timestamp"].clone();
                     }
                 }
+                // Talk's call notification for the account comes with the call, and goes as it ends unanswered.
+                if *on {
+                    let id = self.id();
+                    self.notifications.push(serde_json::json!({ "notification_id": id, "app": "spreed", "user": "ann",
+                        "datetime": "2026-12-25T15:04:19+00:00", "object_type": "call", "object_id": token, "shouldNotify": true }));
+                } else {
+                    self.notifications.retain(|notification| !(notification["object_type"] == "call" && notification["object_id"] == token.as_str()));
+                }
             }
             Change::Notify { token } => {
                 let id = self.id();
@@ -292,7 +300,7 @@ impl Replay {
         };
         let server_version = talk_api::capabilities::ServerVersion { major: 35, minor: 0, micro: 0, string: "35.0.0".into() };
         let user_status = Some(talk_api::capabilities::UserStatusSupport { emoji: true, busy: true });
-        let capabilities = Capabilities { server: server_version, talk: Some(talk), reference_api: false, push: None, user_status };
+        let capabilities = Capabilities { server: server_version, talk: Some(talk), reference_api: false, push: None, user_status, notifications: true };
         let account = Account { server, login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), trusted_certificates: Vec::new() };
         driver.state().session = Some(Session { account, client, capabilities, network: NetworkWatch::default() });
         struct Quiet;

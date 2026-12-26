@@ -32,7 +32,7 @@ use crate::conversations::ConversationList;
 use crate::notifications::{posting, Alerting, Posting};
 use crate::store::notifications::Inbox;
 use crate::presence::Heartbeat;
-use crate::store::calls::{Missed, RingChange, RingEnd, Rings};
+use crate::store::calls::{Missed, RingChange, RingEnd, Rings, Source};
 use crate::sounds::RING_CHECK_SECONDS;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -188,6 +188,20 @@ fn ring_client(state: &State) -> Option<Client> {
     state.session.as_ref().filter(|session| session.talk().has("call-notification-state-api")).map(|session| session.client.clone())
 }
 
+/// Where calls ring from now (`store::calls::Source`): the server's call notifications where its notifications app
+/// answers, as Talk's own clients ring; the list elsewhere, and while the notifications cannot be read.
+fn ring_source(state: &State) -> Source {
+    match &state.session {
+        Some(session) if session.capabilities.notifications && !state.notifications_failing => Source::Notifications,
+        _ => Source::List,
+    }
+}
+
+/// The conversation whose call this client is in or joining, which never rings.
+fn calling(state: &State) -> Option<String> {
+    state.calls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string())
+}
+
 /// A leave's answer: confirmed, or why not. The server no longer knowing the session (404) is as good as confirmed:
 /// it does not count this client in the call.
 pub fn leave_outcome(answer: Result<talk_api::Result<()>, tokio::time::error::Elapsed>) -> Result<(), LeaveFailure> {
@@ -216,6 +230,9 @@ struct State {
     inbox: Inbox,
     fetching_notifications: bool,
     notifications_again: bool,
+    /// The notifications' last fetch failed (no notifications app answers, or the server could not be reached):
+    /// calls ring from the list meanwhile ([`ring_source`]).
+    notifications_failing: bool,
     rings: Rings,
     calls: CallControls,
     /// The call sessions of leaves the server has not confirmed, by generation, to tell it again.
@@ -387,6 +404,7 @@ impl AccountDriver {
             inbox: Inbox::default(),
             fetching_notifications: false,
             notifications_again: false,
+            notifications_failing: false,
             rings: Rings::default(),
             calls: CallControls::default(),
             leaves: HashMap::new(),
@@ -826,6 +844,8 @@ impl AccountDriver {
             state.network = None;
             state.list = AccountList::default();
             state.inbox = Inbox::default();
+            state.rings = Rings::default();
+            state.notifications_failing = false;
             state.scheduled_here.clear();
             state.intents = Queue::default();
             state.offline = false;
@@ -862,6 +882,8 @@ impl AccountDriver {
             // account's), its rows would open conversations before that session is there.
             state.list = AccountList::default();
             state.inbox = Inbox::default();
+            state.rings = Rings::default();
+            state.notifications_failing = false;
             state.scheduled_here.clear();
             state.intents = Queue::default();
             state.offline = false;
@@ -960,9 +982,12 @@ impl AccountDriver {
             // A read marker moved elsewhere: the server drops the notifications it settles, unannounced.
             let rises = state.list.take_rises();
             let list = state.list.list();
-            // The rings, read off the list: each new call is checked before it rings (`ringing`, "The gate").
-            let calling = state.calls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string());
+            // The rings: each new call is checked before it rings (`ringing`, "The gate"); read off the list where
+            // the call notifications do not ring them, and ended by it either way.
+            let calling = calling(&state);
             let own_user = state.session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default();
+            let source = ring_source(&state);
+            state.rings.set_source(source);
             let ring_changes = state.rings.list(list.all(), &own_user, calling.as_deref(), crate::now_seconds());
             let mut checks = Vec::new();
             for change in ring_changes {
@@ -1075,7 +1100,7 @@ impl AccountDriver {
                 if let Some(listed) = state.list.list().get(&token) {
                     conversation.participant_flags = listed.participant_flags;
                 }
-                let calling = state.calls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string());
+                let calling = calling(&state);
                 let change = state.rings.checked(&conversation, &own_user, answer, account_acted, calling.as_deref(), Instant::now());
                 change.map(|change| (change, alerting.rings(state.own_status, conversation.is_important)))
             };
@@ -2051,6 +2076,8 @@ impl AccountDriver {
             let result = client.notifications(etag.as_deref()).await;
             let alerting = driver.inner.platform.alerting();
             let mut events = Vec::new();
+            let mut checks = Vec::new();
+            let mut unlisted = Vec::new();
             let again = {
                 let mut state = driver.state();
                 state.fetching_notifications = false;
@@ -2074,19 +2101,71 @@ impl AccountDriver {
                         if !posted.posted.is_empty() {
                             events.push(AccountEvent::Post(posted));
                         }
+                        // The call notifications (docs/store.md, 8.2): one gone stops its ring, answered elsewhere;
+                        // a new one rings, once checked, where rings come from them.
+                        state.notifications_failing = false;
+                        let source = ring_source(&state);
+                        state.rings.set_source(source);
+                        for token in &changes.calls_gone {
+                            if let Some(RingChange::Stopped { token, why }) = state.rings.call_gone(token) {
+                                events.push(AccountEvent::RingStopped { token, why });
+                            }
+                        }
+                        if source == Source::Notifications {
+                            let (own_user, calling) = (state.session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default(), calling(&state));
+                            for notice in changes.rings {
+                                let Some(conversation) = list.get(&notice.token) else {
+                                    unlisted.push(notice);
+                                    continue;
+                                };
+                                let call = if conversation.has_call { conversation.call_start_time } else { notice.at.unwrap_or_else(crate::now_seconds) };
+                                if let Some(RingChange::Check { conversation }) = state.rings.notified(conversation, call, &own_user, calling.as_deref(), crate::now_seconds()) {
+                                    checks.push(conversation);
+                                }
+                            }
+                        }
                     }
                     Err(error) if error.status() == Some(401) => {
                         drop(state);
                         driver.signed_out_by_server();
                         return;
                     }
-                    Err(_) => {}
+                    Err(_) => state.notifications_failing = true,
                 }
                 again
             };
             driver.tell(events);
+            for conversation in checks {
+                driver.check_ring(conversation);
+            }
+            for notice in unlisted {
+                driver.ring_unlisted(notice);
+            }
             if again {
                 driver.fetch_notifications();
+            }
+        });
+    }
+
+    /// A call notification for a conversation the list does not have yet (added to it as the call started): fetched
+    /// alone, [`CALLER_WAIT`] at most, into the list, and then rung as any other.
+    fn ring_unlisted(&self, notice: crate::store::notifications::CallNotice) {
+        let Some(client) = self.state().session.as_ref().map(|session| session.client.clone()) else { return };
+        let (driver, signin) = (self.clone(), self.signin());
+        self.spawn(async move {
+            let Ok(Ok(conversation)) = tokio::time::timeout(CALLER_WAIT, client.conversation(&notice.token)).await else { return };
+            if !driver.current(signin) {
+                return;
+            }
+            driver.answer(conversation.clone());
+            let check = {
+                let mut state = driver.state();
+                let (own_user, calling) = (state.session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default(), calling(&state));
+                let call = if conversation.has_call { conversation.call_start_time } else { notice.at.unwrap_or_else(crate::now_seconds) };
+                state.rings.notified(&conversation, call, &own_user, calling.as_deref(), crate::now_seconds())
+            };
+            if let Some(RingChange::Check { conversation }) = check {
+                driver.check_ring(conversation);
             }
         });
     }
@@ -2581,7 +2660,7 @@ mod tests {
         let driver = AccountDriver::new(Handle::current(), Arc::new(Recorder(Mutex::new(Vec::new()))), Arc::new(MemoryCredentials::default()), "test");
         let client = driver.watching(Client::new(server, "test").unwrap().signed_in(talk_api::Credentials { login_name: "ann".into(), app_password: "none".into() }));
         let server_version = talk_api::capabilities::ServerVersion { major: 35, minor: 0, micro: 0, string: "35.0.0".into() };
-        let capabilities = Capabilities { server: server_version, talk: None, reference_api: false, push: None, user_status: None };
+        let capabilities = Capabilities { server: server_version, talk: None, reference_api: false, push: None, user_status: None, notifications: false };
         let account = Account { server: server.into(), login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), trusted_certificates: Vec::new() };
         let archived: Conversation = serde_json::from_value(serde_json::json!({
             "id": 1, "token": "t", "type": 2, "displayName": "t", "participantType": 3, "lastActivity": 5, "isArchived": true, "isSensitive": true
@@ -2709,7 +2788,7 @@ mod tests {
         let driver = AccountDriver::new(Handle::current(), platform.clone(), Arc::new(MemoryCredentials::default()), "test");
         let client = driver.watching(Client::new(&server, "test").unwrap().signed_in(talk_api::Credentials { login_name: "ann".into(), app_password: "none".into() }));
         let server_version = talk_api::capabilities::ServerVersion { major: 35, minor: 0, micro: 0, string: "35.0.0".into() };
-        let capabilities = Capabilities { server: server_version, talk: None, reference_api: false, push: None, user_status: None };
+        let capabilities = Capabilities { server: server_version, talk: None, reference_api: false, push: None, user_status: None, notifications: false };
         let account = Account { server: server.clone(), login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), trusted_certificates: Vec::new() };
         driver.state().session = Some(Session { account, client, capabilities, network: NetworkWatch::default() });
         driver.refresh();
@@ -2806,7 +2885,7 @@ mod tests {
             attachments: talk_api::capabilities::AttachmentsConfig { allowed: true, folder: "/Talk".into(), conversation_subfolders: false },
             config: serde_json::json!({}),
         };
-        let capabilities = Capabilities { server: server_version, talk: Some(talk), reference_api: false, push: None, user_status: None };
+        let capabilities = Capabilities { server: server_version, talk: Some(talk), reference_api: false, push: None, user_status: None, notifications: false };
         let account = Account { server: server.clone(), login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), trusted_certificates: Vec::new() };
         driver.state().session = Some(Session { account, client, capabilities, network: NetworkWatch::default() });
         let answered = |conversations: Vec<Conversation>| {
@@ -2833,6 +2912,57 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_call_notification_rings_and_its_going_stops_the_ring_at_once() {
+        // Ben calls: the list knows the call, its call notification rings it; Ann joins on her phone, and Talk
+        // processes the notification.
+        static GONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        fn answer(line: &str) -> (u16, serde_json::Value) {
+            let call = serde_json::json!({ "notification_id": 5, "app": "spreed", "user": "ann", "datetime": "2026-12-25T15:04:19+00:00",
+                "object_type": "call", "object_id": "ben", "shouldNotify": true });
+            match line {
+                "GET /ocs/v2.php/apps/notifications/api/v2/notifications" if GONE.load(std::sync::atomic::Ordering::Relaxed) => (200, serde_json::json!([])),
+                "GET /ocs/v2.php/apps/notifications/api/v2/notifications" => (200, serde_json::json!([call])),
+                "GET /ocs/v2.php/apps/spreed/api/v4/call/ben/notification-state" => (200, serde_json::json!(null)),
+                _ => (404, serde_json::json!({})),
+            }
+        }
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let server = scripted_server(log.clone(), answer).await;
+        let driver = signed_in(&server, Arc::new(Noting(log.clone())));
+        {
+            let mut state = driver.state();
+            let session = state.session.as_mut().unwrap();
+            session.capabilities.notifications = true;
+            session.capabilities.talk = Some(TalkCapabilities {
+                version: "21.0.0".into(),
+                features: ["call-notification-state-api".to_string()].into(),
+                chat: talk_api::capabilities::ChatConfig { max_length: 32000, read_privacy_private: false, typing_privacy_private: false },
+                attachments: talk_api::capabilities::AttachmentsConfig { allowed: true, folder: "/Talk".into(), conversation_subfolders: false },
+                config: serde_json::json!({}),
+            });
+            state.inbox.apply(talk_api::notifications::NotificationsPage::Changed { notifications: Vec::new(), etag: None }, None);
+        }
+        listed(&driver, vec![call_conversation("ben", false, None)]);
+        listed(&driver, vec![call_conversation("ben", true, Some(ring_message(1, "call_started", "ben")))]);
+        settle().await;
+        assert!(!log.lock().unwrap().iter().any(|line| line.starts_with("GET /ocs/v2.php/apps/spreed/api/v4/call/ben")), "the list rings nothing here");
+        let rang = || log.lock().unwrap().iter().any(|line| line == "event Ring");
+        driver.fetch_notifications();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !rang() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(rang(), "the call notification rings: {:?}", log.lock().unwrap());
+        assert_eq!(driver.ringing(), ["ben"]);
+        GONE.store(true, std::sync::atomic::Ordering::Relaxed);
+        driver.fetch_notifications();
+        settle().await;
+        assert!(log.lock().unwrap().iter().any(|line| line == "event RingStopped"), "gone from the server: answered elsewhere");
+        assert!(driver.ringing().is_empty());
+        driver.sign_out();
+    }
+
+    #[tokio::test]
     async fn a_list_with_a_newer_read_marker_fetches_the_notifications() {
         fn answer(line: &str) -> (u16, serde_json::Value) {
             match line {
@@ -2845,7 +2975,7 @@ mod tests {
         let driver = AccountDriver::new(Handle::current(), Arc::new(Noting(log.clone())), Arc::new(MemoryCredentials::default()), "test");
         let client = Client::new(&server, "test").unwrap().signed_in(talk_api::Credentials { login_name: "ann".into(), app_password: "none".into() });
         let server_version = talk_api::capabilities::ServerVersion { major: 35, minor: 0, micro: 0, string: "35.0.0".into() };
-        let capabilities = Capabilities { server: server_version, talk: None, reference_api: false, push: None, user_status: None };
+        let capabilities = Capabilities { server: server_version, talk: None, reference_api: false, push: None, user_status: None, notifications: false };
         let account = Account { server: server.clone(), login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), trusted_certificates: Vec::new() };
         let chat = |id: i64, message: i64| -> talk_api::notifications::Notification {
             serde_json::from_value(serde_json::json!({
@@ -2888,7 +3018,7 @@ mod tests {
         let driver = AccountDriver::new(Handle::current(), platform, Arc::new(MemoryCredentials::default()), "test");
         let client = Client::new(server, "test").unwrap().signed_in(talk_api::Credentials { login_name: "ann".into(), app_password: "none".into() });
         let server_version = talk_api::capabilities::ServerVersion { major: 35, minor: 0, micro: 0, string: "35.0.0".into() };
-        let capabilities = Capabilities { server: server_version, talk: None, reference_api: false, push: None, user_status: None };
+        let capabilities = Capabilities { server: server_version, talk: None, reference_api: false, push: None, user_status: None, notifications: false };
         let account = Account { server: server.to_string(), login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), trusted_certificates: Vec::new() };
         driver.state().session = Some(Session { account, client, capabilities, network: NetworkWatch::default() });
         driver

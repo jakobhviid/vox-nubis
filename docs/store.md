@@ -1278,6 +1278,18 @@ user, as the analysis did.
     rules stay pure helpers in `vox_core::ringing`, which the store calls. Keyed by the conversation's token within
     the account, not by `RingKey`: one ring per conversation at a time, a new call starting it again, which is what
     the call start in the key was for.
+  - *Fix 3, the call notification as the ring's source* (`store::calls::Source`): `Notifications` where the
+    capabilities name the notifications app's endpoints and its last fetch answered, `List` otherwise, and while a
+    fetch fails, so a server whose notifications cannot be read still rings. The inbox's changes carry the new call
+    notifications after the first list (`InboxChanges::rings`, with the server's time) and the conversations whose
+    last call notification went (`calls_gone`). A new one is checked as a list's new call is (`Rings::notified`, then
+    `checked`), for a call already rung too (Talk's ring again), never while it rings or is checked; one gone stops a
+    ringing call as `Elsewhere` at once (`Rings::call_gone`), from either source. The list's new calls only become
+    known with the notifications as the source, and still end rings. A ring keeps the start of its call (the list's,
+    else the notification's time), so a list that sees an earlier call end, or the next call start, leaves a ring whose
+    call started more than two seconds later. A call notification of a conversation the list lacks fetches it alone
+    first (`AccountDriver::ring_unlisted`). The server's notification says the call's calls ring, so a list older than
+    it does not hold it back as calls off.
 
 ### Stage 5: targeted refresh on every event
 

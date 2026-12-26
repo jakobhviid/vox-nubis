@@ -78,22 +78,67 @@ pub enum RingState {
     Done,
 }
 
+/// Where rings come from (docs/store.md, 8.2).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Source {
+    /// The conversation list's calls (`hasCall`), each new one through the gate: where the server has no
+    /// notifications app, or its list cannot be read.
+    #[default]
+    List,
+    /// The server's call notifications ([`crate::store::notifications::InboxChanges::rings`]), as Talk's own clients
+    /// ring: Talk's rules (`silentFor`, the lobby, the call's starter, a moderator's ring again) come with them. The
+    /// list still ends rings.
+    Notifications,
+}
+
+/// A conversation's ring: the call it is for, by its start (seconds since the epoch, as the server's clock says), and
+/// where it is.
+#[derive(Clone, Debug)]
+struct Ring {
+    call: i64,
+    state: RingState,
+}
+
+/// How far apart two starts may be and still be the one call: Talk stamps a call's start and its notification in the
+/// same second or the next.
+const SAME_CALL: i64 = 2;
+
 /// The rings of an account's conversations.
 #[derive(Clone, Debug, Default)]
 pub struct Rings {
+    source: Source,
     /// Conversations known, with the start time of their call where they have one, so a call is announced once.
     known: HashMap<String, Option<i64>>,
     /// Each conversation's ring for its current call, where it has had one.
-    rings: HashMap<String, RingState>,
+    rings: HashMap<String, Ring>,
 }
 
 impl Rings {
     fn state(&self, token: &str) -> Option<&RingState> {
-        self.rings.get(token)
+        self.rings.get(token).map(|ring| &ring.state)
+    }
+
+    /// Moves the ring in `token` on to `state`, for the call it is for.
+    fn set(&mut self, token: &str, state: RingState) {
+        if let Some(ring) = self.rings.get_mut(token) {
+            ring.state = state;
+        }
+    }
+
+    /// Where rings come from now: the driver says so before each list, by the server's capabilities and whether its
+    /// notifications list answers.
+    pub fn set_source(&mut self, source: Source) {
+        self.source = source;
+    }
+
+    pub fn source(&self) -> Source {
+        self.source
     }
 
     /// A list came: what is checked before it rings, and what stops ringing. `own_user`: the account's user id;
-    /// `calling`: the conversation whose call this client is in. `rang_at` (seconds since the epoch) is when.
+    /// `calling`: the conversation whose call this client is in. `rang_at` (seconds since the epoch) is when. Where
+    /// rings come from the call notifications ([`Source::Notifications`]), a new call in the list is only known: its
+    /// notification rings it.
     pub fn list<'a>(&mut self, conversations: impl IntoIterator<Item = &'a Conversation>, own_user: &str, calling: Option<&str>, rang_at: i64) -> Vec<RingChange> {
         let first = self.known.is_empty();
         let mut changes = Vec::new();
@@ -104,35 +149,86 @@ impl Rings {
             let next_call = !first && call.is_some() && before.is_some() && call != before;
             if next_call {
                 // One call ended and the next began between two lists: the first is over.
-                changes.extend(self.over(token));
+                changes.extend(self.over(token, before));
             }
             let was = before.is_some() && !next_call;
             if !conversation.has_call {
                 if was {
-                    changes.extend(self.over(token));
+                    changes.extend(self.over(token, before));
                 }
                 continue;
             }
-            if first || was {
+            if first || was || self.source == Source::Notifications {
                 continue;
             }
             // Held back (the gate, or this client's own call): known, so it never rings nor is missed later.
             let quiet = if calling == Some(token.as_str()) { Err(Quiet::InCallHere) } else { ring_decision(conversation, own_user, listed_start(conversation), None, false) };
-            if let Err(quiet) = quiet {
-                self.rings.insert(token.clone(), RingState::Withheld(quiet));
-                continue;
-            }
-            self.rings.insert(token.clone(), RingState::Checking { rang_at });
-            changes.push(RingChange::Check { conversation: Box::new(conversation.clone()) });
+            let state = match quiet {
+                Err(quiet) => RingState::Withheld(quiet),
+                Ok(()) => {
+                    changes.push(RingChange::Check { conversation: Box::new(conversation.clone()) });
+                    RingState::Checking { rang_at }
+                }
+            };
+            self.rings.insert(token.clone(), Ring { call: conversation.call_start_time, state });
         }
         changes
     }
 
-    /// The conversation's call is over: its ring with it, a missed call where it was ringing, and the missed call of
-    /// one that rang out told as over.
-    fn over(&mut self, token: &str) -> Vec<RingChange> {
+    /// A new call notification came for `conversation` (as the list has it), for the call that started at `call`
+    /// (seconds since the epoch): it rings once checked ([`RingChange::Check`]), also for a call already known and
+    /// rung, which is Talk's ring again. Nothing while it rings or is checked already, or where this client is in it
+    /// (`calling`).
+    pub fn notified(&mut self, conversation: &Conversation, call: i64, own_user: &str, calling: Option<&str>, rang_at: i64) -> Option<RingChange> {
+        let token = conversation.token.as_str();
+        if matches!(self.state(token), Some(RingState::Ringing { .. } | RingState::Checking { .. })) {
+            return None;
+        }
+        let mut conversation = conversation.clone();
+        // The server rang: the call is on, and its calls ring, whatever an older list said; its start is the list's
+        // where the list has the call.
+        if !conversation.has_call || conversation.call_start_time == 0 {
+            conversation.call_start_time = call;
+        }
+        conversation.has_call = true;
+        conversation.notification_calls = 1;
+        let call = conversation.call_start_time;
+        let quiet = if calling == Some(token) { Err(Quiet::InCallHere) } else { ring_decision(&conversation, own_user, listed_start(&conversation), None, false) };
+        if let Err(quiet) = quiet {
+            self.rings.insert(token.to_string(), Ring { call, state: RingState::Withheld(quiet) });
+            return None;
+        }
+        self.rings.insert(token.to_string(), Ring { call, state: RingState::Checking { rang_at } });
+        Some(RingChange::Check { conversation: Box::new(conversation) })
+    }
+
+    /// The call notification of `token` went from the server, and no other of it is listed: Talk processed it as the
+    /// account joined the call on another device. Its ring stops at once, answered elsewhere; one being checked never
+    /// rings.
+    pub fn call_gone(&mut self, token: &str) -> Option<RingChange> {
+        match self.state(token) {
+            Some(RingState::Ringing { .. }) => {
+                self.set(token, RingState::Elsewhere);
+                Some(RingChange::Stopped { token: token.to_string(), why: RingEnd::Elsewhere })
+            }
+            Some(RingState::Checking { .. }) => {
+                self.set(token, RingState::Elsewhere);
+                None
+            }
+            _ => None,
+        }
+    }
+
+    /// The conversation's call that started at `ended` is over: its ring with it, a missed call where it was ringing,
+    /// and the missed call of one that rang out told as over. A ring for a later call (its notification came before
+    /// the list saw that call) is that call's, and stays.
+    fn over(&mut self, token: &str, ended: Option<i64>) -> Vec<RingChange> {
+        let later = self.rings.get(token).is_some_and(|ring| ended.is_some_and(|ended| ring.call > ended + SAME_CALL));
+        if later {
+            return Vec::new();
+        }
         let mut changes = Vec::new();
-        match self.rings.remove(token) {
+        match self.rings.remove(token).map(|ring| ring.state) {
             Some(RingState::RangOut(missed)) => changes.push(RingChange::Over { token: token.to_string(), missed: Some(missed) }),
             Some(RingState::Ringing { missed, .. }) => {
                 changes.push(RingChange::Over { token: token.to_string(), missed: None });
@@ -153,11 +249,11 @@ impl Rings {
         let Some(RingState::Checking { rang_at }) = self.state(token).cloned() else { return None };
         let quiet = if calling == Some(token) { Err(Quiet::InCallHere) } else { ring_decision(conversation, own_user, listed_start(conversation), state, account_acted) };
         if let Err(quiet) = quiet {
-            self.rings.insert(token.to_string(), RingState::Withheld(quiet));
+            self.set(token, RingState::Withheld(quiet));
             return None;
         }
         let missed = Missed { announcement: announce(conversation), rang_at };
-        self.rings.insert(token.to_string(), RingState::Ringing { started: now, missed });
+        self.set(token, RingState::Ringing { started: now, missed });
         Some(RingChange::Ring { conversation: Box::new(conversation.clone()) })
     }
 
@@ -173,7 +269,7 @@ impl Rings {
             return None;
         }
         let missed = missed.clone();
-        self.rings.insert(token.to_string(), RingState::RangOut(missed.clone()));
+        self.set(token, RingState::RangOut(missed.clone()));
         Some(RingChange::Stopped { token: token.to_string(), why: RingEnd::RangOut(missed) })
     }
 
@@ -183,11 +279,11 @@ impl Rings {
         match ringing {
             Ringing::Ring => None,
             Ringing::Missed => {
-                self.rings.insert(token.to_string(), RingState::Done);
+                self.set(token, RingState::Done);
                 Some(RingChange::Stopped { token: token.to_string(), why: RingEnd::Missed(missed) })
             }
             Ringing::Stop => {
-                self.rings.insert(token.to_string(), RingState::Elsewhere);
+                self.set(token, RingState::Elsewhere);
                 Some(RingChange::Stopped { token: token.to_string(), why: RingEnd::Elsewhere })
             }
         }
@@ -198,11 +294,11 @@ impl Rings {
     pub fn stop(&mut self, token: &str) -> bool {
         match self.state(token) {
             Some(RingState::Ringing { .. }) => {
-                self.rings.insert(token.to_string(), RingState::StoppedHere);
+                self.set(token, RingState::StoppedHere);
                 true
             }
             Some(RingState::Checking { .. }) => {
-                self.rings.insert(token.to_string(), RingState::StoppedHere);
+                self.set(token, RingState::StoppedHere);
                 false
             }
             _ => false,
@@ -213,7 +309,7 @@ impl Rings {
     /// desktop then takes away. Its call's end says nothing of it, rather than bring it back.
     pub fn forget_missed(&mut self, token: &str) {
         if matches!(self.state(token), Some(RingState::RangOut(_))) {
-            self.rings.insert(token.to_string(), RingState::Done);
+            self.set(token, RingState::Done);
         }
     }
 
@@ -228,7 +324,7 @@ impl Rings {
 
     /// The conversations whose calls ring.
     pub fn ringing(&self) -> Vec<String> {
-        self.rings.iter().filter(|(_, state)| matches!(state, RingState::Ringing { .. })).map(|(token, _)| token.clone()).collect()
+        self.rings.iter().filter(|(_, ring)| matches!(ring.state, RingState::Ringing { .. })).map(|(token, _)| token.clone()).collect()
     }
 }
 
@@ -563,5 +659,94 @@ mod tests {
         // Told once: a second Stop, or ringing out after it, says nothing.
         assert!(ringer.server_said("phone", Ringing::Stop).is_none());
         assert!(ringer.rang_out("phone", now + Duration::from_secs(RING_SECONDS)).is_none());
+    }
+
+    /// Rings from the call notifications, after a first list.
+    fn from_notifications(conversations: &[Conversation]) -> Rings {
+        let mut ringer = Rings::default();
+        ringer.set_source(Source::Notifications);
+        ringer.list(conversations, "me", None, 0);
+        ringer
+    }
+
+    #[test]
+    fn a_call_notification_rings_and_its_removal_stops_it() {
+        let now = Instant::now();
+        let mut ringer = from_notifications(&[conversation("a", false)]);
+        let ben = calling("a", Some(message(11, "call_started", "Ben", 100)));
+        // The list sees the call first: only known, its notification rings.
+        assert!(ringer.list(std::slice::from_ref(&ben), "me", None, 1000).is_empty(), "the list rings nothing here");
+        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&ben, 100, "me", None, 1000) else { panic!("checked first") };
+        assert_eq!(rings(ringer.checked(&checking, "me", Some(Ringing::Ring), false, None, now).as_slice()), ["a"]);
+        assert!(ringer.notified(&ben, 100, "me", None, 1000).is_none(), "rung once while it rings");
+        // Joined on another device: Talk processes the call notification, and the ring stops at once.
+        assert!(matches!(ringer.call_gone("a"), Some(RingChange::Stopped { why: RingEnd::Elsewhere, .. })));
+        assert!(!ringer.is_ringing("a") && ringer.call_gone("a").is_none());
+        // The call ends: over, no missed call.
+        let changes = ringer.list(&[conversation("a", false)], "me", None, 0);
+        assert!(matches!(changes.as_slice(), [RingChange::Over { missed: None, .. }]), "{changes:?}");
+    }
+
+    #[test]
+    fn ring_again_rings_a_known_call() {
+        let now = Instant::now();
+        let mut ringer = from_notifications(&[conversation("a", false)]);
+        let ben = calling("a", Some(message(11, "call_started", "Ben", 100)));
+        ringer.list(std::slice::from_ref(&ben), "me", None, 1000);
+        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&ben, 100, "me", None, 1000) else { panic!("checked") };
+        ringer.checked(&checking, "me", None, false, None, now);
+        // Declined here, then a moderator rings again: a new call notification for the call the list knows.
+        assert!(ringer.stop("a"));
+        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&ben, 130, "me", None, 1030) else { panic!("rung again") };
+        assert_eq!(checking.call_start_time, 100, "the call the list knows, not the notification's time");
+        assert_eq!(rings(ringer.checked(&checking, "me", None, false, None, now).as_slice()), ["a"]);
+        // Rung out, and rung again: rings again, its missed call one can join until then.
+        assert!(ringer.rang_out("a", now + Duration::from_secs(RING_SECONDS)).is_some());
+        assert!(ringer.missed_goes_on("a"));
+        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&ben, 200, "me", None, 1100) else { panic!("rung again") };
+        assert_eq!(rings(ringer.checked(&checking, "me", None, false, None, now).as_slice()), ["a"]);
+        // Never while this client is in it.
+        ringer.stop("a");
+        assert!(ringer.notified(&ben, 300, "me", Some("a"), 1200).is_none());
+    }
+
+    #[test]
+    fn a_missed_call_notification_does_not_ring() {
+        let now = Instant::now();
+        let mut ringer = from_notifications(&[conversation("a", false)]);
+        // The call ended before its notification was read: the check at once answers 201.
+        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&conversation("a", false), 100, "me", None, 1000) else { panic!("checked") };
+        assert!(checking.has_call && checking.call_start_time == 100, "the notification's call");
+        assert!(ringer.checked(&checking, "me", Some(Ringing::Missed), false, None, now).is_none());
+        assert!(!ringer.is_ringing("a"));
+        // Nor is it a missed call when the list shows it over.
+        let changes = ringer.list(&[conversation("a", false)], "me", None, 0);
+        assert!(changes.iter().all(|change| !matches!(change, RingChange::Stopped { .. })), "{changes:?}");
+    }
+
+    #[test]
+    fn without_the_notifications_app_the_list_rings() {
+        let now = Instant::now();
+        let mut ringer = Rings::default();
+        assert_eq!(ringer.source(), Source::List);
+        ringer.list(&[conversation("a", false)], "me", None, 0);
+        let ben = calling("a", Some(message(11, "call_started", "Ben", 100)));
+        let changes = listed(&mut ringer, std::slice::from_ref(&ben), None, now, 1000);
+        assert_eq!(rings(&changes), ["a"], "the list's call, through the gate");
+    }
+
+    #[test]
+    fn a_ring_for_the_next_call_stays_when_the_list_sees_it_late() {
+        let now = Instant::now();
+        let mut ringer = from_notifications(&[conversation("a", false)]);
+        ringer.list(&[calling("a", None)], "me", None, 0);
+        // The first call (at 100) ends and the next starts at 200; its notification comes before the list shows it.
+        let Some(RingChange::Check { conversation: checking }) = ringer.notified(&conversation("a", false), 200, "me", None, 2000) else { panic!("checked") };
+        ringer.checked(&checking, "me", None, false, None, now);
+        let mut next = calling("a", None);
+        next.call_start_time = 200;
+        let changes = ringer.list(std::slice::from_ref(&next), "me", None, 0);
+        assert!(changes.is_empty(), "the first call's end is not this ring's: {changes:?}");
+        assert!(ringer.is_ringing("a"));
     }
 }

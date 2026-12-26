@@ -7,8 +7,12 @@
 //!   of banners.
 //! - After that, a notification alerts once: when its id is new, the server says it should (`shouldNotify`), and it
 //!   is not about the conversation the person is looking at.
-//! - Only Talk's own notifications alert, and not a call's: a call rings from the conversation list, its notification
-//!   coming and going with the ring (ARCHITECTURE.md, "Calls"). Other apps' notifications are theirs to show.
+//! - Only Talk's own notifications alert, and not a call's: a call's rings ([`InboxChanges::rings`], the store's
+//!   rings, [`crate::store::calls`]) and its going stops the ring ([`InboxChanges::calls_gone`]). Other apps'
+//!   notifications are theirs to show.
+//! - A call notification rings once, as a new one after the first list does: a new one for a call already known is
+//!   Talk's ring again. One gone from the server (Talk processes it as the account joins the call on any device, or
+//!   the conversation goes) is a call gone, unless another for the same conversation is still listed.
 //! - The same thing never alerts twice: two notifications about one Talk message (a mention and a reply, say) alert
 //!   as one, by what they point at. Reactions are each their own: two people reacting to one message are two alerts.
 //! - A notification gone from the server (dismissed on another device, or read there) is withdrawn from the desktop.
@@ -44,6 +48,19 @@ pub struct InboxChanges {
     pub withdraw: Vec<i64>,
     /// New in the list, alerting or not.
     pub added: Vec<i64>,
+    /// New call notifications, oldest first: each rings, once checked.
+    pub rings: Vec<CallNotice>,
+    /// The conversations whose call notifications went from the server: their rings stop, answered elsewhere.
+    pub calls_gone: Vec<String>,
+}
+
+/// A new call notification ([`InboxChanges::rings`]): its id, its conversation, and when the server made it (seconds
+/// since the epoch), which is when the call started, or when a moderator rang again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CallNotice {
+    pub id: i64,
+    pub token: String,
+    pub at: Option<i64>,
 }
 
 impl Inbox {
@@ -71,11 +88,24 @@ impl Inbox {
         let newest = self.newest;
         self.newest = fresh.keys().next_back().copied().unwrap_or_default().max(newest);
         changes.withdraw = self.known.keys().filter(|id| !fresh.contains_key(id) && !off_page(**id)).copied().collect();
+        for id in &changes.withdraw {
+            let Some(notification) = self.known.get(id).filter(|notification| notification.kind() == NotificationKind::Call) else { continue };
+            let Some(target) = notification.talk_target() else { continue };
+            let still = fresh.values().any(|other| other.kind() == NotificationKind::Call && other.talk_target().is_some_and(|other| other.token == target.token));
+            if !still && !changes.calls_gone.contains(&target.token) {
+                changes.calls_gone.push(target.token);
+            }
+        }
         for (id, notification) in &fresh {
             if self.known.contains_key(id) {
                 continue;
             }
             changes.added.push(*id);
+            if notification.kind() == NotificationKind::Call && !first && *id > newest {
+                if let Some(target) = notification.talk_target() {
+                    changes.rings.push(CallNotice { id: *id, token: target.token, at: notification.timestamp() });
+                }
+            }
             let key = target_key(notification);
             let seen = !self.alerted.insert(key);
             let about_open = notification.talk_target().is_some_and(|target| looking_at.contains(&target.token.as_str()));
@@ -334,4 +364,41 @@ mod tests {
         assert!(inbox.list().is_empty());
     }
 
+
+    fn call(id: i64, token: &str) -> Notification {
+        notification(id, "call", token, true)
+    }
+
+    #[test]
+    fn the_first_notifications_list_rings_nothing() {
+        let mut inbox = Inbox::default();
+        let first = inbox.apply(page(vec![call(1, "a")]), None);
+        assert!(first.rings.is_empty() && first.alert.is_empty(), "a call on before the app ran shows in the list, and does not ring");
+        let second = inbox.apply(page(vec![call(1, "a"), call(2, "b")]), None);
+        assert_eq!(second.rings, vec![CallNotice { id: 2, token: "b".into(), at: Some(1_797_549_648) }]);
+        assert!(second.alert.is_empty(), "a call's notification rings, it does not alert as a message");
+    }
+
+    #[test]
+    fn a_call_notification_rings_and_its_removal_stops_it() {
+        let mut inbox = Inbox::default();
+        inbox.apply(page(vec![]), None);
+        assert_eq!(inbox.apply(page(vec![call(3, "a")]), None).rings.len(), 1);
+        // Joined on another device: Talk processes the account's call notification.
+        let gone = inbox.apply(page(vec![notification(4, "chat", "b/9", true)]), None);
+        assert_eq!(gone.calls_gone, vec!["a".to_string()]);
+        assert!(gone.rings.is_empty());
+        // A message's notification gone is no call gone.
+        assert!(inbox.apply(page(vec![]), None).calls_gone.is_empty());
+    }
+
+    #[test]
+    fn ring_again_is_a_new_call_notification() {
+        let mut inbox = Inbox::default();
+        inbox.apply(page(vec![call(3, "a")]), None);
+        // A moderator rings again: Talk replaces the account's call notification with a new one.
+        let again = inbox.apply(page(vec![call(5, "a")]), None);
+        assert_eq!(again.rings.iter().map(|notice| notice.id).collect::<Vec<_>>(), [5]);
+        assert!(again.calls_gone.is_empty(), "another call notification of the conversation is still listed");
+    }
 }

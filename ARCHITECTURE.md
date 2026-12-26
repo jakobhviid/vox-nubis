@@ -262,8 +262,20 @@ driver only runs them.
   back is known to the ringer, so its end is never a missed call: an own call hung up unanswered gives `call_tried`
   and `notification-state` 201, which would otherwise read as missed. The starter decides from the chat and not from
   `notification-state`, which says ring (200) to a starter who left their own call, and ring to a silent call.
-  Reading the participants in the call instead would name who is in it, not who started it. Not chosen before 3.0.0:
-  ringing from the server's own `call` notification, as Talk's clients do (ROADMAP.md, 3.0.0).
+  Reading the participants in the call instead would name who is in it, not who started it.
+- **Calls ring from the server's call notification** where its notifications app answers (the capabilities'
+  `notifications => ocs-endpoints`, and its list read), as Talk's own clients ring (docs/store.md, D12): a new `call`
+  notification after the first list is a ring, checked as above (`notification-state` at once, which answers 201 for
+  a call already over, so a missed call's notification never rings), and the list's calls only end rings there. So
+  Talk's own rules come with it: `silentFor`, the lobby, the call's starter, a federated call, and a moderator's Ring
+  Again (`POST call/{token}/ring/{attendeeId}`), which is only a new call notification and rings a call that rang
+  before, declined, rung out or not. A call notification that goes from the server (Talk processes it as the account
+  joins the call on any device), with none other of the conversation's left, stops its ring at once as answered
+  elsewhere, without waiting on the chat or the next check; Client Push announces that. A ring is the conversation's,
+  for one call at a time: the list seeing an earlier call end does not stop a ring whose call started later
+  (`store::calls`, a few seconds apart by the server's clock). Where the notifications app is missing, or its list
+  cannot be read, calls ring from the list as before, through the gate. A call notification for a conversation not
+  in the list is fetched alone first (`GET /room/{token}`, 3 s at most).
 - **A session left in a call does not answer the next one.** An app killed in a call leaves its session there, and
   when that call ends without it, Talk keeps the session flagged in a call for minutes, so `notification-state`
   says stop (404) for the next call at once. Before a stop ends a ring as answered elsewhere, the driver reads the
@@ -961,10 +973,10 @@ debounces, and may drop or send an event for nothing), so connecting and losing 
   notice for) is read from that notice, which the chat's long poll brings within a second: the store fetches the
   conversation once then ("The store", targeted refresh), rather than waiting for the list's next timer. So does
   someone else's message in an archived conversation that is open, which Talk may have unarchived.
-- **A ring's end** is heard two ways while the ring is read off the list. Client Push does tell it, as a
-  `notify_notification` when the account's call notification is processed (it joined on any device) and a
-  `notify_activity` at the call's end, but those name no conversation, and Vox does not ring from notifications yet.
-  So the driver asks `notification-state` every 2 seconds while a call rings, as Talk's own clients do, and keeps
+- **A ring's end** is heard three ways. Client Push tells it as a `notify_notification` when the account's call
+  notification is processed (it joined on any device), which fetches the notifications, and the notification gone
+  stops the ring ("The account's driver"); and as a `notify_activity` at the call's end, which names no conversation.
+  So the driver also asks `notification-state` every 2 seconds while a call rings, as Talk's own clients do, and keeps
   one wait on the conversation's chat (`driver::follow_ring_chat`, 30 s at a time), where Talk writes the end and a
   join at once (`call_left` and `call_missed` or `call_ended`, `call_joined`): a message about the call
   (`ringing::about_the_call`) has it ask at once, then fetch the list so the row's call goes too. In the lab (Talk
@@ -979,9 +991,8 @@ debounces, and may drop or send an event for nothing), so connecting and losing 
 little. Push through a push proxy (a device registered for alerts while the app is closed) is left out: a desktop app
 listens while it runs, and that push needs a proxy and keys for nothing more. `vox_core::notifications` decides what alerts: nothing
 from the first list after start (that is the backlog, shown in the list), each new notification once, two about one
-message as one, nothing for the conversation in view, only Talk's and never a call's (a call rings from the
-conversation list, checked first, where `hasCall` says when it ends; Talk sends its call notification to desktop
-clients too, and ringing from it is for 3.0.0, ROADMAP.md); what disappears from the server is withdrawn from the desktop.
+message as one, nothing for the conversation in view, only Talk's and never a call's, which rings instead ("The
+account's driver"); what disappears from the server is withdrawn from the desktop.
 The window's alerts come from this list rather than from the conversation list's unread counts: the server already
 applies each conversation's notification level and does not notify a conversation the person has open on another
 device, and a notification read or dismissed there goes from the list, so its alert goes too, which a count that grew

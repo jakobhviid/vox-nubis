@@ -652,7 +652,7 @@ mod tests {
         };
         let server_version = talk_api::capabilities::ServerVersion { major: 32, minor: 0, micro: 0, string: "32.0.0".into() };
         let user_status = Some(talk_api::capabilities::UserStatusSupport { emoji: true, busy: true });
-        let capabilities = Capabilities { server: server_version, talk: Some(talk), reference_api: false, push: None, user_status };
+        let capabilities = Capabilities { server: server_version, talk: Some(talk), reference_api: false, push: None, user_status, notifications: false };
         let account = crate::account::Account { server: server.into(), login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), trusted_certificates: Vec::new() };
         let conversation = |token: &str, name: &str, sensitive: bool| -> Conversation { serde_json::from_value(conversation_json(token, name, sensitive)).unwrap() };
         driver.signed_in_for_test(

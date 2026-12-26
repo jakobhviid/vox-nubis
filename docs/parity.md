@@ -27,7 +27,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 262 | 270 |
+| Built | 263 | 271 |
 | Partly | 1 | 7 |
 | Not built | 13 | 16 |
 | N/A | 35 | 18 |
@@ -35,7 +35,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 10 |
 
-Of the 311 rows, 187 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+Of the 312 rows, 188 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 19 are **not yet** (a step brings it), 102 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 2 gap rows make the 2 items below.
 
@@ -452,6 +452,7 @@ video, the Dock's bounce while ringing and the menu bar item's ring and call row
 | Ringing: dialog or panel | Built (dialog) [10] | Built (panel) | panel on purpose |
 | A ring stops as the call ends or is answered elsewhere | Built [14] | Built [14] | |
 | No ring for a call the account started, is in elsewhere, silent, or a file's | Built [14] | Built [14] | |
+| A moderator's Ring Again rings a call again | Built [14] | Built [14] | |
 | Call bar in a conversation, Join | Built | Built | |
 | Call bar: in the call on another device, Join Here | Built [14] | Built [14] | |
 | Tiles with names, who speaks | Built | Built | |
@@ -541,7 +542,9 @@ video, the Dock's bounce while ringing and the menu bar item's ring and call row
    ended within seconds, neither rang nor left a missed call; a silent call did not ring; the call bar said "You're
    in this call on another device" with Join Here, and "with 1 other" once the caller was in it. Declining stays on
    the device: the server still rang the account's other devices. A file conversation's call is checked by the
-   core's tests alone.
+   core's tests alone. Where the server has the notifications app, both ring from Talk's call notification
+   (`store::calls`, the core's), which brings a moderator's Ring Again and stops a ring at once as the account joins
+   elsewhere.
 15. The same feature in each platform's material: over video the controls float over the stage's foot, on Linux in a
    dark pill of GNOME's on-screen display (libadwaita's `.osd`, in both styles), on the Mac as its glass buttons; both
    hide by `vox_core::call_basics::controls_hide`, which also holds them while the pointer rests on them.
