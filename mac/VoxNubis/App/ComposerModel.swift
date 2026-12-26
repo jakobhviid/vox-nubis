@@ -49,9 +49,12 @@ final class ComposerModel {
     @ObservationIgnored private var restored = false
 
     let name: String
+    /// The voice message recorder in the field's place (`VoiceRecorderModel`).
+    let voice = VoiceRecorderModel()
 
     init(name: String) {
         self.name = name
+        voice.composer = self
     }
 
     private var conversation: Conversation? { timeline?.conversation }

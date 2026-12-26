@@ -58,6 +58,8 @@ pub enum Command {
     SendText { text: String, reply_to: Option<i64>, reply_from: Option<String> },
     /// A file, as the platform's reference to it ([`FileReferences`]), with its name.
     SendFile { source: String, name: String, reply_to: Option<i64>, reply_from: Option<String> },
+    /// A voice message the app recorded (`vox_core::voice_recording`), sent as it is, as Talk's voice message type.
+    SendVoiceMessage { source: String, name: String, reply_to: Option<i64>, reply_from: Option<String> },
     Edit { id: i64, text: String },
     Delete { id: i64 },
     React { id: i64, emoji: String },
@@ -1057,6 +1059,17 @@ impl CommandTask {
                         Failure::from(format!("{}.", Action::SendFile.failed()))
                     })?;
                 let reference_id = self.chat.queue_file(&prepared.name, &prepared.source, prepared.size, None, reply_to);
+                if let Some(token) = reply_from {
+                    self.chat.timeline_mut().set_reply_from(&reference_id, token);
+                }
+                self.save_outbox();
+                self.tell(ConversationEvent::Timeline(snapshot(self.chat.timeline())));
+                self.send_all(uploading).await
+            }
+            Command::SendVoiceMessage { source, name, reply_to, reply_from } => {
+                let size = self.files.open(&source).ok().and_then(|path| std::fs::metadata(path).ok()).map(|metadata| metadata.len());
+                self.files.release(&source);
+                let reference_id = self.chat.queue_voice_message(&name, &source, size, reply_to);
                 if let Some(token) = reply_from {
                     self.chat.timeline_mut().set_reply_from(&reference_id, token);
                 }

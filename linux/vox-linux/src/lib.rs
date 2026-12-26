@@ -13,6 +13,7 @@ pub mod playback;
 pub mod player;
 pub mod portal;
 pub mod probe;
+pub mod recording;
 pub mod shortcuts;
 pub mod sounds;
 pub mod store;

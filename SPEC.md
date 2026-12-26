@@ -265,7 +265,14 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   progress bar that seeks where it is clicked, and the length, then where it is. The recording is fetched into the
   cache when its row is first built, for its length, and played from there through GStreamer, on the speakers the
   system chose (`VOX_NUBIS_SPEAKER`, as in a call, for tests). One plays at a time in a conversation; at its end it
-  is ready to play again from the start. Recording one is not built (ROADMAP.md).
+  is ready to play again from the start.
+- **Recording a voice message** (DESIGN.md, "The composer"): the composer's microphone button, where files may be
+  sent, records from the microphone chosen for calls (`VOX_NUBIS_MICROPHONE` stands in for it in tests, as in a call)
+  while held, or from a click until Stop; the recording (WAV, 16-bit, mono, 24 kHz; "Voice message <date> <time>.wav")
+  is then played back, sent as a voice message (with the reply being written) or deleted, and nothing is sent until
+  Send. At most ten minutes, where it stops by itself; under a second is not kept. Refused during a call, and stopped
+  into review by a call joined while recording. The file waits in the app's outgoing folder until posted, and is
+  deleted then, or at once when deleted or never sent.
 - **The newest pinned message** shows as a banner above the timeline, with Hide (for this account only): hidden at
   once in every view of the conversation (the main window and the call's chat), put back with why if the server
   refuses, and kept hidden until a newer pin comes. A pin hidden on another device goes with the next list that says
@@ -687,7 +694,7 @@ What every app does with a conversation, as `vox-core` decides it. The apps' own
   tried again without uploading again.
   A failed chunked upload leaves nothing behind on the server.
 - A voice message is a file posted with the voice message type; only MP3 and WAV recordings are taken as voice
-  messages, so the apps record in one of them.
+  messages, so the apps record WAV (`vox_core::voice_recording`), sent as it is.
 - Downloads go to the app a chunk at a time, with progress; a download that receives nothing for 60 s fails.
 - Large pictures are made smaller before they are sent, unless the person turned it off (`vox_core::pictures`): a
   JPEG, PNG, WebP or BMP wider or taller than 1600 pixels, or larger than 500 KiB, is scaled to fit 1600 pixels,

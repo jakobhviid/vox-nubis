@@ -278,6 +278,8 @@ pub struct ConversationView {
     video_action: std::cell::OnceCell<gio::SimpleAction>,
     /// Add's File… and Poll…, hidden where the person may not send files or make polls (`vox_core::allowed`).
     add_actions: std::cell::OnceCell<(gio::SimpleAction, gio::SimpleAction, gio::SimpleAction)>,
+    /// The composer's voice message recorder (`crate::recorder`).
+    recorder: std::cell::OnceCell<Rc<crate::recorder::VoiceRecorder>>,
     /// Paste from Clipboard in the Add menu: offered while the clipboard holds an image (`crate::clipboard`) where
     /// files may be sent.
     paste_image: std::cell::OnceCell<gio::SimpleAction>,
@@ -440,6 +442,7 @@ impl ConversationView {
             video_menu: gio::Menu::new(),
             video_action: std::cell::OnceCell::new(),
             add_actions: std::cell::OnceCell::new(),
+            recorder: std::cell::OnceCell::new(),
             paste_image: std::cell::OnceCell::new(),
             last_focused: RefCell::new(None),
             spelling: std::cell::OnceCell::new(),
@@ -1223,6 +1226,9 @@ impl ConversationView {
         composer_overlay.add_overlay(&placeholder);
         composer_row.append(&composer_overlay);
         composer_row.append(&emoji);
+        let recorder = crate::recorder::VoiceRecorder::new(self, &composer_row, &self.composer);
+        composer_row.append(recorder.widget());
+        let _ = self.recorder.set(recorder);
         composer_row.append(&send);
         ring_when_reached_by_keys(&self.composer, &composer_row);
         self.mention_list.set_selection_mode(gtk::SelectionMode::Single);
@@ -3118,6 +3124,18 @@ impl ConversationView {
         self.clear_context();
     }
 
+    /// Sends a recorded voice message (`crate::recorder`) as Talk's voice message, taking the reply being written, as
+    /// a chosen file does.
+    pub fn send_voice_message(self: &Rc<Self>, path: std::path::PathBuf, name: String) {
+        let (reply_to, reply_from) = { let state = self.state.borrow(); (state.composer.reply_to(), state.composer.reply_from()) };
+        let into_open_thread = reply_to.is_some_and(|id| self.in_open_thread(id));
+        self.send(Command::SendVoiceMessage { source: path.to_string_lossy().to_string(), name, reply_to, reply_from });
+        self.clear_context();
+        if !into_open_thread {
+            self.jump_to_foot();
+        }
+    }
+
     fn send_file_replying(self: &Rc<Self>, path: std::path::PathBuf, reply_to: Option<i64>, reply_from: Option<String>) {
         let into_open_thread = reply_to.is_some_and(|id| self.in_open_thread(id));
         let name = path.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
@@ -3292,6 +3310,9 @@ impl ConversationView {
             attach_file.set_enabled(here.attach);
             new_poll.set_enabled(here.polls);
             new_thread.set_enabled(here.start_thread());
+        }
+        if let Some(recorder) = self.recorder.get() {
+            recorder.set_allowed(here.attach);
         }
         self.offer_paste_image();
         silence_line.set_label(silence.map_or("", |silence| silence.line()));

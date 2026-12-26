@@ -364,6 +364,25 @@ impl Conversation {
         !reply_to.is_some_and(|id| self.inner.in_open_thread(id))
     }
 
+    /// A recorded voice message (`vox_core::voice_recording`, the app's own file in `file.reference`): sent at once as
+    /// Talk's voice message, taking the reply being written, which then ends, as a chosen file does. Whether the view
+    /// goes to the foot.
+    pub fn send_voice_message(&self, file: OutgoingFile) -> bool {
+        let (reply_to, reply_from) = {
+            let mut context = locked(&self.inner.composer);
+            if context.editing.is_some() {
+                (None, None)
+            } else {
+                let reply = (context.reply_to(), context.reply_from());
+                context.clear();
+                reply
+            }
+        };
+        self.inner.account.came_back(&self.inner.token);
+        self.driver.send(Command::SendVoiceMessage { source: file.reference, name: file.name, reply_to, reply_from });
+        !reply_to.is_some_and(|id| self.inner.in_open_thread(id))
+    }
+
     /// The people `query` (the word after `@`) matches here, for the mention list, oneself left out.
     pub async fn mention_choices(&self, query: String) -> Result<Vec<MentionChoice>, BridgeError> {
         let (client, token, own_user) = (self.inner.session.client.clone(), self.inner.token.clone(), self.inner.own_user.clone());

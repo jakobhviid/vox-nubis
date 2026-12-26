@@ -36,11 +36,8 @@ restart after an update, so that one hop took a click on "Install and Relaunch")
 ## 2.1: the Mac's group calls first
 
 Agreed with the maintainer on 2026-12-25, after 2.0.0, in this order:
-- (both) **Recording a voice message** from the composer, as Talk Desktop and the web client do; MP3 or WAV
-  (ARCHITECTURE.md, "Voice messages"), the recording's rules in the core. Agreed for after 1.2.0; `docs/parity.md`'s
-  gap 1.
 - (both) **A preview of one's own screen share** (Linux's Compact View, the Mac's mini window). `docs/parity.md`'s gap
-  3.
+  2.
 - (both) **The website** (a priority before the public release, the maintainer, 2026-12-23): `site/` has a first page
   and the feed; Verso's full page is the pattern (`style.css`, the screenshots, `llms.txt`, the social preview; Verso's
   DESIGN.md, "The website"), and its place on `jakob.hviid.phd` (the `jakobhviid.github.io` repository) beside Verso
@@ -313,6 +310,10 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
   sidebar row grows when its last message wraps; the certificate sheet's details sit on a darker band (the grouped
   form's background).
 - (Mac) **A bubble that is only a file** drags as a file by its card alone; Linux drags it from anywhere on the bubble.
+- (both) **Pausing a voice message's recording** and going on (Talk's web client does not; the core's `Recorder` has
+  no paused state yet). Built in 2.1 without it.
+- (Mac) **A voice message records from the system's input,** not the call's chosen microphone (`AVAudioRecorder` takes
+  the default input; Linux uses the chosen one). An `AVAudioEngine` on the chosen device would follow it.
 - (Mac) **The soft edge** Messages draws where the timeline runs under the toolbar: macOS 27's scroll edge effect does
   not reach the `NSScrollView` inside SwiftUI, and a mask with a gradient showed nothing.
 
@@ -561,6 +562,8 @@ Built, not yet seen where it matters.
 
 ### On real Mac hardware (the maintainer's Mac or the Mac mini)
 
+- A voice message recorded with a real microphone (the test VM's input is silent): the level moving, the sound sent
+  and played on Linux and in Talk's web client.
 - Calls (the maintainer checks them when they have someone to call, and reports what goes wrong; a camera was seen
   in a call on their Mac): voice processing running and its echo cancellation, ducking of other apps, the muted-speech listener, ⌥Space
   to talk (held keys cannot be sent to the VM); a device change during a call (USB or Bluetooth headset, AirPods'
@@ -669,6 +672,8 @@ Built, not yet seen where it matters.
 ### With VoiceOver (Mac)
 
 - VO-Command-Space on a message (the actions menu; the VM's synthetic keys open the Character Viewer instead).
+- Recording a voice message: the button's label as it turns into Stop and Send, "Recording" and the notices said,
+  the recorder's Delete and Play.
 - Drops (none has an accessible path but Forward…), the composer's tokens and the mention list, the sheets' tokens, the
   rename field and Reply Privately, Go To's message actions, the filter button and its badge, the Threads pill and
   counts, the favourites grid and the centred title, the player and a voice message (Space on a focused one), the
@@ -732,6 +737,8 @@ Built, not yet seen where it matters.
   message dialog, the alert before removing a person, the words after the details panel closes, a poll's results after
   Vote and End Poll, the Up step in the sidebar.
 - Orca started by hand rather than by GNOME's switch, with the controls over video (they should stay).
+- Recording a voice message: the button's names (Record Voice Message, Stop Recording, Send Voice Message), "Recording"
+  and the length said, the refusal in a call.
 - Low priority announcements through a real voice. In the lab VM Orca stops answering after a few events (the speech
   log ends inside an AT-SPI call to the app): whether the app or Orca waits, and whether it happens on a real desktop.
   Until then a passive AT-SPI listener logs what the app tells a screen reader.
@@ -773,6 +780,7 @@ Built, not yet seen where it matters.
 - The controls over video: whether the sandbox reaches `org.a11y.Bus` (without it they hide under a screen reader too);
   the floating pill; the global mute key.
 - Its VA-API path on a GPU (checked without one); the bell; the favourites design pass.
+- Recording a voice message (the microphone through PipeWire in the sandbox).
 
 ### Other desktops and setups
 

@@ -123,6 +123,7 @@ pub mod update_restart;
 pub mod updates;
 mod views;
 pub mod user_status;
+pub mod voice_recording;
 
 /// A random reference id for an outgoing message: 64 hex characters, as Talk suggests (a sha256's length).
 pub fn new_reference_id() -> String {

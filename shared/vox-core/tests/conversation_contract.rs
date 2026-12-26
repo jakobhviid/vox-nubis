@@ -239,3 +239,79 @@ async fn two_views_of_one_conversation_share_its_driver() {
     alice.delete_conversation(&IntentTicket::person(), &token).await.unwrap();
     let _ = std::fs::remove_dir_all(folder);
 }
+
+/// A WAV of `seconds` of silence in the recorder's format (`vox_core::voice_recording`).
+fn silent_wav(seconds: u32) -> Vec<u8> {
+    use vox_core::voice_recording::{BITS, CHANNELS, SAMPLE_RATE};
+    let block = u32::from(CHANNELS) * u32::from(BITS) / 8;
+    let data = SAMPLE_RATE * block * seconds;
+    let mut wav = Vec::new();
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&CHANNELS.to_le_bytes());
+    wav.extend_from_slice(&SAMPLE_RATE.to_le_bytes());
+    wav.extend_from_slice(&(SAMPLE_RATE * block).to_le_bytes());
+    wav.extend_from_slice(&(block as u16).to_le_bytes());
+    wav.extend_from_slice(&BITS.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data.to_le_bytes());
+    wav.resize(wav.len() + data as usize, 0);
+    wav
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn the_driver_sends_a_recorded_voice_message() {
+    let bob = env("NC_BOB_USER");
+    let bob_client = client("bob");
+    let session = Session {
+        account: Account { server: format!("{}/", env("NEXTCLOUD_URL").trim_end_matches('/')), login_name: bob.clone(), user_id: bob.clone(), display_name: "Bob".into(), trusted_certificates: Vec::new() },
+        capabilities: bob_client.capabilities().await.unwrap(),
+        client: bob_client,
+        network: Default::default(),
+    };
+    let alice = client("alice");
+    let conversation = alice
+        .create_conversation(&IntentTicket::person(), &NewConversation { room_type: ConversationType::Group, invite: None, room_name: Some(format!("Voice message driver {}", vox_core::now_seconds())) })
+        .await
+        .unwrap();
+    let token = conversation.token.clone();
+    alice.add_participant(&IntentTicket::person(), &token, &bob, ParticipantSource::Users).await.unwrap();
+    alice.send_message(&IntentTicket::person(), &token, &SendMessage { message: "Before the recording".into(), ..Default::default() }).await.unwrap();
+
+    let folder = std::env::temp_dir().join(format!("vox-voice-contract-{}", vox_core::now_seconds()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let name = vox_core::voice_recording::file_name(vox_core::now_seconds(), 0);
+    let recording = folder.join(&name);
+    std::fs::write(&recording, silent_wav(2)).unwrap();
+    let files = AccountFiles::new(Paths::under(&folder));
+    let (sender, mut events) = tokio::sync::mpsc::unbounded_channel();
+    let open = OpenConversations::default();
+    open.attach(Arc::new(Store::default()));
+    let driver = open.open(
+        tokio::runtime::Handle::current(),
+        Arc::new(Events(sender)),
+        Arc::new(vox_core::session::PathReferences),
+        files,
+        &session,
+        &token,
+        Opening { local_previews: false, shown: true },
+    );
+    wait_for("opened", &mut events, 20, |event| message_in(event, |message| message.message == "Before the recording")).await;
+
+    driver.send(Command::SendVoiceMessage { source: recording.to_string_lossy().to_string(), name: name.clone(), reply_to: None, reply_from: None });
+    let sent = wait_for("sent", &mut events, 40, |event| message_in(event, |message| message.actor_id == bob && message.message_type == talk_api::chat::MessageType::VoiceMessage)).await;
+    let file = sent.files().into_iter().next().expect("its file");
+    assert_eq!(file.name, name);
+    assert_eq!(file.mimetype, vox_core::voice_recording::CONTENT_TYPE);
+
+    // Alice sees it as a voice message too.
+    let theirs = alice.messages_after(&token, sent.id - 1, 5).await.unwrap();
+    assert!(theirs.messages.iter().any(|message| message.id == sent.id && message.message_type == talk_api::chat::MessageType::VoiceMessage));
+
+    alice.delete_conversation(&IntentTicket::person(), &token).await.unwrap();
+    let _ = std::fs::remove_dir_all(folder);
+}

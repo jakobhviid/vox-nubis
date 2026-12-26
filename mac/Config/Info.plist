@@ -15,7 +15,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Vox Nubis uses the camera for video in calls.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Vox Nubis uses the microphone for calls.</string>
+	<string>Vox Nubis uses the microphone for calls and voice messages.</string>
 	<key>NSFocusStatusUsageDescription</key>
 	<string>Vox Nubis rings quietly while a Focus is on, as you choose in its Settings.</string>
 	<!-- A message's notification names its sender as a communication notification (docs/mac-design.md,

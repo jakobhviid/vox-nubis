@@ -74,7 +74,7 @@ Status words: **works**, **partly**, **broken**, **fixed** (a Vox Nubis bug foun
 | Preview, thumbnail | works (82) | works (89) | |
 | Open on the other side | works (83, 84) | works (90) | Design: Vox opens a file's web link in the browser, which asks for a login. |
 | Download | | works (92, 93) | Save As in Vox gave the same bytes (sha256). |
-| Voice message | gap | works (96; gaps 30 to 34) | Vox plays it in the timeline. Gap: Vox cannot record one. Talk Desktop named it with the wrong month. |
+| Voice message | gap | works (96; gaps 30 to 34) | Vox plays it in the timeline. Vox records one since 2.1 (WAV), not yet checked here against Talk's clients. Talk Desktop named it with the wrong month. |
 
 ## Video calls
 

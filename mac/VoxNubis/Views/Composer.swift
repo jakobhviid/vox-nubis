@@ -58,6 +58,8 @@ struct Composer: View {
         // Custom… from the + menu or Message > Send Later: the sheet starts at tomorrow morning (9:00).
         .onChange(of: composer.choosingTime) { _, open in if open { laterDate = Later.tomorrowMorning() } else { composer.focus() } }
         .onChange(of: composer.photosPicking) { _, open in if !open { composer.focus() } }
+        // Another conversation, or none: a recording never sent goes.
+        .onDisappear { composer.voice.close() }
     }
 
     // MARK: The + menu
@@ -127,9 +129,16 @@ struct Composer: View {
             }
             if !composer.shelf.isEmpty { Shelf(composer: composer) }
             HStack(alignment: .bottom, spacing: 6) {
+                // The recorder takes the field's place while busy; the field stays underneath, as it is.
                 ComposerField(composer: composer, height: $height)
-                    .frame(height: fieldHeight)
-                if composer.canSend {
+                    .frame(height: composer.voice.busy ? 30 : fieldHeight)
+                    .opacity(composer.voice.busy ? 0 : 1)
+                    .allowsHitTesting(!composer.voice.busy)
+                    .accessibilityHidden(composer.voice.busy)
+                    .overlay {
+                        if composer.voice.busy { RecorderBar(voice: composer.voice) }
+                    }
+                if composer.canSend && !composer.voice.busy {
                     Button { composer.submit() } label: {
                         Image(systemName: "arrow.up.circle.fill").font(.system(size: 22)).symbolRenderingMode(.palette)
                             .foregroundStyle(.white, Color.accentColor)
@@ -138,6 +147,9 @@ struct Composer: View {
                     .padding(.bottom, 4)
                     .help(composer.isEditing ? tr("Save the Edit (Return)", comment: "The tooltip of the send button while a message is edited, with its key.") : tr("Send (Return)", comment: "The tooltip of the send button, with its key."))
                     .accessibilityLabel(composer.isEditing ? tr("Save the Edit", comment: "What VoiceOver calls the send button while a message is edited.") : tr("Send", comment: "What VoiceOver calls the send button."))
+                } else if composer.voice.busy || (composer.mayAttach && !composer.isEditing) {
+                    // A voice message, where files may be sent (`Here.attach`), as the + menu offers them.
+                    RecordButton(voice: composer.voice)
                 }
             }
         }

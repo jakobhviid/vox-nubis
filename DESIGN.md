@@ -380,6 +380,19 @@ half-screen window), the split view collapses to one page at a time, with the ba
   struck text (`**`, `*`, `~~`) around the selection, which stays selected inside them, or around the caret to type
   between them, as the Mac's Format menu does (`vox_core::composer::Emphasis`); a second press wraps again, and one
   Ctrl+Z takes a wrap back. The marks show as typed: the composer is plain text.
+- **Recording a voice message** (`recorder.rs`; the rules are `vox_core::voice_recording`'s): a flat microphone
+  button between the emoji button and Send, where files may be sent (as File… is offered). Held, it records until it
+  is let go; clicked (or pressed with Space or Enter), it records until it is clicked again, as Talk's web client and
+  Messages record. While it records, the composer's row gives way to the recorder in a pill of its own: Delete (a
+  trash can), a red dot, the microphone's level (a `GtkLevelBar`, "Microphone level"), the time ("0:12", then "0:25
+  left" in the last half minute of the ten allowed), and the button itself, which has turned into a red Stop, so a
+  held press is never cut short by the row changing under it. Stopped, the recording waits for review: Delete, Play
+  and Pause with a progress bar and "0:03 / 0:12", and the button as a suggested Send. Send posts it at once as Talk's
+  voice message, taking the reply being written as a chosen file does; Delete or Escape throws it away and nothing is
+  sent. A press too short to record (under a second) says how to record in a toast, and so do a failure (no
+  microphone, one that stopped) and the end of the ten minutes. During a call the button says, in a toast, that the
+  call is using the microphone, and a call joined while recording stops it into review. Orca hears the buttons by
+  their names, "Recording a voice message. Escape deletes it." as it starts, and the length once recorded.
 - **Spell checking in the composer** (`spelling.rs`, ARCHITECTURE.md, "Spell checking"): misspelt words have GNOME's
   red wavy underline as one types, as GNOME Text Editor's, with the system's dictionaries (libspelling). A right
   click on a word puts the caret there, and the composer's menu has its corrections, Add to Dictionary and Ignore

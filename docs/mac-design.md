@@ -679,6 +679,19 @@ at the trailing side, the three aligned on the field's first line. Not SwiftUI's
 - **The send arrow** (`arrow.up.circle.fill` in the accent) shows inside the field once there is something to send,
   and nothing shows while it is empty. Messages shows none; a mouse needs one, and the field's look stays Messages'
   while empty.
+- **Recording a voice message:** Messages' `waveform` button shows inside the field where the send arrow would, while
+  there is nothing to send and files may be sent (`Here.attach`). Held, it records until let go; clicked (or pressed
+  with Space, Return or VoiceOver), it records until clicked again (the core's rules, `vox_core::voice_recording`, as
+  on Linux). While it records the field gives way to the recorder inside the same glass: Delete (a trash can, also
+  Escape), a red dot, the waveform of what the microphone hears scrolling in from the right, and the time ("0:12",
+  "0:25 left" in the last half minute of ten); the button stays in place as a red `stop.circle.fill`, so a held press
+  is never cut short. Stopped, the recording's own waveform shows, filling as Play plays it, with "0:03 / 0:12", and the
+  button becomes the send arrow. Send posts it as Talk's voice message, with the reply being written; Delete sends
+  nothing. A press too short, a failure and the ten minutes' end are said in the notice under the toolbar and to
+  VoiceOver; during a call the notice says the call is using the microphone. The first press asks macOS for the
+  microphone ("Vox Nubis uses the microphone for calls and voice messages."); once allowed it records as a click
+  would, and a refusal says where to allow it. It records from the system's input (System Settings, Sound), as
+  `AVAudioRecorder` has no choice of device; calls use the microphone chosen in Settings.
 - **The field grows to six lines,** then scrolls; with a reply line or the shelf its capsule becomes a rounded
   rectangle, one glass shape.
 - **The placeholder** is "Message Design review"; with more than one account it names the one that will speak,

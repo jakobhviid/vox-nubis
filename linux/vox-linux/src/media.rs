@@ -48,7 +48,7 @@ pub fn init() -> Result<(), MediaError> {
     gst::init().map_err(gst_error)
 }
 
-fn pipeline(description: &str) -> Result<gst::Pipeline, MediaError> {
+pub(crate) fn pipeline(description: &str) -> Result<gst::Pipeline, MediaError> {
     init()?;
     gst::parse::launch(description).map_err(gst_error)?.downcast::<gst::Pipeline>().map_err(|_| MediaError::GStreamer("not a pipeline".into()))
 }
@@ -336,7 +336,7 @@ fn device_element(kind: DeviceKind, name: Option<&str>) -> Option<gst::Element> 
 }
 
 /// A pipeline of a device's element followed by `rest`, or `fallback` and `rest` when there is no such device.
-fn pipeline_with(kind: DeviceKind, name: Option<&str>, fallback: &str, rest: &str, source_first: bool) -> Result<gst::Pipeline, MediaError> {
+pub(crate) fn pipeline_with(kind: DeviceKind, name: Option<&str>, fallback: &str, rest: &str, source_first: bool) -> Result<gst::Pipeline, MediaError> {
     let Some(element) = device_element(kind, name) else {
         let description = if source_first { format!("{fallback} ! {rest}") } else { format!("{rest} ! {fallback}") };
         return pipeline(&description);
@@ -1037,7 +1037,7 @@ fn failure(text: &str) -> Failure {
 }
 
 /// An error message's text, its debug line and details, for the log and [`failure`].
-fn error_text(message: &gst::Message) -> String {
+pub(crate) fn error_text(message: &gst::Message) -> String {
     match message.view() {
         gst::MessageView::Error(error) => {
             let mut text = error.error().to_string();

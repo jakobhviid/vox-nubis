@@ -27,30 +27,28 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 260 | 268 |
+| Built | 261 | 269 |
 | Partly | 1 | 7 |
-| Not built | 15 | 18 |
+| Not built | 14 | 17 |
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 10 |
 
-Of the 311 rows, 185 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-19 are **not yet** (a step brings it), 102 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
-words and last column. The 4 gap rows make the 4 items below.
+Of the 311 rows, 186 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+19 are **not yet** (a step brings it), 102 **on purpose**, 3 **gaps** and 1 **unclear**, counted from the rows' first
+words and last column. The 3 gap rows make the 3 items below.
 
 ### The gaps, with a recommendation
 
 Both apps:
-1. **Recording a voice message:** neither (ROADMAP.md, M2, "Left open from the Talk compatibility round", has no
-   milestone). Recommend: one item for both after the video player, the recording (MP3 or WAV) in the core's terms.
-2. **Captions on files** (Talk's `media-caption`): both send the text as a message of its own. A design question
+1. **Captions on files** (Talk's `media-caption`): both send the text as a message of its own. A design question
    already in M2's Talk compatibility list. Recommend: the maintainer decides; fine to keep as is meanwhile.
-3. **A preview of one's own screen share:** neither. Recommend: M4, "Call basics from Teams" (Linux's small sharing
+2. **A preview of one's own screen share:** neither. Recommend: M4, "Call basics from Teams" (Linux's small sharing
    window, the Mac's mini window).
 
 Linux only:
-4. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
+3. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
    record as on purpose (GNOME's chat apps keep one window).
 
 Mac only (open items or designed parts that no step owns):
@@ -232,7 +230,7 @@ The rows behind each are marked **gap** in the tables below.
 | Share a file (system's share menu) | N/A | Built | on purpose |
 | Videos play | Built [4] | Built [4] | |
 | Voice messages play | Built | Built [5] | on purpose (Messages' look) |
-| Recording a voice message | Not built | Not built | gap |
+| Recording a voice message | Built [8] | Built [8] | |
 
 1. Linux fetches the file as the drag starts (a link above 20 MB); the Mac gives the downloaded file, not yet a file
    promise (M3 step 5's open list).
@@ -260,6 +258,14 @@ The rows behind each are marked **gap** in the tables below.
    from the room beside its bubble, a file by its card, a voice message by its length; dragging on the waveform
    moves the playing place instead. Linux drags a voice message by its player, a file by its card, the message from
    elsewhere on its bubble, and a bubble that is only a file as that file.
+8. Both record from the composer's microphone button (2.1): a click records until Stop, a press held past 0.4 s
+   records until let go; the level and the time show, then it is played back, sent or deleted (Escape, the bin).
+   The rules are the core's (`vox_core::voice_recording`: 1 s to 10 min, the file's name, the words, refused during
+   a call); the file is WAV, 16-bit mono at 24 kHz (GStreamer on Linux, `AVAudioRecorder` on the Mac, which asks for
+   the microphone the first time). Linux records from the call's chosen microphone, the Mac from the system's input.
+   Checked in the GNOME VM (a synthesized voice as the microphone) and on the macOS test VM (whose input is silent):
+   click and hold, review and play, Send, Delete and Escape sending nothing, the refusal in a call, each app showing
+   and playing the other's as a voice message; on the Mac the first press's prompt, allowed and refused.
 
 ## Conversations
 

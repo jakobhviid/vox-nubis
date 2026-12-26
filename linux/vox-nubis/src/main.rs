@@ -27,6 +27,7 @@ mod platform;
 mod player;
 mod poll_dialog;
 mod prejoin;
+mod recorder;
 mod preferences;
 mod restart;
 mod ring_notification;

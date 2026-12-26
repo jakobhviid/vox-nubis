@@ -202,6 +202,13 @@ listview:not(:hover) > row:focus-within .message-actions,
   padding: 2px 0;
 }
 
+/* The composer's voice message recorder, in the composer's row while it records and while it is reviewed. */
+.voice-recorder {
+  border-radius: 999px;
+  background-color: alpha(currentColor, 0.08);
+  padding: 2px 12px 2px 2px;
+}
+
 /* A voice message: Play, its progress and its length, on the file card's panel. */
 .voice-player {
   border-radius: 12px;
