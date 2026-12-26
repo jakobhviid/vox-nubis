@@ -65,6 +65,7 @@
 pub use talk_api;
 
 pub mod account;
+pub mod accounts;
 pub mod allowed;
 pub mod arrivals;
 pub mod attention;

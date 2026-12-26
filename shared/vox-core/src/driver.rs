@@ -301,6 +301,9 @@ struct State {
     /// writing a conversation's outbox reads them in first, so a message queued in the first moments of a start never
     /// writes over those kept from before.
     outboxes_restored: Option<String>,
+    /// The server's own name from its theming, as connecting last read it: where the account's label starts
+    /// (`accounts::labels`).
+    server_name: Option<String>,
     /// Files whose upload broke off on the way, by reference id, and how often (`sending::UPLOAD_RETRIES`).
     upload_retries: HashMap<String, u32>,
     /// The intents' outcomes not yet taken (`AccountDriver::take_outcomes`), and whether the platform was told.
@@ -555,6 +558,7 @@ impl AccountDriver {
             outcomes_told: false,
             trying_again: false,
             threads: Default::default(),
+            server_name: None,
         };
         let inner = Inner {
             runtime,
@@ -696,6 +700,11 @@ impl AccountDriver {
         self.inner.app.calls()
     }
 
+    /// Whether `other` is this same driver (two handles on one account's driver).
+    pub fn same(&self, other: &AccountDriver) -> bool {
+        Arc::ptr_eq(&self.inner, &other.inner)
+    }
+
     /// The app's store above the accounts, which this driver is one account of.
     pub fn app(&self) -> Arc<AppStore> {
         self.inner.app.clone()
@@ -794,6 +803,12 @@ impl AccountDriver {
         crate::store::summary::summary(&state.list.list(), !state.rings.ringing().is_empty(), in_call)
     }
 
+    /// The server's own name from its theming, once connected (`talk_api` `capabilities_named`): the platform keeps
+    /// it with the account's settings, for its label before the next connection.
+    pub fn server_name(&self) -> Option<String> {
+        self.state().server_name.clone()
+    }
+
     /// The account's status as last fetched.
     pub fn own_status(&self) -> Option<StatusType> {
         self.state().own_status
@@ -888,7 +903,8 @@ impl AccountDriver {
             let user_agent = driver.inner.user_agent.clone();
             let result = async {
                 let client = driver.watching(account.client(credentials, &user_agent)?);
-                let capabilities = client.capabilities().await?;
+                let (capabilities, server_name) = client.capabilities_named().await?;
+                driver.state().server_name = server_name;
                 // Sign-in checked it; an admin may have turned Talk off for the account since. It connects once it is back.
                 if capabilities.talk.is_none() {
                     log::warn!("the server does not give Talk to this account now: not connecting");
@@ -1085,6 +1101,32 @@ impl AccountDriver {
             });
         }
         session
+    }
+
+    /// Removes the account from this device (SPEC.md, "More than one account"): it signs out, its app password
+    /// revoked where it is connected, its credential forgotten either way, and everything kept for it in `files`
+    /// deleted, but for the names in `keep` should it be the last (`AccountFiles::forget`). The other accounts and
+    /// theirs stay. True where the server was told.
+    pub fn remove(&self, files: &crate::files::AccountFiles, keep: &[&str]) -> bool {
+        let key = state_key(&self.state());
+        // Read back at a start but never connected, it joined the app's store all the same.
+        if let Some(key) = &key {
+            self.inner.app.leave(key);
+        }
+        let told = self.sign_out().is_some();
+        let Some(key) = key else { return told };
+        if !told {
+            let (credentials, kept) = (self.inner.credentials.clone(), key.as_str().to_string());
+            self.spawn(async move {
+                if let Err(error) = credentials.delete(&kept).await {
+                    log::error!("the credential could not be forgotten: {error}");
+                }
+            });
+        }
+        if let Err(error) = files.forget(key.as_str(), keep) {
+            log::error!("the account's files could not all be removed: {error}");
+        }
+        told
     }
 
     /// The server no longer accepts the app password (a 401, here or in a request the platform made): everything

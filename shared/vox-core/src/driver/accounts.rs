@@ -253,3 +253,87 @@ async fn one_accounts_refresh_does_not_mark_the_others() {
     two.work.sign_out();
     two.home.sign_out();
 }
+
+/// A second account added beside the first, then removed (SPEC.md, "More than one account"): its rows leave the
+/// merged list, its credential and its files go, the first account's stay, and the labels go with one account left.
+#[tokio::test]
+async fn an_account_removed_takes_its_rows_its_credential_and_its_files_and_leaves_the_other() {
+    let root = std::env::temp_dir().join(format!("vox-core-remove-{}", crate::new_reference_id()));
+    let files = crate::files::AccountFiles::new(crate::files::Paths::under(&root));
+    let work_list = vec![conversation("t", "Design review", 30, 2)];
+    let home_list = vec![conversation("t", "Family", 20, 1)];
+    let (work_server, _) = serve(work_list.clone(), false).await;
+    let (home_server, at_home) = serve(home_list.clone(), false).await;
+    let app = AppStore::new();
+    let work = signed_in(&app, &work_server, "ann", &work_list);
+    // The second account, with a credential kept and files of its own.
+    let credentials = Arc::new(MemoryCredentials::default());
+    let home = AccountDriver::in_app(app.clone(), Handle::current(), Arc::new(Quiet), credentials.clone(), "test");
+    let home_account = Account { server: home_server.clone(), login_name: "annie".into(), user_id: "annie".into(), display_name: "Annie".into(), trusted_certificates: Vec::new() };
+    let work_account = work.session().unwrap().account;
+    files.save_account(&work_account).unwrap();
+    files.save_account(&home_account).unwrap();
+    credentials.save(&home_account.key(), &Credentials { login_name: "annie".into(), app_password: "secret".into() }).await.unwrap();
+    std::fs::create_dir_all(files.paths().account_data(&home_account.key())).unwrap();
+    std::fs::create_dir_all(files.paths().account_data(&work_account.key())).unwrap();
+    let client = Client::new(&home_server, "test").unwrap().signed_in(Credentials { login_name: "annie".into(), app_password: "secret".into() });
+    let capabilities = work.session().unwrap().capabilities;
+    let conversations = home_list.iter().map(|value| serde_json::from_value(value.clone()).unwrap()).collect();
+    home.signed_in_for_test(Session { account: home_account.clone(), client, capabilities, network: Default::default() }, conversations);
+    assert_eq!(app.rows(&ListView::default(), &[]).conversations.len(), 2, "one token on two servers is two rows");
+    let accounts = files.accounts();
+    assert!(crate::accounts::labels(&accounts, &HashMap::new()).any(), "two accounts are labelled");
+
+    assert!(home.remove(&files, &[]), "the server was told");
+    until(|| at_home.lock().unwrap().iter().any(|line| line.starts_with("DELETE") && line.contains("apppassword"))).await;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while credentials.load(&home_account.key()).await.unwrap().is_some() && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(credentials.load(&home_account.key()).await.unwrap().is_none(), "its credential goes");
+    assert_eq!(app.accounts(), [AccountKey::of(&work_account)], "the first account stays");
+    let rows = app.rows(&ListView::default(), &[]);
+    assert_eq!(names(&rows.conversations), [(work_account.key(), "Design review".to_string())]);
+    assert_eq!(files.accounts(), std::slice::from_ref(&work_account), "its line goes from the accounts kept");
+    assert!(!files.paths().account_data(&home_account.key()).exists(), "its files go");
+    assert!(files.paths().account_data(&work_account.key()).exists(), "the other's stay");
+    assert!(!crate::accounts::labels(&files.accounts(), &HashMap::new()).any(), "no labels with one account");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// The accounts kept and their labels come back as they were after a restart: `accounts.json` in the order they were
+/// added, and each account's label, colour and lasting status in `settings.json`.
+#[test]
+fn the_accounts_and_their_labels_come_back_after_a_restart() {
+    let root = std::env::temp_dir().join(format!("vox-core-labels-{}", crate::new_reference_id()));
+    let paths = crate::files::Paths::under(&root);
+    let work = Account { server: "https://cloud.acme.example/".into(), login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), trusted_certificates: Vec::new() };
+    let home = Account { server: "https://home.example/".into(), login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), trusted_certificates: Vec::new() };
+    {
+        let files = crate::files::AccountFiles::new(paths.clone());
+        files.save_account(&work).unwrap();
+        files.save_account(&home).unwrap();
+        let mut settings = crate::settings::Settings::default();
+        settings.change_account(&home.key(), |own| {
+            own.label = Some("Private".into());
+            own.colour = Some(crate::accounts::LabelColour::Green.key().into());
+            own.set_status_override(Some(StatusType::Dnd));
+        });
+        settings.account_filter = home.key();
+        crate::settings::write(&paths.config, &settings).unwrap();
+    }
+    let files = crate::files::AccountFiles::new(paths.clone());
+    let settings = crate::settings::read(&paths.config, crate::settings_rows::Platform::Linux);
+    assert_eq!(files.accounts(), [work.clone(), home.clone()]);
+    let labels = crate::accounts::labels(&files.accounts(), &settings.accounts);
+    assert_eq!(labels.text(&AccountKey::of(&work)), "Acme");
+    assert_eq!(labels.of(&AccountKey::of(&home)), crate::accounts::AccountLabel { text: "Private".into(), colour: Some(crate::accounts::LabelColour::Green) });
+    assert_eq!(settings.account(&home.key()).status_override(), Some(StatusType::Dnd));
+    let signed_in = [AccountKey::of(&work), AccountKey::of(&home)];
+    assert_eq!(settings.accounts_shown(&signed_in), Accounts::One(AccountKey::of(&home)));
+    assert_eq!(settings.accounts_shown(&signed_in[..1]), Accounts::All, "a filter on an account gone shows every one");
+    let mut forgotten = settings.clone();
+    forgotten.forget_account(&home.key());
+    assert!(forgotten.accounts.is_empty() && forgotten.account_filter.is_empty());
+    let _ = std::fs::remove_dir_all(root);
+}

@@ -34,7 +34,7 @@ pub fn user_agent() -> String {
 }
 
 struct State {
-    open: Option<(String, Rc<ConversationView>)>,
+    open: Option<(ConversationKey, Rc<ConversationView>)>,
     avatars: HashMap<String, gtk::gdk::Texture>,
     /// What the list's filter shows (`vox_core::list_filter`), and the rows it showed last, by token, for the row one
     /// opened staying once read (`vox_core::store::views::rows`); emptied when the filter changes.
@@ -95,8 +95,8 @@ pub struct Window {
     /// narrows the list, and the Archived badge riding on it.
     filter_button: gtk::MenuButton,
     filter_badge: gtk::Label,
-    /// Whether the filter's menu offers Archived, to make it again only when that changes.
-    filter_offers_archived: Cell<Option<bool>>,
+    /// What the filter's menu was made for (Archived offered, the accounts), to make it again only when that changes.
+    filter_menu_key: RefCell<String>,
     /// The filter's name over the list while it narrows it, with Show All.
     filter_bar: gtk::Box,
     filter_title: gtk::Label,
@@ -121,12 +121,24 @@ pub struct Window {
     pub store: Store,
     /// Go To: what it learned on this device, the members seen, its window (`crate::palette`).
     pub palette: Rc<crate::palette::Palette>,
-    /// The account while it runs (`vox_core::driver`): the session, the list, the notifications, the rings, the
-    /// heartbeat and this client's call. The window renders from it, and gives it what only the window knows.
-    pub driver: AccountDriver,
-    /// The open conversations' drivers, one each however many views show it: the main window's and the call window's
-    /// chat panel's (ARCHITECTURE.md, "One conversation in two places").
-    pub open_conversations: vox_core::conversation::OpenConversations,
+    /// The app's store above the accounts (`vox_core::store::app::AppStore`): one per app run, handed to each
+    /// account's driver, with the call manager, whose messages are one's own, and the merged list.
+    pub app: Arc<vox_core::store::app::AppStore>,
+    /// Each account while it runs (`vox_core::driver`), in the order they were added: its session, list,
+    /// notifications, rings and heartbeat, and its open conversations' drivers. The first is there before any account
+    /// is signed in, for the sign-in page; the window renders from them, and gives them what only the window knows.
+    accounts: RefCell<Vec<AccountEntry>>,
+    /// Every account's label, worked out again as accounts come and go or their settings change (`relabel`).
+    labels: RefCell<vox_core::accounts::Labels>,
+    /// The account menu's section of accounts, made again as they change (`show_accounts_menu`), and its Sign Out…,
+    /// there while one account is.
+    accounts_section: gio::Menu,
+    leaving_section: gio::Menu,
+    /// Add Account… shows the sign-in page over the list: while it does, a sign-in adds an account beside the first,
+    /// and its Cancel (`sign_in_cancel`) goes back. The address field, filled when signing in to an account again.
+    adding: Cell<bool>,
+    sign_in_cancel: gtk::Button,
+    sign_in_entry: RefCell<Option<adw::EntryRow>>,
     state: RefCell<State>,
     /// The call's window: the current call's, or the last one's while it says how it ended or why it failed.
     call: RefCell<Option<Rc<crate::call_window::CallWindow>>>,
@@ -141,6 +153,23 @@ pub struct Window {
     /// Calls being left: hung up here, their leave not yet answered. Quitting waits for them as for the current call
     /// (`QUIT_DEADLINE`), or a call hung up just before (its window the last one) would be cut short with the process.
     leaving_calls: RefCell<Vec<Arc<vox_call::call::Call>>>,
+}
+
+/// One account in the window: its driver, and the drivers of its open conversations, one each however many views show
+/// it, the main window's and the call window's chat panel's (ARCHITECTURE.md, "One conversation in two places").
+#[derive(Clone)]
+pub struct AccountEntry {
+    pub driver: AccountDriver,
+    pub views: vox_core::conversation::OpenConversations,
+}
+
+/// A new account's driver in the app's store, with its open conversations' drivers watching its read state
+/// (`ConversationEvent::ReadChanged`), and its events.
+fn account_entry(app: &Arc<vox_core::store::app::AppStore>, store: &Store) -> (AccountEntry, async_channel::Receiver<AccountEvent>) {
+    let (driver, events) = crate::platform::driver(app, store.clone());
+    let views = vox_core::conversation::OpenConversations::default();
+    driver.watch_views(views.clone());
+    (AccountEntry { driver, views }, events)
 }
 
 /// How long quitting (the app's Quit, the last window closed, or SIGTERM, SIGINT and SIGHUP) waits for the calls being
@@ -165,10 +194,8 @@ impl Window {
         let list_box = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::Single).css_classes(["navigation-sidebar"]).build();
         let content = adw::NavigationPage::builder().title(product::NAME).child(&empty_content()).build();
         let toasts = adw::ToastOverlay::new();
-        let (driver, events) = crate::platform::driver(store.clone());
-        // The open conversations' views hear the store's read state as it changes (`ConversationEvent::ReadChanged`).
-        let open_conversations = vox_core::conversation::OpenConversations::default();
-        driver.watch_views(open_conversations.clone());
+        let app_store = vox_core::store::app::AppStore::new();
+        let (first, events) = account_entry(&app_store, &store);
         let this = Rc::new(Window {
             window: window.clone(),
             stack,
@@ -183,8 +210,14 @@ impl Window {
             toasts,
             palette: crate::palette::Palette::new(store.palette_path()),
             store,
-            driver,
-            open_conversations: open_conversations.clone(),
+            app: app_store,
+            accounts: RefCell::new(vec![first.clone()]),
+            labels: RefCell::new(Default::default()),
+            accounts_section: gio::Menu::new(),
+            leaving_section: gio::Menu::new(),
+            adding: Cell::new(false),
+            sign_in_cancel: gtk::Button::builder().label(tr("Cancel")).visible(false).build(),
+            sign_in_entry: RefCell::new(None),
             call: RefCell::new(None),
             breakout: RefCell::new(Default::default()),
             suspended: RefCell::new(None),
@@ -225,7 +258,7 @@ impl Window {
             list_stack: gtk::Stack::builder().vexpand(true).build(),
             filter_button: gtk::MenuButton::builder().build(),
             filter_badge: gtk::Label::builder().css_classes(["unread-badge", "filter-badge"]).halign(gtk::Align::End).valign(gtk::Align::Start).can_target(false).visible(false).build(),
-            filter_offers_archived: Cell::new(None),
+            filter_menu_key: RefCell::new(String::new()),
             filter_bar: gtk::Box::builder().spacing(6).margin_start(18).margin_end(10).margin_top(6).margin_bottom(2).visible(false).build(),
             filter_title: gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["heading"]).build(),
             filter_empty: adw::StatusPage::builder().css_classes(["compact"]).vexpand(true).build(),
@@ -273,35 +306,33 @@ impl Window {
                 }
             }
         ));
-        // The driver's events, on the main loop.
-        let weak = Rc::downgrade(&this);
-        glib::spawn_future_local(async move {
-            while let Ok(event) = events.recv().await {
-                let Some(this) = weak.upgrade() else { break };
-                this.account_event(event);
-            }
-        });
+        // The first account's events, on the main loop.
+        this.follow_events(&first.driver, events);
         // The banner says at once when the network goes, and connecting is tried again when it comes back.
         let monitor = gio::NetworkMonitor::default();
-        this.driver.network_changed(monitor.is_network_available());
+        this.driver().network_changed(monitor.is_network_available());
         this.show_connection();
         let weak = Rc::downgrade(&this);
         monitor.connect_network_changed(move |_, available| {
             if let Some(this) = weak.upgrade() {
-                this.driver.network_changed(available);
+                for driver in this.drivers() {
+                    driver.network_changed(available);
+                }
             }
         });
         // Whether the window is in use: the heartbeat says "online" or "away" by it, and a notification about the
         // conversation open in it does not alert. A call ringing when the window comes to the front: its banner has
         // gone, so the dialog shows.
-        this.driver.set_in_use(window.is_active());
+        this.driver().set_in_use(window.is_active());
         // A call that rings while someone types waits for a pause before its dialog (`incoming_call`).
         util::track_keys(&window);
         window.connect_is_active_notify(glib::clone!(
             #[weak(rename_to = this)]
             this,
             move |window| {
-                this.driver.set_in_use(window.is_active());
+                for driver in this.drivers() {
+                    driver.set_in_use(window.is_active());
+                }
                 if window.is_active() {
                     crate::incoming_call::show_ringing(&this);
                 }
@@ -440,7 +471,7 @@ impl Window {
         if let Some(inner) = self.filter_button.first_child() {
             inner.add_css_class("image-button");
         }
-        self.filter_button.set_menu_model(Some(&self.filter_menu(false)));
+        self.filter_button.set_menu_model(Some(&self.filter_menu(false, &[])));
         header.pack_end(&self.filter_button);
 
         // Typing in the list searches, as GNOME's lists do: Go To opens with the letters typed.
@@ -525,7 +556,10 @@ impl Window {
         show_all.connect_clicked(glib::clone!(
             #[weak(rename_to = this)]
             self,
-            move |_| this.set_show(Show::All)
+            move |_| {
+                this.set_accounts_shown(None);
+                this.set_show(Show::All);
+            }
         ));
         self.filter_bar.append(&show_all);
         self.list_stack.add_named(&scrolled, Some("list"));
@@ -678,7 +712,7 @@ impl Window {
                 action.set_state(&value.to_variant());
                 // The foot, the menu and the top bar icon show the server's status once it answers (put back where
                 // it refused).
-                let app = this.driver.app();
+                let app = this.driver().app();
                 tasks::run(async move { app.set_status(Origin::Person(Gesture::Menu), status).await.result() }, glib::clone!(
                     #[weak]
                     this,
@@ -691,6 +725,25 @@ impl Window {
             }
         ));
         app.add_action(&status);
+        let add_account = gio::SimpleAction::new("add-account", None);
+        add_account.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| this.add_account(None)
+        ));
+        app.add_action(&add_account);
+        // An account's settings in Preferences, by its key.
+        let account_settings = gio::SimpleAction::new("account-settings", Some(glib::VariantTy::STRING));
+        account_settings.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, parameter| {
+                if let Some(key) = parameter.and_then(|value| value.get::<String>()) {
+                    crate::preferences::show_account(&this, &vox_core::store::AccountKey::from_kept(key));
+                }
+            }
+        ));
+        app.add_action(&account_settings);
         let sign_out = gio::SimpleAction::new("sign-out", None);
         sign_out.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -766,7 +819,7 @@ impl Window {
             self,
             move |_, parameter| {
                 if let Some(token) = parameter.and_then(|value| value.get::<String>()) {
-                    this.driver.forget_missed(&token);
+                    this.driver_for(&token).forget_missed(ConversationKey::token_of(&token));
                     this.window.present();
                     this.open_conversation(&token);
                 }
@@ -781,7 +834,7 @@ impl Window {
             self,
             move |_, parameter| {
                 let Some(token) = parameter.and_then(|value| value.get::<String>()) else { return };
-                if this.driver.missed_goes_on(&token) {
+                if this.driver_for(&token).missed_goes_on(ConversationKey::token_of(&token)) {
                     this.join_call(&token, false, vox_core::call_basics::Entry::Answer);
                 } else {
                     this.window.present();
@@ -825,6 +878,18 @@ impl Window {
             }
         ));
         app.add_action(&list_filter);
+        // The filter's Accounts section: every account's conversations (an empty key), or one account's.
+        let list_accounts = gio::SimpleAction::new_stateful("list-accounts", Some(glib::VariantTy::STRING), &self.store.settings().account_filter.to_variant());
+        list_accounts.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |action, parameter| {
+                let Some(key) = parameter.and_then(|value| value.get::<String>()) else { return };
+                action.set_state(&key.to_variant());
+                this.set_accounts_shown((!key.is_empty()).then(|| vox_core::store::AccountKey::from_kept(key)));
+            }
+        ));
+        app.add_action(&list_accounts);
         // Find in the open conversation, and search them all, wherever the focus is.
         let find = gio::SimpleAction::new("find", None);
         find.connect_activate(glib::clone!(
@@ -912,7 +977,7 @@ impl Window {
         // Its ring is answered, and a call that rang out here and is joined now is no longer missed: what shows them
         // goes at the store's next take (`draw_calls`).
         let sheet = vox_core::call_basics::shows_sheet(entry, crate::call_window::needs_consent(&session, &conversation));
-        let start = self.driver.start_call(&token, sheet);
+        let start = self.entry_of(&session).driver.start_call(&token, sheet);
         match start {
             Start::Present(_) => {
                 let window = self.call.borrow().clone();
@@ -941,7 +1006,8 @@ impl Window {
     /// call rather than the app.
     pub fn join_call(self: &Rc<Self>, token: &str, video: bool, entry: vox_core::call_basics::Entry) {
         let shown = self.window.is_visible();
-        let (Some(session), Some(conversation)) = (self.session(), self.driver.conversation(token)) else {
+        let driver = self.driver_for(token);
+        let (Some(session), Some(conversation)) = (driver.session(), driver.conversation(ConversationKey::token_of(token))) else {
             self.window.present();
             self.toast(tr("The call's conversation is not in the list"));
             return;
@@ -977,7 +1043,7 @@ impl Window {
 
     /// Leaves this client's call (the top bar icon's Leave Call).
     pub fn leave_call(self: &Rc<Self>) {
-        let generation = self.driver.calls(|controls| controls.current().map(|(_, generation, _)| generation));
+        let generation = self.call_driver().calls(|controls| controls.current().map(|(_, generation, _)| generation));
         if let Some(generation) = generation {
             self.hang_up(generation);
         }
@@ -987,7 +1053,7 @@ impl Window {
     /// sound, dialog and notification go at the store's next take (`draw_calls`); other calls ring on. A call that
     /// rang out already stays missed. A notification of a ring that is over goes at once.
     pub fn dismiss_call(&self, token: &str) {
-        if !self.driver.decline_call(token) {
+        if !self.driver_for(token).decline_call(ConversationKey::token_of(token)) {
             if let Some(app) = self.window.application() {
                 crate::ring_notification::withdraw(&app, token);
             }
@@ -998,7 +1064,7 @@ impl Window {
     /// media stopped and the window closed, then the server is told. Hanging up a call that is no longer the
     /// current one (it ended, or another replaced it) only closes its window.
     pub fn hang_up(self: &Rc<Self>, generation: Generation) {
-        let phase = self.driver.calls(|controls| controls.hang_up(generation));
+        let phase = self.driver().calls(|controls| controls.hang_up(generation));
         let window = self.call.borrow().clone().filter(|window| window.generation() == generation);
         if let Some(window) = window {
             self.call.borrow_mut().take();
@@ -1009,7 +1075,8 @@ impl Window {
 
     /// Hangs up whatever call this client has in `token` (the conversation header's Leave).
     pub fn hang_up_in(self: &Rc<Self>, token: &str) {
-        let generation = self.driver.calls(|controls| controls.current().filter(|(current, _, _)| *current == token).map(|(_, generation, _)| generation));
+        let bare = ConversationKey::token_of(token);
+        let generation = self.driver_for(token).calls(|controls| controls.current().filter(|(current, _, _)| *current == bare).map(|(_, generation, _)| generation));
         if let Some(generation) = generation {
             self.hang_up(generation);
         }
@@ -1021,7 +1088,7 @@ impl Window {
     /// leave (which takes its session out of the conversation) waits until Talk has answered. Refused or
     /// unanswered, the person has still left: the leave goes on as any other, and a toast says the call goes on.
     pub fn end_call_for_everyone(self: &Rc<Self>, generation: Generation) {
-        let phase = self.driver.calls(|controls| controls.hang_up(generation));
+        let phase = self.driver().calls(|controls| controls.hang_up(generation));
         let window = self.call.borrow().clone().filter(|window| window.generation() == generation);
         let Some(window) = window else { return };
         self.call.borrow_mut().take();
@@ -1033,9 +1100,10 @@ impl Window {
             return;
         }
         let token = window.token().to_string();
-        self.driver.leaving(generation, &token, client.clone(), call.over_hpb());
+        let driver = self.entry(&window.account()).map_or_else(|| self.driver(), |entry| entry.driver);
+        driver.leaving(generation, &token, client.clone(), call.over_hpb());
         let session = call.nextcloud_session();
-        self.driver.calls(|controls| controls.left_behind(generation, session));
+        driver.calls(|controls| controls.left_behind(generation, session));
         self.leaving_calls.borrow_mut().push(call.clone());
         let left = call.clone();
         tasks::run(async move {
@@ -1059,7 +1127,7 @@ impl Window {
                     glib::g_warning!("vox-nubis", "ending the call for everyone: {error}");
                     this.toast(tr("The call could not be ended for everyone. You left it; it goes on for the others."));
                 }
-                this.leave_answered(generation, outcome);
+                this.leave_answered(&driver, generation, outcome);
             }
         ));
     }
@@ -1069,15 +1137,16 @@ impl Window {
         let leaving = window.tear_down();
         window.close_window();
         if let (true, Some((call, client))) = (tells_server, leaving) {
-            self.leave_on_server(window.generation(), window.token().to_string(), call, client);
+            let driver = self.entry(&window.account()).map_or_else(|| self.driver(), |entry| entry.driver);
+            self.leave_on_server(&driver, window.generation(), window.token().to_string(), call, client);
         }
     }
 
     /// On Quit: the call hung up, and its leave, for the shutdown to wait on briefly: the call's own leave (the call,
     /// the HPB's session, the conversation) seen through, Talk told once.
     fn hang_up_for_quit(self: &Rc<Self>) -> Option<impl std::future::Future<Output = ()>> {
-        let (generation, phase) = self.driver.calls(|controls| controls.current().map(|(_, generation, phase)| (generation, phase)))?;
-        self.driver.calls(|controls| controls.hang_up(generation));
+        let (generation, phase) = self.call_driver().calls(|controls| controls.current().map(|(_, generation, phase)| (generation, phase)))?;
+        self.driver().calls(|controls| controls.hang_up(generation));
         let window = self.call.borrow_mut().take()?;
         let (call, client) = window.tear_down()?;
         let token = window.token().to_string();
@@ -1094,7 +1163,7 @@ impl Window {
     /// The person chose to join in the sheet before joining: joining the call of `generation` goes on, unless it was
     /// hung up.
     pub fn call_ready(self: &Rc<Self>, generation: Generation) -> bool {
-        let current = self.driver.calls(|controls| controls.ready(generation));
+        let current = self.driver().calls(|controls| controls.ready(generation));
         self.refresh_call_buttons();
         current
     }
@@ -1102,18 +1171,19 @@ impl Window {
     /// The join of `generation` came through with `call`. False when the person hung up or moved on meanwhile:
     /// the call that arrived is left at once, rather than stay in it unseen.
     pub fn call_joined(self: &Rc<Self>, generation: Generation, token: &str, call: Arc<vox_call::call::Call>, client: Client) -> bool {
-        let current = self.driver.call_joined(generation);
+        let driver = self.call_driver();
+        let current = driver.call_joined(generation);
         if current {
             self.refresh_call_buttons();
         } else {
-            self.leave_on_server(generation, token.to_string(), call, client);
+            self.leave_on_server(&driver, generation, token.to_string(), call, client);
         }
         current
     }
 
     /// Joining the call of `generation` failed (the window says why).
     pub fn call_failed(self: &Rc<Self>, generation: Generation) {
-        if self.driver.calls(|controls| controls.failed(generation)) {
+        if self.driver().calls(|controls| controls.failed(generation)) {
             self.refresh_call_buttons();
         }
     }
@@ -1121,17 +1191,18 @@ impl Window {
     /// The call of `generation` ended without this client leaving: everyone else left, a moderator ended it for
     /// everyone, or the signaling was lost.
     pub fn call_ended(self: &Rc<Self>, generation: Generation) {
-        if self.driver.calls(|controls| controls.ended(generation)) {
+        if self.driver().calls(|controls| controls.ended(generation)) {
             self.refresh_call_buttons();
         }
     }
 
     /// Tells the server this client left the call, within a deadline. The call's own session (`client`) is kept
     /// until the server confirms, so an unconfirmed leave can be told again at the next refresh.
-    fn leave_on_server(self: &Rc<Self>, generation: Generation, token: String, call: Arc<vox_call::call::Call>, client: Client) {
-        self.driver.leaving(generation, &token, client.clone(), call.over_hpb());
+    fn leave_on_server(self: &Rc<Self>, driver: &AccountDriver, generation: Generation, token: String, call: Arc<vox_call::call::Call>, client: Client) {
+        driver.leaving(generation, &token, client.clone(), call.over_hpb());
         let session = call.nextcloud_session();
-        self.driver.calls(|controls| controls.left_behind(generation, session));
+        driver.calls(|controls| controls.left_behind(generation, session));
+        let driver = driver.clone();
         // The call's own leave tells Talk, then closes its connections and its session; its answer, within a
         // deadline, confirms it. Only the one leave goes, as Talk posts "left the call" for each.
         let answer = call.leave_answered(&IntentTicket::person());
@@ -1146,15 +1217,15 @@ impl Window {
             self,
             move |outcome| {
                 this.leaving_calls.borrow_mut().retain(|call| !Arc::ptr_eq(call, &left));
-                this.leave_answered(generation, outcome)
+                this.leave_answered(&driver, generation, outcome)
             }
         ));
     }
 
-    fn leave_answered(self: &Rc<Self>, generation: Generation, outcome: Result<(), LeaveFailure>) {
+    fn leave_answered(self: &Rc<Self>, driver: &AccountDriver, generation: Generation, outcome: Result<(), LeaveFailure>) {
         // Told at most once, and not at all where the HPB takes the session out itself (`CallControls::leave_failed`);
         // tried again at each refresh while the call is on. The driver fetches the list again.
-        let notice = self.driver.leave_answered(generation, outcome);
+        let notice = driver.leave_answered(generation, outcome);
         self.leave_told(notice);
     }
 
@@ -1184,7 +1255,8 @@ impl Window {
 
     /// Who ended a conversation's call for everyone, where its newest message in the list tells it.
     pub fn call_ender(&self, token: &str) -> Option<String> {
-        let list = self.driver.list();
+        let list = self.driver_for(token).list();
+        let token = ConversationKey::token_of(token);
         vox_core::mini_call::ender(list.get(token).and_then(|conversation| conversation.last_message.as_ref()))
     }
 
@@ -1200,22 +1272,22 @@ impl Window {
     /// Whether this client is in a call, joining one or before joining: what a restart for an update waits for
     /// (`crate::restart`).
     pub fn in_any_call(&self) -> bool {
-        self.driver.calls(|controls| controls.current().is_some())
+        self.driver().calls(|controls| controls.current().is_some())
     }
 
     /// What a conversation's call buttons show.
     pub fn call_buttons(&self, token: &str, has_call: bool, can_start: bool) -> Buttons {
-        self.driver.calls(|controls| controls.buttons(token, has_call, can_start))
+        self.driver_for(token).calls(|controls| controls.buttons(ConversationKey::token_of(token), has_call, can_start))
     }
 
     /// The sessions this client left in the conversation's call whose leave the server has not confirmed.
     pub fn sessions_left_behind(&self, token: &str) -> Vec<String> {
-        self.driver.calls(|controls| controls.sessions_left_behind(token))
+        self.driver_for(token).calls(|controls| controls.sessions_left_behind(ConversationKey::token_of(token)))
     }
 
     /// Whether this client is in the conversation's call, or joining it.
     pub fn in_call(&self, token: &str) -> bool {
-        self.driver.calls(|controls| controls.in_call(token))
+        self.driver_for(token).calls(|controls| controls.in_call(ConversationKey::token_of(token)))
     }
 
     /// The conversation's call window, while this client is in its call.
@@ -1240,14 +1312,16 @@ impl Window {
 
     /// The conversations whose call this client is in (at most one).
     pub fn open_calls(&self) -> Vec<String> {
-        self.driver.calls(|controls| controls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string()).into_iter().collect())
+        self.call_driver().calls(|controls| controls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string()).into_iter().collect())
     }
 
     /// Closes the open conversation's view, back to the empty one and the list.
     pub fn close_conversation(&self) {
         let open = self.state.borrow_mut().open.take();
-        self.driver.set_open(None);
-        if let Some((_, view)) = open {
+        if let Some((key, view)) = open {
+            if let Some(entry) = self.entry(&key.account) {
+                entry.driver.set_open(None);
+            }
             view.close();
         }
         self.content.set_title(product::NAME);
@@ -1298,7 +1372,7 @@ impl Window {
     /// The sidebar's place for the keyboard: the open conversation's row; else the list's, on its first row; else the
     /// sidebar's first control.
     fn focus_sidebar(&self) -> bool {
-        let open = self.state.borrow().open.as_ref().map(|(token, _)| token.clone());
+        let open = self.open_id();
         if open.and_then(|token| self.conversation_widget(&token)).is_some_and(|widget| widget.grab_focus()) {
             return true;
         }
@@ -1319,9 +1393,10 @@ impl Window {
     }
 
     /// The conversation's tile in the grid or its row in the list, where it shows now.
-    fn conversation_widget(&self, token: &str) -> Option<gtk::Widget> {
-        let tile = self.tiles.borrow().get(token).map(|tile| tile.child.clone().upcast::<gtk::Widget>());
-        let row = self.rows.borrow().get(token).map(|row| row.row.clone().upcast::<gtk::Widget>());
+    fn conversation_widget(&self, named: &str) -> Option<gtk::Widget> {
+        let id = self.key_of(named)?.id();
+        let tile = self.tiles.borrow().get(&id).map(|tile| tile.child.clone().upcast::<gtk::Widget>());
+        let row = self.rows.borrow().get(&id).map(|row| row.row.clone().upcast::<gtk::Widget>());
         tile.into_iter().chain(row).find(|widget| widget.is_drawable())
     }
 
@@ -1342,12 +1417,12 @@ impl Window {
             }
         } else {
             let open = self.state.borrow().open.clone();
-            let Some((token, view)) = open else { return false };
+            let Some((key, view)) = open else { return false };
             if area == Area::Composer && !view.areas().contains(&Area::Composer) {
                 return false;
             }
             if collapsed && !self.split.shows_content() {
-                self.open_conversation(&token);
+                self.open_conversation(&key.id());
                 shown_now = true;
             }
             if area == Area::Details && !view.areas().contains(&Area::Details) {
@@ -1376,7 +1451,7 @@ impl Window {
     /// one-to-one), closing the open conversation's view.
     pub fn show_page(&self, title: &str, page: &impl IsA<gtk::Widget>) {
         let open = self.state.borrow_mut().open.take();
-        self.driver.set_open(None);
+        self.driver().set_open(None);
         if let Some((_, view)) = open {
             view.close();
         }
@@ -1392,8 +1467,9 @@ impl Window {
         self.state.borrow().open.as_ref().map(|(_, view)| view.clone())
     }
 
+    /// Every account's conversations.
     pub fn conversations(&self) -> Vec<Conversation> {
-        self.driver.list().all().cloned().collect()
+        self.drivers().iter().flat_map(|driver| driver.list().all().cloned().collect::<Vec<_>>()).collect()
     }
 
     /// What AI agents are told the window shows (`crate::mcp`, `vox_core::mcp::views`): the conversation open, the
@@ -1411,14 +1487,14 @@ impl Window {
             }
         }
         AgentsShown {
-            open: state.open.as_ref().map(|(token, _)| token.clone()),
+            open: state.open.as_ref().map(|(key, _)| key.token.clone()),
             rows: state.filter_shown.iter().map(|key| key.token.clone()).collect(),
             filter: state.show.key().to_owned(),
             order: self.sort_order().key().to_owned(),
             panels,
             connection: if self.session().is_none() {
                 "signed-out"
-            } else if self.driver.is_ready() {
+            } else if self.driver().is_ready() {
                 "connected"
             } else {
                 "connecting"
@@ -1428,7 +1504,7 @@ impl Window {
 
     /// The sensitive conversations' rows and favourites' tiles on show, which a picture of the window covers.
     pub fn sensitive_widgets(&self) -> Vec<gtk::Widget> {
-        let list = self.driver.list();
+        let list = self.driver().list();
         let sensitive = |token: &str| list.get(token).is_some_and(|conversation| conversation.is_sensitive);
         let rows = self.rows.borrow();
         let tiles = self.tiles.borrow();
@@ -1440,24 +1516,24 @@ impl Window {
             .collect()
     }
 
-    /// Opens a conversation fetched on its own (a breakout room the list has not brought yet): into the list, then
-    /// open.
-    pub fn show_conversation(self: &Rc<Self>, conversation: Conversation) {
-        let token = conversation.token.clone();
-        self.driver.answer(conversation);
+    /// Opens a conversation fetched on its own on `driver`'s account (a breakout room the list has not brought yet, one
+    /// just made, New Conversation "As" an account): into that account's list, then open.
+    pub fn show_conversation_in(self: &Rc<Self>, driver: &AccountDriver, conversation: Conversation) {
+        let named = driver.key(&conversation.token).map(|key| key.id()).unwrap_or_else(|| conversation.token.clone());
+        driver.answer(conversation);
         self.render_list();
-        self.open_conversation(&token);
+        self.open_conversation(&named);
     }
 
     /// The server no longer accepts the app password (revoked, or the user removed): everything stops, and sign-in
     /// shows, rather than retrying into Nextcloud's brute-force throttle.
     pub fn signed_out_by_server(self: &Rc<Self>) {
-        self.driver.signed_out_by_server();
+        self.driver().signed_out_by_server();
     }
 
     /// The driver says the server no longer accepts the app password: sign-in shows.
     fn show_signed_out_by_server(self: &Rc<Self>) {
-        self.driver.set_open(None);
+        self.driver().set_open(None);
         let open = self.state.borrow_mut().open.take();
         if let Some((_, view)) = open {
             view.close();
@@ -1491,25 +1567,28 @@ impl Window {
     /// counted in their main conversation), the call ringing and the call this client is in, and the icon's settings.
     pub fn tray_view(&self) -> vox_linux::tray::View {
         let settings = self.store.settings();
-        let list = self.driver.list();
-        let ringing_tokens = self.driver.ringing();
-        let ringing = list.all().find(|conversation| ringing_tokens.contains(&conversation.token)).map(|conversation| {
+        // A ring on any account the filter keeps, named by its id (`ConversationKey::id`).
+        let accounts = self.accounts_shown();
+        let ringing = self.drivers().into_iter().filter(|driver| driver.account_key().is_some_and(|key| accounts.keeps(&key))).find_map(|driver| {
+            let (key, list, ringing_tokens) = (driver.account_key()?, driver.list(), driver.ringing());
+            let conversation = list.all().find(|conversation| ringing_tokens.contains(&conversation.token))?;
             let announcement = vox_core::calls::announce(conversation);
             let (answer, _, decline) = announcement.buttons();
-            vox_linux::tray::Ringing { token: conversation.token.clone(), title: announcement.notification_title(), answer: answer.into(), decline: decline.into() }
+            Some(vox_linux::tray::Ringing { token: key.conversation(conversation.token.clone()).id(), title: announcement.notification_title(), answer: answer.into(), decline: decline.into() })
         });
-        let call = self
-            .driver
+        let call_driver = self.call_driver();
+        let list = call_driver.list();
+        let call = call_driver
             .calls(|controls| controls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string()))
             .and_then(|token| list.get(&token).map(|conversation| conversation.display_name.clone()));
         let call_muted = call.is_some() && self.call.borrow().as_ref().is_some_and(|window| window.is_muted());
-        let status = self.driver.own_status().and_then(vox_core::statuses::key).unwrap_or_default();
-        let summary = self.driver.app().summary(&vox_core::list_filter::Accounts::All);
+        let status = self.driver().own_status().and_then(vox_core::statuses::key).unwrap_or_default();
+        let summary = self.app.summary(&accounts);
         vox_linux::tray::View {
             signed_in: self.session().map(|session| session.account.display_name),
             status: status.into(),
             unread_conversations: summary.unread_conversations,
-            first_unread: summary.first_unread.map(|key| key.token),
+            first_unread: summary.first_unread.map(|key| key.id()),
             ringing,
             call,
             call_muted,
@@ -1524,7 +1603,7 @@ impl Window {
         crate::tray::show(self.tray_view());
         // The call window's Compact View badges its conversation's unread messages, from the same list.
         if let Some(window) = self.call.borrow().as_ref() {
-            let unread = self.driver.list().get(window.token()).map_or(0, |conversation| conversation.unread_messages);
+            let unread = self.driver_for(window.token()).list().get(window.token()).map_or(0, |conversation| conversation.unread_messages);
             window.set_unread(unread);
         }
     }
@@ -1533,7 +1612,7 @@ impl Window {
     /// again, and the first time, a notification says the app is still running and how to quit it, as the window
     /// that would say it in a toast is gone.
     fn closed_into_background(self: &Rc<Self>) {
-        let open = self.state.borrow().open.as_ref().map(|(token, _)| token.clone());
+        let open = self.open_id();
         if let Some(token) = open {
             self.close_conversation();
             *self.suspended.borrow_mut() = Some(token);
@@ -1612,17 +1691,16 @@ impl Window {
         // Translators: the account menu at the foot of the conversation list.
         status.append(Some(tr("Set Status Message…")), Some("app.status-message"));
         menu.append_section(Some(tr("Status")), &status);
+        // Translators: the account menu's section of accounts, with Add Account… (SPEC.md, "More than one account").
+        menu.append_section(Some(tr("Accounts")), &self.accounts_section);
         let app_items = gio::Menu::new();
         app_items.append(Some(tr("Preferences")), Some("app.preferences"));
         app_items.append(Some(tr("Keyboard Shortcuts")), Some("app.shortcuts"));
         // Translators: {app} is Vox Nubis.
         app_items.append(Some(&fill(tr("About {app}"), &[("app", &product::NAME)])), Some("app.about"));
         menu.append_section(None, &app_items);
-        let leaving = gio::Menu::new();
-        leaving.append(Some(tr("Sign Out…")), Some("app.sign-out"));
-        // Closing the window leaves the app running in the background, so quitting has a place of its own.
-        leaving.append(Some(tr("Quit")), Some("app.quit"));
-        menu.append_section(None, &leaving);
+        menu.append_section(None, &self.leaving_section);
+        self.show_accounts_menu();
 
         let labels = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).hexpand(true).build();
         labels.append(&self.account_name);
@@ -1744,7 +1822,7 @@ impl Window {
             let _ = self.store.save_settings(&settings);
         }
         // Asked as this account archived: its own setting, not every account's.
-        let (app, key) = (self.driver.app(), vox_core::store::AccountKey::of(&session.account));
+        let (app, key) = (self.driver().app(), vox_core::store::AccountKey::of(&session.account));
         let setting = vox_core::talk_api::settings::TalkSetting::Unarchive(choice);
         tasks::run(async move { app.set_talk_setting(Origin::Person(Gesture::Menu), setting, Some(&key)).await.result() }, glib::clone!(
             #[weak(rename_to = this)]
@@ -1774,8 +1852,8 @@ impl Window {
     /// tells the list changed), the server's answer ends it, and a refusal puts the row back, fetches the conversation
     /// alone and is said with `words`. `then` hears the answer.
     pub fn act(self: &Rc<Self>, token: &str, gesture: Gesture, make: impl FnOnce(ConversationKey) -> StoreAction, words: Action, then: impl FnOnce(&Rc<Self>, Acted) + 'static) {
-        let Some(conversation) = self.driver.key(token) else { return };
-        let (driver, action) = (self.driver.clone(), make(conversation));
+        let Some(conversation) = self.key_of(token) else { return };
+        let (driver, action) = (self.driver_for(token), make(conversation));
         tasks::run(async move { driver.act_and_wait(Origin::Person(gesture), action).await }, glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -1790,19 +1868,19 @@ impl Window {
     /// server's answer ends it, and a refusal puts the row back and is said once from the store's feed
     /// (`Window::intents_ended`).
     pub fn intend(&self, token: &str, gesture: Gesture, make: impl FnOnce(ConversationKey) -> StoreAction) {
-        let Some(conversation) = self.driver.key(token) else { return };
-        self.driver.act(Origin::Person(gesture), make(conversation));
+        let Some(conversation) = self.key_of(token) else { return };
+        self.driver_for(token).act(Origin::Person(gesture), make(conversation));
     }
 
     /// The conversation may have changed on the server: the store fetches it alone, and the list follows.
     pub fn stale(&self, token: &str) {
-        self.driver.stale(token);
+        self.driver_for(token).stale(ConversationKey::token_of(token));
     }
 
     /// Mark as Read from a row's menu: the row shows it read at once, and the conversation's notifications go; the
     /// server's answer then has the last word.
     pub fn mark_read_here(self: &Rc<Self>, token: &str) {
-        let Some(up_to) = self.driver.conversation(token).and_then(|conversation| conversation.last_message.as_ref().map(|message| message.id)) else { return };
+        let Some(up_to) = self.driver_for(token).conversation(ConversationKey::token_of(token)).and_then(|conversation| conversation.last_message.as_ref().map(|message| message.id)) else { return };
         // Its notifications: the store takes them off the desktop itself (`AccountEvent::Withdraw`).
         self.intend(token, Gesture::Menu, |conversation| StoreAction::MarkRead { conversation, up_to });
     }
@@ -1846,8 +1924,9 @@ impl Window {
 
     /// Asks before leaving a conversation, offering to archive it instead, which keeps it and its history.
     pub fn ask_to_leave(self: &Rc<Self>, token: &str) {
-        let Some(conversation) = self.driver.conversation(token) else { return };
-        let can_archive = !conversation.is_archived && self.session().is_some_and(|session| session.talk().has("archived-conversations-v2"));
+        let driver = self.driver_for(token);
+        let Some(conversation) = driver.conversation(ConversationKey::token_of(token)) else { return };
+        let can_archive = !conversation.is_archived && driver.session().is_some_and(|session| session.talk().has("archived-conversations-v2"));
         let body = if can_archive {
             // Translators: the dialog before leaving a conversation.
             tr("You can only come back if someone adds you, or it is open to join. Archived instead, it stays yours, out of the list.")
@@ -1887,19 +1966,20 @@ impl Window {
     /// asked for before it went leave it out too, `vox_core::store::account_list`): closed if open, and where it was
     /// left forgotten.
     pub fn conversation_gone(self: &Rc<Self>, token: &str) {
-        let open = self.state.borrow().open.as_ref().is_some_and(|(open, _)| open == token);
+        let gone = self.key_of(token);
+        let open = self.state.borrow().open.as_ref().is_some_and(|(open, _)| Some(open) == gone.as_ref());
         if open {
             self.close_conversation();
             self.keep_open_conversation(None);
         }
-        self.reading_places.borrow_mut().forget(token);
+        self.reading_places.borrow_mut().forget(ConversationKey::token_of(token));
         self.render_list();
     }
 
     /// The filter's menu (DESIGN.md, "The main window"): Show, one at a time (Archived where the server archives,
     /// `offers_archived`), and Sort By, each a section of radio items on a stateful action. A section of accounts
     /// would come between them, with more than one account.
-    fn filter_menu(&self, offers_archived: bool) -> gio::Menu {
+    fn filter_menu(&self, offers_archived: bool, accounts: &[(String, String)]) -> gio::Menu {
         let show = gio::Menu::new();
         for choice in Show::ALL.into_iter().filter(|choice| *choice != Show::Archived || offers_archived) {
             show.append(Some(choice.title()), Some(&format!("app.list-filter::{}", choice.key())));
@@ -1913,8 +1993,37 @@ impl Window {
         let menu = gio::Menu::new();
         // Translators: the headings of the conversation list's filter menu: what the list shows, and its order.
         menu.append_section(Some(tr("Show")), &show);
+        // With more than one account, whose conversations: all, or one account's (SPEC.md, "More than one account").
+        if accounts.len() > 1 {
+            let section = gio::Menu::new();
+            // Translators: the filter menu's choice of every account's conversations.
+            section.append_item(&crate::menus::item(tr("All Accounts"), "app.list-accounts", Some(&"".to_variant())));
+            for (key, name) in accounts {
+                section.append_item(&crate::menus::item(name, "app.list-accounts", Some(&key.to_variant())));
+            }
+            // Translators: the heading of the filter menu's section of accounts.
+            menu.append_section(Some(tr("Accounts")), &section);
+        }
         menu.append_section(Some(tr("Sort By")), &sort);
         menu
+    }
+
+    /// The filter's Accounts section: one account's conversations, or every account's (`None`). Kept for the next
+    /// launch; the list, the top bar icon's count and the launcher's follow.
+    pub fn set_accounts_shown(self: &Rc<Self>, key: Option<vox_core::store::AccountKey>) {
+        let mut settings = self.store.settings();
+        let kept = key.map(|key| key.to_string()).unwrap_or_default();
+        if settings.account_filter == kept {
+            return;
+        }
+        settings.account_filter = kept.clone();
+        let _ = self.store.save_settings(&settings);
+        self.state.borrow_mut().filter_shown.clear();
+        if let Some(action) = self.window.application().and_then(|app| app.lookup_action("list-accounts")) {
+            action.change_state(&kept.to_variant());
+        }
+        self.render_list();
+        self.list_scroller.vadjustment().set_value(0.0);
     }
 
     /// The filter's face, as the list is drawn (DESIGN.md, "The main window"): while it narrows the list the button is
@@ -1926,10 +2035,14 @@ impl Window {
     fn show_filter(&self, show: Show, empty: bool, archived_badge: usize, attention: bool, count_all: bool) {
         let can_archive = self.session().is_some_and(|session| session.talk().has("archived-conversations-v2"));
         let offers_archived = Show::Archived.offered(can_archive, show);
-        if self.filter_offers_archived.replace(Some(offers_archived)) != Some(offers_archived) {
-            self.filter_button.set_menu_model(Some(&self.filter_menu(offers_archived)));
+        let accounts: Vec<(String, String)> = if self.accounts.borrow().len() > 1 { self.app.accounts().iter().map(|key| (key.to_string(), self.account_name(key))).collect() } else { Vec::new() };
+        let menu_key = format!("{offers_archived}{accounts:?}");
+        if self.filter_menu_key.replace(menu_key.clone()) != menu_key {
+            self.filter_button.set_menu_model(Some(&self.filter_menu(offers_archived, &accounts)));
         }
-        let narrows = ListFilter::new(show).narrows();
+        let shown_accounts = self.accounts_shown();
+        let filter = ListFilter { show, accounts: shown_accounts.clone() };
+        let narrows = filter.narrows();
         if narrows {
             self.filter_button.add_css_class("filter-on");
         } else {
@@ -1939,7 +2052,13 @@ impl Window {
         let name = tr("Filter");
         // Translators: the tooltip of the conversation list's filter button while it narrows the list. {filter} is
         // what shows (Unread, Mentions, Favorites, Archived).
-        let tooltip = if narrows { fill(tr("Filter: {filter}"), &[("filter", &show.title())]) } else { name.to_string() };
+        // One account's conversations: its name with what shows ("Work · Unread"), or its name alone.
+        let title = match &shown_accounts {
+            vox_core::list_filter::Accounts::One(key) if show == Show::All => self.account_name(key),
+            vox_core::list_filter::Accounts::One(key) => vox_core::accounts::label_and_time(&self.account_name(key), show.title()),
+            vox_core::list_filter::Accounts::All => show.title().to_string(),
+        };
+        let tooltip = if narrows { fill(tr("Filter: {filter}"), &[("filter", &title)]) } else { name.to_string() };
         self.filter_button.set_tooltip_text(Some(&tooltip));
         let badge = archived_badge > 0;
         self.filter_badge.set_visible(badge);
@@ -1959,7 +2078,7 @@ impl Window {
         };
         self.filter_button.update_property(&[gtk::accessible::Property::Label(&label)]);
         self.filter_bar.set_visible(narrows);
-        self.filter_title.set_label(show.title());
+        self.filter_title.set_label(&title);
         if let Some((title, line)) = show.empty() {
             self.filter_empty.set_title(title);
             self.filter_empty.set_description(Some(line));
@@ -1995,8 +2114,106 @@ impl Window {
         self.list_scroller.vadjustment().set_value(0.0);
     }
 
+    /// The first account's session: the account at the sidebar's foot, which the status, the sign-in page and what
+    /// is not about one conversation go through.
     pub fn session(&self) -> Option<Session> {
-        self.driver.session()
+        self.driver().session()
+    }
+
+    // The accounts (SPEC.md, "More than one account").
+
+    /// The first account's driver: the one the sign-in page signs in, and what is not about one conversation.
+    pub fn driver(&self) -> AccountDriver {
+        self.accounts.borrow()[0].driver.clone()
+    }
+
+    /// Every account's driver, in the order they were added.
+    pub fn drivers(&self) -> Vec<AccountDriver> {
+        self.accounts.borrow().iter().map(|entry| entry.driver.clone()).collect()
+    }
+
+    /// Every account in the window, in the order they were added.
+    pub fn entries(&self) -> Vec<AccountEntry> {
+        self.accounts.borrow().clone()
+    }
+
+    /// Account `key`, while it is in the window.
+    pub fn entry(&self, key: &vox_core::store::AccountKey) -> Option<AccountEntry> {
+        self.accounts.borrow().iter().find(|entry| entry.driver.account_key().as_ref() == Some(key)).cloned()
+    }
+
+    /// The account of `session`, or the first.
+    pub fn entry_of(&self, session: &Session) -> AccountEntry {
+        self.entry(&vox_core::store::AccountKey::of(&session.account)).unwrap_or_else(|| self.accounts.borrow()[0].clone())
+    }
+
+    /// A conversation named by its id (`ConversationKey::id`), as the rows, actions and notifications name it, or by
+    /// its token alone, as an open view names its own: the open conversation's account where its token is that, else
+    /// the first account whose list has it.
+    pub fn key_of(&self, named: &str) -> Option<ConversationKey> {
+        if let Some(key) = ConversationKey::from_id(named) {
+            return Some(key);
+        }
+        if let Some((open, _)) = self.state.borrow().open.as_ref().filter(|(open, _)| open.token == named) {
+            return Some(open.clone());
+        }
+        let drivers = self.drivers();
+        drivers.iter().find(|driver| driver.conversation(named).is_some()).or(drivers.first()).and_then(|driver| driver.key(named))
+    }
+
+    /// The driver of the conversation `named` ([`Window::key_of`]); the first account's where none has it.
+    pub fn driver_for(&self, named: &str) -> AccountDriver {
+        self.key_of(named).and_then(|key| self.entry(&key.account)).map_or_else(|| self.driver(), |entry| entry.driver)
+    }
+
+    /// The driver of the account this client's call is on, or the first's.
+    pub fn call_driver(&self) -> AccountDriver {
+        let current = self.app.calls().current_call().map(|key| key.account.clone());
+        current.and_then(|account| self.entry(&account)).map_or_else(|| self.driver(), |entry| entry.driver)
+    }
+
+    /// Every account's label (`vox_core::accounts::labels`): none with one account.
+    pub fn labels(&self) -> vox_core::accounts::Labels {
+        self.labels.borrow().clone()
+    }
+
+    /// Account `key`'s label, empty with one account.
+    pub fn label_of(&self, key: &vox_core::store::AccountKey) -> vox_core::accounts::AccountLabel {
+        self.labels.borrow().of(key)
+    }
+
+    /// Works the labels out again: an account added, removed or connected, or its settings changed. The rows, the
+    /// open conversation and the accounts' menu follow.
+    pub fn relabel(self: &Rc<Self>) {
+        let signed_in: Vec<String> = self.drivers().iter().filter_map(AccountDriver::account_key).map(|key| key.to_string()).collect();
+        let accounts: Vec<Account> = self.store.files().accounts().into_iter().filter(|account| signed_in.contains(&account.key())).collect();
+        let labels = vox_core::accounts::labels(&accounts, &self.store.settings().accounts);
+        if *self.labels.borrow() == labels {
+            return;
+        }
+        *self.labels.borrow_mut() = labels;
+        self.render_list();
+        if let Some(view) = self.open_view() {
+            view.follow_store();
+        }
+        self.show_accounts_menu();
+    }
+
+    /// Takes `driver`'s events on the main loop, while the window lives.
+    fn follow_events(self: &Rc<Self>, driver: &AccountDriver, events: async_channel::Receiver<AccountEvent>) {
+        let weak = Rc::downgrade(self);
+        let driver = driver.clone();
+        glib::spawn_future_local(async move {
+            while let Ok(event) = events.recv().await {
+                let Some(this) = weak.upgrade() else { break };
+                this.account_event(&driver, event);
+            }
+        });
+    }
+
+    /// Whether `driver` is the first account's.
+    fn is_first(&self, driver: &AccountDriver) -> bool {
+        self.accounts.borrow().first().is_some_and(|entry| entry.driver.same(driver))
     }
 
     /// Does `then` once the account is connected with its list: at once when it is, else when the connecting under
@@ -2004,11 +2221,11 @@ impl Window {
     /// result) is not lost to the moment before. Not at all when it ends without a session (signed out, or the server
     /// not reached, which the banner says).
     pub fn when_ready(self: &Rc<Self>, then: impl FnOnce(&Rc<Self>) + 'static) {
-        if self.driver.is_ready() {
+        if self.driver().is_ready() {
             then(self);
             return;
         }
-        let driver = self.driver.clone();
+        let driver = self.driver().clone();
         tasks::run(async move { driver.ready_session().await.is_some() }, glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -2021,22 +2238,33 @@ impl Window {
     }
 
     /// The draft a conversation's row shows: none for the open conversation, whose composer shows it.
-    fn row_draft(&self, token: &str) -> Option<vox_core::drafts::Draft> {
-        if self.state.borrow().open.as_ref().is_some_and(|(open, _)| open == token) {
+    fn row_draft(&self, key: &ConversationKey) -> Option<vox_core::drafts::Draft> {
+        if self.state.borrow().open.as_ref().is_some_and(|(open, _)| open == key) {
             return None;
         }
         // The kept account's too, so the cached list a start without the server shows has its drafts.
-        let account = self.account_key()?;
-        self.store.draft(&account, token)
+        self.store.draft(key.account.as_str(), &key.token)
+    }
+
+    /// The open conversation, by its id (`ConversationKey::id`).
+    pub fn open_id(&self) -> Option<String> {
+        self.state.borrow().open.as_ref().map(|(key, _)| key.id())
+    }
+
+    /// The open conversation's key.
+    pub fn open_key(&self) -> Option<ConversationKey> {
+        self.state.borrow().open.as_ref().map(|(key, _)| key.clone())
     }
 
     /// A conversation's row shows it again: its draft changed, or it was opened or closed.
-    pub fn refresh_row(self: &Rc<Self>, token: &str) {
-        let (Some(conversation), Some(row)) = (self.driver.conversation(token), self.rows.borrow().get(token).cloned()) else { return };
-        let own = self.own();
+    pub fn refresh_row(self: &Rc<Self>, named: &str) {
+        let Some(key) = self.key_of(named) else { return };
+        let Some(driver) = self.entry(&key.account).map(|entry| entry.driver) else { return };
+        let (Some(conversation), Some(row)) = (driver.conversation(&key.token), self.rows.borrow().get(&key.id()).cloned()) else { return };
+        let own = self.own_of(&driver);
         let archived_shown = self.state.borrow().show == Show::Archived;
-        let waiting = self.driver.waiting_for_server().contains(token);
-        row.show(self, &self.driver.list(), &conversation, &own, conversation.is_archived && !archived_shown, waiting);
+        let waiting = driver.waiting_for_server().contains(&key.token);
+        row.show(self, &key, &driver.list(), &conversation, &own, Marks { archived: conversation.is_archived && !archived_shown, waiting });
     }
 
     /// Signs in with what is kept, or from the environment (a lab session), or shows the sign-in page.
@@ -2061,14 +2289,17 @@ impl Window {
         };
         self.stack.set_visible_child_name("loading");
         self.show_account(&account);
-        self.driver.start(account);
+        self.driver().start(account);
+        self.start_others();
     }
 
     fn signed_in(self: &Rc<Self>, result: Result<(Account, Credentials), String>) {
         match result {
+            Ok((account, credentials)) if self.adding.get() && self.kept_account().is_some() => self.add_signed_in(account, credentials),
             Ok((account, credentials)) => {
+                self.stop_adding();
                 let _ = self.store.save_account(&account);
-                self.driver.signed_in(account, credentials);
+                self.driver().signed_in(account, credentials);
             }
             Err(error) => {
                 self.stack.set_visible_child_name("sign-in");
@@ -2078,9 +2309,20 @@ impl Window {
     }
 
     /// What the driver says, on the main loop.
-    fn account_event(self: &Rc<Self>, event: AccountEvent) {
+    fn account_event(self: &Rc<Self>, driver: &AccountDriver, event: AccountEvent) {
+        // An account added beside the first says what is its own, and leaves the window's sign-in to the first.
+        let first = self.is_first(driver);
         match event {
-            AccountEvent::Connected => self.connected(),
+            AccountEvent::Connected => {
+                self.keep_server_name(driver);
+                if first {
+                    self.connected();
+                } else {
+                    self.relabel();
+                    self.render_list();
+                }
+            }
+            AccountEvent::SignInNeeded if !first => self.account_signed_out(driver),
             AccountEvent::SignInNeeded => {
                 self.stack.set_visible_child_name("sign-in");
                 crate::search_provider::signed_out();
@@ -2091,16 +2333,24 @@ impl Window {
                 self.toast(tr("The sign-in could not be kept in the keyring. You are asked again at the next start."));
             }
             // Said by the banner until it connects, not by a toast at each try; the driver tries again.
-            AccountEvent::ConnectFailed => self.stack.set_visible_child_name("main"),
+            AccountEvent::ConnectFailed => {
+                if first {
+                    self.stack.set_visible_child_name("main");
+                }
+            }
             AccountEvent::UntrustedCertificate(certificate) => {
                 // The server's certificate changed since it was trusted, or the system no longer trusts it: asked,
                 // never accepted silently, and not tried again until the person answers.
-                self.stack.set_visible_child_name("main");
-                let (host, trusted) = (certificate.host.clone(), certificate.to_trusted());
+                if first {
+                    self.stack.set_visible_child_name("main");
+                }
+                let (host, trusted, asked) = (certificate.host.clone(), certificate.to_trusted(), driver.clone());
                 crate::certificates::ask(self, &certificate, move |this| {
-                    if let Some(account) = this.driver.trust_certificate(trusted) {
+                    if let Some(account) = asked.trust_certificate(trusted) {
                         let _ = this.store.save_account(&account);
-                        this.stack.set_visible_child_name("loading");
+                        if this.is_first(&asked) {
+                            this.stack.set_visible_child_name("loading");
+                        }
                     }
                 }, move |this| this.toast(&fill(tr("Not connected: the certificate of {host} is not trusted"), &[("host", &host)])));
             }
@@ -2108,28 +2358,73 @@ impl Window {
             // A push server on another host whose certificate the system does not trust: asked about as the server's
             // is, and connected at once once trusted (ARCHITECTURE.md, "Certificates").
             AccountEvent::PushCertificateUntrusted(certificate) => {
+                let asked = driver.clone();
                 // Translators: what a server is used for, in the dialog about its untrusted certificate: Nextcloud's
                 // Client Push, by its name.
-                crate::certificates::refused_elsewhere(self, &certificate, tr("Client Push (updates as they happen)"), None, |this| this.driver.connect_push_again());
+                crate::certificates::refused_elsewhere(self, &certificate, tr("Client Push (updates as they happen)"), None, move |_| asked.connect_push_again());
             }
             AccountEvent::Banner(_) => self.show_connection(),
-            AccountEvent::ListUpdated { removed, call_over } => self.list_updated(&removed, call_over),
+            AccountEvent::ListUpdated { removed, call_over } => self.list_updated(driver, &removed, call_over),
+            AccountEvent::SignedOutByServer if !first => self.account_signed_out(driver),
             AccountEvent::SignedOutByServer => self.show_signed_out_by_server(),
-            AccountEvent::Post(posting) => self.post_notifications(posting),
-            AccountEvent::Withdraw(ids) => self.withdraw_notifications(&ids),
-            AccountEvent::Calls => self.draw_calls(),
-            AccountEvent::OwnStatus { status, message, offered, .. } => self.own_status_changed(status, message.as_deref(), offered),
+            AccountEvent::Post(posting) => self.post_notifications(driver, posting),
+            AccountEvent::Withdraw(ids) => self.withdraw_notifications(driver, &ids),
+            AccountEvent::Calls => self.draw_calls(driver),
+            AccountEvent::OwnStatus { status, message, offered, .. } => {
+                if first {
+                    self.own_status_changed(status, message.as_deref(), offered);
+                }
+            }
             AccountEvent::LeaveAnswered { notice, .. } => self.leave_told(notice),
             AccountEvent::UnarchiveDefaultGiven => self.unarchive_default_toast(),
-            AccountEvent::UnarchiveDefaultAsk => self.unarchive_default_ask(),
-            AccountEvent::Intents => self.intents_ended(),
+            AccountEvent::UnarchiveDefaultAsk => {
+                if first {
+                    self.unarchive_default_ask();
+                }
+            }
+            AccountEvent::Intents => self.intents_ended(driver),
         }
+    }
+
+    /// The server's own name, as `driver` connected and read it, kept with its account's settings for the label
+    /// before the next connection.
+    fn keep_server_name(self: &Rc<Self>, driver: &AccountDriver) {
+        let (Some(key), Some(name)) = (driver.account_key(), driver.server_name()) else { return };
+        let mut settings = self.store.settings();
+        if settings.account(key.as_str()).server_name.as_deref() == Some(name.as_str()) {
+            return;
+        }
+        settings.change_account(key.as_str(), |own| own.server_name = Some(name));
+        let _ = self.store.save_settings(&settings);
+        self.relabel();
+    }
+
+    /// An account added beside the first needs signing in again (the server no longer takes its app password, or its
+    /// credential is gone): said once, with the way to sign in to it again, and its conversations leave the list
+    /// until then.
+    fn account_signed_out(self: &Rc<Self>, driver: &AccountDriver) {
+        let label = driver.account_key().map(|key| self.label_of(&key).text).unwrap_or_default();
+        let server = self.store.files().accounts().into_iter().find(|account| driver.account_key().is_some_and(|key| key.as_str() == account.key())).map(|account| account.server);
+        // Translators: a toast when an account added beside the first needs signing in again. {label} is the
+        // account's label ("Work").
+        let toast = adw::Toast::builder().title(fill(tr("Sign in to {label} again"), &[("label", &label)])).timeout(0).build();
+        if let Some(server) = server {
+            toast.set_button_label(Some(tr("Sign In")));
+            let weak = Rc::downgrade(self);
+            toast.connect_button_clicked(move |_| {
+                if let Some(this) = weak.upgrade() {
+                    this.add_account(Some(&server));
+                }
+            });
+        }
+        self.add_toast(toast);
+        self.render_list();
     }
 
     /// Intents sent without waiting ended (the store's feed, docs/store.md 7.1): a failure is said once, in a toast;
     /// what went shows already.
-    fn intents_ended(self: &Rc<Self>) {
-        for outcome in self.driver.take_outcomes() {
+    fn intents_ended(self: &Rc<Self>, driver: &AccountDriver) {
+        for outcome in driver.take_outcomes() {
             if let Some(failed) = outcome.failed {
                 self.toast(&failed);
             }
@@ -2143,7 +2438,7 @@ impl Window {
         self.reading_places.borrow_mut().keep_in(self.store.files().clone(), &session.account.key());
         self.show_account(&session.account);
         // Connected: the status is told once the server answers, never assumed before.
-        if self.driver.own_status().is_none() {
+        if self.driver().own_status().is_none() {
             self.show_own_status(&vox_core::statuses::Own::NotKnown);
         }
         self.load_account_avatar(&session);
@@ -2186,20 +2481,20 @@ impl Window {
 
     /// Fetches the whole conversation list, so a conversation left or deleted goes from it.
     pub fn refresh_fully(self: &Rc<Self>) {
-        self.driver.refresh_fully();
+        self.driver().refresh_fully();
     }
 
     /// Fetches the conversation list (incrementally, with a full list now and then); it is redrawn once in.
     pub fn refresh(self: &Rc<Self>) {
-        self.driver.refresh();
+        self.driver().refresh();
     }
 
     /// The driver has a new list: the open conversation closes if it is gone (deleted, left, or the account
     /// removed), this client's call ends if the list says it is over, and the list, the top bar icon, breakout rooms
     /// and the open view follow.
-    fn list_updated(self: &Rc<Self>, removed: &[String], call_over: Option<Generation>) {
-        let open = self.state.borrow().open.as_ref().map(|(token, _)| token.clone());
-        if open.is_some_and(|token| removed.contains(&token)) {
+    fn list_updated(self: &Rc<Self>, driver: &AccountDriver, removed: &[String], call_over: Option<Generation>) {
+        let open = self.open_key();
+        if open.is_some_and(|key| driver.account_key().as_ref() == Some(&key.account) && removed.contains(&key.token)) {
             self.close_conversation();
             self.keep_open_conversation(None);
         }
@@ -2229,14 +2524,14 @@ impl Window {
 
     /// Retry on the banner: the list and the notifications fetched at once, or connecting again.
     fn retry_connection(self: &Rc<Self>) {
-        self.driver.retry();
+        self.driver().retry();
     }
 
     /// An open conversation heard from the server again: the connection's banner does not wait for the list's next
     /// refresh to go.
     pub fn server_answered(self: &Rc<Self>) {
-        if self.driver.banner().is_some() {
-            self.driver.retry();
+        if self.driver().banner().is_some() {
+            self.driver().retry();
         }
     }
 
@@ -2244,7 +2539,7 @@ impl Window {
     /// answering, or hidden (`vox_core::connection`). At the top of the sidebar, and under the conversation's header
     /// while the split view is collapsed.
     fn show_connection(&self) {
-        let trouble = self.driver.banner().map(vox_core::connection::Banner::title);
+        let trouble = self.driver().banner().map(vox_core::connection::Banner::title);
         if let Some(title) = trouble {
             self.connection_banner.set_title(title);
         }
@@ -2260,7 +2555,7 @@ impl Window {
     /// The account's status from the server, set elsewhere too (Talk's web client, a phone): the status menu shows
     /// it, and do not disturb silences the sounds that respect it.
     pub fn refresh_own_status(self: &Rc<Self>) {
-        self.driver.refresh_own_status();
+        self.driver().refresh_own_status();
     }
 
     /// The account's status as the server has it now: the foot, the status menu and the top bar icon.
@@ -2281,14 +2576,15 @@ impl Window {
     }
 
     pub fn refresh_capabilities(self: &Rc<Self>) {
-        self.driver.refresh_capabilities();
+        self.driver().refresh_capabilities();
     }
 
     /// Takes notifications off the desktop, by the server's ids.
-    pub fn withdraw_notifications(&self, ids: &[i64]) {
+    pub fn withdraw_notifications(&self, driver: &AccountDriver, ids: &[i64]) {
         let Some(app) = self.window.application() else { return };
+        let account = driver.account_key().map(|key| key.to_string()).unwrap_or_default();
         for id in ids {
-            app.withdraw_notification(&notification_id(*id));
+            app.withdraw_notification(&notification_id(&account, *id));
         }
     }
 
@@ -2296,10 +2592,14 @@ impl Window {
     /// conversation's picture where it is loaded; clicking one opens its conversation, at the message it is about where
     /// it is about one, and its Mark as Read reads the conversation. An important conversation's
     /// are urgent, which GNOME shows on Do not disturb too. One sound for however many alert at once.
-    fn post_notifications(&self, posting: vox_core::notifications::Posting) {
+    fn post_notifications(&self, driver: &AccountDriver, posting: vox_core::notifications::Posting) {
         let Some(app) = self.window.application() else { return };
+        let Some(account) = driver.account_key() else { return };
+        // With more than one account, each notification says whose it is: GNOME's notifications have no subtitle,
+        // so the label goes after the title.
+        let label = self.label_of(&account).text;
         for posted in &posting.posted {
-            let shown = gio::Notification::new(&posted.alert.title);
+            let shown = gio::Notification::new(&vox_core::accounts::titled(&posted.alert.title, &label));
             // No body is left unset: GLib 2.90 logs a failed assertion for None (seen on Fedora Kinoite 45).
             if let Some(body) = posted.alert.body.as_deref() {
                 shown.set_body(Some(body));
@@ -2313,16 +2613,18 @@ impl Window {
                     shown.set_icon(&util::notification_icon(texture, &key));
                 }
             }
-            match (&posted.token, posted.message_id) {
-                (Some(token), Some(id)) => shown.set_default_action_and_target_value("app.open-message", Some(&(token.as_str(), id).to_variant())),
-                (Some(token), None) => shown.set_default_action_and_target_value("app.open-conversation", Some(&token.to_variant())),
+            // Named by the conversation's id, so a click opens it on its own account.
+            let named = posted.token.as_ref().map(|token| account.conversation(token.clone()).id());
+            match (&named, posted.message_id) {
+                (Some(named), Some(id)) => shown.set_default_action_and_target_value("app.open-message", Some(&(named.as_str(), id).to_variant())),
+                (Some(named), None) => shown.set_default_action_and_target_value("app.open-conversation", Some(&named.to_variant())),
                 (None, _) => {}
             }
             // Mark as Read reads the conversation without showing the window, as the Mac's notification does.
-            if let Some(token) = &posted.token {
-                shown.add_button_with_target_value(tr("Mark as Read"), "app.mark-read", Some(&token.to_variant()));
+            if let Some(named) = &named {
+                shown.add_button_with_target_value(tr("Mark as Read"), "app.mark-read", Some(&named.to_variant()));
             }
-            app.send_notification(Some(&notification_id(posted.id)), &shown);
+            app.send_notification(Some(&notification_id(account.as_str(), posted.id)), &shown);
         }
         if posting.sound {
             crate::sounds::play_message();
@@ -2333,8 +2635,8 @@ impl Window {
     /// rings that stopped lose their sound, dialog (`sounds::when_stopped`) and notification; missed calls are told
     /// (one that rang out with Join while it goes on), told again without Join once that call ends, or taken away when
     /// it is joined here; rings that started ring.
-    fn draw_calls(self: &Rc<Self>) {
-        let changes = self.driver.take_calls();
+    fn draw_calls(self: &Rc<Self>, driver: &AccountDriver) {
+        let changes = driver.take_calls();
         let app = self.window.application();
         for token in &changes.stopped {
             crate::sounds::stop_ringing(token);
@@ -2360,8 +2662,9 @@ impl Window {
                 }
             }
         }
+        let label = driver.account_key().map(|key| self.label_of(&key).text).unwrap_or_default();
         for ring in &changes.started {
-            self.ring(&ring.conversation, ring.audible);
+            self.ring(&ring.conversation, ring.audible, &label);
         }
         self.update_tray();
     }
@@ -2369,10 +2672,10 @@ impl Window {
     /// A call rings (`vox_core::store::calls`): a notification with Join naming who started it, and the ring while it
     /// lasts. While Vox Nubis has the focus, the window's own dialog in the notification's place
     /// (`incoming_call`).
-    fn ring(self: &Rc<Self>, conversation: &Conversation, audible: bool) {
+    fn ring(self: &Rc<Self>, conversation: &Conversation, audible: bool, label: &str) {
         let Some(app) = self.window.application() else { return };
         let announcement = vox_core::calls::announce(conversation);
-        let title = announcement.notification_title();
+        let title = vox_core::accounts::titled(&announcement.notification_title(), label);
         let body = announcement.notification_body();
         let notification = gio::Notification::new(&title);
         if let Some(body) = &body {
@@ -2426,9 +2729,14 @@ impl Window {
         let order = self.sort_order();
         let count_all = self.store.settings().archived_badge_all;
         let grid_chosen = self.store.settings().favorites_grid;
-        let all = self.driver.list();
-        self.palette.list_changed(&all);
+        let drivers = self.drivers();
+        let lists: HashMap<vox_core::store::AccountKey, (AccountDriver, Arc<vox_core::conversations::ConversationList>)> =
+            drivers.iter().filter_map(|driver| Some((driver.account_key()?, (driver.clone(), driver.list())))).collect();
+        for (account, (_, list)) in &lists {
+            self.palette.list_changed(account, list);
+        }
         let show = self.state.borrow().show;
+        let accounts = self.accounts_shown();
         let (shown, archived_badge, archived_attention) = {
             // The list's view, the core's (`vox_core::store::views`): the filter's rows, breakout rooms reached from
             // their main conversation, as in Talk's web client, not listed, and the open conversation's row kept in
@@ -2439,33 +2747,36 @@ impl Window {
                 search: String::new(),
                 show,
                 tag: None,
-                selected: self.state.borrow().open.as_ref().map(|(token, _)| token.clone()),
+                selected: self.state.borrow().open.as_ref().map(|(key, _)| key.token.clone()),
                 count_all,
-                accounts: vox_core::list_filter::Accounts::All,
+                accounts: accounts.clone(),
             };
             let previous = self.state.borrow().filter_shown.clone();
-            let rows = self.driver.app().rows(&view, &previous);
-            let shown: Vec<_> = if show == Show::All { rows.favorites.into_iter().chain(rows.conversations).collect() } else { rows.shown };
+            let rows = self.app.rows(&view, &previous);
+            let shown: Vec<_> = if show == Show::All && accounts == vox_core::list_filter::Accounts::All { rows.favorites.into_iter().chain(rows.conversations).collect() } else { rows.shown };
             self.state.borrow_mut().filter_shown = shown.iter().map(|row| row.key.clone()).collect();
-            (shown.into_iter().map(|row| row.conversation).collect::<Vec<Conversation>>(), rows.archived_badge, rows.archived_attention)
+            (shown.into_iter().map(|row| (row.key, row.conversation)).collect::<Vec<(ConversationKey, Conversation)>>(), rows.archived_badge, rows.archived_attention)
         };
         // Rows of conversations no longer in the list at all go; those the filter leaves out are kept for later.
-        self.rows.borrow_mut().retain(|token, _| all.get(token).is_some());
-        self.tiles.borrow_mut().retain(|token, _| all.get(token).is_some());
+        let listed = |id: &String| ConversationKey::from_id(id).is_some_and(|key| lists.get(&key.account).is_some_and(|(_, list)| list.get(&key.token).is_some()));
+        self.rows.borrow_mut().retain(|id, _| listed(id));
+        self.tiles.borrow_mut().retain(|id, _| listed(id));
         // The favourites as a grid, where chosen, over All Conversations; the filters list them as rows.
         let grid = grid_chosen && show == Show::All;
         let mut wanted_tiles: Vec<gtk::FlowBoxChild> = Vec::new();
-        let own = self.own();
-        // The rows whose change waits for the server have the waiting look.
-        let waiting = self.driver.waiting_for_server();
+        // Each account's own, and the rows whose change waits for the server, which have the waiting look.
+        let owns: HashMap<vox_core::store::AccountKey, (vox_core::store::identities::Own, std::collections::HashSet<String>)> =
+            lists.iter().map(|(key, (driver, _))| (key.clone(), (self.own_of(driver), driver.waiting_for_server()))).collect();
         // Favourites (Talk's pinned conversations, the same on every device) in a section of their own, over All
         // Conversations.
         let sections = show == Show::All
-            && shown.iter().any(|conversation| conversation.is_favorite)
-            && shown.iter().any(|conversation| !conversation.is_favorite);
+            && shown.iter().any(|(_, conversation)| conversation.is_favorite)
+            && shown.iter().any(|(_, conversation)| !conversation.is_favorite);
         let mut wanted: Vec<gtk::ListBoxRow> = Vec::new();
         let mut in_favorites = None;
-        for conversation in &shown {
+        for (key, conversation) in &shown {
+            let (Some((_, all)), Some((own, waiting))) = (lists.get(&key.account), owns.get(&key.account)) else { continue };
+            let id = key.id();
             if sections && in_favorites != Some(conversation.is_favorite) {
                 in_favorites = Some(conversation.is_favorite);
                 // The grid has its heading above it, outside the list.
@@ -2474,29 +2785,29 @@ impl Window {
                 }
             }
             if grid && conversation.is_favorite {
-                let existing = self.tiles.borrow().get(&conversation.token).cloned();
+                let existing = self.tiles.borrow().get(&id).cloned();
                 let tile = match existing {
                     Some(tile) => tile,
                     None => {
-                        let tile = self.favorite_tile(&conversation.token);
-                        self.tiles.borrow_mut().insert(conversation.token.clone(), tile.clone());
+                        let tile = self.favorite_tile(&id);
+                        self.tiles.borrow_mut().insert(id.clone(), tile.clone());
                         tile
                     }
                 };
-                tile.show(self, &all, conversation, &own, waiting.contains(&conversation.token));
+                tile.show(self, key, all, conversation, own, waiting.contains(&conversation.token));
                 wanted_tiles.push(tile.child.clone());
                 continue;
             }
-            let existing = self.rows.borrow().get(&conversation.token).cloned();
+            let existing = self.rows.borrow().get(&id).cloned();
             let row = match existing {
                 Some(row) => row,
                 None => {
-                    let row = self.conversation_row(&conversation.token);
-                    self.rows.borrow_mut().insert(conversation.token.clone(), row.clone());
+                    let row = self.conversation_row(&id);
+                    self.rows.borrow_mut().insert(id.clone(), row.clone());
                     row
                 }
             };
-            row.show(self, &all, conversation, &own, conversation.is_archived && show != Show::Archived, waiting.contains(&conversation.token));
+            row.show(self, key, all, conversation, own, Marks { archived: conversation.is_archived && show != Show::Archived, waiting: waiting.contains(&conversation.token) });
             wanted.push(row.row.clone());
         }
         self.show_filter(show, shown.is_empty(), archived_badge, archived_attention, count_all);
@@ -2626,9 +2937,11 @@ impl Window {
         let row_token = if self.split.is_collapsed() {
             None
         } else {
-            let open = self.state.borrow().open.as_ref().map(|(token, _)| token.clone());
-            let list = self.driver.list();
-            open.map(|token| list.get(&token).map(|conversation| vox_core::sidebar::row_token(&list, conversation).to_string()).unwrap_or(token))
+            self.open_key().map(|key| {
+                let list = self.entry(&key.account).map(|entry| entry.driver.list());
+                let row = list.as_ref().and_then(|list| list.get(&key.token).map(|conversation| vox_core::sidebar::row_token(list, conversation).to_string()));
+                key.account.conversation(row.unwrap_or(key.token)).id()
+            })
         };
         let wanted = row_token.as_ref().and_then(|token| self.rows.borrow().get(token).map(|row| row.row.clone())).filter(|row| row.parent().is_some());
         let wanted_tile = row_token.as_ref().and_then(|token| self.tiles.borrow().get(token).map(|tile| tile.child.clone())).filter(|tile| tile.parent().is_some());
@@ -2656,8 +2969,12 @@ impl Window {
     /// Opens the conversation `by` rows on from the open one in the list as shown (the first or last when none is
     /// open), only among those with unread messages when `unread`; wrapping round.
     fn step_conversation(self: &Rc<Self>, by: isize, unread: bool) {
-        let unread_tokens: std::collections::HashSet<String> =
-            self.driver.list().all().filter(|conversation| conversation.unread_messages > 0).map(|conversation| conversation.token.clone()).collect();
+        let unread_tokens: std::collections::HashSet<String> = self
+            .drivers()
+            .iter()
+            .filter_map(|driver| Some((driver.account_key()?, driver.list())))
+            .flat_map(|(key, list)| list.all().filter(|conversation| conversation.unread_messages > 0).map(|conversation| key.conversation(conversation.token.clone()).id()).collect::<Vec<_>>())
+            .collect();
         let mut tokens = Vec::new();
         let mut index = 0;
         while let Some(tile) = self.favorites_grid.child_at_index(index) {
@@ -2675,7 +2992,7 @@ impl Window {
             }
             index += 1;
         }
-        let open = self.state.borrow().open.as_ref().map(|(token, _)| token.clone());
+        let open = self.open_id();
         if let Some(token) = vox_core::sidebar::step(&tokens, open.as_deref(), by) {
             self.open_conversation(&token);
         }
@@ -2686,14 +3003,23 @@ impl Window {
         SortOrder::parse(&self.store.settings().conversation_order)
     }
 
-    /// Whose messages are one's own (`vox_core::store::identities`): the account's, its kept user before the first
-    /// connection.
-    pub fn own(&self) -> vox_core::store::identities::Own {
-        let own = self.driver.own();
+    /// Whose messages are one's own on `driver`'s account: its kept user before the first connection.
+    pub fn own_of(&self, driver: &AccountDriver) -> vox_core::store::identities::Own {
+        let own = driver.own();
         if !own.user_id.is_empty() {
             return own;
         }
-        self.kept_account().map(|account| vox_core::store::identities::Own::user(&account.user_id)).unwrap_or_default()
+        let kept = driver.account_key().and_then(|key| self.store.files().accounts().into_iter().find(|account| account.key() == key.as_str()));
+        kept.map(|account| vox_core::store::identities::Own::user(&account.user_id)).unwrap_or_default()
+    }
+
+    /// Whose conversations the list shows (the filter's Accounts section): every account's, or one's while it is in
+    /// the window.
+    pub fn accounts_shown(&self) -> vox_core::list_filter::Accounts {
+        if self.accounts.borrow().len() < 2 {
+            return vox_core::list_filter::Accounts::All;
+        }
+        self.store.settings().accounts_shown(&self.app.accounts())
     }
 
     /// The account signed in, or kept for a start that has not connected yet (the cached list shows meanwhile).
@@ -2706,16 +3032,25 @@ impl Window {
         self.kept_account().map(|account| account.key())
     }
 
-    /// The account's own order, for Manual, kept with the account (`AccountFiles::manual_order`). An order kept in
-    /// `settings.json` before is handed over once and left there, for a version before the database to find.
+    /// The order for Manual: each account's own, one after the other in the accounts' order (`ListView::manual`).
     fn manual_order(&self) -> Vec<String> {
-        let Some(key) = self.account_key() else { return Vec::new() };
-        if let Some(order) = self.store.files().manual_order(&key) {
+        let first = self.account_key();
+        let mut keys: Vec<String> = self.drivers().iter().filter_map(AccountDriver::account_key).map(|key| key.to_string()).collect();
+        if keys.is_empty() {
+            keys.extend(first);
+        }
+        keys.iter().flat_map(|key| self.manual_order_of(key)).collect()
+    }
+
+    /// An account's own order, for Manual, kept with the account (`AccountFiles::manual_order`). An order kept in
+    /// `settings.json` before is handed over once and left there, for a version before the database to find.
+    fn manual_order_of(&self, key: &str) -> Vec<String> {
+        if let Some(order) = self.store.files().manual_order(key) {
             return order;
         }
-        let handed = self.store.settings().manual_order.get(&key).cloned().unwrap_or_default();
+        let handed = self.store.settings().manual_order.get(key).cloned().unwrap_or_default();
         if !handed.is_empty() {
-            let _ = self.store.files().set_manual_order(&key, &handed);
+            let _ = self.store.files().set_manual_order(key, &handed);
         }
         handed
     }
@@ -2805,7 +3140,9 @@ impl Window {
     /// there from the account's files, the message's text posted as forwarded. Whether it went.
     fn pass_on(self: &Rc<Self>, passed: &str, token: &str) -> bool {
         let Some(passed) = crate::message::Passed::parse(passed) else { return false };
-        if passed.source_conversation() == token {
+        // From the open conversation's timeline, so to a conversation of its account: Talk forwards within one server.
+        let (Some(target), Some(source)) = (self.key_of(token), self.open_key()) else { return false };
+        if target.account != source.account || passed.source_conversation() == target.token {
             return false;
         }
         let (author, forwarded) = match passed {
@@ -2822,16 +3159,18 @@ impl Window {
 
     /// Forwards a message to a conversation (SPEC.md, "Forwarding"): its files shared there from the account's files,
     /// its text posted as forwarded from `author`; a toast says where it went, or why not. Whether it was sent off.
-    pub fn forward(self: &Rc<Self>, token: &str, author: &str, forwarded: vox_core::forward::Forwarded) -> bool {
-        let name = self.driver.conversation(token).map(|conversation| conversation.display_name.clone()).unwrap_or_default();
-        self.forward_to(&[(token.to_string(), name)], author, forwarded, "")
+    pub fn forward(self: &Rc<Self>, named: &str, author: &str, forwarded: vox_core::forward::Forwarded) -> bool {
+        let driver = self.driver_for(named);
+        let token = ConversationKey::token_of(named);
+        let name = driver.conversation(token).map(|conversation| conversation.display_name.clone()).unwrap_or_default();
+        self.forward_to(&driver, &[(token.to_string(), name)], author, forwarded, "")
     }
 
     /// Forwards a message to each of `targets` (token and name) in turn, with `note` first where it is not empty
     /// (SPEC.md, "Forwarding"; the core's `forward::send_each`); one that fails does not stop the rest. One toast says
     /// where it went and, in words, each failure. Whether it was sent off.
-    pub fn forward_to(self: &Rc<Self>, targets: &[(String, String)], author: &str, forwarded: vox_core::forward::Forwarded, note: &str) -> bool {
-        let Some(session) = self.session() else { return false };
+    pub fn forward_to(self: &Rc<Self>, driver: &AccountDriver, targets: &[(String, String)], author: &str, forwarded: vox_core::forward::Forwarded, note: &str) -> bool {
+        let Some(session) = driver.session() else { return false };
         if targets.is_empty() {
             return false;
         }
@@ -2844,6 +3183,7 @@ impl Window {
         let (client, targets, author, note) = (session.client.clone(), targets.to_vec(), author.to_string(), note.to_string());
         let tokens: Vec<String> = targets.iter().map(|(token, _)| token.clone()).collect();
         let sent = forwarded.clone();
+        let driver = driver.clone();
         tasks::run(async move { vox_core::forward::send_each(&client, &targets, &author, &sent, Some(note.as_str())).await }, glib::clone!(
             #[weak(rename_to = this)]
             self,
@@ -2851,17 +3191,25 @@ impl Window {
                 this.toast(&vox_core::forward::said_together(&forwarded, &reached, &failures));
                 // Each conversation forwarded to is stale: the store fetches a few alone, or one list for more.
                 for token in &tokens {
-                    this.stale(token);
+                    driver.stale(token);
                 }
             }
         ));
         true
     }
 
+    /// A row dragged onto another (Manual): within its own account's order; onto another account's row it stays,
+    /// as each account keeps its own order (docs/store.md, D18).
     fn move_conversation(self: &Rc<Self>, moved: &str, before: Option<&str>) {
-        let Some(key) = self.account_key() else { return };
-        let shown: Vec<String> = self.driver.list().ordered_by(SortOrder::Manual, &self.manual_order()).iter().map(|conversation| conversation.token.clone()).collect();
-        let order = vox_core::conversations::move_in_order(&shown, moved, before);
+        let Some(moved) = self.key_of(moved) else { return };
+        let before = before.and_then(|before| self.key_of(before));
+        if before.as_ref().is_some_and(|before| before.account != moved.account) {
+            return;
+        }
+        let Some(entry) = self.entry(&moved.account) else { return };
+        let key = moved.account.to_string();
+        let shown: Vec<String> = entry.driver.list().ordered_by(SortOrder::Manual, &self.manual_order_of(&key)).iter().map(|conversation| conversation.token.clone()).collect();
+        let order = vox_core::conversations::move_in_order(&shown, &moved.token, before.as_ref().map(|before| before.token.as_str()));
         if let Err(error) = self.store.files().set_manual_order(&key, &order) {
             log::warn!("the manual order was not kept: {error}");
         }
@@ -2871,8 +3219,9 @@ impl Window {
     /// Chooses the conversation list's order. Choosing Manual starts from the order shown, so nothing jumps.
     fn set_sort_order(self: &Rc<Self>, order: SortOrder) {
         if order == SortOrder::Manual {
-            if let Some(key) = self.account_key().filter(|_| self.manual_order().is_empty()) {
-                let shown: Vec<String> = self.driver.list().ordered_by(self.sort_order(), &[]).iter().map(|conversation| conversation.token.clone()).collect();
+            for driver in self.drivers() {
+                let Some(key) = driver.account_key().map(|key| key.to_string()).filter(|key| self.manual_order_of(key).is_empty()) else { continue };
+                let shown: Vec<String> = driver.list().ordered_by(self.sort_order(), &[]).iter().map(|conversation| conversation.token.clone()).collect();
                 let _ = self.store.files().set_manual_order(&key, &shown);
             }
         }
@@ -2885,14 +3234,15 @@ impl Window {
     /// The row's menu (DESIGN.md, "Menus"): Mark as Read or Unread and Favorite (a check); Notifications, the levels
     /// as radio items with the current one chosen; Archive; Leave Conversation… last, asking first. Its states are
     /// the conversation's as the list has it when the menu opens.
-    fn conversation_menu(self: &Rc<Self>, row: &gtk::Widget, token: &str, at: Option<(f64, f64)>) {
-        let Some(conversation) = self.driver.conversation(token) else { return };
+    fn conversation_menu(self: &Rc<Self>, row: &gtk::Widget, named: &str, at: Option<(f64, f64)>) {
+        let Some(key) = self.key_of(named) else { return };
+        let Some(conversation) = self.driver_for(named).conversation(&key.token) else { return };
         use vox_core::talk_api::conversations::NotificationLevel;
         // Translators: a conversation's notifications: for every message, only when one is mentioned, or none.
         const LEVELS: [(&str, &str, NotificationLevel); 3] = [("always", to_translate("All Messages"), NotificationLevel::Always), ("mention", to_translate("Mentions Only"), NotificationLevel::Mention), ("never", to_translate("Off"), NotificationLevel::Never)];
         let actions = gio::SimpleActionGroup::new();
         let menu = gio::Menu::new();
-        let token = conversation.token.clone();
+        let token = key.id();
         // Each is an intent the row shows at once (`mark_read_here`, `mark_unread_here`, `set_favorite`,
         // `set_notification_level`), ended by the server's answer, or put back with a toast if refused.
         let first = gio::Menu::new();
@@ -3007,7 +3357,15 @@ impl Window {
         self.state.borrow().avatars.get(&format!("{}:{}", conversation.token, conversation.avatar_version)).cloned()
     }
 
+    /// The conversation's picture on `avatar`, its account found by its token (`Window::key_of`).
     pub fn load_conversation_avatar(self: &Rc<Self>, conversation: &Conversation, avatar: &adw::Avatar) {
+        let Some(key) = self.key_of(&conversation.token) else { return };
+        self.load_conversation_avatar_in(&key.account, conversation, avatar);
+    }
+
+    /// The conversation's picture on `avatar`, fetched through its own account (`account`), kept by its token and
+    /// version.
+    pub fn load_conversation_avatar_in(self: &Rc<Self>, account: &vox_core::store::AccountKey, conversation: &Conversation, avatar: &adw::Avatar) {
         let key = format!("{}:{}", conversation.token, conversation.avatar_version);
         if let Some(texture) = self.state.borrow().avatars.get(&key) {
             avatar.set_custom_image(Some(texture));
@@ -3016,7 +3374,7 @@ impl Window {
         if !conversation.is_custom_avatar && conversation.kind != ConversationType::OneToOne {
             return;
         }
-        let Some(session) = self.session() else { return };
+        let Some(session) = self.entry(account).and_then(|entry| entry.driver.session()) else { return };
         let client = session.client.clone();
         let token = conversation.token.clone();
         let dark = adw::StyleManager::default().is_dark();
@@ -3034,12 +3392,17 @@ impl Window {
         ));
     }
 
-    pub fn open_conversation(self: &Rc<Self>, token: &str) {
-        let Some(session) = self.session() else { return };
+    /// Opens the conversation `named` (by its id, `ConversationKey::id`, or by its token, `Window::key_of`) in the
+    /// main window, with its own account's session.
+    pub fn open_conversation(self: &Rc<Self>, named: &str) {
+        let Some(key) = self.key_of(named) else { return };
+        let Some(driver) = self.entry(&key.account).map(|entry| entry.driver) else { return };
+        let Some(session) = driver.session() else { return };
         let session_key = session.account.key();
-        let Some(conversation) = self.driver.conversation(token) else { return };
+        let token = key.token.as_str();
+        let Some(conversation) = driver.conversation(token) else { return };
         if let Some((open, view)) = self.state.borrow().open.as_ref() {
-            if open == token {
+            if *open == key {
                 // Back to the list in a narrow window and in again: the person left and came back.
                 if self.split.is_collapsed() && !self.split.shows_content() {
                     view.came_back();
@@ -3050,8 +3413,10 @@ impl Window {
             }
         }
         let previous = self.state.borrow_mut().open.take();
-        self.driver.set_open(None);
-        if let Some((_, previous)) = previous {
+        if let Some((previous_key, previous)) = previous {
+            if let Some(entry) = self.entry(&previous_key.account) {
+                entry.driver.set_open(None);
+            }
             previous.close();
         }
         let view = ConversationView::new(self, session, conversation.clone());
@@ -3067,19 +3432,20 @@ impl Window {
         self.show_connection();
         self.content.set_title(&conversation.display_name);
         self.content.set_child(Some(view.widget()));
-        self.state.borrow_mut().open = Some((token.to_string(), view.clone()));
+        self.state.borrow_mut().open = Some((key.clone(), view.clone()));
         // Opened from anywhere (the list, a notification, Go To): Go To's list before typing starts with it.
         self.palette.used(&vox_core::palette::conversation_id(&session_key, token));
+        self.remember_account(&key.account);
         self.split.set_show_content(true);
         view.focus_composer();
         // Opened from elsewhere too (a notification, a search): its row is the selected one.
         self.sync_selection();
         // Opening it reads it: its notifications leave the desktop at once; the server's go when the view marks
         // what they are about read (`AccountDriver::read_seen`).
-        let shown = self.driver.set_open(Some(token));
-        self.withdraw_notifications(&shown);
+        let shown = driver.set_open(Some(token));
+        self.withdraw_notifications(&driver, &shown);
         // Its row shows the last message while it is open, not its draft.
-        self.refresh_row(token);
+        self.refresh_row(&key.id());
         // The row left, read, goes from Unread and Mentions now, not at the next list (one opened from Go To or a
         // notification changes nothing else in the list).
         if self.state.borrow().show.holds_open_row() {
@@ -3087,7 +3453,7 @@ impl Window {
         }
         // Opened before the first list could open the one kept: this one wins, and is kept for the next launch.
         self.reopen.borrow_mut().take();
-        self.keep_open_conversation(Some(token));
+        self.keep_open_conversation(Some(&key.id()));
     }
 
     /// Keeps the open conversation for the next launch (the settings' `open_conversation`), or none.
@@ -3112,7 +3478,8 @@ impl Window {
     /// closed into the background does; one the list no longer has is forgotten.
     fn reopen_kept(self: &Rc<Self>) {
         let Some(token) = self.reopen.borrow_mut().take() else { return };
-        if self.driver.conversation(&token).is_none() {
+        let kept = self.key_of(&token).and_then(|key| self.entry(&key.account)?.driver.conversation(&key.token));
+        if kept.is_none() {
             self.keep_open_conversation(None);
             return;
         }
@@ -3331,7 +3698,195 @@ impl Window {
                 button.set_sensitive(true);
             }
         ));
-        with_bare_header(&page)
+        *self.sign_in_entry.borrow_mut() = Some(entry.clone());
+        // Adding an account, Cancel at the header's start goes back to the list.
+        self.sign_in_cancel.connect_clicked(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_| this.stop_adding()
+        ));
+        let view = adw::ToolbarView::new();
+        let header = adw::HeaderBar::builder().show_title(false).build();
+        header.pack_start(&self.sign_in_cancel);
+        view.add_top_bar(&header);
+        view.set_content(Some(&page));
+        view.upcast()
+    }
+
+    // Adding and removing accounts (SPEC.md, "More than one account").
+
+    /// Add Account… (the account menu, Preferences): the sign-in page over the list, its Login Flow as for the first
+    /// account, with Cancel. `server` fills the address, signing in to an account again.
+    pub fn add_account(self: &Rc<Self>, server: Option<&str>) {
+        crate::preferences::close();
+        self.adding.set(true);
+        if let Some(entry) = self.sign_in_entry.borrow().as_ref() {
+            entry.set_text(server.unwrap_or_default());
+        }
+        self.sign_in_cancel.set_visible(true);
+        self.stack.set_visible_child_name("sign-in");
+    }
+
+    /// Back from adding an account, to the list.
+    fn stop_adding(&self) {
+        self.adding.set(false);
+        self.sign_in_cancel.set_visible(false);
+        self.stack.set_visible_child_name("main");
+    }
+
+    /// An account signed in from Add Account…: beside the others, in the app's store, connected; one already in the
+    /// window takes the new credential (signed in again).
+    fn add_signed_in(self: &Rc<Self>, account: Account, credentials: Credentials) {
+        self.stop_adding();
+        let _ = self.store.save_account(&account);
+        let key = vox_core::store::AccountKey::of(&account);
+        if let Some(entry) = self.entry(&key) {
+            entry.driver.signed_in(account, credentials);
+            return;
+        }
+        let (entry, events) = account_entry(&self.app, &self.store);
+        self.follow_events(&entry.driver, events);
+        entry.driver.network_changed(gio::NetworkMonitor::default().is_network_available());
+        entry.driver.set_in_use(self.window.is_active());
+        self.accounts.borrow_mut().push(entry.clone());
+        // Its lasting status, kept from before should it have been here.
+        self.app.set_status_override(&key, self.store.settings().account(key.as_str()).status_override());
+        entry.driver.signed_in(account, credentials);
+        self.relabel();
+        self.show_accounts_menu();
+    }
+
+    /// The accounts kept beside the first, at a start: each connects with its credential from the keyring.
+    fn start_others(self: &Rc<Self>) {
+        let settings = self.store.settings();
+        for account in self.store.accounts().into_iter().skip(1) {
+            let (entry, events) = account_entry(&self.app, &self.store);
+            self.follow_events(&entry.driver, events);
+            entry.driver.network_changed(gio::NetworkMonitor::default().is_network_available());
+            self.accounts.borrow_mut().push(entry.clone());
+            entry.driver.start(account);
+        }
+        for account in self.store.accounts() {
+            let key = vox_core::store::AccountKey::of(&account);
+            self.app.set_status_override(&key, settings.account(key.as_str()).status_override());
+        }
+        self.relabel();
+        self.show_accounts_menu();
+    }
+
+    /// Remove Account… (its page in Preferences): asks first, as it cannot be undone. The last account is signed out
+    /// as Sign Out… does.
+    pub fn ask_to_remove_account(self: &Rc<Self>, key: &vox_core::store::AccountKey) {
+        if self.accounts.borrow().len() < 2 {
+            self.sign_out();
+            return;
+        }
+        let name = self.account_name(key);
+        // Translators: the dialog before removing one of several accounts. {name} is the account's label or name.
+        let dialog = adw::AlertDialog::new(
+            Some(&fill(tr("Remove {name}?"), &[("name", &name)])),
+            // Translators: the dialog before removing one of several accounts. An app password is the password
+            // Nextcloud made for this app alone.
+            Some(tr("Its app password is revoked on the server, and its messages, drafts and unsent messages kept on this computer are removed. The other accounts stay. You can add it again at any time.")),
+        );
+        dialog.add_responses(&[("cancel", tr("Cancel")), ("remove", tr("Remove"))]);
+        dialog.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        let key = key.clone();
+        dialog.connect_response(Some("remove"), glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, _| this.remove_account(&key)
+        ));
+        let parent = crate::preferences::open_window().map(|preferences| preferences.upcast::<gtk::Widget>()).unwrap_or_else(|| self.window.clone().upcast());
+        dialog.present(Some(&parent));
+    }
+
+    /// Removes account `key` beside others: signed out (its app password revoked), its credential and everything
+    /// kept for it gone (`AccountDriver::remove`), its conversations out of the list, its settings forgotten.
+    fn remove_account(self: &Rc<Self>, key: &vox_core::store::AccountKey) {
+        let Some(entry) = self.entry(key) else { return };
+        if self.accounts.borrow().len() < 2 {
+            self.sign_out_now();
+            return;
+        }
+        let name = self.account_name(key);
+        let was_first = self.is_first(&entry.driver);
+        if self.open_key().is_some_and(|open| open.account == *key) {
+            self.close_conversation();
+            self.forget_kept_conversation();
+        }
+        entry.driver.remove(self.store.files(), &vox_linux::store::APP_FILES);
+        self.store.forget_drafts(key.as_str());
+        self.palette.forget_account(key.as_str());
+        let mut settings = self.store.settings();
+        settings.forget_account(key.as_str());
+        let _ = self.store.save_settings(&settings);
+        self.accounts.borrow_mut().retain(|kept| !kept.driver.same(&entry.driver));
+        if was_first {
+            // The next account is the first now: at the sidebar's foot, with its status.
+            if let Some(account) = self.kept_account() {
+                self.show_account(&account);
+            }
+            if let Some(session) = self.session() {
+                self.load_account_avatar(&session);
+            }
+            self.refresh_own_status();
+        }
+        crate::preferences::close();
+        self.relabel();
+        self.show_accounts_menu();
+        self.render_list();
+        self.update_tray();
+        // Translators: a toast after one of several accounts was removed. {name} is its label or name.
+        self.toast(&fill(tr("Removed {name}"), &[("name", &name)]));
+    }
+
+    /// An account as the menus and dialogs name it: its label, or its name and server where it has none.
+    pub fn account_name(&self, key: &vox_core::store::AccountKey) -> String {
+        let label = self.label_of(key).text;
+        if !label.is_empty() {
+            return label;
+        }
+        self.store.accounts().into_iter().find(|account| account.key() == key.as_str()).map(|account| account.display_name).unwrap_or_else(|| key.to_string())
+    }
+
+    /// The account menu's accounts: each by its name and label, opening its settings, then Add Account…; Sign Out…
+    /// while there is one account (with more, each is removed from its settings).
+    fn show_accounts_menu(&self) {
+        self.accounts_section.remove_all();
+        let accounts = self.store.accounts();
+        let several = self.accounts.borrow().len() > 1;
+        if several {
+            for entry in self.entries() {
+                let Some(key) = entry.driver.account_key() else { continue };
+                let Some(account) = accounts.iter().find(|account| account.key() == key.as_str()) else { continue };
+                let label = self.label_of(&key).text;
+                let host = vox_core::talk_api::base_url(&account.server).ok().and_then(|url| url.host_str().map(str::to_string)).unwrap_or_default();
+                // Translators: an account in the account menu: {name} is the person's name on it, {server} the
+                // server's address, {label} the account's label.
+                let words = if label.is_empty() { fill(tr("{name} on {server}"), &[("name", &account.display_name), ("server", &host)]) } else { fill(tr("{label}: {name} on {server}"), &[("label", &label), ("name", &account.display_name), ("server", &host)]) };
+                self.accounts_section.append_item(&crate::menus::item(&words, "app.account-settings", Some(&key.as_str().to_variant())));
+            }
+        }
+        // Translators: the item that signs in to one more account beside those signed in.
+        self.accounts_section.append(Some(tr("Add Account…")), Some("app.add-account"));
+        self.leaving_section.remove_all();
+        if !several {
+            self.leaving_section.append(Some(tr("Sign Out…")), Some("app.sign-out"));
+        }
+        // Closing the window leaves the app running in the background, so quitting has a place of its own.
+        self.leaving_section.append(Some(tr("Quit")), Some("app.quit"));
+    }
+
+    /// The account a conversation was started as, kept for the next New Conversation (`accounts::starting_account`).
+    pub fn remember_account(&self, key: &vox_core::store::AccountKey) {
+        let mut settings = self.store.settings();
+        if settings.last_account != key.as_str() {
+            settings.last_account = key.to_string();
+            let _ = self.store.save_settings(&settings);
+        }
     }
 
     /// Sign Out, from the account's menu or Preferences: asks first, as it cannot be undone (DESIGN.md, "Sign-in and
@@ -3362,7 +3917,7 @@ impl Window {
 
     fn sign_out_now(self: &Rc<Self>) {
         let account = self.session().map(|session| session.account.key());
-        if self.driver.sign_out().is_none() {
+        if self.driver().sign_out().is_none() {
             return;
         }
         // Preferences showed the account that is gone.
@@ -3438,7 +3993,7 @@ impl Window {
     pub fn apply_conversation(self: &Rc<Self>, conversation: Conversation) {
         // The list and the open views follow as the store tells them (`AccountEvent::ListUpdated`,
         // `ConversationEvent::Changed`).
-        self.driver.answer(conversation);
+        self.driver().answer(conversation);
     }
 
     /// The desktop's clock format changed: every time shown is drawn again in it.
@@ -3477,7 +4032,7 @@ fn empty_content() -> gtk::Widget {
 /// palette (`vox_core::statuses::css`), the Mac's too.
 pub fn load_css() {
     let provider = gtk::CssProvider::new();
-    provider.load_from_string(&format!("{}\n{}", include_str!("style.css"), vox_core::statuses::css()));
+    provider.load_from_string(&format!("{}\n{}\n{}", include_str!("style.css"), vox_core::statuses::css(), vox_core::accounts::adwaita_css()));
     if let Some(display) = gtk::gdk::Display::default() {
         gtk::style_context_add_provider_for_display(&display, &provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
     }
@@ -3526,9 +4081,9 @@ fn missed_call_id(token: &str) -> String {
 /// How long the pointer rests over the list before rows waiting to move do (`Window::sort_rows`).
 const POINTER_REST: Duration = Duration::from_secs(4);
 
-/// A notification's id on the desktop, from the server's.
-fn notification_id(id: i64) -> String {
-    format!("notification-{id}")
+/// A notification's id on the desktop, from its account and the server's id: two servers may give one id.
+fn notification_id(account: &str, id: i64) -> String {
+    format!("notification-{account}-{id}")
 }
 
 /// The app's own type for a conversation's row being dragged to reorder the list.
@@ -3551,6 +4106,8 @@ fn section_label(title: &str) -> gtk::Label {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct RowFace {
     name: String,
+    /// The account's label, with more than one account (`vox_core::accounts::labels`).
+    account: vox_core::accounts::AccountLabel,
     /// The last message, or the draft typed there (`vox_core::conversations::RowPreview`).
     preview: vox_core::conversations::RowPreview,
     time: String,
@@ -3572,6 +4129,13 @@ struct RowFace {
     waiting: bool,
 }
 
+/// The marks a row shows beside its conversation: archived (where the list is not the archive) and waiting (a lobby).
+#[derive(Clone, Copy)]
+struct Marks {
+    archived: bool,
+    waiting: bool,
+}
+
 /// A conversation's row in the list (DESIGN.md, "The main window"): the avatar with the other person's status dot in
 /// a one-to-one, the name (bold while unread) with a crossed-out bell after it while its notifications are off, a
 /// call's icon, a favourite's star, the time, the last message and the unread badge. Kept across refreshes; [`ConversationRow::show`] changes what differs.
@@ -3586,6 +4150,8 @@ struct ConversationRow {
     archived: gtk::Image,
     /// The waiting look: the clock a pending message has, before the time.
     waiting: gtk::Image,
+    /// The account's label as a tinted pill, where it has a colour; else the label goes with the time.
+    account: gtk::Label,
     time: gtk::Label,
     preview_icon: gtk::Image,
     /// "Draft:" in the accent colour, before a draft's text.
@@ -3610,6 +4176,7 @@ impl ConversationRow {
         let archived = gtk::Image::builder().icon_name("folder-symbolic").pixel_size(12).tooltip_text(tr("Archived")).css_classes(["dim-label"]).visible(false).build();
         let waiting = waiting_mark();
         let time = gtk::Label::builder().css_classes(["dim-label", "caption", "numeric"]).build();
+        let account = util::account_pill();
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         top.append(&name);
         top.append(&muted);
@@ -3618,6 +4185,7 @@ impl ConversationRow {
         top.append(&star);
         top.append(&archived);
         top.append(&waiting);
+        top.append(&account);
         top.append(&time);
         // A symbolic icon rather than an emoji before a call's events: the app's own marks draw without an emoji font.
         let preview_icon = gtk::Image::builder().icon_name("call-start-symbolic").pixel_size(12).css_classes(["dim-label"]).visible(false).build();
@@ -3640,22 +4208,23 @@ impl ConversationRow {
         content.append(&text);
         let row = gtk::ListBoxRow::builder().child(&content).build();
         row.set_widget_name(token);
-        Self { row, avatar, status_dot, name, muted, call, star, archived, waiting, time, preview_icon, draft_mark, preview, badge, face: RefCell::new(None), avatar_key: RefCell::new(String::new()) }
+        Self { row, avatar, status_dot, name, muted, call, star, archived, waiting, account, time, preview_icon, draft_mark, preview, badge, face: RefCell::new(None), avatar_key: RefCell::new(String::new()) }
     }
 
     /// Shows the conversation as it is now, changing only what differs from what the row shows. `list` holds its
     /// breakout rooms, whose unread messages that alert its badge counts (`vox_core::sidebar::row_unread`).
-    fn show(&self, window: &Rc<Window>, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own: &vox_core::store::identities::Own, archived_mark: bool, waiting: bool) {
+    fn show(&self, window: &Rc<Window>, key: &ConversationKey, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own: &vox_core::store::identities::Own, marks: Marks) {
+        let Marks { archived: archived_mark, waiting } = marks;
         let avatar_key = format!("{}:{}:{}", conversation.token, conversation.avatar_version, adw::StyleManager::default().is_dark());
         if *self.avatar_key.borrow() != avatar_key {
             self.avatar.set_text(Some(&conversation.display_name));
-            window.load_conversation_avatar(conversation, &self.avatar);
+            window.load_conversation_avatar_in(&key.account, conversation, &self.avatar);
             // Nothing is fetched before the first connection (the cached list): asked again at the next show.
-            if window.session().is_some() {
+            if window.entry(&key.account).is_some_and(|entry| entry.driver.session().is_some()) {
                 *self.avatar_key.borrow_mut() = avatar_key;
             }
         }
-        let face = RowFace::of(window, list, conversation, own, archived_mark, waiting);
+        let face = RowFace::of(window, key, list, conversation, own, archived_mark, waiting);
         if self.face.borrow().as_ref() == Some(&face) {
             return;
         }
@@ -3675,7 +4244,12 @@ impl ConversationRow {
         self.star.set_visible(face.favorite);
         self.archived.set_visible(face.archived);
         self.waiting.set_visible(face.waiting);
-        self.time.set_label(&face.time);
+        // The account's label beside the time: in the secondary colour with it ("Work · 12:57"), or a tinted pill
+        // before it where the account has a colour.
+        let pill = face.account.colour.filter(|_| !face.account.is_empty());
+        util::show_account_pill(&self.account, pill.map(|colour| (face.account.text.as_str(), colour)));
+        let plain = if pill.is_some() { "" } else { face.account.text.as_str() };
+        self.time.set_label(&vox_core::accounts::label_and_time(plain, &face.time));
         self.preview.set_label(&face.preview.text);
         self.draft_mark.set_visible(face.preview.draft);
         self.preview_icon.set_visible(face.call_event && !face.preview.draft);
@@ -3689,11 +4263,12 @@ impl ConversationRow {
 impl RowFace {
     /// What a conversation's row (or tile) shows now. `list` holds its breakout rooms, whose unread messages that
     /// alert its badge counts (`vox_core::sidebar::row_unread`).
-    fn of(window: &Rc<Window>, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own: &vox_core::store::identities::Own, archived_mark: bool, waiting: bool) -> Self {
+    fn of(window: &Rc<Window>, key: &ConversationKey, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own: &vox_core::store::identities::Own, archived_mark: bool, waiting: bool) -> Self {
         let unread = vox_core::sidebar::row_unread(list, conversation);
         RowFace {
             name: conversation.display_name.clone(),
-            preview: vox_core::conversations::RowPreview::new(conversation, own, window.row_draft(&conversation.token).as_ref()),
+            account: window.label_of(&key.account),
+            preview: vox_core::conversations::RowPreview::new(conversation, own, window.row_draft(key).as_ref()),
             time: util::short_time(conversation.last_activity),
             call_event: vox_core::conversations::last_message_is_call(conversation),
             has_call: conversation.has_call,
@@ -3712,7 +4287,8 @@ impl RowFace {
     fn label(&self) -> String {
         let face = self;
         let presence = vox_core::statuses::dot(face.status.as_deref());
-        let mut label = vox_core::conversations::row_label(&face.name, presence, &face.time, &face.preview.spoken(), face.unread, face.mentioned, face.has_call);
+        let time = vox_core::accounts::spoken_time(&face.account.text, &face.time);
+        let mut label = vox_core::conversations::row_label(&face.name, presence, &time, &face.preview.spoken(), face.unread, face.mentioned, face.has_call);
         if face.notifications_off {
             vox_core::labels::add_sentence(&mut label, vox_core::conversations::notifications_off_words());
         }
@@ -3783,17 +4359,17 @@ impl FavoriteTile {
     }
 
     /// Shows the conversation as it is now, changing only what differs, as a row does.
-    fn show(&self, window: &Rc<Window>, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own: &vox_core::store::identities::Own, waiting: bool) {
+    fn show(&self, window: &Rc<Window>, key: &ConversationKey, list: &vox_core::conversations::ConversationList, conversation: &Conversation, own: &vox_core::store::identities::Own, waiting: bool) {
         let avatar_key = format!("{}:{}:{}", conversation.token, conversation.avatar_version, adw::StyleManager::default().is_dark());
         if *self.avatar_key.borrow() != avatar_key {
             self.avatar.set_text(Some(&conversation.display_name));
-            window.load_conversation_avatar(conversation, &self.avatar);
+            window.load_conversation_avatar_in(&key.account, conversation, &self.avatar);
             // Nothing is fetched before the first connection (the cached list): asked again at the next show.
-            if window.session().is_some() {
+            if window.entry(&key.account).is_some_and(|entry| entry.driver.session().is_some()) {
                 *self.avatar_key.borrow_mut() = avatar_key;
             }
         }
-        let face = RowFace::of(window, list, conversation, own, false, waiting);
+        let face = RowFace::of(window, key, list, conversation, own, false, waiting);
         if self.face.borrow().as_ref() == Some(&face) {
             return;
         }

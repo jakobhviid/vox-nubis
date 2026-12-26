@@ -345,26 +345,210 @@ fn highlight(target: &gtk::Widget) {
     });
 }
 
-/// Account: who is signed in, with Sign Out…, and the certificates trusted for the server.
+/// Account: who is signed in, with Sign Out…, and the certificates trusted for the server. With more than one account
+/// (SPEC.md, "More than one account"), each account is a row opening its own settings (its label and colour, its
+/// lasting status, Remove Account…); Add Account… follows them.
 fn account_page(window: &Rc<Window>) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     // The page's title says Account; its first group needs no heading of its own.
     let account = adw::PreferencesGroup::new();
+    let entries = window.entries();
+    let kept = window.store.accounts();
     match window.session() {
-        Some(session) => {
+        Some(session) if entries.len() < 2 => {
             // Found as Sign Out… (its title is the account's name), which takes the focus then.
             let row = adw::ActionRow::builder().title(&session.account.display_name).subtitle(&session.account.server).name(SettingId::SignOut.key()).build();
             let sign_out = gtk::Button::builder().label(tr("Sign Out…")).valign(gtk::Align::Center).css_classes(["destructive-action"]).action_name("app.sign-out").build();
             row.add_suffix(&sign_out);
             account.add(&row);
         }
+        Some(_) => {
+            for entry in &entries {
+                let Some(key) = entry.driver.account_key() else { continue };
+                let Some(kept) = kept.iter().find(|account| account.key() == key.as_str()) else { continue };
+                let label = window.label_of(&key);
+                let row = adw::ActionRow::builder().title(&kept.display_name).subtitle(&kept.server).activatable(true).build();
+                let pill = crate::util::account_pill();
+                crate::util::show_account_pill(&pill, label.colour.map(|colour| (label.text.as_str(), colour)));
+                if label.colour.is_none() && !label.is_empty() {
+                    row.add_suffix(&gtk::Label::builder().label(&label.text).css_classes(["dim-label"]).valign(gtk::Align::Center).build());
+                }
+                row.add_suffix(&pill);
+                row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+                let (weak, key) = (Rc::downgrade(window), key.clone());
+                row.connect_activated(move |_| {
+                    if let Some(window) = weak.upgrade() {
+                        account_dialog(&window, &key);
+                    }
+                });
+                account.add(&row);
+            }
+        }
         None => account.add(&adw::ActionRow::builder().title(tr("Not Signed In")).build()),
+    }
+    if window.session().is_some() {
+        // Translators: the row in Preferences that signs in to one more account beside those signed in.
+        let add = adw::ButtonRow::builder().title(tr("Add Account…")).start_icon_name("list-add-symbolic").action_name("app.add-account").build();
+        account.add(&add);
     }
     page.add(&account);
     if let Some(certificates) = crate::certificates::preferences_group(window) {
         page.add(&certificates);
     }
     page
+}
+
+/// Preferences open at an account's own settings (the account menu's accounts).
+pub fn show_account(window: &Rc<Window>, key: &vox_core::store::AccountKey) {
+    show_page(window, Page::Account.key());
+    if window.entries().len() > 1 {
+        account_dialog(window, key);
+    }
+}
+
+/// One account's settings (SPEC.md, "More than one account"), over Preferences: its label, which may be left empty,
+/// and its optional colour; its lasting status, which the status for all leaves alone; and Remove Account…. Each is
+/// kept as it is changed.
+fn account_dialog(window: &Rc<Window>, key: &vox_core::store::AccountKey) {
+    let Some(kept) = window.store.accounts().into_iter().find(|account| account.key() == key.as_str()) else { return };
+    let dialog = adw::PreferencesDialog::builder().title(&kept.display_name).build();
+    let page = adw::PreferencesPage::new();
+    let settings = window.store.settings().account(key.as_str());
+    let shown = window.label_of(key);
+
+    // Translators: the group of an account's label and colour in its settings.
+    let labelling = adw::PreferencesGroup::builder()
+        .title(tr("Label"))
+        // Translators: under an account's label settings.
+        .description(tr("Shown beside its conversations, in notifications and where you write, so you can tell your accounts apart. Leave it empty for the account you use most."))
+        .build();
+    // Translators: the field of an account's label.
+    let text = adw::EntryRow::builder().title(tr("Label")).text(&shown.text).show_apply_button(true).build();
+    let colour_on = adw::SwitchRow::builder().title(tr("Colour")).active(settings.colour().is_some()).build();
+    let colours: Vec<vox_core::accounts::LabelColour> = vox_core::accounts::LabelColour::all().collect();
+    let names: Vec<&str> = colours.iter().map(|colour| colour.words()).collect();
+    let colour = adw::ComboRow::builder().title(tr("Colour")).model(&gtk::StringList::new(&names)).visible(settings.colour().is_some()).build();
+    if let Some(chosen) = settings.colour() {
+        colour.set_selected(colours.iter().position(|known| *known == chosen).unwrap_or(0) as u32);
+    }
+    labelling.add(&text);
+    labelling.add(&colour_on);
+    labelling.add(&colour);
+    page.add(&labelling);
+    let keep = {
+        let (weak, key) = (Rc::downgrade(window), key.clone());
+        move |change: &dyn Fn(&mut vox_core::accounts::AccountSettings)| {
+            let Some(window) = weak.upgrade() else { return };
+            let mut settings = window.store.settings();
+            settings.change_account(key.as_str(), |own| change(own));
+            let _ = window.store.save_settings(&settings);
+            window.relabel();
+        }
+    };
+    let keep = Rc::new(keep);
+    text.connect_apply(glib::clone!(
+        #[strong]
+        keep,
+        move |row| {
+            let typed = row.text().trim().to_string();
+            keep(&|own| own.label = Some(typed.clone()));
+        }
+    ));
+    colour_on.connect_active_notify(glib::clone!(
+        #[strong]
+        keep,
+        #[weak]
+        colour,
+        #[weak]
+        window,
+        move |row| {
+            colour.set_visible(row.is_active());
+            if !row.is_active() {
+                keep(&|own| own.colour = None);
+                return;
+            }
+            // The colour offered: one no other account has.
+            let taken: Vec<vox_core::accounts::LabelColour> = window.labels().iter().filter_map(|(_, label)| label.colour).collect();
+            let offered = vox_core::accounts::LabelColour::offered(&taken);
+            let all: Vec<vox_core::accounts::LabelColour> = vox_core::accounts::LabelColour::all().collect();
+            colour.set_selected(all.iter().position(|known| *known == offered).unwrap_or(0) as u32);
+            keep(&|own| own.colour = Some(offered.key().to_string()));
+        }
+    ));
+    colour.connect_selected_notify(glib::clone!(
+        #[strong]
+        keep,
+        #[weak]
+        colour_on,
+        move |row| {
+            let all: Vec<vox_core::accounts::LabelColour> = vox_core::accounts::LabelColour::all().collect();
+            if let Some(chosen) = all.get(row.selected() as usize).filter(|_| colour_on.is_active()) {
+                let key = chosen.key().to_string();
+                keep(&|own| own.colour = Some(key.clone()));
+            }
+        }
+    ));
+
+    // Translators: the group of an account's lasting status in its settings.
+    let status_group = adw::PreferencesGroup::builder()
+        .title(tr("Status"))
+        // Translators: under an account's status setting.
+        .description(tr("A status set for all your accounts leaves this one alone while it keeps a status of its own."))
+        .build();
+    let choices: Vec<Option<vox_core::talk_api::user_status::StatusType>> = std::iter::once(None).chain(vox_core::accounts::STATUS_OVERRIDES.into_iter().map(Some)).collect();
+    let words: Vec<&str> = choices.iter().map(|choice| choice.map_or(vox_core::accounts::same_as_others(), vox_core::statuses::words)).collect();
+    let status = adw::ComboRow::builder().title(tr("Status")).model(&gtk::StringList::new(&words)).build();
+    status.set_selected(choices.iter().position(|choice| *choice == settings.status_override()).unwrap_or(0) as u32);
+    status_group.add(&status);
+    page.add(&status_group);
+    status.connect_selected_notify(glib::clone!(
+        #[strong]
+        keep,
+        #[weak]
+        window,
+        #[strong]
+        key,
+        move |row| {
+            let chosen = choices.get(row.selected() as usize).copied().flatten();
+            keep(&|own| own.set_status_override(chosen));
+            window.app.set_status_override(&key, chosen);
+            // Its own status goes to it now; the status for all reaches it again once it has none.
+            if let Some(status) = chosen {
+                let app = window.app.clone();
+                let action = vox_core::store::Action::SetStatus { account: key.clone(), status };
+                crate::tasks::run(async move { app.act_and_wait(person(), action).await.map(|_| ()) }, glib::clone!(
+                    #[weak]
+                    window,
+                    move |result| {
+                        if let Err(error) = result {
+                            window.toast(&vox_core::failure::say(vox_core::failure::Action::SetPresence, &error));
+                        }
+                    }
+                ));
+            }
+        }
+    ));
+
+    let leaving = adw::PreferencesGroup::new();
+    // Translators: the button that removes one of several accounts from this computer, asking first.
+    let remove = crate::util::button_row(adw::ButtonRow::builder().title(tr("Remove Account…")).build(), "destructive-action");
+    remove.connect_activated(glib::clone!(
+        #[weak]
+        window,
+        #[weak]
+        dialog,
+        #[strong]
+        key,
+        move |_| {
+            dialog.close();
+            window.ask_to_remove_account(&key);
+        }
+    ));
+    leaving.add(&remove);
+    page.add(&leaving);
+    dialog.add(&page);
+    let parent = open_window().map(|preferences| preferences.upcast::<gtk::Widget>()).unwrap_or_else(|| window.window.clone().upcast());
+    dialog.present(Some(&parent));
 }
 
 /// A switch kept in the settings at once: `keep` writes its value into them.
@@ -498,7 +682,7 @@ fn archived_group(window: &Rc<Window>) -> adw::PreferencesGroup {
                     settings.unarchive_chosen.push(account);
                     let _ = window.store.save_settings(&settings);
                 }
-                let app = window.driver.app();
+                let app = window.driver().app();
                 let shown = shown.clone();
                 crate::tasks::run(async move { app.set_talk_setting(person(), TalkSetting::Unarchive(choice), None).await.result() }, glib::clone!(
                     #[weak]
@@ -1075,7 +1259,7 @@ fn talk_privacy(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
                 if window.session().is_none() {
                     return;
                 }
-                let (app, shared) = (window.driver.app(), row.is_active());
+                let (app, shared) = (window.driver().app(), row.is_active());
                 crate::tasks::run(async move { app.set_talk_setting(person(), setting(!shared), None).await.result() }, glib::clone!(
                     #[weak]
                     window,

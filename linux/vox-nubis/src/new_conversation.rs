@@ -6,7 +6,7 @@ use crate::people_picker::{Mode, Options, PeoplePicker};
 use crate::tasks;
 use crate::window::Window;
 use adw::prelude::*;
-use gtk::glib;
+use gtk::{gio, glib};
 use std::cell::Cell;
 use std::rc::Rc;
 use vox_core::people::{self, Person, Plan};
@@ -17,6 +17,8 @@ use vox_core::i18n::{tr, tr_in};
 /// What the pages share. The dialog's widgets are held weakly: the pages' handlers hold this.
 struct Context {
     window: Rc<Window>,
+    /// The account it starts as.
+    account: vox_core::driver::AccountDriver,
     client: Client,
     dialog: glib::WeakRef<adw::Dialog>,
     navigation: glib::WeakRef<adw::NavigationView>,
@@ -41,21 +43,34 @@ impl Context {
         if let Some(dialog) = self.dialog.upgrade() {
             dialog.close();
         }
-        self.window.show_conversation(conversation);
+        if let Some(key) = self.account.account_key() {
+            self.window.remember_account(&key);
+        }
+        self.window.show_conversation_in(&self.account, conversation);
     }
 }
 
 pub fn show(window: &Rc<Window>) {
-    present(window, false);
+    present(window, false, None);
 }
 
 /// New Conversation at its page of open conversations to join (Go To's Join Open Conversation…).
 pub fn show_open(window: &Rc<Window>) {
-    present(window, true);
+    present(window, true, None);
 }
 
-fn present(window: &Rc<Window>, join_open: bool) {
-    let Some(session) = window.session() else { return };
+/// The account New Conversation starts as: `chosen`, else the filter's account where one is on, else the one last
+/// started as (`vox_core::accounts::starting_account`).
+fn starting(window: &Rc<Window>, chosen: Option<vox_core::store::AccountKey>) -> Option<vox_core::driver::AccountDriver> {
+    let signed_in: Vec<vox_core::store::AccountKey> = window.drivers().iter().filter(|driver| driver.session().is_some()).filter_map(|driver| driver.account_key()).collect();
+    let last = Some(window.store.settings().last_account).filter(|last| !last.is_empty()).map(vox_core::store::AccountKey::from_kept);
+    let key = chosen.filter(|key| signed_in.contains(key)).or_else(|| vox_core::accounts::starting_account(&signed_in, &window.accounts_shown(), last.as_ref()))?;
+    window.entry(&key).map(|entry| entry.driver)
+}
+
+fn present(window: &Rc<Window>, join_open: bool, chosen: Option<vox_core::store::AccountKey>) {
+    let Some(account) = starting(window, chosen) else { return };
+    let Some(session) = account.session() else { return };
     let talk = session.talk();
     let dialog = adw::Dialog::builder().title(tr("New Conversation")).content_width(480).content_height(640).build();
     let navigation = adw::NavigationView::new();
@@ -64,6 +79,7 @@ fn present(window: &Rc<Window>, join_open: bool) {
     dialog.set_child(Some(&toasts));
     let context = Rc::new(Context {
         window: window.clone(),
+        account: account.clone(),
         client: session.client.clone(),
         dialog: dialog.downgrade(),
         navigation: navigation.downgrade(),
@@ -76,6 +92,36 @@ fn present(window: &Rc<Window>, join_open: bool) {
     let next = gtk::Button::builder().label(tr_in("verb", "Talk")).css_classes(["suggested-action"]).visible(false).build();
     let header = adw::HeaderBar::new();
     header.pack_end(&next);
+    // With more than one account, a small "As: Work" choice of whom to start it as: choosing another opens the dialog
+    // again for that account, its people and its open conversations.
+    if window.entries().len() > 1 {
+        if let Some(own) = account.account_key() {
+            let menu = gio::Menu::new();
+            for key in window.app.accounts() {
+                menu.append_item(&crate::menus::item(&window.account_name(&key), "as.account", Some(&key.as_str().to_variant())));
+            }
+            let label = window.label_of(&own).text;
+            let button = gtk::MenuButton::builder().label(vox_core::accounts::as_account(&label, &session.account.display_name)).menu_model(&menu).css_classes(["flat"]).build();
+            // Translators: the tooltip of New Conversation's choice of account.
+            button.set_tooltip_text(Some(tr("Start It As")));
+            let actions = gio::SimpleActionGroup::new();
+            let choose = gio::SimpleAction::new("account", Some(glib::VariantTy::STRING));
+            choose.connect_activate(glib::clone!(
+                #[weak]
+                window,
+                #[weak]
+                dialog,
+                move |_, parameter| {
+                    let Some(key) = parameter.and_then(|value| value.get::<String>()) else { return };
+                    dialog.close();
+                    present(&window, join_open, Some(vox_core::store::AccountKey::from_kept(key)));
+                }
+            ));
+            actions.add_action(&choose);
+            button.insert_action_group("as", Some(&actions));
+            header.pack_start(&button);
+        }
+    }
 
     // The other ways to start, while nothing is typed or chosen.
     let others = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build();

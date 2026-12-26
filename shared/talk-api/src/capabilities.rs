@@ -17,9 +17,16 @@ impl Client {
     /// The server's capabilities, Talk's among them. `None` for `talk` when Talk is not installed or not enabled for
     /// this account.
     pub async fn capabilities(&self) -> Result<Capabilities> {
+        Ok(self.capabilities_named().await?.0)
+    }
+
+    /// [`Client::capabilities`], with the server's own name from its theming (`theming => name`, "Nextcloud" unless
+    /// its admin named it), where the theming app is on: what an account's label starts from.
+    pub async fn capabilities_named(&self) -> Result<(Capabilities, Option<String>)> {
         let request = self.request(reqwest::Method::GET, "ocs/v2.php/cloud/capabilities")?;
         let answer = ocs::send::<CapabilitiesData>(request, "capabilities").await?;
-        Ok(Capabilities::from(answer.data))
+        let name = answer.data.theming_name();
+        Ok((Capabilities::from(answer.data), name))
     }
 }
 
@@ -41,6 +48,15 @@ struct RawCapabilities {
     user_status: Option<serde_json::Value>,
     #[serde(default)]
     notifications: Option<serde_json::Value>,
+    #[serde(default)]
+    theming: Option<serde_json::Value>,
+}
+
+impl CapabilitiesData {
+    fn theming_name(&self) -> Option<String> {
+        let name = self.capabilities.theming.as_ref()?.get("name")?.as_str()?.trim();
+        (!name.is_empty()).then(|| name.to_string())
+    }
 }
 
 #[derive(Deserialize)]
@@ -209,6 +225,16 @@ impl From<RawTalk> for TalkCapabilities {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_theming_name_is_read_where_the_theming_app_gives_one() {
+        let named = r#"{"version":{"major":35,"minor":0,"micro":4,"string":"35.0.4"},"capabilities":{"theming":{"name":"Acme Cloud","url":"https://acme.example"}}}"#;
+        assert_eq!(serde_json::from_str::<CapabilitiesData>(named).unwrap().theming_name().as_deref(), Some("Acme Cloud"));
+        let bare = r#"{"version":{"major":35,"minor":0,"micro":4,"string":"35.0.4"},"capabilities":{"theming":{"name":" "}}}"#;
+        assert_eq!(serde_json::from_str::<CapabilitiesData>(bare).unwrap().theming_name(), None);
+        let none = r#"{"version":{"major":35,"minor":0,"micro":4,"string":"35.0.4"},"capabilities":{}}"#;
+        assert_eq!(serde_json::from_str::<CapabilitiesData>(none).unwrap().theming_name(), None);
+    }
 
     #[test]
     fn reads_talks_features_and_config() {

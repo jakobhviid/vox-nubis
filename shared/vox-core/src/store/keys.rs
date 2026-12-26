@@ -41,6 +41,26 @@ pub struct ConversationKey {
     pub token: String,
 }
 
+impl ConversationKey {
+    /// The conversation as one string, for what names it in text (a row's widget, an action's target, a
+    /// notification's): its token, a space, then its account's key. A token never holds a space, so the first space
+    /// ends it.
+    pub fn id(&self) -> String {
+        format!("{} {}", self.token, self.account)
+    }
+
+    /// A conversation named by [`ConversationKey::id`]; none for a bare token.
+    pub fn from_id(id: &str) -> Option<Self> {
+        let (token, account) = id.split_once(' ')?;
+        (!token.is_empty() && !account.is_empty()).then(|| AccountKey::from_kept(account).conversation(token))
+    }
+
+    /// The token in a conversation's id, or a bare token as it is.
+    pub fn token_of(named: &str) -> &str {
+        named.split_once(' ').map_or(named, |(token, _)| token)
+    }
+}
+
 /// A message, by its conversation and the server's id.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct MessageKey {
@@ -66,6 +86,16 @@ pub struct RingKey {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_conversations_id_reads_back_with_a_user_with_spaces() {
+        let key = AccountKey::from_kept("ann smith@cloud.example.com/nc").conversation("abc123");
+        assert_eq!(key.id(), "abc123 ann smith@cloud.example.com/nc");
+        assert_eq!(ConversationKey::from_id(&key.id()), Some(key.clone()));
+        assert_eq!(ConversationKey::from_id("abc123"), None);
+        assert_eq!(ConversationKey::token_of(&key.id()), "abc123");
+        assert_eq!(ConversationKey::token_of("abc123"), "abc123");
+    }
 
     #[test]
     fn one_token_on_two_servers_is_two_conversations() {

@@ -286,9 +286,9 @@ fn answer(terms: &[String], asker: Asker, invocation: gio::DBusMethodInvocation)
 /// otherwise; and the relevance, in the order given), and the second line.
 fn krunner_match(window: &Rc<Window>, hit: &Hit, position: usize) -> Option<(String, String, String, i32, f64, glib::VariantDict)> {
     let properties = glib::VariantDict::new(None);
-    let session = window.session()?;
-    if let Some(Target::Conversation { token, .. }) = system::target(hit.id(), &session.account.key()) {
-        if let Some(description) = window.driver.conversation(&token).and_then(|conversation| system::description(&conversation, &window.driver.own())) {
+    window.session()?;
+    if let Some((driver, Target::Conversation { token, .. })) = target(window, hit.id()) {
+        if let Some(description) = driver.conversation(&token).and_then(|conversation| system::description(&conversation, &window.own_of(&driver))) {
             properties.insert("subtext", description.as_str());
         }
     }
@@ -306,15 +306,14 @@ fn hits(window: &Rc<Window>, terms: &[String]) -> Vec<Hit> {
 /// A row's name, second line and picture: the conversation's picture where the list has fetched it, else a person's
 /// or the app's icon.
 fn meta(window: &Rc<Window>, id: &str) -> Option<glib::VariantDict> {
-    let session = window.session()?;
-    let account = session.account.key();
+    let (driver, target) = target(window, id)?;
     let dict = glib::VariantDict::new(None);
     dict.insert("id", id);
-    match system::target(id, &account)? {
+    match target {
         Target::Conversation { token, .. } => {
-            let conversation = window.driver.conversation(&token)?;
+            let conversation = driver.conversation(&token)?;
             dict.insert("name", conversation.display_name.as_str());
-            if let Some(description) = system::description(&conversation, &window.driver.own()) {
+            if let Some(description) = system::description(&conversation, &window.own_of(&driver)) {
                 dict.insert("description", description.as_str());
             }
             match window.loaded_avatar(&conversation).and_then(|texture| gio::BytesIcon::new(&texture.save_to_png_bytes()).serialize()) {
@@ -332,6 +331,14 @@ fn meta(window: &Rc<Window>, id: &str) -> Option<glib::VariantDict> {
     Some(dict)
 }
 
+/// A row's place and the signed-in account it is in: any account's, as Go To's places are.
+fn target(window: &Rc<Window>, id: &str) -> Option<(vox_core::driver::AccountDriver, Target)> {
+    window.drivers().into_iter().find_map(|driver| {
+        let account = driver.session()?.account.key();
+        Some((driver, system::target(id, &account)?))
+    })
+}
+
 /// A place's name as Go To shows it.
 fn title(window: &Rc<Window>, id: &str) -> Option<String> {
     window.palette.places(window)?.iter().find(|candidate| candidate.id() == id).map(|candidate| candidate.entry.title.clone())
@@ -341,7 +348,7 @@ fn title(window: &Rc<Window>, id: &str) -> Option<String> {
 /// composer for someone without a one-to-one.
 fn open(window: &Rc<Window>, id: &str, key: &str) {
     // A search that launched the app opens its result once the account is connected.
-    if !window.driver.is_ready() {
+    if !window.driver().is_ready() {
         let (id, key) = (id.to_string(), key.to_string());
         window.window.present();
         window.when_ready(move |window| open_now(window, &id, &key));
@@ -351,20 +358,20 @@ fn open(window: &Rc<Window>, id: &str, key: &str) {
 }
 
 fn open_now(window: &Rc<Window>, id: &str, key: &str) {
-    let Some(session) = window.session() else { return };
-    let Some(target) = system::target(id, &session.account.key()) else { return };
+    let Some((driver, target)) = target(window, id) else { return };
     let name = title(window, id);
     window.window.present();
     match target {
         Target::Conversation { token, .. } => {
             // Opening it counts its use (`Window::open_conversation`); the words are learned here.
             window.palette.learn(id, key);
-            window.open_conversation(&token);
+            let named = driver.key(&token).map(|key| key.id()).unwrap_or(token);
+            window.open_conversation(&named);
         }
-        Target::Person { user, .. } => {
+        Target::Person { account, user } => {
             window.palette.learn(id, key);
             window.palette.used(id);
-            crate::person_composer::show(window, &user, name.as_deref().unwrap_or(&user));
+            crate::person_composer::show(window, &account, &user, name.as_deref().unwrap_or(&user));
         }
         _ => {}
     }

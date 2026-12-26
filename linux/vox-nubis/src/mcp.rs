@@ -261,14 +261,14 @@ async fn run(request: &Request, tool: &str, arguments: &Value) -> String {
     let Some(window) = window() else { return request.text("Vox Nubis's window is not made yet.", true) };
     if mcp::is_read(tool) {
         // Read's answers are the core's, from the account's driver: the window says only which conversation is open.
-        let (driver, open) = (window.driver.clone(), window.agents_shown().open);
+        let (driver, open) = (window.driver().clone(), window.agents_shown().open);
         let (reading, tool, arguments) = (request.clone(), tool.to_owned(), arguments.clone());
         let read = tasks::runtime().spawn(async move { mcp::read::answer(&reading, &tool, &arguments, &driver, open.as_deref()).await });
         return read.await.unwrap_or_else(|_| request.text("Reading failed inside Vox Nubis.", true));
     }
     if mcp::is_act(tool) {
         // Act's are the core's too, as intents of the agent's; a message waits for the person's answer here.
-        let driver = window.driver.clone();
+        let driver = window.driver().clone();
         let (acting, tool, arguments) = (request.clone(), tool.to_owned(), arguments.clone());
         let prepared = tasks::runtime().spawn(async move { act::prepare(&acting, &tool, &arguments, &driver).await }).await;
         return match prepared {
@@ -285,19 +285,19 @@ async fn run(request: &Request, tool: &str, arguments: &Value) -> String {
     match tool {
         "get_state" => {
             // Right after a start, the account's first state rather than "signed out" while it loads.
-            let driver = window.driver.clone();
+            let driver = window.driver().clone();
             let _ = tasks::runtime().spawn(async move { mcp::first_state(&driver).await.is_some() }).await;
-            request.data(&views::state(&shown(&window), &window.driver.list(), product::VERSION), true)
+            request.data(&views::state(&shown(&window), &window.driver().list(), product::VERSION), true)
         }
         "list_conversations" => {
-            let list = window.driver.list();
+            let list = window.driver().list();
             let shown = window.agents_shown();
             let offset = arguments.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
             let limit = arguments.get("limit").and_then(Value::as_u64).unwrap_or(100) as usize;
             request.data(&views::conversations(&list, &shown.rows, shown.open.as_deref(), offset, limit), true)
         }
         "open_conversation" => {
-            let list = window.driver.list();
+            let list = window.driver().list();
             let token = arguments.get("token").and_then(Value::as_str).unwrap_or_default();
             let conversation = match views::openable(&list, token) {
                 Ok(conversation) => conversation.clone(),
@@ -341,7 +341,7 @@ async fn run(request: &Request, tool: &str, arguments: &Value) -> String {
         },
         "get_log" => {
             let lines = arguments.get("lines").and_then(Value::as_u64).unwrap_or(100) as usize;
-            request.text(&mcp::log::text(&mcp::log::kept(), lines, &views::sensitive_tokens(&window.driver.list())), false)
+            request.text(&mcp::log::text(&mcp::log::kept(), lines, &views::sensitive_tokens(&window.driver().list())), false)
         }
         "screenshot" => screenshot(request, &window, arguments.get("window").and_then(Value::as_str).unwrap_or("main")).await,
         other => request.text(&format!("Vox Nubis on Linux has no tool {other}."), true),
@@ -420,7 +420,7 @@ fn shown(window: &Rc<Window>) -> views::Shown {
 /// A picture of the main window or Preferences, the sensitive conversations' rows covered; none while one is open or
 /// in the call, whose messages or name it would show.
 async fn screenshot(request: &Request, window: &Rc<Window>, which: &str) -> String {
-    let list = window.driver.list();
+    let list = window.driver().list();
     let (shown, covered): (gtk::Widget, Vec<gtk::Widget>) = match which {
         "main" => {
             let open = window.agents_shown().open;

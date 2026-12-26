@@ -65,7 +65,7 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
 
 - **Signing in:** the server's address, then the browser (Login Flow v2; the account keeps the address typed, even
   where Nextcloud names itself `http://` behind a proxy, and an answer for another host is refused); the account is kept in
-  `$XDG_CONFIG_HOME/vox-nubis/account.json` and its app password in the keyring (the Secret Service, labelled
+  `$XDG_CONFIG_HOME/vox-nubis/accounts.json` (the first in `account.json` too) and its app password in the keyring (the Secret Service, labelled
   "Vox Nubis: <user>@<server>"). Where no keyring answers, `VOX_NUBIS_CREDENTIAL_FILE` names a file kept at mode 0600
   instead; one readable by others is refused. Signing out revokes the app password on the server, removes it from
   the keyring and deletes what was kept for the account. In a Flatpak the XDG folders are under
@@ -142,8 +142,8 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   selection moves (the Mac). A search always finds every conversation, archived ones marked. Archived's badge rides
   on the button (below, "Archived conversations"), but while Archived shows. The filter is remembered across
   launches (Linux's `conversationFilter`, the Mac's `sidebar.show`), except Archived: the app always opens on
-  conversations not archived, the filter chosen before Archived. With more than one account (ROADMAP.md), a section
-  of accounts joins the menu.
+  conversations not archived, the filter chosen before Archived. With more than one account, an Accounts section joins
+  the menu ("More than one account").
 - **An incoming call while Vox Nubis has the focus** shows a dialog over the focused window instead of the
   notification, whose banner GNOME and Plasma would show beside it (the notification is not sent, or is withdrawn as
   the dialog shows when the window comes to the front while the call rings): the caller's picture (in a group, theirs; in a one-to-one, the conversation's),
@@ -1079,6 +1079,44 @@ as the new version on its own (`vox_core::update_restart`; ARCHITECTURE.md, "Res
 - A call moves only on a change seen in the list: the rooms opening (a participant's call in the main conversation
   goes to the one room they are in, if they are in exactly one) or closing (a call in one of the rooms goes back).
   The first list after start only sets what is known.
+
+### More than one account
+
+Several accounts signed in at once, their conversations in one list (ROADMAP.md, "More than one account", the design;
+`docs/store.md`, 9, the store). The first account is the one signed in first; the others are added beside it.
+- **Adding:** Add Account… (Linux: the account menu at the sidebar's foot and Preferences, Account; the Mac: Settings,
+  Accounts, +) signs in with Login Flow v2 as the first sign-in does, the main window staying as it is. Each account's
+  app password is kept on its own, found by its key (SECURITY.md). Signing in again to an account already there
+  keeps one.
+- **Removing:** from the account's settings, after a confirmation every time (it cannot be undone, and it is rare):
+  its app password is revoked on the server and deleted here, its files (its database, drafts, unsent messages) are
+  deleted, and its conversations leave the list. The other accounts stay. Removing the last account is signing out.
+  An account the server signs out (its app password revoked elsewhere) leaves the list with a note to sign in to it
+  again; the others go on.
+- **Labels** (`vox_core::accounts`): nothing while there is one account. With two or more, each has a short label,
+  shown before a row's time ("Work · 12:57"), in the conversation's header line, the composer's placeholder ("Message
+  Design review as Work"), notifications (after their title on Linux, "Design review · Work", which has no subtitle;
+  their subtitle on the Mac), Go To's rows and the desktop's search, and the call window's title, and said by screen
+  readers ("Work, 12:57"). The first text is the server's own name from its theming, shortened to 12 characters at a
+  word; where that is Nextcloud's default or another server has it, the server's host without its generic parts
+  (`cloud.acme.example` is "Acme"); where two accounts share one server, the user's first name. The person may change
+  it or leave it empty (the account they use most, unmarked). A colour is optional: turned on, the first colour no
+  other account has is offered, and the label becomes a small tinted pill. Kept in `settings.json` by the account's
+  key (`accounts`), with the server's name as last seen.
+- **The list** holds every account's conversations in one order (docs/store.md, D18); the filter's Accounts section
+  (All Accounts, or one) narrows it, and the unread count in the top bar (the Mac: on the Dock) follows what is shown;
+  notifications come from every account, as the filter is a view of the list. The choice is kept (`accountFilter`).
+  Manual order is each account's own.
+- **Starting something:** New Conversation starts as the filter's account where one is chosen, else the account last
+  started from or opened (`lastAccount`), else the first; with more than one account the dialog has an "As: Work"
+  choice. A conversation found in Go To opens on its own account, and writing to someone found there starts on the
+  account they were found on.
+- **Each account's settings:** its label and colour, a lasting status (Same as Other Accounts, Away, Busy, Do Not
+  Disturb, Invisible: a status set for all leaves an account with its own alone, D16), and Remove Account…. The status
+  the account menu sets goes to every account (docs/store.md, 9).
+- **What stays one account's** for now (ROADMAP.md, "Left open by the accounts UI round"): message search and the
+  people the server finds in Go To, the MCP tools, and the account menu's picture and status line, which are the first
+  account's.
 
 ### Notifications
 

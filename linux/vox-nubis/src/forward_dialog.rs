@@ -16,6 +16,7 @@ use vox_core::i18n::{fill, tr, tr_n};
 
 pub fn show(view: &Rc<ConversationView>, author: &str, forwarded: Forwarded) {
     let Some(window) = view.window() else { return };
+    let account = view.account().clone();
     let dialog = adw::Dialog::builder().title(tr("Forward Message")).content_width(420).content_height(600).build();
     let cancel = gtk::Button::with_label(tr("Cancel"));
     // Translators: the button that forwards a message to the conversations chosen.
@@ -90,13 +91,16 @@ pub fn show(view: &Rc<ConversationView>, author: &str, forwarded: Forwarded) {
         chosen,
         #[strong]
         chosen_changed,
+        #[strong]
+        account,
         move |filter: &str| {
             while let Some(child) = list.first_child() {
                 list.remove(&child);
             }
-            let conversations = window.conversations();
-            let account = window.session().map(|session| session.account.key()).unwrap_or_default();
-            let targets = vox_core::forward::targets(&conversations, &from, filter, &window.palette.learned(), &account);
+            // The message's account's conversations: Talk forwards within one server.
+            let conversations: Vec<_> = account.list().all().cloned().collect();
+            let key = account.session().map(|session| session.account.key()).unwrap_or_default();
+            let targets = vox_core::forward::targets(&conversations, &from, filter, &window.palette.learned(), &key);
             list.set_visible(!targets.is_empty());
             empty.set_visible(targets.is_empty());
             for conversation in targets {
@@ -188,12 +192,14 @@ pub fn show(view: &Rc<ConversationView>, author: &str, forwarded: Forwarded) {
         window,
         #[strong]
         chosen,
+        #[strong]
+        account,
         move || {
             let targets = chosen.borrow().clone();
             if targets.is_empty() || forwarded.is_empty() {
                 return;
             }
-            window.forward_to(&targets, &author, forwarded.clone(), &note.text());
+            window.forward_to(&account, &targets, &author, forwarded.clone(), &note.text());
             dialog.close();
         }
     ));

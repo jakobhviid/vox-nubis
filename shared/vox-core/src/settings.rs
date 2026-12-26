@@ -166,6 +166,15 @@ pub struct Settings {
     /// AI Agents' Allow Acting for You: the Act tools (`vox_core::mcp::Group::Act`), each message confirmed in the app.
     /// Off by default.
     pub ai_agents_act: bool,
+    /// Each account's own settings, by account key (`accounts::AccountSettings`): its label and colour, its lasting
+    /// status, and its server's name. An account removed takes its entry with it.
+    pub accounts: std::collections::HashMap<String, crate::accounts::AccountSettings>,
+    /// Whose conversations the list shows (the filter's Accounts section, `list_filter::Accounts`): an account's key,
+    /// or empty for every account. Linux's; the Mac's follows its Focus filter and its own defaults.
+    pub account_filter: String,
+    /// The account a conversation was last started as, by key: New Conversation starts as it where the filter names
+    /// none (`accounts::starting_account`).
+    pub last_account: String,
 }
 
 impl Settings {
@@ -204,6 +213,43 @@ impl Settings {
         }
         self.unarchive_given.push(key.to_string());
         true
+    }
+
+    /// Account `key`'s own settings; the defaults for one nobody changed.
+    pub fn account(&self, key: &str) -> crate::accounts::AccountSettings {
+        self.accounts.get(key).cloned().unwrap_or_default()
+    }
+
+    /// Changes account `key`'s own settings, dropping the entry once nothing is set in it.
+    pub fn change_account(&mut self, key: &str, change: impl FnOnce(&mut crate::accounts::AccountSettings)) {
+        let mut account = self.account(key);
+        change(&mut account);
+        if account.is_empty() {
+            self.accounts.remove(key);
+        } else {
+            self.accounts.insert(key.to_string(), account);
+        }
+    }
+
+    /// Account `key` was removed from this device: what was kept for it here goes, and a filter or a start naming it.
+    pub fn forget_account(&mut self, key: &str) {
+        self.accounts.remove(key);
+        if self.account_filter == key {
+            self.account_filter.clear();
+        }
+        if self.last_account == key {
+            self.last_account.clear();
+        }
+        for list in [&mut self.unarchive_chosen, &mut self.unarchive_given] {
+            list.retain(|kept| kept != key);
+        }
+        self.manual_order.remove(key);
+    }
+
+    /// The list's account filter, as the merged list takes it: every account where it names none, or one no longer
+    /// signed in.
+    pub fn accounts_shown(&self, signed_in: &[crate::store::AccountKey]) -> crate::list_filter::Accounts {
+        signed_in.iter().find(|key| key.as_str() == self.account_filter).map_or(crate::list_filter::Accounts::All, |key| crate::list_filter::Accounts::One(key.clone()))
     }
 
     /// The app icon chosen for the desktop's dark style (`dark`) or its light style; the default for anything else.
@@ -266,6 +312,9 @@ impl Default for Settings {
             ai_agents: false,
             ai_agents_interface: false,
             ai_agents_act: false,
+            accounts: Default::default(),
+            account_filter: String::new(),
+            last_account: String::new(),
         }
     }
 }

@@ -27,17 +27,17 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 265 | 278 |
+| Built | 270 | 278 |
 | Partly | 1 | 7 |
-| Not built | 13 | 12 |
-| N/A | 36 | 18 |
-| In work | 0 | 0 |
+| Not built | 12 | 11 |
+| N/A | 37 | 18 |
+| In work | 0 | 6 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 3 | 10 |
+| Of the built, unchecked | 8 | 10 |
 
-Of the 315 rows, 188 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-16 are **not yet** (a step brings it), 108 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
-words and last column. The 2 gap rows make the 2 items below.
+Of the 320 rows, 187 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+16 are **not yet** (a step brings it), 109 **on purpose**, 5 **in work**, 2 **gaps** and 1 **unclear**, counted from
+the rows' first words and last column. The 2 gap rows make the 2 items below.
 
 ### The gaps, with a recommendation
 
@@ -735,7 +735,12 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Status message | Built | Built [2] | |
 | Presence heartbeat | Built | Built | |
 | The account at the sidebar's foot | Built | Built [6] | not yet |
-| More than one account | Not built | Not built | (M2, to be designed) |
+| More than one account: add and remove | Built (unchecked) | In work | in work (the accounts UI round) |
+| Account labels (row, header, composer, notifications, Go To, call window) | Built (unchecked) | In work | in work (the accounts UI round) |
+| The account filter | Built (unchecked) | In work | in work (the accounts UI round) |
+| An account's settings (label, colour, lasting status, Remove) | Built (unchecked) | In work | in work (the accounts UI round) |
+| New Conversation "As" an account | Built (unchecked) | In work | in work (the accounts UI round) |
+| Focus filter per account | N/A | In work | on purpose: GNOME has no Focus; the filter by hand |
 
 1. The Mac adds Show Certificate… (the system's panel). Its browser half is unchecked: the lab has no HTTPS.
 2. Both: an emoji, the text, the server's suggested messages and Clear After (Don't Clear, 15 Minutes to This Week),

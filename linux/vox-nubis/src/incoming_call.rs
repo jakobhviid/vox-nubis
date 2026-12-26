@@ -57,7 +57,7 @@ pub fn show(window: &Rc<Window>, conversation: &Conversation, parent: &gtk::Wind
     let avatar = adw::Avatar::new(96, Some(&name), true);
     match announcement.caller.as_ref().and_then(|(user, _)| user.clone()).filter(|_| announcement.conversation.is_some()) {
         // In a group, the caller's own picture; in a one-to-one the conversation's is theirs.
-        Some(user) => load_user_avatar(window, &user, &avatar),
+        Some(user) => load_user_avatar(window, &token, &user, &avatar),
         None => window.load_conversation_avatar(conversation, &avatar),
     }
     let heading = gtk::Label::builder().label(&announcement.heading).css_classes(["title-2"]).wrap(true).justify(gtk::Justification::Center).build();
@@ -204,8 +204,8 @@ pub fn show_ringing(window: &Rc<Window>) {
     }
 }
 
-fn load_user_avatar(window: &Rc<Window>, user: &str, avatar: &adw::Avatar) {
-    let Some(session) = window.session() else { return };
+fn load_user_avatar(window: &Rc<Window>, token: &str, user: &str, avatar: &adw::Avatar) {
+    let Some(session) = window.driver_for(token).session() else { return };
     let (client, user) = (session.client.clone(), user.to_string());
     let dark = adw::StyleManager::default().is_dark();
     tasks::run(async move { client.user_avatar(&user, 192, dark).await.ok() }, glib::clone!(

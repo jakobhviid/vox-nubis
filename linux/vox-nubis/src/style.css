@@ -699,3 +699,10 @@ button.thread-pill {
   border-radius: 12px;
   padding: 4px 12px;
 }
+
+/* An account's label as a small tinted pill (vox_core::accounts::LabelColour), its colours from the core. */
+.account-pill {
+  border-radius: 999px;
+  padding: 0 6px;
+  font-weight: 600;
+}
