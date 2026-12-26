@@ -80,6 +80,10 @@ impl Connection {
 
     /// A request failed with `error`: the banner says so when it is the connection's. True when the banner changed.
     pub fn failed(&mut self, error: &talk_api::Error) -> bool {
+        // The server answered, without what is asked (Talk turned off for the account): it is not out of reach.
+        if matches!(error, talk_api::Error::NotOffered { .. }) {
+            return false;
+        }
         let trouble = match error.status() {
             None => Banner::Unreachable,
             Some(503) => Banner::Maintenance,

@@ -83,8 +83,11 @@ impl NetworkWatch {
 }
 
 impl Session {
+    /// Talk's capabilities. Every session has them: connecting refuses a server that does not give Talk to the account
+    /// (an admin turned it off, or limited it to groups the person is not in), and capabilities fetched again without
+    /// it keep the session's ([`AccountDriver::capabilities_now`]).
     pub fn talk(&self) -> TalkCapabilities {
-        self.capabilities.talk.clone().expect("checked at sign-in")
+        self.capabilities.talk.clone().expect("connecting refuses a server without Talk")
     }
 
     /// The capabilities that apply in `conversation` (`allowed::ConversationCapabilities`): what `allowed::Here` and
@@ -881,6 +884,11 @@ impl AccountDriver {
             let result = async {
                 let client = driver.watching(account.client(credentials, &user_agent)?);
                 let capabilities = client.capabilities().await?;
+                // Sign-in checked it; an admin may have turned Talk off for the account since. It connects once it is back.
+                if capabilities.talk.is_none() {
+                    log::warn!("the server does not give Talk to this account now: not connecting");
+                    return Err(talk_api::Error::NotOffered { what: "Talk" });
+                }
                 let network = NetworkWatch(Some(driver.inner.network.subscribe()));
                 Ok::<_, talk_api::Error>(Session { account, client, capabilities, network })
             }
@@ -2949,7 +2957,8 @@ impl AccountDriver {
         };
         let capabilities = client.capabilities().await.ok()?;
         let mut state = self.state();
-        if state.capabilities_asked == asked {
+        // Without Talk (turned off meanwhile) the session keeps what it has: it never lacks Talk's capabilities.
+        if state.capabilities_asked == asked && capabilities.talk.is_some() {
             if let Some(session) = state.session.as_mut() {
                 session.capabilities = capabilities;
             }
@@ -4022,7 +4031,7 @@ mod tests {
         fn answer(line: &str) -> (u16, serde_json::Value) {
             let conversation = |archived: bool| serde_json::json!({ "id": 1, "token": "t", "type": 2, "displayName": "t", "participantType": 3, "lastActivity": 2000, "isArchived": archived });
             match line {
-                "GET /ocs/v2.php/cloud/capabilities" => (200, serde_json::json!({ "version": { "major": 35, "minor": 0, "micro": 0, "string": "35.0.0" }, "capabilities": {} })),
+                "GET /ocs/v2.php/cloud/capabilities" => (200, serde_json::json!({ "version": { "major": 35, "minor": 0, "micro": 0, "string": "35.0.0" }, "capabilities": { "spreed": { "features": [] } } })),
                 "GET /ocs/v2.php/apps/spreed/api/v4/room" => (200, serde_json::json!([conversation(true)])),
                 "GET /ocs/v2.php/apps/spreed/api/v1/chat/t/schedule" => (200, serde_json::json!([])),
                 "DELETE /ocs/v2.php/apps/spreed/api/v4/room/t/archive" => (200, conversation(false)),
@@ -4058,7 +4067,7 @@ mod tests {
     async fn the_list_is_kept_as_it_changes_and_once_a_second_at_most() {
         fn answer(line: &str) -> (u16, serde_json::Value) {
             match line {
-                "GET /ocs/v2.php/cloud/capabilities" => (200, serde_json::json!({ "version": { "major": 35, "minor": 0, "micro": 0, "string": "35.0.0" }, "capabilities": {} })),
+                "GET /ocs/v2.php/cloud/capabilities" => (200, serde_json::json!({ "version": { "major": 35, "minor": 0, "micro": 0, "string": "35.0.0" }, "capabilities": { "spreed": { "features": [] } } })),
                 "GET /ocs/v2.php/apps/spreed/api/v4/room" => (200, serde_json::json!([{ "id": 1, "token": "new", "type": 2, "displayName": "New", "participantType": 3, "lastActivity": 9 }])),
                 _ => (404, serde_json::json!({})),
             }
@@ -4096,5 +4105,32 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         assert_eq!(*recorder.0.lock().unwrap(), ["SignInNeeded"]);
+    }
+
+    #[tokio::test]
+    async fn a_server_without_talk_for_the_account_is_not_connected_to_and_nothing_panics() {
+        fn answer(line: &str) -> (u16, serde_json::Value) {
+            match line {
+                // Talk turned off for the account since it signed in: no `spreed` in the capabilities.
+                "GET /ocs/v2.php/cloud/capabilities" => (200, serde_json::json!({ "version": { "major": 35, "minor": 0, "micro": 0, "string": "35.0.0" }, "capabilities": {} })),
+                _ => (404, serde_json::json!({})),
+            }
+        }
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let server = scripted_server(log.clone(), answer).await;
+        let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
+        let driver = AccountDriver::new(Handle::current(), recorder.clone(), Arc::new(MemoryCredentials::default()), "test");
+        let account = Account { server, login_name: "ann".into(), user_id: "ann".into(), display_name: "Ann".into(), trusted_certificates: Vec::new() };
+        driver.connect(account, Credentials { login_name: "ann".into(), app_password: "none".into() });
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !recorder.0.lock().unwrap().iter().any(|event| event == "ConnectFailed") && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(*recorder.0.lock().unwrap(), ["ConnectFailed"], "no session, and no banner saying the server cannot be reached");
+        assert!(driver.session().is_none());
+        assert_eq!(driver.banner(), None);
+        // Nothing asks Talk of a session without it: no conversation list, no message sent.
+        assert!(log.lock().unwrap().iter().all(|line| line == "GET /ocs/v2.php/cloud/capabilities"), "{:?}", log.lock().unwrap());
+        driver.sign_out();
     }
 }
