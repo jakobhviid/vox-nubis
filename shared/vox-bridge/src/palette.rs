@@ -883,14 +883,25 @@ impl Palette {
                 MessageFilter::In { token, .. } => (Some(token.as_str()), None),
                 MessageFilter::From { user, .. } => (None, Some(user.as_str())),
             };
+            let mut found_here: Vec<messages::Found> = Vec::new();
             if let Some(open) = open.filter(|open| only_in.is_none_or(|only| only == open.inner.token)) {
                 let held: Vec<talk_api::chat::Message> = open.held_messages();
-                for found in messages::local(&text, &open.inner.token, held.iter(), author) {
-                    state.paging.shown.insert(found.key());
-                    let row = self.message_row(state.opened.as_ref(), &found);
-                    state.paging.found.insert(row.id.clone(), found);
-                    rows.push(row);
-                }
+                found_here.extend(messages::local(&text, &open.inner.token, held.iter(), author));
+            }
+            // Then the cached messages of every conversation, from the offline index (docs/store.md, 6.5): never a
+            // sensitive conversation's, nor one no longer in the list.
+            if let Some(key) = self.account.details().map(|details| details.key) {
+                let list = self.account.driver.list();
+                let cached = self.account.files.search_cached(&key, &text, messages::LOCAL_LIMIT * 4);
+                let hidden = |token: &str| list.get(token).is_none_or(|conversation| conversation.is_sensitive);
+                let shown: HashSet<(String, i64)> = found_here.iter().map(messages::Found::key).collect();
+                found_here.extend(messages::cached(&text, cached, only_in, author, hidden, &shown));
+            }
+            for found in found_here {
+                state.paging.shown.insert(found.key());
+                let row = self.message_row(state.opened.as_ref(), &found);
+                state.paging.found.insert(row.id.clone(), found);
+                rows.push(row);
             }
         }
         let note = if !enough {

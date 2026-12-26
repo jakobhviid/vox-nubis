@@ -144,6 +144,26 @@ pub fn query_words(text: &str) -> Vec<String> {
     Pattern::new(text).key().split(' ').filter(|word| !word.is_empty()).map(str::to_string).collect()
 }
 
+/// The cached messages that hold every word typed, found in the offline index (`AccountFiles::search_cached`), as
+/// results, newest first, as [`local`] makes them: in the conversation `only_in` alone, or by `author` alone, where
+/// given; never one of a conversation `hidden` says to leave out (sensitive now), nor one in `shown` already.
+pub fn cached(text: &str, found: Vec<(String, Message)>, only_in: Option<&str>, author: Option<&str>, hidden: impl Fn(&str) -> bool, shown: &HashSet<(String, i64)>) -> Vec<Found> {
+    let mut by_conversation: Vec<(String, Vec<Message>)> = Vec::new();
+    for (token, message) in found {
+        if only_in.is_some_and(|only| only != token) || hidden(&token) || shown.contains(&(token.clone(), message.id)) {
+            continue;
+        }
+        match by_conversation.iter_mut().find(|(kept, _)| *kept == token) {
+            Some((_, messages)) => messages.push(message),
+            None => by_conversation.push((token, vec![message])),
+        }
+    }
+    let mut results: Vec<Found> = by_conversation.iter().flat_map(|(token, messages)| local(text, token, messages.iter(), author)).collect();
+    results.sort_by(|left, right| right.timestamp.cmp(&left.timestamp).then(right.message_id.cmp(&left.message_id)));
+    results.truncate(LOCAL_LIMIT);
+    results
+}
+
 /// The server's hit as a result: its author from the hit's title ("Alice in Design review", the conversation's name
 /// given), its excerpt marked where the words are, anywhere in a word.
 pub fn from_server(text: &str, hit: SearchHit, conversation: Option<&str>) -> Found {

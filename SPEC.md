@@ -356,8 +356,9 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
     in the same window with the text.
   - **Message mode** (Ctrl+Shift+K, with the text selected in the timeline if any; Ctrl+Shift+F too, unlisted; or
     the last row): a "Messages" chip before the field, "Search messages" in it. From two letters, the messages the
-    open timeline holds that have every word typed at a word's start (folded as names are) show at once, newest
-    first; once typing rests 250 ms, the server's (Talk's unified search, any part of a word) are added
+    open timeline holds and those kept in the account's cache ("What it keeps") that have every word typed at a
+    word's start (folded as names are) show at once, newest first, connected or not, except a sensitive
+    conversation's; once typing rests 250 ms, the server's (Talk's unified search, any part of a word) are added
     below, pages of 25, the next asked for when the selection is within 4 rows of the last; a message shown once is not shown
     again. Each: the conversation's name and picture, the author, when, "In a thread" for a thread's, and two lines
     around the words, which are bold. Enter goes to the message ("Going to a message") and the composer has the

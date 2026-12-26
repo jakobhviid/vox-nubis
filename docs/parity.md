@@ -27,15 +27,15 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 256 | 256 |
+| Built | 257 | 257 |
 | Partly | 1 | 11 |
 | Not built | 16 | 23 |
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 5 | 10 |
+| Of the built, unchecked | 6 | 11 |
 
-Of the 308 rows, 174 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+Of the 309 rows, 175 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 28 are **not yet** (a step brings it), 101 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
@@ -402,6 +402,7 @@ The rows behind each are marked **gap** in the tables below.
 | Forget a row (Ctrl+Delete, ⌘⌫) | Built | Built | |
 | Forget What Go To Has Learned | Built | Built [5] | |
 | Learned order kept on the device | Built | Built | |
+| Messages found without the server, from the cache [7] | Built (unchecked) | Built (unchecked) | |
 | Open in a new window (⌘Return) | N/A | Built | on purpose |
 
 1. The maintainer's decision 7 (`docs/palette.md`): on Linux the search button and typing in the list open Go To; on
@@ -417,6 +418,9 @@ The rows behind each are marked **gap** in the tables below.
    Settings rows (the core's catalog names them) nor opens Settings at one.
 6. Linux's other window is the call's: Go To opens over it, the call's commands leave it in front, and a place picked
    opens in the main window, brought forward.
+7. The core's index of the account's cached messages (`vox-disk`, FTS5), sensitive conversations and those not in the
+   list left out, shown with the open conversation's and the server's results, connected or not (SPEC.md, "What it
+   keeps").
 
 ## Calls
 

@@ -1291,6 +1291,17 @@ impl Ui {
                     rows.push(Row::Message(found));
                 }
             }
+            // Then the cached messages of every conversation, from the offline index (docs/store.md, 6.5): never a
+            // sensitive conversation's, nor one no longer in the list.
+            if let Some(key) = window.account_key() {
+                let list = window.driver.list();
+                let cached = window.store.files().search_cached(&key, text, messages::LOCAL_LIMIT * 4);
+                let hidden = |token: &str| list.get(token).is_none_or(|conversation| conversation.is_sensitive);
+                for found in messages::cached(text, cached, only_in, author, hidden, &paging.shown) {
+                    paging.shown.insert(found.key());
+                    rows.push(Row::Message(found));
+                }
+            }
         }
         let connected = window.driver.banner().is_none();
         if !enough {
