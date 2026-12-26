@@ -512,6 +512,9 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### Core, the API and the lab
 
+- (lab) **`lab/mac-vm/vm.sh` knows only Vox Nubis Dev in two places** (2026-12-26, 2.1.0's beta check):
+  `start -- -loginItem off` fails when only the release app is on the VM, and `reset` clears the Keychain by starting
+  Vox Nubis Dev, so a release app's Keychain item can stay. Both should take the app that is installed.
 - (lab) **The pool's Ubuntu and Arch machines did not build** (2026-12-26, warming `lab/pool.sh`): Arch's `pacman`
   timed out on a slow mirror (likely passing), and the Ubuntu 26.04 VM stopped while cloud-init ran (cause not read).
   Both were deleted; the next lease builds them again. The first round that needs one fixes its recipe in
