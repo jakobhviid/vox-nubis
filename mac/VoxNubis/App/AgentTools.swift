@@ -3,6 +3,8 @@
 // conversation as a click in the sidebar does, opening Settings at a tab. What they tell of the app is made by the core
 // from what the app shows, so a sensitive conversation never reaches an agent. Read's tools (messages, search,
 // threads, participants, shared items) are the core's alone, from the account; the app gives the conversation open.
+// Act's are the core's too, as the agent's intents; a message an agent asks to send is put to the person in a sheet on
+// the main window first (AgentConfirmation), and set_setting changes the settings through the core's list.
 
 import AppKit
 import OSLog
@@ -54,6 +56,23 @@ struct AgentCover: ViewModifier {
         // Read's answers are the core's, from the account: the app says only which conversation is open.
         if mcpIsRead(tool: tool) {
             return await account.mcpRead(request: request, tool: tool, arguments: arguments, open: list.openToken)
+        }
+        if mcpIsAct(tool: tool) {
+            let acted = await account.mcpAct(request: request, tool: tool, arguments: arguments)
+            if let result = acted.result { return result }
+            guard let asked = acted.confirmation else {
+                return mcpTextResult(request: request, words: "Acting failed inside Vox Nubis.", failed: true)
+            }
+            let answer = await AgentConfirmation.ask(asked)
+            return await account.mcpActAnswered(id: asked.id, answer: answer)
+                ?? mcpTextResult(request: request, words: "The message no longer waited for the person: nothing was sent.", failed: true)
+        }
+        if tool == "set_setting" {
+            let result = account.mcpSetSetting(request: request, arguments: arguments)
+            // The rows show the setting as kept; the list counts the Archived badge again.
+            SettingsModel.shared.refresh()
+            list.reload()
+            return result
         }
         let arguments = (try? JSONSerialization.jsonObject(with: Data(arguments.utf8))) as? [String: Any] ?? [:]
         do {
@@ -216,6 +235,63 @@ struct AgentCover: ViewModifier {
                                 width: rectangle.width * scale, height: rectangle.height * scale))
         }
         return context.makeImage()
+    }
+}
+
+/// Asks the person before an agent's message (or status message) goes (the core's `act::Confirmation`): a sheet on
+/// the main window, shown first where it was closed, with the agent's name and where it goes, the whole text, Send and
+/// Cancel. Return sends nothing: the sheet comes unasked, perhaps while the person is typing, so Send takes a click
+/// (or Space on it), and Escape cancels. After the wait it closes itself, as not answered.
+@MainActor enum AgentConfirmation {
+    /// Longer texts go in a scrolling box under the heading, so the sheet stays on the screen.
+    private static let longest = 400
+
+    static func ask(_ asked: McpConfirmation) async -> McpAnswer {
+        if let openWindow = Notifier.shared.openWindow { Background.shared.showMain(openWindow) } else { NSApp.activate() }
+        var window = Background.shared.mainWindow
+        for _ in 0..<30 where !(window?.isVisible ?? false) {
+            try? await Task.sleep(for: .milliseconds(100))
+            window = Background.shared.mainWindow
+        }
+        guard let window, window.isVisible else {
+            Log.agents.error("agents: no main window to ask on; nothing is sent")
+            return .noAnswer
+        }
+        NSApp.activate()
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = asked.heading
+        if asked.body.count <= longest {
+            alert.informativeText = asked.body
+        } else {
+            let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 360, height: 220))
+            text.string = asked.body
+            text.isEditable = false
+            text.isSelectable = true
+            text.drawsBackground = false
+            text.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            text.textContainerInset = NSSize(width: 0, height: 4)
+            let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 360, height: 220))
+            scroll.documentView = text
+            scroll.hasVerticalScroller = true
+            scroll.drawsBackground = false
+            alert.accessoryView = scroll
+        }
+        let confirm = alert.addButton(withTitle: asked.confirm)
+        confirm.keyEquivalent = ""
+        let cancel = alert.addButton(withTitle: tr("Cancel", comment: "The button that keeps an AI agent's message from being sent, in the sheet that asks first."))
+        cancel.keyEquivalent = "\u{1b}"
+        let timer = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(Int(asked.waitSeconds)))
+            if !Task.isCancelled, alert.window.isVisible { window.endSheet(alert.window, returnCode: .abort) }
+        }
+        let response = await alert.beginSheetModal(for: window)
+        timer.cancel()
+        switch response {
+        case .alertFirstButtonReturn: return .confirmed
+        case .abort: return .noAnswer
+        default: return .declined
+        }
     }
 }
 

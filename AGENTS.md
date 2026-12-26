@@ -272,9 +272,11 @@ the GNOME VM (`GNOME_VM`) or onto the macOS test VM and makes the call there thr
 answer and fetching any picture to `$MCP_SHOTS` (default `~/.cache/vox-mcp`). `discover` and `tools` show the server;
 calls joined by `+` go over one connection, as an agent's do (`get_state + list_conversations + screenshot`).
 - **A test profile with AI agents on:** on the Mac, `lab/mac-vm/vm.sh start -- -aiAgents YES` (Debug builds), which
-  turns on Let AI Agents Use Vox Nubis and Allow Using the Window as the switches would. On Linux, the switches on
-  Preferences' AI Agents page, or `"aiAgents": true, "aiAgentsInterface": true` in the VM's
-  `~/.config/vox-nubis/settings.json`, which the running app follows.
+  turns on Let AI Agents Use Vox Nubis and Allow Using the Window as the switches would, and `-aiAgentsAct YES` Allow
+  Acting for You. On Linux, the switches on Preferences' AI Agents page, or `"aiAgents": true,
+  "aiAgentsInterface": true, "aiAgentsAct": true` in the VM's `~/.config/vox-nubis/settings.json`, which the running
+  app follows. A `send_message` waits for its confirmation: run `call.sh` in the background, take the screenshot,
+  then answer the dialog or sheet.
 - **Start the app first** on GNOME (`run-in-session.sh -d`): a bridge that starts it would start it inside the call's
   `incus exec`, which ends with the call.
 - **What it does not replace:** a person's view. Motion, focus, hover and how a page reads still take screenshots

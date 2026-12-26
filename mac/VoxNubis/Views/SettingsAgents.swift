@@ -5,9 +5,10 @@ import VoxCore
 // MARK: AI Agents
 
 /// AI Agents (docs/mac-design.md, "Settings"; AgentServer): whether AI agents the person runs on this Mac may use Vox
-/// Nubis, off by default; once on, what they may do (Allow Using the Window, off by default), the agents on this Mac
-/// with Add and Remove for each, how to connect one by hand, and what each agent did in this run. Read and Act, the groups still to come, are not shown until they are built: the
-/// HIG leaves out what cannot be used.
+/// Nubis, off by default; once on, what they may do (Allow Using the Window and Allow Acting for You, each off by
+/// default), the agents on this Mac with Add and Remove for each, how to connect one by hand, and what each agent did in
+/// this run. Reading has no switch of its own: it comes with the main one, and the HIG leaves out a switch that would
+/// do nothing.
 struct AgentsSettings: View {
     private let settings = SettingsModel.shared
     private let server = AgentServer.shared
@@ -34,6 +35,9 @@ struct AgentsSettings: View {
                     SettingToggle(title: settings.title("ai-agents-interface"),
                                   line: tr("Open conversations and Settings, see the list as the sidebar shows it, take pictures of Vox Nubis's windows and read its log.", comment: "Settings, AI Agents, under Allow Using the Window."),
                                   isOn: Binding(get: { settings.app.aiAgentsInterface }, set: { on in settings.change { $0.aiAgentsInterface = on } }))
+                    SettingToggle(title: settings.title("ai-agents-act"),
+                                  line: tr("Send messages, each shown to you first to send or cancel; react, mark conversations read or unread, set your status and change some settings. Words in others' messages can steer an agent that reads them, even into sending what it read elsewhere.", comment: "Settings, AI Agents, under Allow Acting for You. It says what an AI agent may then do, and the risk: words in other people's messages can steer an agent that reads them."),
+                                  isOn: Binding(get: { settings.app.aiAgentsAct }, set: { on in settings.change { $0.aiAgentsAct = on } }))
                 }
                 agentsOnThisMac
                 Section {

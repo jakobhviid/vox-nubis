@@ -990,7 +990,9 @@ Accounts, Notifications, Audio and Video, Appearance, Privacy, AI Agents.
 - **AI Agents** (`sparkles`): Let AI Agents Use Vox Nubis ("An AI agent you run on this Mac, Claude Code for one, can
   read your conversations through MCP: their messages, threads, participants and shared files, without marking anything
   read. Sensitive conversations stay hidden from it."), alone while off. On: Allow, with **Allow Using the Window**
-  (off); **Agents on This Mac** ("Vox Nubis adds itself to an agent's own settings, or takes itself out, and changes
+  (off) and **Allow Acting for You** (off; "Send messages, each shown to you first to send or cancel; react, mark
+  conversations read or unread, set your status and change some settings. Words in others' messages can steer an agent
+  that reads them, even into sending what it read elsewhere."); **Agents on This Mac** ("Vox Nubis adds itself to an agent's own settings, or takes itself out, and changes
   nothing else there. A copy of the file is kept beside it first. An agent reads its settings when it starts."), a row
   per agent found, its name over Not added, Added, "Added with an old path: <command>" or why its file cannot be read,
   with Add, Remove, or Update and Remove at its end, "No agent Vox Nubis knows is on this Mac" where none is, and in red
@@ -999,10 +1001,16 @@ Accounts, Notifications, Audio and Video, Appearance, Privacy, AI Agents.
   entitlements"); Connect an Agent, the Claude Code command in a monospaced, selectable line with Copy (which says
   Copied for a moment), and under it that any agent starts the same program with `--mcp`; Activity, Connected Now (None
   or the count) and a disclosure group per agent, its name and when it came, whether it left and how many calls, opening
-  to its calls, each the tool's name over its time, Failed or Refused at the end where it was. The six newest agents and
-  each one's twelve newest calls, to keep a Settings pane short (Linux lists all the core keeps). Reading comes with the
-  main switch, so it has no switch of its own; Act's is not shown until it does something (SPEC.md, "Vox Nubis for AI
-  agents").
+  to its calls, each the tool's name over its time, Failed, Refused or Declined at the end where it was. The six newest
+  agents and each one's twelve newest calls, to keep a Settings pane short (Linux lists all the core keeps). Reading
+  comes with the main switch, so it has no switch of its own (SPEC.md, "Vox Nubis for AI agents").
+- **An agent's message, asked first** (`AgentConfirmation`): a sheet (`NSAlert`, informational) on the main window,
+  shown and brought forward first where it was closed or behind: "Claude Code wants to send to Design review" as its
+  message, where in the conversation and the whole text as its informative text (past 400 characters in a small
+  scrolling text box instead, so the sheet stays on the screen), then Send and Cancel. Send has no key equivalent and
+  Cancel takes Escape: the sheet comes unasked, perhaps while the person types, and Return must not send the agent's
+  words (Linux's Return answers Cancel, its dialog's default; neither sends by Return). It ends itself after 50
+  seconds. A status message is asked the same way, with Set Status Message.
 
 **App Icon,** as Verso's Mac does it (`AppIconChoice`): one look for light mode and one for dark mode, a row each
 (Light Mode, Dark Mode). A row shows the designs side by side at 48 points, **Grey** first and **Sky**, as drawn by the

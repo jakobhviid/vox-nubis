@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 257 | 257 |
+| Built | 258 | 258 |
 | Partly | 1 | 11 |
-| Not built | 16 | 23 |
+| Not built | 15 | 22 |
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 3 | 9 |
 
 Of the 309 rows, 175 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-28 are **not yet** (a step brings it), 101 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
+27 are **not yet** (a step brings it), 102 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
 ### The gaps, with a recommendation
@@ -639,7 +639,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Stay in the Dock without a Window | N/A | Built | on purpose |
 | Read status, typing privacy | Built | Built | |
 | A language setting | Not built | N/A [7] | on purpose |
-| AI Agents: the switch, Allow Using the Window, the command with Copy | Built | Built | |
+| AI Agents: the switch, Allow Using the Window, Allow Acting for You, the command with Copy | Built | Built | |
 | AI Agents: what each agent did | Built [12] | Built [12] | on purpose |
 
 1. Seven tabs in the toolbar (General, Accounts, Notifications, Audio and Video, Appearance, Privacy, AI Agents), the window's
@@ -890,7 +890,7 @@ holds the protocol, the tools' table and their answers, so both offer the same t
 | Sensitive conversations kept from agents | Built | Built | |
 | Titles, messages and names marked as untrusted content | Built | Built | |
 | Read: every conversation, a conversation's messages, search, threads, participants, shared items, without moving a read marker | Built | Built | |
-| Act: send, react, mark read, set status, each send confirmed | Not built | Not built | not yet (ROADMAP.md, "Vox Nubis for AI agents") |
+| Act: send, react, mark read and unread, set status, change some settings, each send confirmed | Built [5] | Built [5] | on purpose |
 | Add and Remove per client, the agents found with their state | Built [4] | Built [4] | |
 | Meetings: a call's transcript, questions answered | Not built | Not built | not yet (ROADMAP.md, "Vox Nubis for AI agents") |
 
@@ -906,3 +906,6 @@ holds the protocol, the tools' table and their answers, so both offer the same t
    copy, and Add or Remove through a file chosen in the file chooser (not checked in the Flatpak). The Mac app,
    sandboxed, changes them through temporary exceptions for exactly those files (SECURITY.md, "The Mac's
    entitlements"); its changes show in the row's state, and why one failed under the list, where Linux has toasts.
+5. Each message is confirmed in the window: Linux's is a dialog, the Mac's a sheet on the main window, which the app
+   brings forward first. Return answers Cancel on Linux (libadwaita's default response) and nothing on the Mac, where
+   Escape cancels, so a person typing elsewhere never sends by a key.

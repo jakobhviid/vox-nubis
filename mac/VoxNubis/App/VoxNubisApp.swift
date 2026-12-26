@@ -106,9 +106,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppIconChoice.applyAtLaunch()
         TextSize.followCommandEquals()
         // AI agents (Settings, AI Agents): served while it is on. A Dev build's `-aiAgents YES` turns it on, with Allow
-        // Using the Window, as a checking agent's test profile does.
+        // Using the Window, as a checking agent's test profile does; `-aiAgentsAct YES` Allow Acting for You too.
         if LaunchArguments.current.aiAgents {
             SettingsModel.shared.change { $0.aiAgents = true; $0.aiAgentsInterface = true }
+        }
+        if LaunchArguments.current.aiAgentsAct {
+            SettingsModel.shared.change { $0.aiAgents = true; $0.aiAgentsAct = true }
         }
         AgentServer.shared.update()
         // Files fetched to open elsewhere (Open With of a large video fetches it whole) kept to the core's limits.
