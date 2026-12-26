@@ -1301,6 +1301,21 @@ user, as the analysis did.
     the store. The Mac leaves a missed call as it was when its call ends (its `MissedOver` is dropped in the bridge),
     as before. Linux's `sounds` keeps the rings it drew, which the incoming call dialog closes with: what was drawn,
     not a second answer to whether it rings, which the tray and `summary` read from the store.
+  - *The call manager is in the app's store, keyed by token:* `store::app::AppStore`, one per driver today (the
+    driver makes it; a second account will share the first's), holds `store::calls::CallManager` behind its own
+    lock, taken after a driver's state and never before. The manager has today's `CallControls`, the unconfirmed
+    leaves' call sessions the driver kept (`leave_sessions`), and the call on hold. With one account it keys by the
+    conversation's token, not `ConversationKey`; the key comes with the second account (section 9).
+  - *The list counter is the request clock:* `CallControls::joined` takes the clock as the join came through
+    (`AccountDriver::call_joined`, which both apps call), and `list_answered` the list's `Request::sent`, so a list
+    that left after the join and shows no call ends it, as the counter did; `list_requested` went.
+  - *Call waiting and Hold are rules without an interface:* `CallManager::ring_look` says how a ring shows (a ring,
+    or waiting with its offers: End & Answer always, Hold & Answer only while the current call is up and none is
+    held, Decline); `answer_ending`, `answer_holding` (the current call held, the new one started replacing nothing),
+    `resume` (held and current swapped, each with its generation; refused while a call is on its way in) and
+    `held_over`. One held call at most. The take's `waiting` is `ring_look` not being a ring. The held call's media
+    (microphone and camera off, no video received) and the call window's "On hold" are the interface step's, with
+    the intents `AnswerHolding`, `AnswerEnding` and `Resume` (section 8.4), not built.
 
 ### Stage 5: targeted refresh on every event
 

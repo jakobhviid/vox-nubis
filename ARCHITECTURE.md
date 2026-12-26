@@ -333,8 +333,9 @@ tells the driver.
 One state for each account in the core, which both apps draw from, with every change the person makes as a typed
 intent: 3.0.0's first part, designed in `docs/store.md` (its decisions D1 to D14 taken as it recommends) and built in
 the stages its section 11 lists. Stages 0 to 3 are in: groundwork that changes nothing a person sees, the
-conversation list and archive state, one persistence layer, then read state and threads; and stage 4a as far as
-`docs/store.md` says (the open conversation's view, the summary, offline intents, the timeline's wake and take). It
+conversation list and archive state, one persistence layer, then read state and threads; stage 4a as far as
+`docs/store.md` says (the open conversation's view, the summary, offline intents, the timeline's wake and take); and
+stage 4b (rings, missed calls and notifications in the store, rings from the call notification, the call manager). It
 lives in `vox_core::store`, pure, like the rest
 of the core's rules; the account's driver runs it.
 
@@ -437,6 +438,15 @@ of the core's rules; the account's driver runs it.
   promoted or demoted, from any device, seen in the open timeline or as the list's last message) or a change made
   here (`participants_changed`). Only the answer to the fetch last asked for shows; a failure is kept, worded, for
   the People page to say. They are drawn from the open view (`people`) and forgotten as the last view closes.
+- **The rings and the call manager** (`store::calls`, stage 4b): each conversation's ring as one state the apps draw
+  ("The apps draw the rings from the store"), and above the accounts the app's store (`store::app::AppStore`, one
+  per app run) with the `CallManager`: this client's call (`CallControls`) and its unconfirmed leaves with the
+  sessions to tell them over, the call on hold, and how a ring shows during a call (`ring_look`: a ring, or call
+  waiting offering End & Answer, Hold & Answer while a call is up and none is held, and Decline). Hold & Answer holds
+  the current call and starts the other beside it, replacing nothing; Resume swaps them, each keeping its
+  generation. The rules are built and tested; no app offers waiting or Hold yet (ROADMAP.md, "More than one
+  account"). The call's end by the list reads the account's request clock: a list that left after the join
+  (`AccountDriver::call_joined`) and shows no call ends it. Lock order: a driver's state, then the app store's.
 - **What may be done, per conversation** (`allowed::ConversationCapabilities`): `Here` and the palette's context
   take the capabilities that apply in that conversation (`Session::capabilities`, `AccountDriver::here` by its key),
   the account's today, a federated conversation's own server's once it has its own.
@@ -1765,7 +1775,8 @@ Two crates, as Verso splits its own: `vox-linux` holds what Linux needs without 
   counts, so a notification event refreshes the list). A refresh already on its way when an event comes is followed
   by another a second later, as it may have left before the change. `GNetworkMonitor` says when the network is down
   or back. Signing out, or the server refusing the sign-in, ends the task at its next fetch.
-- **The call controls follow this client's own call** (`vox_core::calls::CallControls`, pure and unit-tested), not the
+- **The call controls follow this client's own call** (`vox_core::calls::CallControls`, pure and unit-tested, in the
+  app's call manager, "The store"), not the
   conversation list: the list's `hasCall` comes every 10 seconds and says whether anyone is in a call, not whether this
   client is, nor how far its joining has come. The header's buttons, the call window and an incoming call's Join all go
   through one state, with one call at a time (starting another conversation's call hangs this one up, as two calls would

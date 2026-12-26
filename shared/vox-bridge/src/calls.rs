@@ -1485,7 +1485,7 @@ impl Account {
             camera_pictures: AtomicU64::new(0),
             screen_pictures: AtomicU64::new(0),
         });
-        if !self.driver.calls(|controls| controls.joined(generation)) {
+        if !self.driver.call_joined(generation) {
             log::info!("call: hung up while joining: left at once");
             running.stop();
             leave_on_server(&self.driver, &self.listener, &running);

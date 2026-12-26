@@ -68,8 +68,8 @@ memory up to 10 minutes; attendee changes shown at once; the feed as a wake and 
 the non-person writes as listed; rings from the call notification, Decline local; a federated pair's row chosen per
 pair; messages of a conversation unopened for 90 days dropped from the cache). Stages 0 (the groundwork), 1 (the
 list and archive state), 2 (one persistence layer) and 3 (read state and threads) are in (ARCHITECTURE.md, "The
-store"), and stage 4a (the apps' derived state) as far as its "As built" says, with what it left below; stage 4b
-(rings, notifications, the call manager) is next. Where this section and the design differ,
+store"), and stages 4a (the apps' derived state) and 4b (rings, notifications, the call manager) as far as their
+"As built" says, with what they left below; stage 5 (targeted refresh) is next. Where this section and the design differ,
 the design is the later word: Client Push names no conversation (only the notifications list's diff does), and the 30
 s list poll stays with Client Push too.
 - **Left open by stages 0 and 1, for the stages that follow:**
@@ -92,8 +92,6 @@ s list poll stays with Client Push too.
     replay opens and closes views, so the chat's pages, its stale conversation and its marker run under it); the
     chat's typing and signaling events are not in the world. The HPB's WebSocket messages carry no ticket
     (signaling, not `talk_api` writes).
-  - *A second list counter:* `CallControls::list_requested` counts lists for the call's end beside the request clock;
-    it becomes the clock with the call manager (stage 4b).
   - *Seen once in stage 1's Mac lab, not explained:* the first favourite change after the app restarted failed with
     "the server cannot be reached" while the list kept loading; the same change a minute later went through. A pooled
     connection the server had closed, through the lab's SSH forward, is the likely cause; an intent is not retried on
@@ -251,7 +249,10 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
   (any account) rings softer during a call, offering End & Answer, Hold & Answer and Decline. Talk has no hold:
   holding keeps the first call connected with the microphone and camera off and its sound muted (the others see one
   muted), receiving no video (with the HPB unsubscribed; peer to peer, muted locally); the call window says "On hold:
-  Design review" with Resume. One account needs call waiting too: designed once, above the accounts.
+  Design review" with Resume. One account needs call waiting too: designed once, above the accounts. The rules are
+  built (store stage 4b, `store::calls::CallManager`: how a ring shows during a call, Hold & Answer, Resume, with
+  tests); not built: the waiting ring's look in the panel and dialog, its three buttons, the held call's media and
+  the call window's "On hold" line, and the manager keyed by `ConversationKey` rather than the token.
 - **Settings unified as far as they can be:** the app's value is the preference; changed in Vox Nubis it goes to every
   account. An account added gets the app's values then (the person's action), with a notice listing what changed and
   Undo. A value changed elsewhere is not fought. What cannot be one: a path on one server (the attachments folder),

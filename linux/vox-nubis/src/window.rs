@@ -1102,7 +1102,7 @@ impl Window {
     /// The join of `generation` came through with `call`. False when the person hung up or moved on meanwhile:
     /// the call that arrived is left at once, rather than stay in it unseen.
     pub fn call_joined(self: &Rc<Self>, generation: Generation, token: &str, call: Arc<vox_call::call::Call>, client: Client) -> bool {
-        let current = self.driver.calls(|controls| controls.joined(generation));
+        let current = self.driver.call_joined(generation);
         if current {
             self.refresh_call_buttons();
         } else {

@@ -13,14 +13,18 @@
 //!   but its call goes on and can still be joined: when that call ends, it is a missed call like the others.
 //! - A ring leaves [`RingState::Ringing`] once, by whichever path comes first, and what shows it goes then: nothing
 //!   else stops it.
+//!
+//! Above the accounts, in the app's store ([`crate::store::app::AppStore`]), the [`CallManager`]: this client's call
+//! (one at a time, [`CallControls`]) and its leaves, how a ring shows during a call (call waiting) and Hold.
 
-use crate::calls::{announce, Announcement};
+use crate::calls::{announce, Announcement, CallControls, Generation, Held, Phase, Start};
 use crate::ringing::{listed_start, ring_decision, Quiet};
 use crate::sounds::RING_SECONDS;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use talk_api::conversations::Conversation;
 use talk_api::ringing::Ringing;
+use talk_api::Client;
 
 /// What changed for the calls that ring.
 #[derive(Clone, Debug)]
@@ -432,6 +436,157 @@ impl CallsFeed {
     }
 }
 
+/// How a call that rings shows ([`CallManager::ring_look`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RingLook {
+    /// As a ring: no call of this client's is in the way.
+    Ring,
+    /// Softly, as call waiting: this client is in another conversation's call, on its way in, or holds one. What it
+    /// offers, in order.
+    Waiting { offers: Vec<WaitingOffer> },
+}
+
+/// What a waiting call offers (docs/store.md, 8.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WaitingOffer {
+    /// End & Answer: the call this client is in is hung up, and this one answered ([`CallManager::answer_ending`]).
+    AnswerEnding,
+    /// Hold & Answer: the call this client is in is held, and this one answered ([`CallManager::answer_holding`]).
+    /// Only for a call that is up, and while no other is held.
+    AnswerHolding,
+    /// Decline: it stops ringing here, and the call goes on.
+    Decline,
+}
+
+/// Hold & Answer: the call started (as [`CallControls::start`] starts one) and the call it put on hold, if any.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HoldStart {
+    pub start: Start,
+    /// The call put on hold: its conversation and generation. It stays connected; its window mutes it.
+    pub held: Option<(String, Generation)>,
+}
+
+/// Resume: the held call is this client's call again, and the call that was current is held in its place.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Swap {
+    pub resumed: (String, Generation),
+    pub held: Option<(String, Generation)>,
+}
+
+/// This client's calls, above the accounts (docs/store.md, 8.4): the current call and its leaves
+/// ([`CallControls`]), the call on hold, and the call sessions of leaves the server has not confirmed, to tell it
+/// again. Pure but for those sessions; the apps' call windows do the media (a held call keeps its connection, its
+/// microphone and camera off). One account today, so keyed by the conversation's token; with more, by
+/// [`crate::store::ConversationKey`].
+#[derive(Debug, Default)]
+pub struct CallManager {
+    controls: CallControls,
+    held: Option<Held>,
+    leave_sessions: HashMap<Generation, Client>,
+}
+
+fn named(held: &Held) -> (String, Generation) {
+    (held.token().to_string(), held.generation())
+}
+
+impl CallManager {
+    /// The current call's controls: starting, joining, hanging up, leaving.
+    pub fn controls(&mut self) -> &mut CallControls {
+        &mut self.controls
+    }
+
+    /// The conversation whose call this client is in or on its way into, if any.
+    pub fn current_call(&self) -> Option<String> {
+        self.controls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string())
+    }
+
+    /// The call on hold: its conversation and generation.
+    pub fn held(&self) -> Option<(String, Generation)> {
+        self.held.as_ref().map(named)
+    }
+
+    /// How a call ringing in `token` shows: as call waiting while this client is in another conversation's call (or
+    /// on its way in) or holds one, with what it offers; as a ring otherwise.
+    pub fn ring_look(&self, token: &str) -> RingLook {
+        let current = self.controls.current().filter(|(other, _, phase)| *other != token && phase.is_active());
+        if current.is_none() && self.held.is_none() {
+            return RingLook::Ring;
+        }
+        let holdable = current.is_some_and(|(_, _, phase)| phase == Phase::InCall) && self.held.is_none();
+        let mut offers = vec![WaitingOffer::AnswerEnding];
+        if holdable {
+            offers.push(WaitingOffer::AnswerHolding);
+        }
+        offers.push(WaitingOffer::Decline);
+        RingLook::Waiting { offers }
+    }
+
+    /// End & Answer: the call in `token` is started as any call is, which hangs up the current one
+    /// ([`Start::Begin`]'s `replaces`); a held call stays held.
+    pub fn answer_ending(&mut self, token: &str, before_joining: bool) -> Start {
+        self.controls.start(token, before_joining)
+    }
+
+    /// Hold & Answer: the current call, where it is up and none is held, goes on hold, and the call in `token` starts
+    /// beside it, replacing nothing. Otherwise as [`CallManager::answer_ending`].
+    pub fn answer_holding(&mut self, token: &str, before_joining: bool) -> HoldStart {
+        if self.held.is_none() && self.controls.current().is_some_and(|(other, _, _)| other != token) {
+            if let Some(held) = self.controls.hold() {
+                let named = named(&held);
+                self.held = Some(held);
+                return HoldStart { start: self.controls.start(token, before_joining), held: Some(named) };
+            }
+        }
+        HoldStart { start: self.answer_ending(token, before_joining), held: None }
+    }
+
+    /// Resume: the held call is the current one again, and the current call, where one is up, is held in its place.
+    /// None when nothing is held, or the current call is on its way in (hang it up first).
+    pub fn resume(&mut self) -> Option<Swap> {
+        let held = self.held.take()?;
+        let resumed = named(&held);
+        match self.controls.resume(held) {
+            Ok(previous) => {
+                self.held = previous;
+                Some(Swap { resumed, held: self.held() })
+            }
+            Err(held) => {
+                self.held = Some(held);
+                None
+            }
+        }
+    }
+
+    /// The held call of `generation` is over (hung up from its window, or ended by others). Whether it was held.
+    pub fn held_over(&mut self, generation: Generation) -> bool {
+        self.held.take_if(|held| held.generation() == generation).is_some()
+    }
+
+    /// A leave of the call of `generation` in `token` went to the server over the call's own session, kept until the
+    /// server confirms ([`CallControls::leaving`]).
+    pub fn leaving(&mut self, generation: Generation, token: &str, client: Client, over_hpb: bool) {
+        self.controls.leaving(generation, token, over_hpb);
+        self.leave_sessions.insert(generation, client);
+    }
+
+    /// The server confirmed the leave, or there is nothing left to leave.
+    pub fn left(&mut self, generation: Generation) {
+        self.controls.left(generation);
+        self.leave_sessions.remove(&generation);
+    }
+
+    /// At a list: unconfirmed leaves told again where the call is still on, with the session to tell it over;
+    /// forgotten where it is over ([`CallControls::reconcile`]).
+    pub fn reconcile(&mut self, has_call: impl Fn(&str) -> Option<bool>) -> Vec<(Generation, String, Client)> {
+        let outcome = self.controls.reconcile(has_call);
+        for generation in &outcome.settled {
+            self.leave_sessions.remove(generation);
+        }
+        let pending: HashMap<Generation, String> = self.controls.pending_leaves().into_iter().map(|(generation, token)| (generation, token.to_string())).collect();
+        outcome.retry.into_iter().filter_map(|generation| Some((generation, pending.get(&generation)?.clone(), self.leave_sessions.get(&generation)?.clone()))).collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -663,13 +818,13 @@ mod tests {
 
     #[test]
     fn a_call_in_another_conversation_rings_during_a_call_and_answering_it_ends_the_first() {
-        use crate::calls::{CallControls, Phase, Start};
+        use crate::calls::CallControls;
         let mut ringer = Rings::default();
         let mut controls = CallControls::default();
         let now = Instant::now();
         listed(&mut ringer, &[conversation("a", false), conversation("b", false)], None, now, 0);
         let Start::Begin { generation: first, .. } = controls.start("a", false) else { panic!("a new call") };
-        assert!(controls.joined(first));
+        assert!(controls.joined(first, crate::store::Clock::START));
         // The call this client is in does not ring; another conversation's does.
         let changes = listed(&mut ringer, &[conversation("a", true), conversation("b", true)], Some("a"), now, 0);
         assert_eq!(rings(&changes), vec!["b"]);
@@ -913,5 +1068,59 @@ mod tests {
         assert_eq!((stopped, started), (vec!["a".to_string()], vec![]));
         assert!(matches!(effects.as_slice(), [CallEffect::Missed { goes_on: true, .. }, CallEffect::MissedOver { .. }]), "{effects:?}");
         assert!(taken(&mut feed, &ringer).1.is_empty());
+    }
+
+    fn in_call(manager: &mut CallManager, token: &str) -> Generation {
+        let Start::Begin { generation, .. } = manager.controls().start(token, false) else { panic!("a new call") };
+        assert!(manager.controls().joined(generation, crate::store::Clock::START));
+        generation
+    }
+
+    #[test]
+    fn a_call_ringing_during_a_call_rings_as_waiting() {
+        let mut manager = CallManager::default();
+        assert_eq!(manager.ring_look("b"), RingLook::Ring, "no call: a ring");
+        // On the way into a's call: b waits, and cannot hold a call that is not up.
+        let Start::Begin { generation, .. } = manager.controls().start("a", false) else { panic!("a new call") };
+        assert_eq!(manager.ring_look("b"), RingLook::Waiting { offers: vec![WaitingOffer::AnswerEnding, WaitingOffer::Decline] });
+        // In it: Hold & Answer too.
+        assert!(manager.controls().joined(generation, crate::store::Clock::START));
+        assert_eq!(manager.ring_look("b"), RingLook::Waiting { offers: vec![WaitingOffer::AnswerEnding, WaitingOffer::AnswerHolding, WaitingOffer::Decline] });
+        // End & Answer: a is hung up, b is the call.
+        let Start::Begin { replaces: Some((token, ended, Phase::InCall)), .. } = manager.answer_ending("b", false) else { panic!("a replaced") };
+        assert_eq!((token.as_str(), ended), ("a", generation));
+        assert_eq!(manager.current_call().as_deref(), Some("b"));
+        // A failed join is no call: a ring rings.
+        let mut failed = CallManager::default();
+        let Start::Begin { generation, .. } = failed.controls().start("a", false) else { panic!("a new call") };
+        assert!(failed.controls().failed(generation));
+        assert_eq!(failed.ring_look("b"), RingLook::Ring);
+    }
+
+    #[test]
+    fn hold_and_answer_holds_the_first_call() {
+        let mut manager = CallManager::default();
+        let first = in_call(&mut manager, "a");
+        let answered = manager.answer_holding("b", false);
+        let Start::Begin { generation: second, replaces: None } = answered.start else { panic!("b starts, replacing nothing: {answered:?}") };
+        assert_eq!(answered.held, Some(("a".to_string(), first)), "a is held, not hung up");
+        assert_eq!(manager.current_call().as_deref(), Some("b"));
+        assert!(!manager.controls().in_call("a") && manager.controls().hang_up(first).is_none(), "a held is not the current call");
+        // While one is held, a third call waits without Hold & Answer.
+        assert!(manager.controls().joined(second, crate::store::Clock::START));
+        assert_eq!(manager.ring_look("c"), RingLook::Waiting { offers: vec![WaitingOffer::AnswerEnding, WaitingOffer::Decline] });
+        // Resume swaps them, each keeping its generation.
+        let swap = manager.resume().expect("resumed");
+        assert_eq!((swap.resumed, swap.held), (("a".to_string(), first), Some(("b".to_string(), second))));
+        assert_eq!(manager.controls().current().map(|(token, generation, phase)| (token.to_string(), generation, phase)), Some(("a".to_string(), first, Phase::InCall)));
+        // The held call ends: nothing is held, and a ring with no other call in the way rings.
+        assert!(manager.held_over(second) && !manager.held_over(second));
+        assert!(manager.resume().is_none());
+        assert_eq!(manager.ring_look("a"), RingLook::Ring, "its own conversation's ring is not waiting");
+        // Nothing to hold on the way in: Hold & Answer ends it as End & Answer does.
+        let mut joining = CallManager::default();
+        joining.controls().start("a", false);
+        let answered = joining.answer_holding("b", false);
+        assert!(answered.held.is_none() && matches!(answered.start, Start::Begin { replaces: Some(_), .. }));
     }
 }

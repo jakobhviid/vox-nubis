@@ -468,7 +468,7 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   up the one this client is in. A call that starts in another conversation rings during a call as any call does, and
   answering it (Answer, Join, Join with Video, in its notification, dialog or panel) is End & Answer: the call this
   client is in is left on the server and the new one joined in the same call window. Holding the first call while
-  answering is not offered (call waiting, ROADMAP). The camera runs only while it is on; with no camera the window says "No camera"
+  answering is not offered (call waiting, ROADMAP; the core has its rules, ARCHITECTURE.md, "The store"). The camera runs only while it is on; with no camera the window says "No camera"
   and sends none. In a Flatpak the Camera portal asks for the camera the first time it turns on (GNOME asks once);
   refused, the window says "The camera is not allowed for Vox Nubis: Settings, Apps" and the call goes on without
   it. Starting or joining a call (not answering one that rings, nor moving with breakout rooms) first shows a sheet

@@ -32,7 +32,8 @@ use crate::conversations::ConversationList;
 use crate::notifications::{posting, Alerting, Posting};
 use crate::store::notifications::Inbox;
 use crate::presence::Heartbeat;
-use crate::store::calls::{CallEffect, CallsChanges, CallsFeed, RingChange, Rings, Source};
+use crate::store::app::AppStore;
+use crate::store::calls::{CallEffect, CallManager, CallsChanges, CallsFeed, RingChange, RingLook, Rings, Source};
 use crate::sounds::RING_CHECK_SECONDS;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -200,11 +201,6 @@ fn calls_changed(state: &mut State, changes: impl IntoIterator<Item = RingChange
     state.calls_feed.changed(effects).then_some(AccountEvent::Calls)
 }
 
-/// The conversation whose call this client is in or joining, which never rings.
-fn calling(state: &State) -> Option<String> {
-    state.calls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string())
-}
-
 /// A leave's answer: confirmed, or why not. The server no longer knowing the session (404) is as good as confirmed:
 /// it does not count this client in the call.
 pub fn leave_outcome(answer: Result<talk_api::Result<()>, tokio::time::error::Elapsed>) -> Result<(), LeaveFailure> {
@@ -239,9 +235,6 @@ struct State {
     rings: Rings,
     /// What the platform was given of the rings, and the missed calls' effects it has not taken.
     calls_feed: CallsFeed,
-    calls: CallControls,
-    /// The call sessions of leaves the server has not confirmed, by generation, to tell it again.
-    leaves: HashMap<Generation, Client>,
     connection: Connection,
     heartbeat: Heartbeat,
     in_use: bool,
@@ -353,6 +346,9 @@ struct Inner {
     /// The conversations open in the platform's views, told when their read state changes
     /// ([`AccountDriver::watch_views`]).
     views: std::sync::OnceLock<crate::conversation::OpenConversations>,
+    /// The app's store above the accounts: this client's calls (`store::calls::CallManager`). Locked after `state`,
+    /// never before it.
+    app: Arc<AppStore>,
 }
 
 /// The account's store as the open conversations' drivers tell it (`conversation::ConversationStore`), without
@@ -412,8 +408,6 @@ impl AccountDriver {
             notifications_failing: false,
             rings: Rings::default(),
             calls_feed: CallsFeed::default(),
-            calls: CallControls::default(),
-            leaves: HashMap::new(),
             connection: Connection::default(),
             heartbeat: Heartbeat::new(Instant::now()),
             in_use: false,
@@ -446,6 +440,7 @@ impl AccountDriver {
             progress: watch::channel(0).0,
             files: std::sync::OnceLock::new(),
             views: std::sync::OnceLock::new(),
+            app: Arc::new(AppStore::default()),
         };
         Self { inner: Arc::new(inner) }
     }
@@ -558,6 +553,16 @@ impl AccountDriver {
         self.inner.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// The app's call manager. Locked after the state where both are, never before it (`store::app`).
+    fn app_calls(&self) -> MutexGuard<'_, CallManager> {
+        self.inner.app.calls()
+    }
+
+    /// The conversation whose call this client is in or joining, which never rings.
+    fn calling(&self) -> Option<String> {
+        self.app_calls().current_call()
+    }
+
     fn tell(&self, events: Vec<AccountEvent>) {
         let mut list_changed = false;
         for event in events {
@@ -597,7 +602,7 @@ impl AccountDriver {
     /// and the menu bar item's badge, from the list as it shows, the rings and this client's call.
     pub fn summary(&self) -> crate::store::summary::AccountSummary {
         let state = self.state();
-        let in_call = state.calls.current().is_some_and(|(_, _, phase)| phase.is_active());
+        let in_call = self.calling().is_some();
         crate::store::summary::summary(&state.list.list(), !state.rings.ringing().is_empty(), in_call)
     }
 
@@ -934,11 +939,11 @@ impl AccountDriver {
     /// Fetches the conversation list (incrementally, with a full list now and then): [`AccountEvent::ListUpdated`]
     /// once it is in. One at a time; asked for meanwhile, another follows.
     pub fn refresh(&self) {
-        let (request, number, client) = {
+        let (request, client) = {
             let mut state = self.state();
             let Some(client) = state.session.as_ref().map(|session| session.client.clone()) else { return };
             let Some(request) = state.list.request(crate::now_seconds()) else { return };
-            (request, state.calls.list_requested(), client)
+            (request, client)
         };
         let (driver, signin) = (self.clone(), self.signin());
         self.spawn(async move {
@@ -947,7 +952,7 @@ impl AccountDriver {
                 return;
             }
             let again = driver.state().list.back();
-            driver.list_answered(request, number, result);
+            driver.list_answered(request, result);
             if again {
                 driver.refresh();
             }
@@ -960,7 +965,7 @@ impl AccountDriver {
         self.refresh();
     }
 
-    fn list_answered(&self, request: crate::store::account_list::Request, number: u64, result: talk_api::Result<talk_api::conversations::ConversationList>) {
+    fn list_answered(&self, request: crate::store::account_list::Request, result: talk_api::Result<talk_api::conversations::ConversationList>) {
         // The first list's answer, whatever it is, ends the wait for the session (`ready_session`); a failed one
         // leaves the list as it was, with the banner saying why.
         let first = !std::mem::replace(&mut self.state().listed, true);
@@ -995,7 +1000,7 @@ impl AccountDriver {
             let list = state.list.list();
             // The rings: each new call is checked before it rings (`ringing`, "The gate"); read off the list where
             // the call notifications do not ring them, and ended by it either way.
-            let calling = calling(&state);
+            let calling = self.calling();
             let own_user = state.session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default();
             let source = ring_source(&state);
             state.rings.set_source(source);
@@ -1013,17 +1018,11 @@ impl AccountDriver {
             }
             // Unconfirmed leaves told again where the call is still on, forgotten where it is over.
             let has_call = |token: &str| list.get(token).map(|conversation| conversation.has_call);
-            let outcome = state.calls.reconcile(has_call);
-            for generation in &outcome.settled {
-                state.leaves.remove(generation);
-            }
-            let pending: HashMap<Generation, String> = state.calls.pending_leaves().into_iter().map(|(generation, token)| (generation, token.to_string())).collect();
-            let retries: Vec<(Generation, String, Client)> = outcome
-                .retry
-                .into_iter()
-                .filter_map(|generation| Some((generation, pending.get(&generation)?.clone(), state.leaves.get(&generation)?.clone())))
-                .collect();
-            let call_over = state.calls.list_answered(number, has_call);
+            let (retries, call_over) = {
+                let mut manager = self.app_calls();
+                let retries = manager.reconcile(has_call);
+                (retries, manager.controls().list_answered(request.sent(), has_call))
+            };
             events.push(AccountEvent::ListUpdated { removed: changes.removed, call_over });
             // The session's first list in: whether anything is archived settles the Unarchive default.
             if !std::mem::replace(&mut state.unarchive_looked, true) {
@@ -1108,7 +1107,7 @@ impl AccountDriver {
                 if let Some(listed) = state.list.list().get(&token) {
                     conversation.participant_flags = listed.participant_flags;
                 }
-                let calling = calling(&state);
+                let calling = driver.calling();
                 let change = state.rings.checked(&conversation, &own_user, answer, account_acted, calling.as_deref(), Instant::now());
                 change.map(|change| calls_changed(&mut state, [change]))
             };
@@ -2119,7 +2118,7 @@ impl AccountDriver {
                             events.extend(calls_changed(&mut state, gone));
                         }
                         if source == Source::Notifications {
-                            let (own_user, calling) = (state.session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default(), calling(&state));
+                            let (own_user, calling) = (state.session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default(), driver.calling());
                             for notice in changes.rings {
                                 let Some(conversation) = list.get(&notice.token) else {
                                     unlisted.push(notice);
@@ -2167,7 +2166,7 @@ impl AccountDriver {
             driver.answer(conversation.clone());
             let check = {
                 let mut state = driver.state();
-                let (own_user, calling) = (state.session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default(), calling(&state));
+                let (own_user, calling) = (state.session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default(), driver.calling());
                 let call = if conversation.has_call { conversation.call_start_time } else { notice.at.unwrap_or_else(crate::now_seconds) };
                 state.rings.notified(&conversation, call, &own_user, calling.as_deref(), crate::now_seconds())
             };
@@ -2341,7 +2340,7 @@ impl AccountDriver {
             let missed = state.rings.missed_goes_on(token);
             state.rings.forget_missed(token);
             state.rings.stop(token);
-            let start = state.calls.start(token, before_joining);
+            let start = self.app_calls().controls().start(token, before_joining);
             let effects = missed.then(|| CallEffect::MissedJoined { token: token.to_string() });
             (start, state.calls_feed.changed(effects).then_some(AccountEvent::Calls))
         };
@@ -2355,9 +2354,10 @@ impl AccountDriver {
     pub fn take_calls(&self) -> CallsChanges {
         let alerting = self.inner.platform.alerting();
         let mut state = self.state();
-        let (status, calling) = (state.own_status, calling(&state));
+        let status = state.own_status;
+        let manager = self.app_calls();
         let State { calls_feed, rings, .. } = &mut *state;
-        calls_feed.take(rings, |conversation| (alerting.rings(status, conversation.is_important), calling.as_deref().is_some_and(|calling| calling != conversation.token)))
+        calls_feed.take(rings, |conversation| (alerting.rings(status, conversation.is_important), manager.ring_look(&conversation.token) != RingLook::Ring))
     }
 
     /// The missed call of a call that rang out is done with (opened from its notification, which the desktop takes
@@ -2378,17 +2378,24 @@ impl AccountDriver {
 
     // This client's call.
 
-    /// This client's call, as the controls show it ([`CallControls`]): one at a time, whichever view started it.
+    /// This client's call, as the controls show it ([`CallControls`], in the app's call manager): one at a time,
+    /// whichever view started it.
     pub fn calls<Answer>(&self, with: impl FnOnce(&mut CallControls) -> Answer) -> Answer {
-        with(&mut self.state().calls)
+        with(self.app_calls().controls())
+    }
+
+    /// The server took the join of the call of `generation` and the call is up: lists that leave from now on know
+    /// of it, so one that says the conversation has no call ends it ([`CallControls::joined`]). False when the call
+    /// was hung up or replaced meanwhile: the call that arrived must then be left.
+    pub fn call_joined(&self, generation: Generation) -> bool {
+        let now = self.state().list.clock();
+        self.app_calls().controls().joined(generation, now)
     }
 
     /// A leave of the call of `generation` in `token` goes to the server over the call's own session (`client`),
     /// kept until the server confirms, so an unconfirmed leave is told again at the next refresh.
     pub fn leaving(&self, generation: Generation, token: &str, client: Client, over_hpb: bool) {
-        let mut state = self.state();
-        state.calls.leaving(generation, token, over_hpb);
-        state.leaves.insert(generation, client);
+        self.app_calls().leaving(generation, token, client, over_hpb);
     }
 
     /// Tells the server this client left the call in `token` over the call's own session, within [`LEAVE_DEADLINE`]
@@ -2413,14 +2420,13 @@ impl AccountDriver {
     /// at most once per leave. The list follows at once, for the call as the server has it now.
     pub fn leave_answered(&self, generation: Generation, outcome: Result<(), LeaveFailure>) -> Option<&'static str> {
         let notice = {
-            let mut state = self.state();
+            let mut manager = self.app_calls();
             match outcome {
                 Ok(()) => {
-                    state.calls.left(generation);
-                    state.leaves.remove(&generation);
+                    manager.left(generation);
                     None
                 }
-                Err(failure) => state.calls.leave_failed(generation, failure),
+                Err(failure) => manager.controls().leave_failed(generation, failure),
             }
         };
         self.refresh();
@@ -2932,7 +2938,7 @@ mod tests {
         let answered = |conversations: Vec<Conversation>| {
             let request = driver.state().list.request(crate::now_seconds()).unwrap();
             driver.state().list.back();
-            driver.list_answered(request, request.number, Ok(talk_api::conversations::ConversationList { conversations, talk_hash: None, modified_before: None }));
+            driver.list_answered(request, Ok(talk_api::conversations::ConversationList { conversations, talk_hash: None, modified_before: None }));
         };
         answered(vec![call_conversation("mine", false, None), call_conversation("ben", false, None)]);
         log.lock().unwrap().clear();
@@ -3044,7 +3050,7 @@ mod tests {
         let answered = |conversations: Vec<Conversation>| {
             let request = driver.state().list.request(crate::now_seconds()).unwrap();
             driver.state().list.back();
-            driver.list_answered(request, request.number, Ok(talk_api::conversations::ConversationList { conversations, talk_hash: None, modified_before: None }));
+            driver.list_answered(request, Ok(talk_api::conversations::ConversationList { conversations, talk_hash: None, modified_before: None }));
         };
         let fetches = || log.lock().unwrap().iter().filter(|line| *line == "GET /ocs/v2.php/apps/notifications/api/v2/notifications").count();
         answered(vec![read_to(10)]);
@@ -3073,7 +3079,7 @@ mod tests {
     fn listed(driver: &AccountDriver, conversations: Vec<Conversation>) {
         let request = driver.state().list.request(crate::now_seconds()).unwrap();
         driver.state().list.back();
-        driver.list_answered(request, request.number, Ok(talk_api::conversations::ConversationList { conversations, talk_hash: None, modified_before: None }));
+        driver.list_answered(request, Ok(talk_api::conversations::ConversationList { conversations, talk_hash: None, modified_before: None }));
     }
 
     fn read_to(token: &str, marker: i64, unread: u32, last: i64) -> Conversation {

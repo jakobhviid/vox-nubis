@@ -1,6 +1,7 @@
 //! The store: one state for each account, which both apps draw from (docs/store.md; ARCHITECTURE.md, "The store").
 //! Built in stages; stages 0 (the groundwork), 1 (the conversation list and archive state), 2 (one persistence layer)
-//! and 3 (read state and threads) are in, and stage 4a (the apps' derived state) as far as ROADMAP.md says:
+//! and 3 (read state and threads) are in, and stages 4a (the apps' derived state) and 4b (rings, notifications and
+//! the call manager) as far as ROADMAP.md says:
 //!
 //! - [`keys`]: what entities are known by, every key carrying its account.
 //! - [`clock`]: the account's request clock, which tells two answers about one thing apart.
@@ -17,7 +18,9 @@
 //!   pin, its participants.
 //! - [`participants`]: the participants of the conversations open in a view, fetched while one wants them.
 //! - [`notifications`]: the account's notifications, which alert, which are withdrawn and which a read settles.
-//! - [`calls`]: each conversation's ring for its current call, from noticed to over, and the missed calls.
+//! - [`calls`]: each conversation's ring for its current call, from noticed to over, the missed calls, and the call
+//!   manager: this client's call and its leaves, call waiting and Hold.
+//! - [`app`]: the app's store above the accounts, which holds the call manager.
 //! - [`summary`]: the account's summary (stage 4a): the Dock's and the top bar's count, the menu bar item's badge.
 //! - [`views`]: the list's view (the filter, the order, the search, the selected row), its rows and their diffs.
 //! - [`feed`]: a view delivered as a wake, then a take of what changed.
@@ -27,6 +30,7 @@
 //! timeline or a notification never causes a write: only intents do (ARCHITECTURE.md, "The store").
 
 pub mod account_list;
+pub mod app;
 pub mod calls;
 pub mod clock;
 pub mod disk;
