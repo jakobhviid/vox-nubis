@@ -1227,6 +1227,9 @@ user, as the analysis did.
     wheel, a trackpad, the scroller, a key with the timeline focused, or VoiceOver, whose moves carry no event), as
     Linux's view does, and a place that ends at the foot (the "New Messages" line with every new message shown)
     follows it from then on.
+  - *The intents' outcomes in a feed are not built,* as the stage's scope did not name them: each caller still takes
+    its intent's outcome (`act_and_wait`) and words it, which both apps do the same way. A feed for them belongs with
+    sends as intents, which waits for the voice messages' send path (ROADMAP.md, "Left open by stage 4a").
   - *Not built:* sends as intents and the intents' outcomes in a feed (ROADMAP.md, "Left open by stage 4a").
   - *Lab, both apps (GNOME 50 VM and the macOS test VM, two lab users of their own):* a moderator locking the
     conversation from another device took the composer away within seconds in the main window, and on the Mac in
@@ -1237,6 +1240,16 @@ user, as the analysis did.
     and back when unmuted, at the next list; and at once when one was read here. A favourite set with the server
     out of reach showed at once, stayed for the 40 s looked at with the server's value unchanged, and went to the
     server once it answered again.
+  - *Lab of the stage's rest, both apps (the same VMs, three lab users of their own):* someone added, promoted and
+    removed from another device showed in the open Participants page (and Linux's header count) within three
+    seconds on both, and stayed so 40 s on; a description set and a notifications level changed elsewhere showed in
+    the details within seconds, and so did their reversal. Offline, a favourite and a level set here showed the
+    clock (Linux on the tile and the row, the Mac on the tile once its request had failed), kept it for the 40 s
+    looked at, and lost it as the changes went once the server answered. On the Mac, the inspector and the thread
+    pane opened and closed with the timeline at its foot kept it there, and the wheel still left it; a sidebar saved
+    at 144 points opened at 220 with its tiles two across, three from 250; the Archived badge's VoiceOver name said
+    "1 unread" with Count Every Unread on and "1 needs attention" with it off. The Mac's row clock (not the tile's)
+    was not seen in the lab: the VM is driven over the network the check cuts.
 
 ### Stage 4b: rings, notifications and the call manager
 

@@ -147,6 +147,13 @@ s list poll stays with Client Push too.
   - *A change in the Mac's inspector shows from its answer,* not at once as an intent: the conversation's own
     settings (name, description, the moderators' switches) are direct writes with the answer put into the store,
     as on Linux.
+  - *The Mac's row clock was not seen in the lab,* only the tile's: the test VM is driven over the network the
+    check cuts, and blind clicks during the cut missed the row's menu. Linux's row and tile and the Mac's tile were
+    seen; the Mac's row draws the same `ConversationRow.waiting`.
+  - *Seen in the Mac's lab, not explained:* started with a conversation selected, the Mac logs "timeline: opening
+    failed: The server cannot be reached" about 80 ms after reading the credential, before the account connects;
+    the conversation then opens from its cache and the server, and no banner stays. Likely the opening asked before
+    the session exists; not looked into.
   - *Seen in stage 4a's lab on Linux, not explained:* a message the moderator pinned a second after posting it
     showed the bar but no pin mark on its bubble, while one pinned later had it. The timeline's parent replacement
     (`timeline::Change::Replace`, skipped for a message in the same batch) is the likely place; this stage did not
