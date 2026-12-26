@@ -29,8 +29,9 @@ pub const TRY_AGAIN_EVERY: Duration = Duration::from_secs(10);
 
 /// What a lane's next step is, decided under the lock.
 enum Step {
-    /// Look for the unconfirmed messages' echoes among the server's recent messages.
-    Settle(Session, Vec<(IntentId, NewMessage)>),
+    /// Look for the unconfirmed messages' echoes among the server's recent messages, asked at this reading of the
+    /// clock.
+    Settle(Session, Vec<(IntentId, NewMessage)>, Clock),
     /// Send this intent, which left at this reading of the clock.
     Send(Box<Intent>, Session),
 }
@@ -294,7 +295,7 @@ impl AccountDriver {
                         .filter(|queued| queued.intent.action.lane() == lane && queued.state == IntentState::Unconfirmed)
                         .filter_map(|queued| queued.intent.action.new_message().map(|message| (queued.intent.id, message.clone())))
                         .collect();
-                    Step::Settle(session, unconfirmed)
+                    Step::Settle(session, unconfirmed, state.list.tick())
                 } else {
                     let Some(intent) = state.intents.next(&lane) else { return };
                     let sent = state.list.tick();
@@ -304,12 +305,12 @@ impl AccountDriver {
             };
             probe = false;
             match step {
-                Step::Settle(session, unconfirmed) => match sending::recent(&session.client, &key.token).await {
+                Step::Settle(session, unconfirmed, asked) => match sending::recent(&session.client, &key.token).await {
                     Ok(recent) => {
                         if !self.current(signin) {
                             return;
                         }
-                        self.settled(&key, &session, unconfirmed, recent);
+                        self.settled(&key, &session, unconfirmed, recent, asked);
                     }
                     Err(error) if error.status() == Some(401) => return self.signed_out_by_server(),
                     // Not answered: it stays unconfirmed, and the timer asks again.
@@ -527,7 +528,7 @@ impl AccountDriver {
 
     /// The unconfirmed messages' echoes were looked for in `recent`: those found are sent (their answers put in the
     /// timeline), the texts not found go again, a file not found within `UNCONFIRMED_FILE_SECONDS` is failed.
-    fn settled(&self, key: &ConversationKey, session: &Session, unconfirmed: Vec<(IntentId, NewMessage)>, recent: Vec<Message>) {
+    fn settled(&self, key: &ConversationKey, session: &Session, unconfirmed: Vec<(IntentId, NewMessage)>, recent: Vec<Message>, asked: Clock) {
         let now = crate::now_seconds();
         let mut answers = Vec::new();
         let mut done = Vec::new();
@@ -540,7 +541,7 @@ impl AccountDriver {
                     answers.push(StoreAnswer::Message(Box::new(echo.clone())));
                     done.push((id, echo.id, waiter));
                 } else if !message.is_file() {
-                    state.intents.requeue(id);
+                    state.intents.requeue(id, asked);
                 } else if now - message.queued_at > sending::UNCONFIRMED_FILE_SECONDS {
                     // The person decides (Retry or Discard), and the lane moves.
                     let waiter = state.intents.fail_message(id, sending::never_confirmed(), Kind::Refused);
@@ -998,6 +999,66 @@ mod tests {
             assert!(driver.pending_in("t").0.is_empty());
             driver.sign_out();
         }
+    }
+
+    #[tokio::test]
+    async fn an_older_look_for_its_echo_does_not_send_a_message_again_that_left_since() {
+        let (port, address) = free_port();
+        let files = files(&account(address));
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let posted = Arc::new(Mutex::new(Vec::new()));
+        let inner = posting(posted.clone());
+        let posts_seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let looks_seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        serve_on(
+            port,
+            log.clone(),
+            Arc::new(move |line, body| {
+                // The look after the second post is not answered: the message stays unconfirmed for the older answer.
+                if line == format!("GET {CHAT}") && looks_seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 1 {
+                    return None;
+                }
+                // The first two posts' links drop once they left: the first never arrived, the second did.
+                if line == format!("POST {CHAT}") {
+                    match posts_seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
+                        0 => return None,
+                        1 => {
+                            inner(line, body);
+                            return None;
+                        }
+                        _ => {}
+                    }
+                }
+                inner(line, body)
+            }),
+        )
+        .await;
+        let driver = driver(address, &files);
+        let (action, reference) = send(&driver, "Once");
+        // Another of the lane's tasks asks for the recent messages before the message leaves, and its answer comes late.
+        let older = driver.state().list.tick();
+        assert!(driver.act_and_wait(PERSON, action).await.unwrap().waiting);
+        let (id, message) = {
+            let state = driver.state();
+            let queued = state.intents.send_by_reference("t", &reference).unwrap();
+            (queued.intent.id, queued.intent.action.new_message().unwrap().clone())
+        };
+        // Meanwhile the lane looks, finds nothing, and sends it again: it arrives, its answer is lost, and the look
+        // after is not answered.
+        settle().await;
+        assert_eq!((posts(&log).len(), posted.lock().unwrap().len()), (2, 1));
+        assert_eq!(driver.pending_in("t").0[0].state, OutgoingState::Unconfirmed);
+        // The older answer, without the echo: it cannot hold a send that left after it was asked for.
+        let session = driver.session().unwrap();
+        driver.settled(&driver.key("t").unwrap(), &session, vec![(id, message)], Vec::new(), older);
+        assert_eq!(driver.state().intents.get(id).map(|queued| queued.state.clone()), Some(IntentState::Unconfirmed), "it stays unconfirmed");
+        // A look asked after finds it: done, sent no third time.
+        driver.run_message_lanes();
+        settle().await;
+        assert_eq!(posts(&log).len(), 2, "never a third time");
+        assert_eq!(posted.lock().unwrap().len(), 1, "the server has it once");
+        assert!(driver.pending_in("t").0.is_empty());
+        driver.sign_out();
     }
 
     #[tokio::test]

@@ -646,6 +646,9 @@ pub struct Queued<W> {
     /// Since when it waits for the server to be reached again (D5): sent once and not answered, the server out of
     /// reach. None while it never failed so.
     pub offline_since: Option<Instant>,
+    /// When it last left, in this run ([`Queue::sent`]): a look for an unconfirmed message's echo asked before then
+    /// cannot say it is missing ([`Queue::requeue`]).
+    pub last_sent: Option<Clock>,
 }
 
 impl<W> Queued<W> {
@@ -686,7 +689,7 @@ impl<W> Queue<W> {
             if intent.action.cancels(&older.intent.action) {
                 // Neither goes: what waits for the new one hears it as answered, with the older.
                 replaced.push(self.entries.remove(index));
-                replaced.push(Queued { intent: intent.clone(), state: IntentState::Done { finished: Clock::START }, waiter, offline_since: None });
+                replaced.push(Queued { intent: intent.clone(), state: IntentState::Done { finished: Clock::START }, waiter, offline_since: None, last_sent: None });
                 return (intent, replaced);
             }
             if let Some(merged) = intent.action.coalesce(&older.intent.action) {
@@ -695,7 +698,7 @@ impl<W> Queue<W> {
             }
         }
         let state = if intent.awaits_confirmation() { IntentState::AwaitingConfirmation } else { IntentState::Waiting };
-        self.entries.push(Queued { intent: intent.clone(), state, waiter, offline_since: None });
+        self.entries.push(Queued { intent: intent.clone(), state, waiter, offline_since: None, last_sent: None });
         (intent, replaced)
     }
 
@@ -793,7 +796,7 @@ impl<W> Queue<W> {
     /// Puts an intent kept on disk back, in `state`, behind what is queued: a message from the last run.
     pub fn restore(&mut self, intent: Intent, state: IntentState) {
         self.last = self.last.max(intent.id.0);
-        self.entries.push(Queued { intent, state, waiter: None, offline_since: None });
+        self.entries.push(Queued { intent, state, waiter: None, offline_since: None, last_sent: None });
     }
 
     /// The message's request may have reached the server, or not: it waits for its echo to be looked for, blocking
@@ -805,8 +808,13 @@ impl<W> Queue<W> {
     }
 
     /// The message's echo was not among the server's recent messages: it goes again in its turn.
-    pub fn requeue(&mut self, intent: IntentId) {
+    pub fn requeue(&mut self, intent: IntentId, asked: Clock) {
         if let Some(queued) = self.entries.iter_mut().find(|queued| queued.intent.id == intent && queued.state == IntentState::Unconfirmed) {
+            // Its echo was looked for among messages asked for before it last left (another of the lane's tasks sent it
+            // again meanwhile): they cannot hold it, and it stays unconfirmed until a look asked after.
+            if queued.last_sent.is_some_and(|sent| sent >= asked) {
+                return;
+            }
             queued.state = IntentState::Waiting;
         }
     }
@@ -860,6 +868,7 @@ impl<W> Queue<W> {
     pub fn sent(&mut self, intent: IntentId, sent: Clock) {
         if let Some(queued) = self.entries.iter_mut().find(|queued| queued.intent.id == intent) {
             queued.state = IntentState::InFlight { sent };
+            queued.last_sent = Some(sent);
         }
     }
 
@@ -1170,6 +1179,31 @@ mod tests {
         queue.push(Intent { id, origin: agent(false), action: reaction }, None);
         assert_eq!(queue.next(&Lane::Messages(key("c"))).map(|intent| intent.id), Some(id));
         assert!(!Intent { id, origin: Origin::Person(Gesture::Key), action: send }.awaits_confirmation());
+    }
+
+    #[test]
+    fn a_look_for_an_echo_asked_before_the_message_last_left_does_not_send_it_again() {
+        let mut queue: Queue<()> = Queue::default();
+        let lane = Lane::Messages(key("a"));
+        let id = queue.next_id();
+        queue.push(Intent { id, origin: Origin::Person(Gesture::Key), action: Action::Send { conversation: key("a"), message: text("Hi") } }, None);
+        let mut clock = Clock::START;
+        queue.next(&lane).unwrap();
+        queue.sent(id, clock.tick());
+        queue.unconfirmed(id);
+        // Two looks for its echo, A and B, both asked now; A answers first, without it: it goes again.
+        let asked = clock.tick();
+        queue.requeue(id, asked);
+        assert_eq!(queue.next(&lane).map(|intent| intent.id), Some(id));
+        queue.sent(id, clock.tick());
+        queue.unconfirmed(id);
+        // B answers, without it, asked before it left again: it stays unconfirmed, not sent a third time.
+        queue.requeue(id, asked);
+        assert_eq!(queue.get(id).map(|queued| queued.state.clone()), Some(IntentState::Unconfirmed));
+        assert_eq!(queue.next(&lane), None);
+        // A look asked after it left may send it again.
+        queue.requeue(id, clock.tick());
+        assert_eq!(queue.next(&lane).map(|intent| intent.id), Some(id));
     }
 
     #[test]
