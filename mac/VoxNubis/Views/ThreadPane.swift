@@ -111,6 +111,8 @@ struct ThreadsPopover: View {
             read()
         }
         .onChange(of: model?.threadsSerial) { _, _ in read() }
+        // A role or the conversation changed: who may rename a thread follows.
+        .onChange(of: model?.here) { _, _ in read() }
         .onChange(of: model?.unreadThreads) { _, _ in read() }
     }
 
@@ -265,6 +267,8 @@ struct ThreadPane: View {
         .onDisappear { model.conversation?.unwantThread(threadId: thread.id) }
         // The store's threads changed: a reply from anyone, a rename, a level, the server's page.
         .onChange(of: model.threadsSerial) { _, _ in read() }
+        // A role or the conversation changed: whether the thread may be renamed here follows.
+        .onChange(of: model.here) { _, _ in read() }
         .onChange(of: model.threadFieldSerial, initial: true) { _, _ in
             DispatchQueue.main.async { fieldFocused = true }
         }
