@@ -85,6 +85,12 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         observers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.resized() }
         })
+        // The rows measured again at a new width (the thread pane or the details opening or closing beside the
+        // timeline) change the table's height under the view: one following the foot stays at it.
+        table.postsFrameChangedNotifications = true
+        observers.append(NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: table, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.keepFoot() }
+        })
         // View > Make Text Bigger or Smaller: every row measured and drawn again, the view held.
         observers.append(NotificationCenter.default.addObserver(forName: TextSize.changed, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.textSizeChanged() }
@@ -445,7 +451,7 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         stuck = false
         linePlaced = true
         scroll(to: table.rect(ofRow: index).minY - scrollView.contentInsets.top - target.offset)
-        model.atFoot = false
+        model.atFoot = stuck
         return true
     }
 
@@ -510,6 +516,13 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         clip.scroll(to: NSPoint(x: 0, y: min(max(y, top), bottom)))
         scrollView.reflectScrolledClipView(clip)
         scrollingOurselves = false
+        // A place that ends at the foot (the "New Messages" line with every new message on screen, a message near
+        // the newest) follows the foot from then on, as a scroll of the person's there does (`scrolled`): else the
+        // next layout (the thread pane or the details opening beside it) kept the top and left the foot.
+        if !stuck, y >= bottom - 4 {
+            stuck = true
+            model.atFoot = true
+        }
     }
 
     func scrollToBottom() {
@@ -600,6 +613,15 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         guard !scrollingOurselves else { return }
         let clip = scrollView.contentView.bounds
         let fromFoot = table.frame.height + scrollView.contentInsets.bottom - clip.maxY
+        // Only the person lets go of the foot, as on Linux: a layout moving the view up (the split view settling as
+        // the thread pane or the details open or close beside it) leaves it following the foot.
+        if stuck, fromFoot >= 4 {
+            guard personMoving else {
+                keepFoot()
+                return
+            }
+            Log.app.info("timeline: left the foot by the person, \(Int(fromFoot), privacy: .public) points up")
+        }
         stuck = fromFoot < 4
         linePlaced = true
         // The person moving the view first wins over the place it was left at; a layout moving it does not (the rows
@@ -622,6 +644,23 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         return moving.contains(event.type) && ProcessInfo.processInfo.systemUptime - event.timestamp < 0.5
     }
 
+    /// Whether the person moves the view now: scrolling (`personScrolling`), a click on the scroller, a key with the
+    /// timeline focused (Page Up, Home, the arrows), or VoiceOver, whose moves carry no event of their own.
+    private var personMoving: Bool {
+        if personScrolling || NSWorkspace.shared.isVoiceOverEnabled { return true }
+        guard let event = NSApp.currentEvent, ProcessInfo.processInfo.systemUptime - event.timestamp < 0.5 else { return false }
+        switch event.type {
+        case .leftMouseDown, .leftMouseUp:
+            guard let scroller = scrollView.verticalScroller, event.window === scrollView.window else { return false }
+            return scroller.bounds.contains(scroller.convert(event.locationInWindow, from: nil))
+        case .keyDown:
+            guard let focused = scrollView.window?.firstResponder as? NSView else { return false }
+            return focused.isDescendant(of: scrollView)
+        default:
+            return false
+        }
+    }
+
     /// A gap on screen is asked for once, until the core answers the ask (`filledGap`): a page came, which leaves a
     /// narrower gap (a row of its own) or none, or the page failed for the connection and the core says when it may be
     /// asked again, as Linux's view does.
@@ -641,6 +680,8 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         // The Chat inspector's table comes into its window hidden and grows as the inspector opens.
         followSaying()
         if scrollView.contentInsets.top != topInset { insetsChanged() }
+        // Taller or shorter (the split view settling as a pane opens or closes): at the foot still, where it was.
+        keepFoot()
         let width = table.bounds.width
         guard width > 0, width != measuredWidth else { return }
         let anchor = firstOnScreen()
@@ -654,6 +695,13 @@ final class TimelineTable: NSObject, NSTableViewDataSource, NSTableViewDelegate,
         table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<model.rows.count))
         place(keeping: anchor)
         pointerMayHaveMoved()
+    }
+
+    /// The table's height or the visible area changed: a view following the foot stays at it.
+    private func keepFoot() {
+        guard stuck, !menuOpen, !scrollingOurselves, returning == nil else { return }
+        let clip = scrollView.contentView.bounds
+        if table.frame.height + scrollView.contentInsets.bottom - clip.maxY >= 4 { scrollToBottom() }
     }
 
     /// Wide enough for the hover bar's room (docs/mac-design.md, "Narrow sizes").

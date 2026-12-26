@@ -1221,6 +1221,12 @@ user, as the analysis did.
     opened from its cache hung the app. Seen on the Mac test VM at a restart with the conversation selected; the
     driver is opened with the map let go, and a second view that opened it meanwhile joins that one
     (`a_conversation_opens_again_from_its_cache`).
+  - *The Mac's timeline keeps its foot across a pane* (ROADMAP.md, stage 3's leftover): a layout (the split view
+    settling as the thread pane or the inspector opens or closes) moved the view about 80 points up without the
+    person, and `TimelineTable.scrolled` let go of the foot on any move; it lets go only for the person's own (the
+    wheel, a trackpad, the scroller, a key with the timeline focused, or VoiceOver, whose moves carry no event), as
+    Linux's view does, and a place that ends at the foot (the "New Messages" line with every new message shown)
+    follows it from then on.
   - *Not built:* sends as intents and the intents' outcomes in a feed (ROADMAP.md, "Left open by stage 4a").
   - *Lab, both apps (GNOME 50 VM and the macOS test VM, two lab users of their own):* a moderator locking the
     conversation from another device took the composer away within seconds in the main window, and on the Mac in

@@ -418,7 +418,9 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   the rows are written once in SwiftUI and the scrolling is AppKit's. A bubble's text is measured and drawn on the
   same engine (TextKit 1: TextKit 2 lays out lists and quotes taller than TextKit 1 measures them), and each part of
   a bubble is placed at the size it was measured at, so a bubble is never shorter than what it holds.
-- **At the foot means within 4 points of it.** The view holds the first row on screen otherwise.
+- **At the foot means within 4 points of it.** The view holds the first row on screen otherwise. Only the person lets
+  go of the foot (the wheel, a trackpad, the scroller, a key with the timeline focused, VoiceOver), as on Linux: the
+  thread pane or the inspector opening or closing beside it leaves the view at the foot.
 - **Content runs under the toolbar's glass,** as Messages' does (`ref-03`), and the timeline keeps the toolbar's
   height as room at its top, so its first row scrolls clear of the title. The height is SwiftUI's safe area, read
   outside `ignoresSafeArea` (read inside, it is zero), with the window's titlebar over its content layout rectangle

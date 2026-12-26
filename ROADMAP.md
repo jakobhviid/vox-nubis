@@ -133,9 +133,6 @@ s list poll stays with Client Push too.
     this run, or kept on disk; one never opened since a reply came counts none (Talk keeps no mark per thread, and
     fetching every conversation's threads would cost a request each). The Mac's Threads popover marks its rows from
     the open timeline's threads only.
-  - *The Mac's thread pane takes the timeline off its foot:* opening or closing it leaves the main timeline scrolled
-    up with its jump button, so a reply seen in the pane, when it is the conversation's newest message, moves the
-    marker (and clears the row) only once the timeline is back at its foot. Seen in the lab on the Mac.
 - **Left open by stage 4a** (`docs/store.md`, 11, stage 4a's "As built"):
   - *Offline (D5):* the person's edits, deletions and reactions are the conversation's commands, not intents, and
     do not wait; nothing waits across a restart, and an intent made during a start without the server fails as

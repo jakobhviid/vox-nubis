@@ -2677,7 +2677,9 @@ On the Swift side (`mac/VoxNubis/App/TimelineModel.swift`, `mac/VoxNubis/Views/T
   at the last bubble of their run.
 - **Holding the view.** Before a change the first row on screen and its offset are noted; after it, the view goes back
   to that row. While the view is at the foot (within 4 points) it follows the foot instead, except while a menu is
-  open, as on Linux. The first time "New Messages" is there, it is put at the view's top, under the pin bar. Older
+  open, as on Linux, and only the person's own move lets go of it (`TimelineTable.personMoving`: scrolling, a click
+  on the scroller, a key with the timeline focused, or VoiceOver), so a layout that moves the view (the split view
+  settling as a pane opens or closes beside it) leaves it following the foot. The first time "New Messages" is there, it is put at the view's top, under the pin bar. Older
   messages are asked for when the top is within a screen; a gap is filled once it comes into view.
 - **Read marks.** Half a second after the view rests, with the window key and the app active, the newest message on
   screen is told to the core (`saw`), which moves the marker.
