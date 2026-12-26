@@ -259,7 +259,24 @@ fn candidate(accounts: &[Account], index: usize, settings: &HashMap<String, Acco
             return shorten(&name);
         }
     }
-    shorten(&host_label(&host))
+    // A host too long for a label, whose start another account's host shares ("ind-vox-nc-release-1" beside
+    // "ind-vox-nc-1"), is cut where they differ: "release-1", not "ind-vox-nc-…".
+    let label = host_label(&host);
+    if label.chars().count() > LABEL_CHARS {
+        let others: Vec<String> = accounts.iter().enumerate().filter(|(other, kept)| *other != index && host_of(kept) != host).map(|(_, kept)| host_label(&host_of(kept))).collect();
+        if let Some(rest) = after_common_start(&label, &others) {
+            return shorten(rest);
+        }
+    }
+    shorten(&label)
+}
+
+/// What follows the start `name` shares with the longest match among `others`, cut at the last separator (`-`, `_`,
+/// `.` or a space) within it; none where nothing is shared, or no separator is.
+fn after_common_start<'a>(name: &'a str, others: &[String]) -> Option<&'a str> {
+    let shared = others.iter().map(|other| name.chars().zip(other.chars()).take_while(|(mine, theirs)| mine == theirs).count()).max()?;
+    let cut = name.char_indices().take(shared).filter(|(_, character)| matches!(character, '-' | '_' | '.' | ' ')).last()?.0;
+    Some(&name[cut + 1..]).filter(|rest| !rest.is_empty())
 }
 
 /// The server's host and path, as the account's key has it, without the user.
@@ -422,6 +439,19 @@ mod tests {
     }
 
     #[test]
+    fn a_long_host_is_cut_where_it_differs_from_another() {
+        let first = account("http://ind-vox-nc-1.incus:8280/", "ann", "Ann");
+        let release = account("http://ind-vox-nc-release-1.incus:8380/", "ann", "Ann");
+        let accounts = [first.clone(), release.clone()];
+        let labels_now = labels(&accounts, &HashMap::new());
+        assert_eq!(labels_now.text(&AccountKey::of(&first)), "ind-vox-nc-1");
+        assert_eq!(labels_now.text(&AccountKey::of(&release)), "release-1");
+        // Alone, or beside a host it shares nothing with, a long host is cut at its end.
+        let other = account("https://example.org/", "ann", "Ann");
+        assert_eq!(labels(&[release.clone(), other], &HashMap::new()).text(&AccountKey::of(&release)), "ind-vox-nc-…");
+    }
+
+    #[test]
     fn two_accounts_on_one_server_are_labelled_by_their_users() {
         let ann = account("http://ind-vox-nc-1.incus:8280/", "sb-ann", "Ann Lab");
         let ben = account("http://ind-vox-nc-1.incus:8280/", "sb-ben", "");
@@ -429,12 +459,18 @@ mod tests {
         let labels = labels(&[ann.clone(), ben.clone(), other.clone()], &HashMap::new());
         assert_eq!(labels.text(&AccountKey::of(&ann)), "Ann");
         assert_eq!(labels.text(&AccountKey::of(&ben)), "sb-ben");
-        assert_eq!(labels.text(&AccountKey::of(&other)), "ind-vox-nc-…");
-        // Two hosts cut alike keep their whole names.
+        assert_eq!(labels.text(&AccountKey::of(&other)), "old-1");
+        // Two long hosts sharing their start are cut where they differ.
         let release = account("http://ind-vox-nc-release-1.incus:8280/", "sb-eve", "Eve");
         let both = super::labels(&[other.clone(), release.clone()], &HashMap::new());
-        assert_eq!(both.text(&AccountKey::of(&other)), "ind-vox-nc-old-1");
-        assert_eq!(both.text(&AccountKey::of(&release)), "ind-vox-nc-release-1");
+        assert_eq!(both.text(&AccountKey::of(&other)), "old-1");
+        assert_eq!(both.text(&AccountKey::of(&release)), "release-1");
+        // Two hosts cut alike, with no separator where they differ, keep their whole names.
+        let first = account("https://abcdefghijklmnop.example/", "ann", "Ann");
+        let second = account("https://abcdefghijklmnoq.example/", "ann", "Ann");
+        let alike = super::labels(&[first.clone(), second.clone()], &HashMap::new());
+        assert_eq!(alike.text(&AccountKey::of(&first)), "Abcdefghijklmnop");
+        assert_eq!(alike.text(&AccountKey::of(&second)), "Abcdefghijklmnoq");
     }
 
     #[test]

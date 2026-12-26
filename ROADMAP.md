@@ -225,13 +225,8 @@ s list poll stays with Client Push too.
     a second account.
 - **Left open by the accounts UI round** (`docs/store.md`, 9, "As built in the accounts UI round"; SPEC.md, "More
   than one account"):
-  - *The Mac, one account's still:* a notification's sender picture from another account's server is fetched through
-    the first; another account's Unarchive on New Messages note is not shown.
   - *One account's still:* the account menu's picture (D25); the MCP confirmation's heading names no account ("Claude
     Code wants to send to Design review", without "as Work").
-  - *Two default labels alike:* hosts with a long common start and no distinctive part (the lab's
-    `ind-vox-nc-1` and `ind-vox-nc-release-1`) shorten to look alike ("ind-vox-nc-1", "ind-vox-nc-…"; D20); the
-    person can rename them, but the default could cut where they differ.
   - *In a Call on Every Account after a crash:* the earlier statuses are kept in memory (D34), so a crash or a kill
     during a call leaves the other accounts busy with "In a call" until the person changes it; quitting puts them back
     within its few seconds.
@@ -259,8 +254,6 @@ s list poll stays with Client Push too.
     the cache at a start): the account's name shows in place of its label until the row is drawn again.
   - *The MCP interface tool `list_conversations` on Linux* lists the first account's rows of the sidebar, without
     their account; `list_all_conversations` (Read) has every account's.
-  - *The Mac's Focus filter lists the accounts by label alone* (System Settings shows no entity's subtitle in the
-    filter's list), so two labels cut alike at 12 characters ("ind-vox-nc-…") are told apart only by their order.
   - *A conversation open as a Focus starts* stays open in its window, though its account is hidden, as with the
     filter chosen by hand.
 - **The rest of the plan, below, is the agreed scope the design follows.**

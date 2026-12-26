@@ -22,7 +22,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// opens the main window with no window open.
     var openWindow: OpenWindowAction?
 
-    /// Senders' pictures as PNG for their notifications, by user id, for this run.
+    /// Senders' pictures as PNG for their notifications, by account and user id, for this run.
     private var pictures: [String: Data] = [:]
 
     /// Takes the notifications' answers, and gives them their actions: before the launch ends, so a click that
@@ -57,7 +57,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         if let label { message.subtitle = label }
         var content: UNNotificationContent = message
         let me = AppModel.shared.model(forKey: key)?.details ?? account.details
-        if let intent = NotificationContent.intent(posted, picture: await picture(posted.senderUser), me: me, label: label) {
+        if let intent = NotificationContent.intent(posted, picture: await picture(posted.senderUser, account: key), me: me, label: label) {
             let interaction = INInteraction(intent: intent, response: nil)
             interaction.direction = .incoming
             do {
@@ -85,11 +85,13 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         await add(NotificationContent.identifier(notification: posted.id, account: key), content, what: "a message's")
     }
 
-    /// The sender's picture as PNG, fetched once per run; none for a guest, or where it does not come in a few seconds.
-    private func picture(_ user: String?) async -> Data? {
+    /// The sender's picture as PNG, fetched once per run from their account's server (`key`, the primary where none
+    /// is given); none for a guest, or where it does not come in a few seconds.
+    private func picture(_ user: String?, account key: String?) async -> Data? {
         guard let user else { return nil }
-        if let kept = pictures[user] { return kept }
-        let account = account.account
+        let kept = "\(key ?? ""):\(user)"
+        if let png = pictures[kept] { return png }
+        let account = AppModel.shared.model(forKey: key)?.account ?? account.account
         let drawn = await withCheckedContinuation { (continuation: CheckedContinuation<Pictures.Drawn?, Never>) in
             let first = FirstAnswer(continuation)
             Task { first.give(await Pictures.shared.user(user, dark: false, points: 64, account: account)) }
@@ -100,7 +102,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         }
         guard case .image(let image)? = drawn, let tiff = image.tiffRepresentation,
               let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return nil }
-        pictures[user] = png
+        pictures[kept] = png
         return png
     }
 

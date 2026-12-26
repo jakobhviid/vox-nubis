@@ -343,7 +343,9 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   person is asked once (Linux: a dialog, "Bring Back Archived Conversations on New Messages?", with Keep Off and All
   Messages; the Mac: the note at the sidebar's top, "Unarchive on New Messages is Off. Bring an archived conversation
   back when someone writes in it?", with All Messages and Keep Off). Either answer is kept as a choice made in
-  Preferences; closed without one, the setting stays Off and is not asked about again. So a second install (another
+  Preferences; closed without one, the setting stays Off and is not asked about again. On the Mac with more than
+  one account, the note is the first account's, and what is chosen in it goes to every account, as Talk's settings
+  are one for all ("More than one account", "Settings unified"). So a second install (another
   computer, Vox Nubis Dev beside the release, a reinstall) on an account that archives asks rather than overriding an
   Off chosen elsewhere; once settled, Off or Mentions Only chosen anywhere stays for that install. While an archived
   conversation is open, a message from someone else arriving in its timeline has the conversation fetched at once,
@@ -1102,7 +1104,9 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   Call"), and said by screen
   readers ("Work, 12:57"). The first text is the server's own name from its theming, shortened to 12 characters at a
   word; where that is Nextcloud's default or another server has it, the server's host without its generic parts
-  (`cloud.acme.example` is "Acme"); where two accounts share one server, the user's first name. The person may change
+  (`cloud.acme.example` is "Acme"; a host too long for a label, beside another starting alike, from where they
+  differ: `ind-vox-nc-release-1` beside `ind-vox-nc-1` is "release-1"); where two accounts share one server, the
+  user's first name. The person may change
   it or leave it empty (the account they use most, unmarked). A colour is optional: turned on, the first colour no
   other account has is offered, and the label becomes a small tinted pill. Kept in `settings.json` by the account's
   key (`accounts`), with the server's name as last seen.
