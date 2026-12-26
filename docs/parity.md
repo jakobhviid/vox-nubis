@@ -736,7 +736,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Presence heartbeat | Built | Built | |
 | The account at the sidebar's foot | Built | Built [6] | not yet |
 | More than one account: add and remove | Built | Built | on purpose: GNOME adds from the account menu and Preferences, the Mac from Settings, Accounts, + |
-| Account labels (row, header, composer, notifications, Go To, call window) | Built (unchecked) | Built (unchecked) | on purpose: the Mac puts the label after a notification's sender, as macOS shows no subtitle there; Go To's places and Spotlight are the first account's on the Mac (ROADMAP.md) |
+| Account labels (row, header, composer, notifications, Go To, call window) | Built (unchecked) | Built (unchecked) | on purpose: the Mac puts the label after a notification's sender, as macOS shows no subtitle there, and before its incoming call panel's "Vox Nubis · Call"; Go To's places and Spotlight are the first account's on the Mac (ROADMAP.md) |
 | The account filter | Built | Built | |
 | An account's settings (label, colour, lasting status, Remove) | Built | Built | on purpose: a dialog from Preferences on GNOME, the account's page in Settings, Accounts on the Mac |
 | New Conversation "As" an account | Built | Built | |

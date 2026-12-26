@@ -95,6 +95,12 @@ private struct IncomingCallView: View {
     let row: ConversationRow?
     @State private var drawn: Pictures.Drawn?
 
+    /// "Vox Nubis · Call", with the account's label before it where there are two or more ("Work · Vox Nubis · Call").
+    private var appLine: String {
+        let line = tr("Vox Nubis · Call", comment: "The small line in the panel that rings for a call, as a notification names its app.")
+        return AppModel.shared.label(ofNamed: call.token).map { accountLabelAnd(label: $0.text, line: line) } ?? line
+    }
+
     var body: some View {
         HStack(spacing: 14) {
             PictureCircle(drawn: drawn, fallback: .initials(row?.name ?? call.title), size: 56)
@@ -102,7 +108,7 @@ private struct IncomingCallView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(call.title).font(.headline).lineLimit(2)
                 if let body = call.body { Text(body).font(.callout).lineLimit(1) }
-                Text(tr("Vox Nubis · Call", comment: "The small line in the panel that rings for a call, as a notification names its app.")).font(.caption).foregroundStyle(.secondary)
+                Text(appLine).font(.caption).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 10) {

@@ -234,9 +234,6 @@ s list poll stays with Client Push too.
     already carry the account, `ConversationRef`); a notification's sender picture from another account's server is
     fetched through the first; Settings' Trusted Certificates and Talk's settings are the first account's; another
     account's Unarchive on New Messages note is not shown.
-  - *Untried in the lab:* removing the first account while others stay (the next becomes the primary,
-    `AppModel.remove`), and a call in another account's conversation on the Mac (routed, `begin_call`), and a ring from
-    one.
   - *One account's still:* Go To's message search, the people the server finds and a found message's actions, the
     MCP tools (`mcp/`), and the account menu's picture and status line (D25, D26). Linux's Preferences pages other
     than Account (Talk's settings, Privacy, Trusted Certificates) show the first account's server's.

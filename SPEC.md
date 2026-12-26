@@ -1097,7 +1097,8 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   shown before a row's time ("Work · 12:57"), in the conversation's header line, the composer's placeholder ("Message
   Design review as Work"), notifications (after their title on Linux, "Design review · Work", which has no subtitle;
   after the sender's or group's name on the Mac, whose communication notifications show no subtitle), Go To's rows and
-  the desktop's search (Linux), and the call window's title, and said by screen
+  the desktop's search (Linux), the call window's title and the Mac's incoming call panel ("Work · Vox Nubis ·
+  Call"), and said by screen
   readers ("Work, 12:57"). The first text is the server's own name from its theming, shortened to 12 characters at a
   word; where that is Nextcloud's default or another server has it, the server's host without its generic parts
   (`cloud.acme.example` is "Acme"); where two accounts share one server, the user's first name. The person may change
