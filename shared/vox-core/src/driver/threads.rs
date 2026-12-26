@@ -117,7 +117,7 @@ impl AccountDriver {
         };
         let (driver, signin, token) = (self.clone(), self.signin(), token.to_string());
         self.spawn(async move {
-            let answer = client.recent_threads(&token, RECENT).await.map_err(|error| crate::failure::say(crate::failure::Action::ShowThread, &error));
+            let answer = client.recent_threads(&token, RECENT).await.map_err(|error| crate::failure::say(crate::failure::Action::ShowThreads, &error));
             if !driver.current(signin) {
                 return;
             }

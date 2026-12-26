@@ -571,7 +571,7 @@ msgstr ""
 #: mac/VoxNubis/Views/BreakoutRooms.swift:157
 #: mac/VoxNubis/Views/PersonComposer.swift:29
 #: mac/VoxNubis/Views/ScheduledMessages.swift:173
-#: mac/VoxNubis/Views/ThreadPane.swift:527
+#: mac/VoxNubis/Views/ThreadPane.swift:532
 msgid "Message"
 msgstr ""
 
@@ -620,7 +620,7 @@ msgstr ""
 #: linux/vox-nubis/src/preferences.rs:1034
 #: linux/vox-nubis/src/send_later_dialog.rs:20
 #: linux/vox-nubis/src/status_dialog.rs:90
-#: linux/vox-nubis/src/threads_panel.rs:411
+#: linux/vox-nubis/src/threads_panel.rs:415
 #: linux/vox-nubis/src/window.rs:1859
 #: linux/vox-nubis/src/window.rs:3135
 #: linux/vox-nubis/src/window.rs:3336
@@ -648,14 +648,14 @@ msgstr ""
 #: mac/VoxNubis/Views/SettingsAccounts.swift:89
 #: mac/VoxNubis/Views/SettingsWindow.swift:365
 #: mac/VoxNubis/Views/SignInView.swift:130
-#: mac/VoxNubis/Views/ThreadPane.swift:538
+#: mac/VoxNubis/Views/ThreadPane.swift:543
 #: mac/VoxNubis/Views/TimelineTable.swift:979
 msgid "Cancel"
 msgstr "取消"
 
 #. Rename Room: the button that renames the room.
 #: linux/vox-nubis/src/breakout_rooms.rs:609
-#: linux/vox-nubis/src/threads_panel.rs:411
+#: linux/vox-nubis/src/threads_panel.rs:415
 #: mac/VoxNubis/Views/BreakoutRooms.swift:54
 #: mac/VoxNubis/Views/BreakoutRooms.swift:151
 msgid "Rename"
@@ -943,7 +943,7 @@ msgstr ""
 #: mac/VoxNubis/App/CallModel.swift:857
 #: mac/VoxNubis/Views/CallWindow.swift:981
 #: mac/VoxNubis/Views/CallWindow.swift:985
-#: mac/VoxNubis/Views/ThreadPane.swift:473
+#: mac/VoxNubis/Views/ThreadPane.swift:478
 msgid "You"
 msgstr ""
 
@@ -1391,15 +1391,15 @@ msgstr ""
 #: linux/vox-nubis/src/conversation.rs:3099
 #: linux/vox-nubis/src/person_composer.rs:30
 #: linux/vox-nubis/src/shortcuts.rs:77
-#: linux/vox-nubis/src/threads_panel.rs:538
+#: linux/vox-nubis/src/threads_panel.rs:542
 #: shared/vox-core/src/mcp/act.rs:271
 #: shared/vox-core/src/notifications.rs:244
 #: mac/VoxNubis/App/ComposerModel.swift:310
 #: mac/VoxNubis/Views/BreakoutRooms.swift:160
 #: mac/VoxNubis/Views/Composer.swift:149
 #: mac/VoxNubis/Views/PersonComposer.swift:43
-#: mac/VoxNubis/Views/ThreadPane.swift:293
-#: mac/VoxNubis/Views/ThreadPane.swift:294
+#: mac/VoxNubis/Views/ThreadPane.swift:298
+#: mac/VoxNubis/Views/ThreadPane.swift:299
 msgid "Send"
 msgstr ""
 
@@ -2727,7 +2727,7 @@ msgstr ""
 #. A thread without a title, in the threads pane.
 #: linux/vox-nubis/src/message.rs:414
 #: mac/VoxNubis/Views/ThreadPane.swift:51
-#: mac/VoxNubis/Views/ThreadPane.swift:178
+#: mac/VoxNubis/Views/ThreadPane.swift:183
 msgid "Thread"
 msgstr ""
 
@@ -2776,8 +2776,8 @@ msgstr ""
 #: linux/vox-nubis/src/message.rs:429
 #: linux/vox-nubis/src/message.rs:1996
 #: mac/VoxNubis/App/Commands.swift:419
-#: mac/VoxNubis/Views/ThreadPane.swift:281
-#: mac/VoxNubis/Views/ThreadPane.swift:281
+#: mac/VoxNubis/Views/ThreadPane.swift:286
+#: mac/VoxNubis/Views/ThreadPane.swift:286
 #: mac/VoxNubis/Views/TimelineRows.swift:1024
 #: mac/VoxNubis/Views/TimelineRows.swift:1086
 #: mac/VoxNubis/Views/TimelineTable.swift:862
@@ -2844,7 +2844,7 @@ msgstr ""
 #: linux/vox-nubis/src/message.rs:881
 #: linux/vox-nubis/src/message.rs:1271
 #: shared/vox-core/src/labels.rs:66
-#: mac/VoxNubis/Views/ThreadPane.swift:480
+#: mac/VoxNubis/Views/ThreadPane.swift:485
 #: mac/VoxNubis/Views/TimelineRows.swift:369
 #: mac/VoxNubis/Views/TimelineRows.swift:379
 msgid "Message deleted"
@@ -4350,7 +4350,7 @@ msgstr ""
 #: linux/vox-nubis/src/threads_panel.rs:115
 #: shared/vox-core/src/palette/commands.rs:220
 #: mac/VoxNubis/Views/Composer.swift:87
-#: mac/VoxNubis/Views/ThreadPane.swift:98
+#: mac/VoxNubis/Views/ThreadPane.swift:103
 msgid "New Thread…"
 msgstr ""
 
@@ -4358,11 +4358,11 @@ msgstr ""
 #. the screen reader's name of the field in Rename Thread.
 #. A thread's title, the field that renames it and its name.
 #: linux/vox-nubis/src/threads_panel.rs:173
-#: linux/vox-nubis/src/threads_panel.rs:404
-#: mac/VoxNubis/Views/ThreadPane.swift:419
-#: mac/VoxNubis/Views/ThreadPane.swift:419
-#: mac/VoxNubis/Views/ThreadPane.swift:426
-#: mac/VoxNubis/Views/ThreadPane.swift:525
+#: linux/vox-nubis/src/threads_panel.rs:408
+#: mac/VoxNubis/Views/ThreadPane.swift:424
+#: mac/VoxNubis/Views/ThreadPane.swift:424
+#: mac/VoxNubis/Views/ThreadPane.swift:431
+#: mac/VoxNubis/Views/ThreadPane.swift:530
 msgid "Title"
 msgstr ""
 
@@ -4375,14 +4375,14 @@ msgstr ""
 #. the button that starts a thread with its title and first message.
 #. New Thread: the button that starts the thread.
 #: linux/vox-nubis/src/threads_panel.rs:186
-#: mac/VoxNubis/Views/ThreadPane.swift:540
+#: mac/VoxNubis/Views/ThreadPane.swift:545
 msgid "Start Thread"
 msgstr ""
 
 #. the title of the page that starts a thread.
 #. The title of the sheet that starts a thread.
 #: linux/vox-nubis/src/threads_panel.rs:195
-#: mac/VoxNubis/Views/ThreadPane.swift:523
+#: mac/VoxNubis/Views/ThreadPane.swift:528
 msgid "New Thread"
 msgstr ""
 
@@ -4396,64 +4396,64 @@ msgid "{replies} · {time}"
 msgstr ""
 
 #. in a thread's menu, on its row in the Threads page and in its page's header bar.
-#: linux/vox-nubis/src/threads_panel.rs:366
+#: linux/vox-nubis/src/threads_panel.rs:370
 msgid "Rename Thread…"
 msgstr ""
 
 #. the tooltip and the screen reader's name of the menu button in a thread's page's header bar.
 #. The menu button in an open thread's header, its tooltip and its name for VoiceOver.
-#: linux/vox-nubis/src/threads_panel.rs:369
-#: mac/VoxNubis/Views/ThreadPane.swift:208
-#: mac/VoxNubis/Views/ThreadPane.swift:209
+#: linux/vox-nubis/src/threads_panel.rs:373
+#: mac/VoxNubis/Views/ThreadPane.swift:213
+#: mac/VoxNubis/Views/ThreadPane.swift:214
 msgid "Thread Menu"
 msgstr ""
 
 #. the tooltip of the menu button on a thread's row in the Threads page.
-#: linux/vox-nubis/src/threads_panel.rs:373
+#: linux/vox-nubis/src/threads_panel.rs:377
 msgid "Thread Actions"
 msgstr ""
 
 #. what a screen reader says for the menu button on a thread's row in the Threads page. {title} is the thread's title.
-#: linux/vox-nubis/src/threads_panel.rs:376
+#: linux/vox-nubis/src/threads_panel.rs:380
 msgid "Actions for “{title}”"
 msgstr ""
 
 #. the heading of the dialog that renames a thread.
-#: linux/vox-nubis/src/threads_panel.rs:410
+#: linux/vox-nubis/src/threads_panel.rs:414
 msgid "Rename Thread"
 msgstr ""
 
 #. the placeholder of the field that replies in a thread.
-#: linux/vox-nubis/src/threads_panel.rs:537
+#: linux/vox-nubis/src/threads_panel.rs:541
 msgid "Reply in thread"
 msgstr ""
 
-#: linux/vox-nubis/src/threads_panel.rs:617
+#: linux/vox-nubis/src/threads_panel.rs:621
 #: shared/vox-bridge/src/threads.rs:191
 #: shared/vox-core/src/driver/messages.rs:716
-#: shared/vox-core/src/failure.rs:323
-#: shared/vox-core/src/failure.rs:339
-#: shared/vox-core/src/failure.rs:401
+#: shared/vox-core/src/failure.rs:325
+#: shared/vox-core/src/failure.rs:341
+#: shared/vox-core/src/failure.rs:403
 #: shared/vox-core/src/forward.rs:146
 msgid "{failed}: {why}."
 msgstr ""
 
 #. the tooltip and the screen reader's name of the bell in a thread's header: how the thread notifies.
 #. The bell in an open thread's header: its tooltip and its name for VoiceOver; how the thread notifies.
-#: linux/vox-nubis/src/threads_panel.rs:657
-#: mac/VoxNubis/Views/ThreadPane.swift:317
+#: linux/vox-nubis/src/threads_panel.rs:661
+#: mac/VoxNubis/Views/ThreadPane.swift:322
 msgid "Thread Notifications"
 msgstr ""
 
 #. what a screen reader says for the bell in a thread's header; {level} is how the thread notifies.
-#: linux/vox-nubis/src/threads_panel.rs:691
+#: linux/vox-nubis/src/threads_panel.rs:695
 msgid "Thread Notifications: {level}"
 msgstr ""
 
 #. at the top of a thread's page, while it has older replies than shown.
 #. At the top of an open thread, while it has older replies than shown.
-#: linux/vox-nubis/src/threads_panel.rs:754
-#: mac/VoxNubis/Views/ThreadPane.swift:222
+#: linux/vox-nubis/src/threads_panel.rs:758
+#: mac/VoxNubis/Views/ThreadPane.swift:227
 msgid "Show Older Replies"
 msgstr ""
 
@@ -5606,483 +5606,487 @@ msgstr ""
 msgid "The message is gone from the conversation"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:112
+#: shared/vox-core/src/failure.rs:113
 msgid "Cannot change the reaction"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:113
+#: shared/vox-core/src/failure.rs:114
 msgid "The edit was not saved"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:114
+#: shared/vox-core/src/failure.rs:115
 msgid "Cannot delete the message"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:115
+#: shared/vox-core/src/failure.rs:116
 msgid "Cannot pin the message"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:116
+#: shared/vox-core/src/failure.rs:117
 msgid "Cannot unpin the message"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:117
+#: shared/vox-core/src/failure.rs:118
 msgid "Cannot set the reminder"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:118
+#: shared/vox-core/src/failure.rs:119
 msgid "Cannot mark as unread"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:119
+#: shared/vox-core/src/failure.rs:120
 msgid "Cannot show the message"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:120
+#: shared/vox-core/src/failure.rs:121
 msgid "Cannot vote"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:121
+#: shared/vox-core/src/failure.rs:122
 msgid "Cannot end the poll"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:122
+#: shared/vox-core/src/failure.rs:123
 msgid "Cannot show the poll"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:123
+#: shared/vox-core/src/failure.rs:124
 msgid "Cannot load the messages"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:124
+#: shared/vox-core/src/failure.rs:125
 msgid "The message was not sent"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:125
+#: shared/vox-core/src/failure.rs:126
 msgid "Cannot create the poll"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:126
+#: shared/vox-core/src/failure.rs:127
 msgid "The file was not sent"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:127
+#: shared/vox-core/src/failure.rs:128
 msgid "Cannot mark as read"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:128
+#: shared/vox-core/src/failure.rs:129
 msgid "Cannot show the thread"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:129
+#: shared/vox-core/src/failure.rs:130
+msgid "Cannot show the threads"
+msgstr ""
+
+#: shared/vox-core/src/failure.rs:131
 msgid "Cannot rename the thread"
 msgstr ""
 
 #. a failure's start: following a thread, or changing how it notifies.
-#: shared/vox-core/src/failure.rs:131
+#: shared/vox-core/src/failure.rs:133
 msgid "Cannot change the thread's notifications"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:132
+#: shared/vox-core/src/failure.rs:134
 msgid "Cannot hide the pinned message"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:133
+#: shared/vox-core/src/failure.rs:135
 msgid "Cannot schedule the message"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:134
+#: shared/vox-core/src/failure.rs:136
 msgid "Cannot show the scheduled messages"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:135
+#: shared/vox-core/src/failure.rs:137
 msgid "Cannot change the scheduled message"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:136
+#: shared/vox-core/src/failure.rs:138
 msgid "Cannot open the conversation"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:137
+#: shared/vox-core/src/failure.rs:139
 msgid "Cannot start the conversation"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:138
+#: shared/vox-core/src/failure.rs:140
 msgid "Cannot change Favorite"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:139
+#: shared/vox-core/src/failure.rs:141
 msgid "Cannot archive"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:140
+#: shared/vox-core/src/failure.rs:142
 msgid "Cannot unarchive"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:141
+#: shared/vox-core/src/failure.rs:143
 msgid "Cannot change the notifications"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:142
-#: shared/vox-core/src/failure.rs:162
+#: shared/vox-core/src/failure.rs:144
+#: shared/vox-core/src/failure.rs:164
 msgid "Cannot change this setting"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:143
+#: shared/vox-core/src/failure.rs:145
 msgid "Cannot leave the conversation"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:144
+#: shared/vox-core/src/failure.rs:146
 msgid "Cannot delete the conversation"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:145
+#: shared/vox-core/src/failure.rs:147
 msgid "Cannot add people"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:146
+#: shared/vox-core/src/failure.rs:148
 msgid "Cannot change the participant"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:147
+#: shared/vox-core/src/failure.rs:149
 msgid "Cannot show the participants"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:148
+#: shared/vox-core/src/failure.rs:150
 msgid "Cannot show the shared items"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:149
+#: shared/vox-core/src/failure.rs:151
 msgid "Cannot change the breakout rooms"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:150
+#: shared/vox-core/src/failure.rs:152
 msgid "Cannot join the room"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:151
+#: shared/vox-core/src/failure.rs:153
 msgid "Cannot ask for help"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:152
+#: shared/vox-core/src/failure.rs:154
 msgid "Cannot join the call"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:153
+#: shared/vox-core/src/failure.rs:155
 msgid "Cannot end the call for everyone"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:154
+#: shared/vox-core/src/failure.rs:156
 msgid "Cannot download the file"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:155
+#: shared/vox-core/src/failure.rs:157
 msgid "Cannot open the file"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:156
+#: shared/vox-core/src/failure.rs:158
 msgid "Cannot save the file"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:157
+#: shared/vox-core/src/failure.rs:159
 msgid "Cannot play the file"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:158
+#: shared/vox-core/src/failure.rs:160
 msgid "Cannot set the status"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:159
+#: shared/vox-core/src/failure.rs:161
 msgid "Cannot set the status message"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:160
+#: shared/vox-core/src/failure.rs:162
 msgid "Cannot clear the status message"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:161
+#: shared/vox-core/src/failure.rs:163
 msgid "Cannot search"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:163
+#: shared/vox-core/src/failure.rs:165
 msgid "Cannot sign in"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:174
+#: shared/vox-core/src/failure.rs:176
 msgid "Cannot download “{name}”"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:175
+#: shared/vox-core/src/failure.rs:177
 msgid "Cannot open “{name}”"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:176
+#: shared/vox-core/src/failure.rs:178
 msgid "Cannot save “{name}”"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:177
+#: shared/vox-core/src/failure.rs:179
 msgid "Cannot play “{name}”"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:178
+#: shared/vox-core/src/failure.rs:180
 msgid "Cannot add {name}"
 msgstr ""
 
 #. a message could not leave yet; {why} says why ("the server cannot be reached").
-#: shared/vox-core/src/failure.rs:398
+#: shared/vox-core/src/failure.rs:400
 msgid "The message was not sent yet: {why}. It will be sent when the connection is back."
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:430
+#: shared/vox-core/src/failure.rs:432
 msgid "that folder cannot be written to"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:431
+#: shared/vox-core/src/failure.rs:433
 msgid "only moderators can add people here"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:432
+#: shared/vox-core/src/failure.rs:434
 msgid "they cannot be found on the server"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:433
+#: shared/vox-core/src/failure.rs:435
 msgid "this server does not offer statuses"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:443
+#: shared/vox-core/src/failure.rs:445
 msgid "they are banned from this conversation"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:444
+#: shared/vox-core/src/failure.rs:446
 msgid "that is not a user of another server"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:445
+#: shared/vox-core/src/failure.rs:447
 msgid "this server does not invite users of other servers"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:446
+#: shared/vox-core/src/failure.rs:448
 msgid "this server does not send invitations to other servers"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:447
+#: shared/vox-core/src/failure.rs:449
 msgid "their server is not among this server's trusted servers"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:448
+#: shared/vox-core/src/failure.rs:450
 msgid "their server did not take the invitation"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:449
+#: shared/vox-core/src/failure.rs:451
 msgid "this conversation cannot call phone numbers"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:450
+#: shared/vox-core/src/failure.rs:452
 msgid "this kind of conversation takes no one else"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:462
+#: shared/vox-core/src/failure.rs:464
 msgid "you cannot react in this conversation"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:463
+#: shared/vox-core/src/failure.rs:465
 msgid "you cannot write in this conversation"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:464
+#: shared/vox-core/src/failure.rs:466
 msgid "you cannot edit this message"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:465
+#: shared/vox-core/src/failure.rs:467
 msgid "you cannot delete this message"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:466
+#: shared/vox-core/src/failure.rs:468
 msgid "only moderators can pin messages here"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:467
+#: shared/vox-core/src/failure.rs:469
 msgid "only the poll's author and moderators can end it"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:468
+#: shared/vox-core/src/failure.rs:470
 msgid "you cannot join calls in this conversation"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:469
+#: shared/vox-core/src/failure.rs:471
 msgid "only moderators can end the call for everyone"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:470
+#: shared/vox-core/src/failure.rs:472
 msgid "only moderators can change this"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:471
+#: shared/vox-core/src/failure.rs:473
 msgid "this message was deleted"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:472
+#: shared/vox-core/src/failure.rs:474
 msgid "this conversation is gone"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:473
+#: shared/vox-core/src/failure.rs:475
 msgid "the file is no longer on the server"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:474
+#: shared/vox-core/src/failure.rs:476
 msgid "Talk lets a message be edited for a day only"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:475
+#: shared/vox-core/src/failure.rs:477
 msgid "the message is too old to delete"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:476
+#: shared/vox-core/src/failure.rs:478
 msgid "this message cannot have reactions"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:478
-#: shared/vox-core/src/failure.rs:512
+#: shared/vox-core/src/failure.rs:480
+#: shared/vox-core/src/failure.rs:514
 msgid "the file is too large for the server"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:479
-#: shared/vox-core/src/failure.rs:513
+#: shared/vox-core/src/failure.rs:481
+#: shared/vox-core/src/failure.rs:515
 msgid "your storage on the server is full"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:480
-#: shared/vox-core/src/failure.rs:510
+#: shared/vox-core/src/failure.rs:482
+#: shared/vox-core/src/failure.rs:512
 msgid "the account needs to sign in again"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:490
+#: shared/vox-core/src/failure.rs:492
 msgid "the server cannot be reached"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:491
+#: shared/vox-core/src/failure.rs:493
 msgid "the server did not answer in time"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:492
+#: shared/vox-core/src/failure.rs:494
 msgid "the server's certificate is not trusted"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:493
+#: shared/vox-core/src/failure.rs:495
 msgid "you are not allowed to do that here"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:494
+#: shared/vox-core/src/failure.rs:496
 msgid "it is no longer on the server"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:495
+#: shared/vox-core/src/failure.rs:497
 msgid "this server does not offer it"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:496
+#: shared/vox-core/src/failure.rs:498
 msgid "it changed on the server meanwhile"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:497
+#: shared/vox-core/src/failure.rs:499
 msgid "it is locked on the server"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:498
+#: shared/vox-core/src/failure.rs:500
 msgid "the server has had too many requests"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:499
+#: shared/vox-core/src/failure.rs:501
 msgid "the server is in maintenance"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:500
+#: shared/vox-core/src/failure.rs:502
 msgid "the server had a problem"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:501
+#: shared/vox-core/src/failure.rs:503
 msgid "the server's answer could not be read"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:502
+#: shared/vox-core/src/failure.rs:504
 msgid "the file is not on this computer any more"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:503
+#: shared/vox-core/src/failure.rs:505
 msgid "this computer does not allow it"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:504
+#: shared/vox-core/src/failure.rs:506
 msgid "the disk is full"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:505
+#: shared/vox-core/src/failure.rs:507
 msgid "it could not be read or written on this computer"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:506
+#: shared/vox-core/src/failure.rs:508
 msgid "that is not a server address"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:507
+#: shared/vox-core/src/failure.rs:509
 msgid "no app on this computer opens it"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:508
+#: shared/vox-core/src/failure.rs:510
 msgid "the server did not accept it"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:524
+#: shared/vox-core/src/failure.rs:526
 msgid "it is not issued by an authority this system trusts"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:525
+#: shared/vox-core/src/failure.rs:527
 msgid "it has expired"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:526
+#: shared/vox-core/src/failure.rs:528
 msgid "it is not valid yet"
 msgstr ""
 
 #. {host} is the server's name (cloud.example.org).
-#: shared/vox-core/src/failure.rs:528
+#: shared/vox-core/src/failure.rs:530
 msgid "it is not made for {host}"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:529
+#: shared/vox-core/src/failure.rs:531
 msgid "it was revoked"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:530
+#: shared/vox-core/src/failure.rs:532
 msgid "its signature is wrong"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:531
+#: shared/vox-core/src/failure.rs:533
 msgid "it is an authority's certificate, used as the server's own"
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:532
+#: shared/vox-core/src/failure.rs:534
 msgid "the system cannot check it"
 msgstr ""
 
 #. what to do after a file could not be saved where the person chose.
-#: shared/vox-core/src/failure.rs:541
+#: shared/vox-core/src/failure.rs:543
 msgid "Choose another folder."
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:550
+#: shared/vox-core/src/failure.rs:552
 msgid "Try again when the connection is back."
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:551
+#: shared/vox-core/src/failure.rs:553
 msgid "Try again in a moment."
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:552
+#: shared/vox-core/src/failure.rs:554
 msgid "Try again in a minute."
 msgstr ""
 
-#: shared/vox-core/src/failure.rs:553
+#: shared/vox-core/src/failure.rs:555
 msgid "Try again later."
 msgstr ""
 
@@ -8150,7 +8154,7 @@ msgstr ""
 #: mac/VoxNubis/Views/BreakoutRooms.swift:147
 #: mac/VoxNubis/Views/ThreadPane.swift:70
 #: mac/VoxNubis/Views/ThreadPane.swift:75
-#: mac/VoxNubis/Views/ThreadPane.swift:200
+#: mac/VoxNubis/Views/ThreadPane.swift:205
 msgid "Rename…"
 msgstr ""
 
@@ -9243,28 +9247,28 @@ msgid "Threads started here show up here."
 msgstr ""
 
 #. The cross in an open thread's header, its tooltip and its name for VoiceOver.
-#: mac/VoxNubis/Views/ThreadPane.swift:213
-#: mac/VoxNubis/Views/ThreadPane.swift:214
+#: mac/VoxNubis/Views/ThreadPane.swift:218
+#: mac/VoxNubis/Views/ThreadPane.swift:219
 msgid "Close the Thread"
 msgstr ""
 
 #. An open thread, when its messages could not be read.
-#: mac/VoxNubis/Views/ThreadPane.swift:240
+#: mac/VoxNubis/Views/ThreadPane.swift:245
 msgid "Cannot Show the Thread"
 msgstr ""
 
 #. What VoiceOver calls an open thread. {title} is its title.
-#: mac/VoxNubis/Views/ThreadPane.swift:271
+#: mac/VoxNubis/Views/ThreadPane.swift:276
 msgid "Thread {title}"
 msgstr ""
 
 #. New Thread: the title field's placeholder.
-#: mac/VoxNubis/Views/ThreadPane.swift:525
+#: mac/VoxNubis/Views/ThreadPane.swift:530
 msgid "What is it about?"
 msgstr ""
 
 #. New Thread: the message field's placeholder.
-#: mac/VoxNubis/Views/ThreadPane.swift:527
+#: mac/VoxNubis/Views/ThreadPane.swift:532
 msgid "The first message"
 msgstr ""
 
