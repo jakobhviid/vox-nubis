@@ -253,12 +253,20 @@ Rules:
   script with `--delete`: other projects' instances run there too.
 - **Slots: agents working in parallel each take a slot** (`lab/slot.sh`): a lasting worktree beside this checkout
   (`vox-nubis-slot-<letter>`) whose target folder stays, a Mac checkout of the same name whose `mac/build` and
-  `target` stay, a GNOME VM (`ind-vox-gnome-<letter>`) that keeps its `fresh` snapshot, and the slot's own lab users,
-  kept between rounds. `slot.sh start <slot> <branch>` begins a round on a new branch from `origin/develop` in
-  seconds and `slot.sh end <slot>` closes it; nothing is built again from cold, and nothing warm is deleted at a
-  round's end. A slot is retired (`slot.sh retire`, its users dropped, its VM deleted) only when it is no longer
-  wanted. **Why:** a fresh worktree, VM and Mac checkout per round cost a cold build on both machines and a VM build
-  each time, for nothing.
+  `target` stay, and the slot's own lab users, kept between rounds. `slot.sh start <slot> <branch>` begins a round on
+  a new branch from `origin/develop` in seconds and `slot.sh end <slot>` closes it; nothing is built again from cold,
+  and nothing warm is deleted at a round's end. A slot is retired (`slot.sh retire`, its users dropped) only when it
+  is no longer wanted. **Why:** a fresh worktree and Mac checkout per round cost a cold build on both machines each
+  time, for nothing.
+- **The pool: test machines are leased, not owned** (`lab/pool.sh`): GNOME on Fedora (four), Ubuntu, Arch, Plasma, and
+  the macOS test VM through the Mac's lock. `pool.sh lease <kind> <holder> [why]` restores a free machine to its
+  `fresh` snapshot and starts it (13 s warm; about two minutes the first time, when it is built), and `pool.sh return`
+  stops it. While it holds a machine, an agent may change anything on it to get its work done (install a package, fix
+  the session); the next lease starts clean. A fix every holder needs goes into the machine's recipe (`up.sh`) in a
+  commit, never into one machine alone. A holder takes what its work needs, up to `POOL_CAP` machines besides the Mac
+  (2 unless its brief says more), and asks the coordinator for more. `pool.sh status` says who holds what and why.
+  **Why:** work needs different machines at different times (two GNOME machines for two people, Ubuntu for a
+  packaging question), and machines tied to an agent sit idle or are built again.
 - **Prefix instance names with `ind-`,** and work in the `lab` project. Verso's lab shares the host and the prefix:
   Vox Nubis's instances carry `vox` in their names (`ind-vox-gnome-1`, `ind-vox-nc-1`), and leave Verso's alone.
   Agents that run at the same time use a name suffix of their own.

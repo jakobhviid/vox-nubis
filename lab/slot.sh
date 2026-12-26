@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # A slot: one agent's lasting place to work, kept warm between rounds, so a round starts in seconds and builds
 # incrementally (AGENTS.md, "Slots"). Each slot has a git worktree beside this checkout with its own target folder,
-# a Mac checkout of the same name, and a GNOME VM (`ind-vox-gnome-<slot>`) that keeps its `fresh` snapshot.
+# and a Mac checkout of the same name. Test machines come from the pool (lab/pool.sh), not from the slot.
 #
 #   lab/slot.sh start <slot> <branch>   the slot's worktree on a new <branch> from origin/develop, the git-ignored env
 #                                       files linked in; prints the names to use (worktree, GNOME_VM, MAC_CHECKOUT)
 #   lab/slot.sh end <slot>              after a round: the env links removed, caches of Python dropped; the target
-#                                       folder, the VM, the Mac checkout and the slot's lab users stay
-#   lab/slot.sh retire <slot>           the slot gone: its regular env files shredded, the worktree removed (its VM,
-#                                       Mac checkout and lab users are removed by hand, as the output says)
+#                                       folder, the Mac checkout and the slot's lab users stay
+#   lab/slot.sh retire <slot>           the slot gone: its regular env files shredded, the worktree removed (its Mac
+#                                       checkout and lab users are removed by hand, as the output says)
 #   lab/slot.sh status                  each slot's branch and whether its tree is clean
 #
 # <slot> is a single lowercase letter (a, b, ...). The env files are linked, never copied: ci/.env.local from
@@ -53,7 +53,7 @@ start)
   cat <<EOF
 slot $2 on $branch at $(git -C "$wt" rev-parse --short HEAD)
   worktree      $wt   (target/ kept: the gate builds incrementally)
-  GNOME_VM      ind-vox-gnome-$2   (lab/gnome-vm/up.sh restores its fresh snapshot; never delete it)
+  machines      lab/pool.sh lease <kind> <holder> (gnome, ubuntu, arch, kde, mac); return each when done
   MAC_CHECKOUT  Developer/Private/vox-nubis-slot-$2   (keep mac/build and target there)
 EOF
   ;;
@@ -70,7 +70,7 @@ retire)
   find "$wt" -maxdepth 4 -name '.env*local' -not -path '*/target/*' -type f -exec shred -u {} \; -print
   git -C "$main" worktree remove --force "$wt"
   cat <<EOF
-slot $2 retired. By hand: drop its lab users (lab-nextcloud-server), delete ind-vox-gnome-$2, and remove
+slot $2 retired. By hand: drop its lab users (lab-nextcloud-server) and remove
 Developer/Private/vox-nubis-slot-$2 on the Mac.
 EOF
   ;;
