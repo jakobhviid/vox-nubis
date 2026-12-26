@@ -230,8 +230,9 @@ fn failed(what: &str, error: &talk_api::Error) -> String {
     format!("{what} failed: {}", crate::failure::redact(&error.to_string()))
 }
 
-fn named(conversation: &Conversation) -> Value {
-    json!({ "token": conversation.token, "title": conversation.display_name })
+/// A conversation as an answer names it, with its account (its key).
+fn named(conversation: &Conversation, driver: &AccountDriver) -> Value {
+    json!({ "token": conversation.token, "title": conversation.display_name, "account": driver.account_key().map(|key| key.to_string()).unwrap_or_default() })
 }
 
 fn whole(arguments: &Value, name: &str) -> Result<Option<i64>, String> {
@@ -253,8 +254,19 @@ fn writable(driver: &AccountDriver, arguments: &Value) -> Result<Conversation, S
 /// app's, for what the person allowed agents for good.
 pub async fn prepare(request: &Request, tool: &str, arguments: &Value, driver: &AccountDriver, settings: &Settings) -> Prepared {
     let refuse = |words: &str| Prepared::Answered(request.text(words, true));
-    let Some(session) = super::first_state(driver).await else {
+    if super::first_state(driver).await.is_none() {
         return refuse("No account is signed in, or it cannot reach its server now.");
+    }
+    // A conversation's act goes to its account: the one `account` names, else the first whose list holds the token.
+    let chosen = match tool {
+        "send_message" | "react" | "mark_read" => match super::account_for(driver, arguments) {
+            Ok(chosen) => chosen,
+            Err(refusal) => return refuse(&refusal),
+        },
+        _ => driver.clone(),
+    };
+    let (driver, Some(session)) = (&chosen, chosen.session()) else {
+        return refuse("That account cannot reach its server now.");
     };
     let outcome = match tool {
         "send_message" => send_message(request, arguments, driver, &session).await,
@@ -316,7 +328,7 @@ async fn send_message(request: &Request, arguments: &Value, driver: &AccountDriv
     let message = crate::store::NewMessage::new(crate::timeline::OutgoingContent::Text(text), reply_to, None, thread);
     let action = Action::Send { conversation: key, message };
     // Translators: the button that sends an AI agent's message, in the dialog that asks first.
-    let confirmation = hold(request, vec![(driver.clone(), action)], Held::Message { conversation: named(&conversation) }, None, heading, body, tr("Send").to_owned(), None)?;
+    let confirmation = hold(request, vec![(driver.clone(), action)], Held::Message { conversation: named(&conversation, driver) }, None, heading, body, tr("Send").to_owned(), None)?;
     Ok(Prepared::Confirm(confirmation))
 }
 
@@ -331,7 +343,7 @@ async fn note_to_self(request: &Request, driver: &AccountDriver, conversation: &
     };
     log::info!("AI agents: an agent wrote to Note to self, which asks nobody");
     let acted = driver.act_and_wait(origin, Action::Send { conversation: key, message }).await.map_err(|error| failed("Sending the message", &error))?;
-    let conversation = named(conversation);
+    let conversation = named(conversation, driver);
     Ok(Prepared::Answered(match (acted.message, acted.not_sent) {
         (Some(message), _) => request.data(&json!({ "sent": true, "message": message, "conversation": conversation, "confirmedByPerson": false, "note": "Note to self reaches nobody else, so the person is not asked." }), true),
         (None, Some(why)) => request.text(&format!("It was not sent: {why}. It stays in the conversation's outbox, failed."), true),
@@ -495,7 +507,7 @@ async fn react(request: &Request, arguments: &Value, driver: &AccountDriver) -> 
     let key = driver.key(&conversation.token).ok_or("No account is signed in.")?;
     let action = Action::React { conversation: key, message, emoji: emoji.clone(), on: !remove };
     match driver.act_and_wait(origin(request), action).await {
-        Ok(_) => Ok(Prepared::Answered(request.data(&json!({ "conversation": named(&conversation), "message": message, "emoji": emoji, "reacted": !remove }), true))),
+        Ok(_) => Ok(Prepared::Answered(request.data(&json!({ "conversation": named(&conversation, driver), "message": message, "emoji": emoji, "reacted": !remove }), true))),
         Err(error) => Err(failed(if remove { "Taking the reaction back" } else { "Reacting" }, &error)),
     }
 }
@@ -515,7 +527,7 @@ async fn mark_read(request: &Request, arguments: &Value, driver: &AccountDriver)
     };
     admit_act()?;
     match driver.act_and_wait(origin(request), action).await {
-        Ok(_) => Ok(Prepared::Answered(request.data(&json!({ "conversation": named(&conversation), "read": read }), true))),
+        Ok(_) => Ok(Prepared::Answered(request.data(&json!({ "conversation": named(&conversation, driver), "read": read }), true))),
         Err(error) => Err(failed(if read { "Marking read" } else { "Marking unread" }, &error)),
     }
 }
@@ -565,7 +577,9 @@ async fn set_status(request: &Request, arguments: &Value, driver: &AccountDriver
             return Err(failed("Setting the status", error));
         }
         let allowed_words = if status == StatusType::Dnd { " The person allowed this agent Do Not Disturb for good, on the AI Agents page." } else { "" };
-        done.push(format!("The status is {}.{allowed_words}", arguments["status"].as_str().unwrap_or_default()));
+        // With more than one account, which it went to: every account without a status of its own.
+        let accounts = if outcome.sent.len() > 1 { format!(" Set on {}.", outcome.sent.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")) } else { String::new() };
+        done.push(format!("The status is {}.{accounts}{allowed_words}", arguments["status"].as_str().unwrap_or_default()));
     }
     if clear {
         admit_act()?;
@@ -1164,5 +1178,42 @@ mod tests {
         assert_eq!((asked.decline.as_str(), asked.always.clone()), ("Cancel", None));
         answered(asked.id, Answer::Declined).await.unwrap();
         driver.sign_out();
+    }
+
+    #[tokio::test]
+    async fn with_two_accounts_each_answer_says_its_account_and_an_act_goes_to_the_conversations_account() {
+        let _one = ONE_AT_A_TIME.lock().await;
+        fresh_limits();
+        let (at_work, at_home) = (Arc::new(StdMutex::new(Vec::new())), Arc::new(StdMutex::new(Vec::new())));
+        let work = driver(&serve(at_work.clone()).await, Arc::new(StdMutex::new(Vec::new())));
+        let home = driver_in(work.app(), &serve(at_home.clone()).await, Arc::new(StdMutex::new(Vec::new())));
+        let (work_key, home_key) = (work.account_key().unwrap().to_string(), home.account_key().unwrap().to_string());
+        let reactions = |noted: &Arc<StdMutex<Vec<String>>>| noted.lock().unwrap().iter().filter(|line| line.contains("/reaction/")).count();
+        // Every conversation of both accounts, each saying whose; a sensitive one of each counted, never named.
+        let (request, arguments) = call("list_all_conversations", json!({}));
+        let listed = super::super::read::answer(&request, "list_all_conversations", &arguments, &work, None).await;
+        let data: Value = serde_json::from_str(result(&listed)["content"][1]["text"].as_str().unwrap()).unwrap();
+        let accounts: Vec<&str> = data["conversations"].as_array().unwrap().iter().map(|conversation| conversation["account"].as_str().unwrap()).collect();
+        assert!(accounts.contains(&work_key.as_str()) && accounts.contains(&home_key.as_str()), "{data}");
+        assert_eq!(data["hidden"], 2);
+        // One account named: its alone.
+        let (request, arguments) = call("list_all_conversations", json!({ "account": home_key }));
+        let listed = super::super::read::answer(&request, "list_all_conversations", &arguments, &work, None).await;
+        let data: Value = serde_json::from_str(result(&listed)["content"][1]["text"].as_str().unwrap()).unwrap();
+        assert!(data["conversations"].as_array().unwrap().iter().all(|conversation| conversation["account"] == home_key.as_str()) && data["account"] == home_key.as_str(), "{data}");
+        // An act names the account: it goes to that server alone, and its answer says whose.
+        let (request, arguments) = call("react", json!({ "token": "design", "message": 12, "emoji": "👍", "account": home_key }));
+        let Prepared::Answered(reacted) = prepare(&request, "react", &arguments, &work, &Settings::default()).await else { panic!() };
+        assert!(reacted.contains(&home_key), "{reacted}");
+        assert_eq!((reactions(&at_work), reactions(&at_home)), (0, 1));
+        // Without one, the first account whose list holds the token; an account not signed in is refused.
+        let (request, arguments) = call("react", json!({ "token": "design", "message": 12, "emoji": "👍" }));
+        assert!(matches!(prepare(&request, "react", &arguments, &work, &Settings::default()).await, Prepared::Answered(_)));
+        assert_eq!((reactions(&at_work), reactions(&at_home)), (1, 1));
+        let (request, arguments) = call("react", json!({ "token": "design", "message": 12, "emoji": "👍", "account": "nobody@nowhere" }));
+        let Prepared::Answered(refused) = prepare(&request, "react", &arguments, &work, &Settings::default()).await else { panic!() };
+        assert!(words(&refused).contains("No account nobody@nowhere"), "{refused}");
+        work.sign_out();
+        home.sign_out();
     }
 }

@@ -317,7 +317,7 @@ impl Account {
             call: shown.call,
             windows: shown.windows.into_iter().map(|window| views::WindowShown { kind: window.kind, width: window.width, height: window.height, focused: window.focused, conversation: window.conversation }).collect(),
         };
-        views::state(&shown, &self.driver.list(), &version).to_string()
+        views::with_accounts(views::state(&shown, &self.driver.list(), &version), &self.driver.app().accounts()).to_string()
     }
 
     /// Waits for the account's first state, a few seconds at most (`vox_core::mcp::first_state`): `get_state` right

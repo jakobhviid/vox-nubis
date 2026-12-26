@@ -110,7 +110,7 @@ mod tests {
             "attendeeId": 1, "actorType": "users", "actorId": "anna", "displayName": "Anna Berg", "participantType": 3
         }))
         .unwrap();
-        members.remember("ops", &[anna], "me");
+        members.remember("me@cloud", "ops", &[anna], "me");
         places("me@cloud", list.iter(), "me", &members).entries.into_iter().map(Candidate::new).collect()
     }
 

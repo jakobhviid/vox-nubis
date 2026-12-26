@@ -31,18 +31,20 @@ pub struct Member {
     pub status: Option<String>,
 }
 
-/// The members of the conversations the app has seen this session (opened, or their details shown), by token: the
-/// app does not fetch participants to search, so a group whose members it has not seen matches by its name alone.
+/// The members of the conversations the app has seen this session (opened, or their details shown), by account and
+/// token: two accounts may have a conversation of one token (a federated pair), each with its own members. The app
+/// does not fetch participants to search, so a group whose members it has not seen matches by its name alone.
 #[derive(Clone, Debug, Default)]
 pub struct Members {
-    by_conversation: HashMap<String, Vec<Member>>,
-    /// The statuses the server's people search told last, by user: newer than a conversation's participants.
-    found: HashMap<String, Option<String>>,
+    by_conversation: HashMap<(String, String), Vec<Member>>,
+    /// The statuses the server's people search told last, by account and user: newer than a conversation's
+    /// participants.
+    found: HashMap<(String, String), Option<String>>,
 }
 
 impl Members {
-    /// The participants of `token` as just fetched: the users among them, the account itself left out.
-    pub fn remember(&mut self, token: &str, participants: &[Participant], own_user: &str) {
+    /// The participants of `token` on `account` as just fetched: the users among them, the account itself left out.
+    pub fn remember(&mut self, account: &str, token: &str, participants: &[Participant], own_user: &str) {
         let members = participants
             .iter()
             .filter(|participant| participant.actor_type == "users" && participant.actor_id != own_user)
@@ -52,36 +54,37 @@ impl Members {
                 status: participant.status.clone(),
             })
             .collect();
-        self.by_conversation.insert(token.to_string(), members);
+        self.by_conversation.insert((account.to_string(), token.to_string()), members);
     }
 
-    pub fn of(&self, token: &str) -> &[Member] {
-        self.by_conversation.get(token).map_or(&[], Vec::as_slice)
+    /// The members seen of `account`'s conversation `token`.
+    pub fn of(&self, account: &str, token: &str) -> &[Member] {
+        self.by_conversation.get(&(account.to_string(), token.to_string())).map_or(&[], Vec::as_slice)
     }
 
-    /// Everyone seen, each once, by user id.
-    pub fn people(&self) -> Vec<&Member> {
+    /// Everyone seen on `account`, each once, by user id.
+    pub fn people(&self, account: &str) -> Vec<&Member> {
         let mut seen = HashSet::new();
-        let mut people: Vec<&Member> = self.by_conversation.values().flatten().collect();
+        let mut people: Vec<&Member> = self.by_conversation.iter().filter(|((kept, _), _)| kept == account).flat_map(|(_, members)| members).collect();
         people.sort_by(|left, right| left.user.cmp(&right.user));
         people.retain(|member| seen.insert(member.user.as_str()));
         people
     }
 
-    /// The users the server's people search found, with their statuses as it told them.
-    pub fn found(&mut self, people: &[Person]) {
+    /// The users `account`'s server's people search found, with their statuses as it told them.
+    pub fn found(&mut self, account: &str, people: &[Person]) {
         for person in people.iter().filter(|person| person.source == ParticipantSource::Users) {
-            self.found.insert(person.id.clone(), person.status.clone());
+            self.found.insert((account.to_string(), person.id.clone()), person.status.clone());
         }
     }
 
-    /// Someone's status, as last told (the server's search, else a conversation's participants), for the presence
-    /// dot on their row in Go To.
-    pub fn status_of(&self, user: &str) -> Option<&str> {
-        if let Some(status) = self.found.get(user) {
+    /// Someone's status on `account`, as last told (the server's search, else a conversation's participants), for
+    /// the presence dot on their row in Go To.
+    pub fn status_of(&self, account: &str, user: &str) -> Option<&str> {
+        if let Some(status) = self.found.get(&(account.to_string(), user.to_string())) {
             return status.as_deref();
         }
-        self.by_conversation.values().flatten().find(|member| member.user == user).and_then(|member| member.status.as_deref())
+        self.by_conversation.iter().filter(|((kept, _), _)| kept == account).flat_map(|(_, members)| members).find(|member| member.user == user).and_then(|member| member.status.as_deref())
     }
 
     pub fn clear(&mut self) {
@@ -94,7 +97,8 @@ impl Members {
 #[derive(Clone, Debug, Default)]
 pub struct Places {
     pub entries: Vec<Entry>,
-    /// The users who have a row (a one-to-one or their own), so the server's people do not add them again.
+    /// The people who have a row (a one-to-one or their own), by their id (`person_id`, the account and the user),
+    /// so the server's people do not add them again.
     pub users: HashSet<String>,
     /// Each row that is one person's (a one-to-one, or someone seen) with their user id, by entry id: what tells
     /// it apart from a same name found later on the server ([`told_apart`]).
@@ -123,10 +127,10 @@ pub fn places<'a>(account: &str, conversations: impl IntoIterator<Item = &'a Con
         if let Some(user) = &user {
             users.insert(user.clone());
         }
-        entries.push(conversation_entry(account, conversation, members.of(&conversation.token)));
+        entries.push(conversation_entry(account, conversation, members.of(account, &conversation.token)));
         users_of.push(user);
     }
-    for member in members.people() {
+    for member in members.people(account) {
         if member.user == own_user || users.contains(&member.user) {
             continue;
         }
@@ -136,6 +140,7 @@ pub fn places<'a>(account: &str, conversations: impl IntoIterator<Item = &'a Con
     }
     tell_apart(&mut entries, &users_of);
     let owners = entries.iter().zip(users_of).filter_map(|(entry, user)| Some((entry.id.clone(), user?))).collect();
+    let users = users.iter().map(|user| person_id(account, user)).collect();
     Places { entries, users, owners }
 }
 
@@ -206,9 +211,9 @@ pub fn row_actions(conversation: Option<&Conversation>, person: bool) -> Vec<Row
     }
 }
 
-/// The conversations `user` is in with the account, as far as the app knows: their one-to-one, and each listed
+/// The conversations `user` is in with `account`, as far as the app knows: their one-to-one, and each listed
 /// conversation whose members it has seen this session holding them. In the list's order.
-pub fn conversations_with<'a>(user: &str, conversations: impl IntoIterator<Item = &'a Conversation>, members: &Members) -> Vec<&'a Conversation> {
+pub fn conversations_with<'a>(account: &str, user: &str, conversations: impl IntoIterator<Item = &'a Conversation>, members: &Members) -> Vec<&'a Conversation> {
     conversations
         .into_iter()
         .filter(|conversation| listed(conversation))
@@ -216,7 +221,7 @@ pub fn conversations_with<'a>(user: &str, conversations: impl IntoIterator<Item 
             if conversation.kind == ConversationType::OneToOne {
                 conversation.name == user
             } else {
-                members.of(&conversation.token).iter().any(|member| member.user == user)
+                members.of(account, &conversation.token).iter().any(|member| member.user == user)
             }
         })
         .collect()
@@ -224,11 +229,11 @@ pub fn conversations_with<'a>(user: &str, conversations: impl IntoIterator<Item 
 
 /// The groups whose members the app has not seen, the most recently active first, `limit` at most: those Conversations
 /// with Anna asks about.
-pub fn members_unseen<'a>(conversations: impl IntoIterator<Item = &'a Conversation>, members: &Members, limit: usize) -> Vec<&'a Conversation> {
+pub fn members_unseen<'a>(account: &str, conversations: impl IntoIterator<Item = &'a Conversation>, members: &Members, limit: usize) -> Vec<&'a Conversation> {
     let mut unseen: Vec<&Conversation> = conversations
         .into_iter()
         .filter(|conversation| listed(conversation) && matches!(conversation.kind, ConversationType::Group | ConversationType::Public))
-        .filter(|conversation| members.of(&conversation.token).is_empty())
+        .filter(|conversation| members.of(account, &conversation.token).is_empty())
         .collect();
     unseen.sort_by(|left, right| right.last_activity.cmp(&left.last_activity).then(left.token.cmp(&right.token)));
     unseen.truncate(limit);
@@ -251,12 +256,13 @@ pub fn settings<'a>(rows: impl IntoIterator<Item = &'a SettingRow>, on_plasma: b
         .collect()
 }
 
-/// The server's people for a search, as entries to append: users only (a group or a team is not somewhere to go),
-/// without those already shown. Each says who they are on the second line, as the people picker does.
+/// `account`'s server's people for a search, as entries to append: users only (a group or a team is not somewhere to
+/// go), without those already shown (by `person_id`). Each says who they are on the second line, as the people
+/// picker does.
 pub fn server_people(account: &str, found: &[Person], shown: &HashSet<String>) -> Vec<Entry> {
     found
         .iter()
-        .filter(|person| person.source == ParticipantSource::Users && !shown.contains(&person.id))
+        .filter(|person| person.source == ParticipantSource::Users && !shown.contains(&person_id(account, &person.id)))
         .map(|person| Entry::new(person_id(account, &person.id), Kind::Place, person.name.clone()).detail(person.detail()))
         .collect()
 }
@@ -301,14 +307,16 @@ mod tests {
             "attendeeId": 1, "actorType": "users", "actorId": "anna", "displayName": "Anna", "participantType": 3, "status": "away"
         }))
         .unwrap();
-        members.remember("plan", &[away, participant("bo", "Bo")], "me");
-        assert_eq!(members.status_of("anna"), Some("away"));
-        assert_eq!(members.status_of("bo"), None);
+        members.remember("me@cloud", "plan", &[away, participant("bo", "Bo")], "me");
+        assert_eq!(members.status_of("me@cloud", "anna"), Some("away"));
+        assert_eq!(members.status_of("me@cloud", "bo"), None);
         let found = Person::from_suggestion(serde_json::from_value(serde_json::json!({"id": "anna", "label": "Anna", "source": "users", "status": {"status": "dnd"}})).unwrap()).unwrap();
-        members.found(&[found]);
-        assert_eq!(members.status_of("anna"), Some("dnd"), "the server's search is newer");
+        members.found("me@cloud", &[found]);
+        assert_eq!(members.status_of("me@cloud", "anna"), Some("dnd"), "the server's search is newer");
+        // Another account's anna is someone else.
+        assert_eq!(members.status_of("me@work", "anna"), None);
         members.clear();
-        assert_eq!(members.status_of("anna"), None);
+        assert_eq!(members.status_of("me@cloud", "anna"), None);
     }
 
     fn ranked(places: &Places, text: &str) -> Vec<(String, Option<String>)> {
@@ -350,18 +358,20 @@ mod tests {
             conversation("lunch", 3, "", "Lunch", false),
         ];
         let mut members = Members::default();
-        members.remember("plan", &[participant("anna", "Anna Berg"), participant("bo", "Bo Ågård")], "me");
-        members.remember("lunch", &[participant("bo", "Bo Ågård")], "me");
-        let tokens = |user: &str| conversations_with(user, &list, &members).iter().map(|conversation| conversation.token.clone()).collect::<Vec<_>>();
+        members.remember("me@cloud", "plan", &[participant("anna", "Anna Berg"), participant("bo", "Bo Ågård")], "me");
+        members.remember("me@cloud", "lunch", &[participant("bo", "Bo Ågård")], "me");
+        // The same token on another account, with its own members: not these.
+        members.remember("me@work", "lunch", &[participant("anna", "Anna Holm")], "me");
+        let tokens = |user: &str| conversations_with("me@cloud", user, &list, &members).iter().map(|conversation| conversation.token.clone()).collect::<Vec<_>>();
         assert_eq!(tokens("anna"), ["anna", "plan"]);
         assert_eq!(tokens("bo"), ["bo", "plan", "lunch"]);
         assert!(tokens("cy").is_empty());
         // The groups not seen yet are asked about; one-to-ones never.
         let mut more = list.to_vec();
         more.push(conversation("team", 2, "", "Team", false));
-        let unseen: Vec<&str> = members_unseen(&more, &members, 5).iter().map(|conversation| conversation.token.as_str()).collect();
+        let unseen: Vec<&str> = members_unseen("me@cloud", &more, &members, 5).iter().map(|conversation| conversation.token.as_str()).collect();
         assert_eq!(unseen, ["team"]);
-        assert!(members_unseen(&more, &members, 0).is_empty());
+        assert!(members_unseen("me@cloud", &more, &members, 0).is_empty());
     }
 
     fn fixture() -> Places {
@@ -372,8 +382,8 @@ mod tests {
             conversation("lunch", 3, "", "Lunch", false),
         ];
         let mut members = Members::default();
-        members.remember("plan", &[participant("anna", "Anna Berg"), participant("bo", "Bo Ågård"), participant("me", "Me")], "me");
-        members.remember("lunch", &[participant("carl", "Carl Holm"), participant("anna2", "Anna Berg")], "me");
+        members.remember("me@cloud", "plan", &[participant("anna", "Anna Berg"), participant("bo", "Bo Ågård"), participant("me", "Me")], "me");
+        members.remember("me@cloud", "lunch", &[participant("carl", "Carl Holm"), participant("anna2", "Anna Berg")], "me");
         places("me@cloud", &list, "me", &members)
     }
 
@@ -383,7 +393,7 @@ mod tests {
         let titles: Vec<&str> = places.entries.iter().map(|entry| entry.title.as_str()).collect();
         assert_eq!(titles, ["Anna Berg", "Planning", "Old planning", "Lunch", "Anna Berg", "Bo Ågård", "Carl Holm"], "Anna's one-to-one is her row; the other Anna is someone else");
         assert!(places.entries[4].id.starts_with("person:"));
-        assert!(places.users.contains("anna") && places.users.contains("bo"));
+        assert!(places.users.contains(&person_id("me@cloud", "anna")) && places.users.contains(&person_id("me@cloud", "bo")));
         assert!(!places.entries.iter().any(|entry| entry.title == "Me"));
     }
 

@@ -3398,7 +3398,7 @@ impl ConversationView {
             if !learnt {
                 // Go To finds a group by two of its members' names, among those seen.
                 if let Some(window) = self.window() {
-                    window.palette.remember_members(&self.token, &known.people, &self.session.account.user_id);
+                    window.palette.remember_members(&self.session.account.key(), &self.token, &known.people, &self.session.account.user_id);
                 }
                 *self.people_learnt.borrow_mut() = Some(known.clone());
             }

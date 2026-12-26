@@ -1141,9 +1141,16 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   your settings: Share Read Status: Off"; a toast on Linux, a note at the sidebar's top on the Mac) with Undo, which
   gives the account its own values back. The attachments folder (a path on one server) and what a server lacks stay
   per account. Notification levels and bells stay per conversation.
-- **What stays one account's** for now (ROADMAP.md, "Left open by the accounts UI round"): message search and the
-  people the server finds in Go To, the MCP tools, the account menu's picture, and on the Mac Spotlight's items and
-  Go To's places, which are the first account's.
+- **Go To and the system's search with every account:** Go To's places are every account's on both apps, each with
+  its label, and Spotlight on the Mac holds every account's conversations (each account's in its own domain). On
+  Linux, Go To's message mode searches every account (the loaded messages, each account's offline index, and each
+  account's server, a page each, the next page of each that has more), and the people the server finds are every
+  account's server's, each with its label; a message or person found opens or is written to on its own account.
+  Members seen in a conversation are kept per account and conversation, so two accounts with one token keep theirs
+  apart.
+- **What stays one account's** for now (ROADMAP.md, "Left open by the accounts UI round"): the account menu's
+  picture, and on the Mac Go To's message mode, the people its server finds and Conversations with, which are the
+  first account's.
 
 ### Notifications
 
@@ -1408,20 +1415,25 @@ send messages they confirm one by one, react, mark read, set their status and ch
   the switch that allows it. None of them sends, reacts, marks read, or changes anything on the server or in the
   settings.
 - **Reading,** the same names on both, with Let AI Agents Use Vox Nubis alone (no switch of its own):
-  `list_all_conversations` (every conversation the account is in, archived ones too, the newest activity first, not
-  the sidebar's filter or order: token, title, kind, unread, mentioned, favourite, archived, has a call, last activity
+  `list_all_conversations` (every conversation of every account signed in, or of the one `account` names, archived
+  ones too, the newest activity first, not the sidebar's filter or order: account, token, title, kind, unread, mentioned, favourite, archived, has a call, last activity
   in UTC; those whose names match `filter`, as the sidebar's search matches them; 50 unless said and 200 at most, from
   `offset`, with the total; sensitive ones counted in `hidden`, the same count whatever the filter), `read_messages`
   (a conversation's messages, oldest first: the newest, those before a message or those after one, by id; at most
   `limit`, 30 unless said and 100 at most; each with its id, time in UTC, author, text with mentions and files by
   name, and the message it replies to, its thread, files, reactions, edited, deleted where they apply; the ids to page
   on with, and the person's read marker), `search_messages` (the server's search, as Go To's message mode asks it: in
-  every conversation or one, by one user, 10 unless said and 25 at most, with a cursor for the next page),
+  every conversation of every account (a page of each server, each hit with its account, and in `more` each account
+  with a next page and its cursor) or of one account, or in one conversation, by one user, 10 unless said and 25 at
+  most, with a cursor, given with its `account`, for the next page),
   `list_threads` (a conversation's threads, newest activity first, 20 unless said and 50 at most), `read_thread` (a
   thread's first message and replies, paged as messages are), `list_participants` (in the apps' order, 50 unless said
   and 200 at most, from an offset, with the total) and `list_shared_items` (each kind's newest items, as the details'
   Shared list shows them, or a page of one kind). Each reads the conversation `token` names, or, without one, the
-  conversation the main window shows. Reading moves no read marker, marks no notification read, joins nothing and
+  conversation the main window shows. **With more than one account** a conversation is on the account `account`
+  names (its key, `user@server`, from `list_all_conversations` or `get_state`'s `accounts`), else the first account
+  whose list holds the token; every answer about one conversation says its `account`, and the acting tools take
+  `account` the same way and name it in their answers; `set_status` says the accounts it went to. Reading moves no read marker, marks no notification read, joins nothing and
   types nothing. All agents together read at most 30 times a minute and 1000 messages and other items in 10 minutes;
   past that a call is refused with when to try again, and a call reads at most what is left.
 - **Acting,** the same names on both, with Allow Acting for You (below Let AI Agents Use Vox Nubis), each on the

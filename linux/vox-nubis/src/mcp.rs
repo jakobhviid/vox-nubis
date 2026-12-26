@@ -293,7 +293,7 @@ async fn run(request: &Request, tool: &str, arguments: &Value) -> String {
             // Right after a start, the account's first state rather than "signed out" while it loads.
             let driver = window.driver().clone();
             let _ = tasks::runtime().spawn(async move { mcp::first_state(&driver).await.is_some() }).await;
-            request.data(&views::state(&shown(&window), &window.driver().list(), product::VERSION), true)
+            request.data(&views::with_accounts(views::state(&shown(&window), &window.driver().list(), product::VERSION), &window.app.accounts()), true)
         }
         "list_conversations" => {
             let list = window.driver().list();

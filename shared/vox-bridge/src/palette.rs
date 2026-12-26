@@ -480,8 +480,8 @@ impl PaletteShared {
         self.save();
     }
 
-    fn remember_members(&self, token: &str, participants: &[talk_api::participants::Participant], own_user: &str) {
-        locked(&self.members).remember(token, participants, own_user);
+    fn remember_members(&self, account: &str, token: &str, participants: &[talk_api::participants::Participant], own_user: &str) {
+        locked(&self.members).remember(account, token, participants, own_user);
         self.members_version.fetch_add(1, Ordering::SeqCst);
     }
 }
@@ -525,8 +525,12 @@ struct Opened {
     commands: Vec<Candidate>,
     /// The commands that wait (the lobby), by entry id: rows that say why and are not selected.
     held: HashSet<String>,
+    /// The primary account's conversations, by token (message mode, people, Conversations with).
     conversations: HashMap<String, Conversation>,
-    /// The conversations' rows as the sidebar has them, for their pictures, counts and marks.
+    /// The other accounts' conversations, by the name Swift knows them by (`ConversationKey::id`, `crate::app`).
+    others: HashMap<String, Conversation>,
+    /// Every account's conversations' rows as the sidebar has them, by Swift's names, for their pictures, counts and
+    /// marks.
     rows: HashMap<String, ConversationRow>,
     /// The open conversation, left out of what shows before anything is typed.
     open: Option<String>,
@@ -536,7 +540,18 @@ struct Opened {
 impl Opened {
     fn conversation(&self, id: &str) -> Option<&Conversation> {
         match Target::parse(id)? {
-            Target::Conversation { token, .. } => self.conversations.get(&token),
+            Target::Conversation { account, token } if account == self.account => self.conversations.get(&token),
+            Target::Conversation { account, token } => self.others.get(&format!("{token} {account}")),
+            _ => None,
+        }
+    }
+
+    /// The name Swift knows a conversation's entry by: its token for the primary's, the token and the account's key
+    /// for another's (`crate::app`).
+    fn named(&self, id: &str) -> Option<String> {
+        match Target::parse(id)? {
+            Target::Conversation { account, token } if account == self.account => Some(token),
+            Target::Conversation { account, token } => Some(format!("{token} {account}")),
             _ => None,
         }
     }
@@ -544,9 +559,11 @@ impl Opened {
 
 /// The places as last folded, with what they were folded from.
 struct FoldedPlaces {
-    list: Arc<vox_core::conversations::ConversationList>,
+    /// Each account's list, in the accounts' order.
+    lists: Vec<Arc<vox_core::conversations::ConversationList>>,
     members: u64,
-    account: String,
+    /// The accounts and their labels, in the same order.
+    accounts: Vec<(String, String)>,
     candidates: Arc<Vec<Candidate>>,
     users: Arc<HashSet<String>>,
 }
@@ -592,9 +609,9 @@ impl Palette {
         };
         let detail = why.or_else(|| entry.detail.clone());
         let label = kind_label(&entry.id, entry.kind);
-        let row = conversation.and_then(|conversation| opened.rows.get(&conversation.token).cloned());
+        let row = conversation.and(opened.named(&entry.id)).and_then(|named| opened.rows.get(&named).cloned());
         let presence = match (&target, &row) {
-            (Some(Target::Person { user, .. }), _) => vox_core::statuses::dot(locked(&self.account.palette.members).status_of(user)).map(Into::into),
+            (Some(Target::Person { account, user }), _) => vox_core::statuses::dot(locked(&self.account.palette.members).status_of(account, user)).map(Into::into),
             (_, Some(row)) => row.presence,
             _ => None,
         };
@@ -770,18 +787,40 @@ impl Palette {
         let account = session.account.key();
         let own_user = session.account.user_id.clone();
         let list = driver.list();
+        // Every account's places (SPEC.md, "More than one account"), the primary's first, each with its label on its
+        // second line where there are two or more.
+        let app = self.account.app.clone();
+        let accounts: Vec<(vox_core::store::AccountKey, vox_core::driver::AccountDriver)> = app.store.drivers();
+        let labels = app.labels();
+        let several = accounts.len() > 1;
+        let named: Vec<(String, String)> = accounts
+            .iter()
+            .map(|(key, _)| (key.to_string(), if several { labels.iter().find(|label| label.key == key.as_str()).map(|label| label.text.clone()).unwrap_or_default() } else { String::new() }))
+            .collect();
+        let lists: Vec<Arc<vox_core::conversations::ConversationList>> = accounts.iter().map(|(_, each)| each.list()).collect();
         let members_version = self.account.palette.members_version.load(Ordering::SeqCst);
         let mut state = locked(&self.state);
-        let fresh = state.folded.as_ref().is_some_and(|folded| Arc::ptr_eq(&folded.list, &list) && folded.members == members_version && folded.account == account);
+        let fresh = state.folded.as_ref().is_some_and(|folded| {
+            folded.lists.len() == lists.len() && folded.lists.iter().zip(&lists).all(|(held, now)| Arc::ptr_eq(held, now)) && folded.members == members_version && folded.accounts == named
+        });
         if !fresh {
-            let places = sources::places(&account, list.all(), &own_user, &locked(&self.account.palette.members));
-            state.folded = Some(FoldedPlaces {
-                list: list.clone(),
-                members: members_version,
-                account: account.clone(),
-                candidates: Arc::new(places.entries.into_iter().map(Candidate::new).collect()),
-                users: Arc::new(places.users),
-            });
+            let members = locked(&self.account.palette.members);
+            let (mut candidates, mut users) = (Vec::new(), HashSet::new());
+            for ((key, each), ((_, label), each_list)) in accounts.iter().zip(named.iter().zip(&lists)) {
+                let own = each.session().map(|session| session.account.user_id).unwrap_or_default();
+                let places = sources::places(key.as_str(), each_list.all(), &own, &members);
+                candidates.extend(places.entries.into_iter().map(|mut entry| {
+                    if !label.is_empty() {
+                        entry.detail = Some(match entry.detail.take() {
+                            Some(detail) => vox_core::accounts::label_and_time(label, &detail),
+                            None => label.clone(),
+                        });
+                    }
+                    Candidate::new(entry)
+                }));
+                users.extend(places.users);
+            }
+            state.folded = Some(FoldedPlaces { lists: lists.clone(), members: members_version, accounts: named, candidates: Arc::new(candidates), users: Arc::new(users) });
         }
         let folded = state.folded.as_ref().expect("folded above");
         let (places, users) = (folded.candidates.clone(), folded.users.clone());
@@ -795,8 +834,16 @@ impl Palette {
             .collect();
         let held = commands.iter().map(Candidate::id).filter(|id| commands::held(id.trim_start_matches("cmd:"), &core_context).is_some()).map(str::to_string).collect();
         let conversations = list.all().map(|conversation| (conversation.token.clone(), conversation.clone())).collect();
-        let rows = self.account.rows(list.all()).into_iter().map(|row| (row.token.clone(), row)).collect();
-        state.opened = Some(Opened { account, own_user, places, users, commands, held, conversations, rows, open: context.open, now: SystemTime::now() });
+        let mut rows: HashMap<String, ConversationRow> = self.account.rows(list.all()).into_iter().map(|row| (row.token.clone(), row)).collect();
+        let mut others = HashMap::new();
+        for (key, each) in accounts.iter().filter(|(key, _)| key.as_str() != account) {
+            let Some(other) = app.account(key) else { continue };
+            let other_list = each.list();
+            others.extend(other_list.all().map(|conversation| (key.conversation(&conversation.token).id(), conversation.clone())));
+            // Each account names its rows as Swift knows them (`Account::named`).
+            rows.extend(other.rows(other_list.all()).into_iter().map(|row| (row.token.clone(), row)));
+        }
+        state.opened = Some(Opened { account, own_user, places, users, commands, held, conversations, others, rows, open: context.open, now: SystemTime::now() });
         state.results = Results::default();
         state.paging = Paging::default();
     }
@@ -850,7 +897,7 @@ impl Palette {
         })
         .await?;
         let found: Vec<vox_core::people::Person> = found.into_iter().filter_map(vox_core::people::Person::from_suggestion).collect();
-        locked(&self.account.palette.members).found(&found);
+        locked(&self.account.palette.members).found(&session.account.key(), &found);
         let mut state = locked(&self.state);
         if state.generation != generation {
             return Ok(Vec::new());
@@ -859,7 +906,7 @@ impl Palette {
         let Some(opened) = opened.as_ref() else { return Ok(Vec::new()) };
         let pattern = Query::parse(&text).pattern;
         let mut shown = (*opened.users).clone();
-        shown.insert(opened.own_user.clone());
+        shown.insert(vox_core::palette::person_id(&opened.account, &opened.own_user));
         let late: Vec<Hit> = sources::server_people(&opened.account, &found, &shown)
             .into_iter()
             .map(|entry| {
@@ -1048,7 +1095,7 @@ impl Palette {
         let mut heading = PaletteRow::words(PaletteRowKind::Heading, action_title(RowAction::ConversationsWith, &name), false);
         heading.user = Some(user.clone());
         let members = locked(&self.account.palette.members);
-        let found: Vec<&Conversation> = sources::conversations_with(&user, opened.conversations.values(), &members);
+        let found: Vec<&Conversation> = sources::conversations_with(&opened.account, &user, opened.conversations.values(), &members);
         let mut rows = vec![heading];
         rows.extend(self.conversation_rows(opened, found));
         rows
@@ -1062,7 +1109,7 @@ impl Palette {
             let state = locked(&self.state);
             let Some(opened) = state.opened.as_ref() else { return Ok(Vec::new()) };
             let members = locked(&self.account.palette.members);
-            sources::members_unseen(opened.conversations.values(), &members, MEMBERS_ASKED).into_iter().map(|conversation| conversation.token.clone()).collect()
+            sources::members_unseen(&opened.account, opened.conversations.values(), &members, MEMBERS_ASKED).into_iter().map(|conversation| conversation.token.clone()).collect()
         };
         let client = session.client.clone();
         let answers = cancellable(Some(cancel), async move {
@@ -1080,10 +1127,10 @@ impl Palette {
             Ok(answers)
         })
         .await?;
-        let own_user = session.account.user_id.clone();
+        let (own_user, account) = (session.account.user_id.clone(), session.account.key());
         let mut holding = Vec::new();
         for (token, participants) in &answers {
-            self.account.palette.remember_members(token, participants, &own_user);
+            self.account.palette.remember_members(&account, token, participants, &own_user);
             if participants.iter().any(|participant| participant.actor_type == "users" && participant.actor_id == user) {
                 holding.push(token.clone());
             }

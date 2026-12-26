@@ -8,7 +8,8 @@ import VoxCore
 /// Spotlight holds an item for each conversation the core lets the system index (`Account.systemIndexed`: never one
 /// marked sensitive), with its name and picture and no message text, so Spotlight finds it by name and its item opens
 /// it (`Handoff.continued`). An item's identifier is the conversation's account and token (`ConversationRef`), its
-/// domain the account, so a second account's items stand beside the first's. The index follows the list: a few
+/// domain the account, so every account's items stand beside the first's (SPEC.md, "More than one account"). The
+/// index follows the list: a few
 /// seconds after it changes, what changed is written and what went is removed, against what was written before (kept
 /// in the app's settings, so a launch writes nothing new). Signing out removes every item.
 @MainActor
@@ -79,10 +80,14 @@ final class Spotlight {
     /// Writes what changed since the last write and removes what went.
     private func follow() async {
         guard let account, AppModel.shared.account.phase == .signedIn else { return }
-        var wanted: [String: (row: ConversationRow, written: String)] = [:]
-        for row in AppModel.shared.account.account.systemIndexed() {
-            let ref = ConversationRef(account: row.account.isEmpty ? account : row.account, token: conversationToken(named: row.token))
-            wanted[ref.identifier] = (row, Self.written(row))
+        // Every account signed in, each its own items, in its own domain.
+        var wanted: [String: (row: ConversationRow, written: String, account: String)] = [:]
+        for model in AppModel.shared.accounts where model.phase == .signedIn {
+            guard let key = model.details?.key ?? model.keptKey else { continue }
+            for row in model.account.systemIndexed() {
+                let ref = ConversationRef(account: row.account.isEmpty ? key : row.account, token: conversationToken(named: row.token))
+                wanted[ref.identifier] = (row, Self.written(row), ref.account)
+            }
         }
         let gone = indexed.keys.filter { wanted[$0] == nil }
         if !gone.isEmpty {
@@ -93,7 +98,7 @@ final class Spotlight {
         let changed = wanted.filter { indexed[$0.key] != $0.value.written }
         var items: [CSSearchableItem] = []
         for (id, entry) in changed {
-            items.append(await item(id: id, row: entry.row, account: account))
+            items.append(await item(id: id, row: entry.row, account: entry.account))
             guard !Task.isCancelled, self.account == account else { return }
         }
         if !items.isEmpty {

@@ -3446,6 +3446,14 @@ are built; meetings are the ROADMAP's.
     the person's filter, and leave the Interface group without the window's list. The sensitive ones are counted in
     `hidden` over the whole list, never over the filter's matches, which would tell whether a sensitive
     conversation's name holds the words. Each conversation listed counts as an item in the budget.
+- **Every account** (`mcp::account_for`, `mcp::with_account`): an agent sees every account signed in, as the person
+  does. `list_all_conversations` and `search_messages` take every account's (the search a page of each server, each
+  account's next page by its cursor and `account`), each item naming its account by key; a tool about one
+  conversation, read or act, goes to the account `account` names, else the first whose list shows the token, and
+  answers with its `account`. The key is the name agents get (`get_state`'s `accounts`), not the label, which the
+  person may change. **Not chosen:** tokens prefixed with the account, which would break every agent written for one
+  account; a token is unique on one server, and the pairs (one conversation on two accounts) are the case `account`
+  settles.
 - **Act, the agent's writes as the person** (`mcp::act`), behind Allow Acting for You, off by default:
   `send_message` (into a thread, or as a reply), `react` (add or take back), `mark_read` (or unread, as the row's
   menu), `set_status` (the status, and the status message or clearing it) and `set_setting`.

@@ -226,11 +226,13 @@ s list poll stays with Client Push too.
     hand, which comes back after), and the Dock's badge and the banners of the accounts it hides go quiet, as Mail's
     and Calendar's filters do (docs/store.md, D27). It needs the app's intents in the main bundle and a check on the
     test VM with a Focus set in System Settings.
-  - *The Mac, one account's still:* Spotlight's items and Go To's places are the first account's (the system's names
-    already carry the account, `ConversationRef`); a notification's sender picture from another account's server is
-    fetched through the first; another account's Unarchive on New Messages note is not shown.
-  - *One account's still:* Go To's message search, the people the server finds and a found message's actions, the
-    MCP tools (`mcp/`), and the account menu's picture (D25, D26).
+  - *The Mac, one account's still:* Go To's message mode, the people its server finds and Conversations with are the
+    first account's (D43: a `PersonDraft` names no account, so a person found on another server would be written to as
+    the first); a notification's sender picture from another account's server is fetched through the first; another
+    account's Unarchive on New Messages note is not shown.
+  - *One account's still:* the account menu's picture (D25); Linux's Conversations with someone (Go To's action) asks
+    the first account's groups; the MCP confirmation's heading names no account ("Claude Code wants to send to Design
+    review", without "as Work").
   - *A certificate refused on another account* (its server, Client Push or the HPB on another host) is asked about,
     and trusted, on the first account's session (Linux's `certificates::refused`); Preferences lists and removes
     each account's own.
@@ -238,8 +240,6 @@ s list poll stays with Client Push too.
     stays where it was, with nothing said.
   - *Forwarding stays in one account* (Talk forwards within a server): the dialog lists the message's account's
     conversations, and a message dragged onto another account's row is not taken.
-  - *Members seen per account:* Go To remembers who is in a conversation by its token alone; two accounts with one
-    token (the pairs) would share it.
 - **The rest of the plan, below, is the agreed scope the design follows.**
 
 Why: many of the bugs fixed in the

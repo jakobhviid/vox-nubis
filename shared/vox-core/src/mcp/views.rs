@@ -145,6 +145,15 @@ pub fn state(shown: &Shown, list: &ConversationList, version: &str) -> Value {
     Value::Object(state)
 }
 
+/// `get_state`'s answer with every account signed in, by key (`user@server`), the first first: what the Read and Act
+/// tools' `account` names.
+pub fn with_accounts(mut state: Value, accounts: &[crate::store::AccountKey]) -> Value {
+    if let Value::Object(fields) = &mut state {
+        fields.insert("accounts".into(), json!(accounts.iter().map(ToString::to_string).collect::<Vec<_>>()));
+    }
+    state
+}
+
 /// The settings an agent reads (`get_settings`): the app's own, by their keys in `settings.json`, as the platform's
 /// defaults make them; the AI Agents page's own among them. Never a secret: the file holds none, and the devices' and
 /// conversations' choices are named as kept.

@@ -11,6 +11,10 @@
 //!   hits in one are dropped (not counted, which would say what words one holds), and the open one is not read.
 //! - **Other people's words:** every answer holds messages, names or titles, so it goes marked as untrusted content
 //!   ([`super::UNTRUSTED`]).
+//! - **Every account signed in:** `list_all_conversations` and `search_messages` take every account's, each item
+//!   with its account (its key, `user@server`), unless `account` names one; a tool about one conversation reads it on
+//!   the account `account` names, else the first whose list holds the token (`super::account_for`), and its answer
+//!   says which (`account`).
 //! - **Limits:** each call reads at most a page (the `*_MOST` constants), and all agents together at most
 //!   [`CALLS_PER_MINUTE`] calls a minute and [`ITEMS_PER_WINDOW`] items (messages, hits, threads, people, shared
 //!   items) in [`WINDOW`], so an agent cannot page through a conversation's whole history in one go ([`Budget`]).
@@ -121,11 +125,34 @@ pub async fn answer(request: &Request, tool: &str, arguments: &Value, driver: &A
         Ok(room) => room,
         Err(refusal) => return request.text(&refusal, true),
     };
-    let Some(session) = super::first_state(driver).await else {
+    if super::first_state(driver).await.is_none() {
         return request.text("No account is signed in, or it cannot reach its server now.", true);
+    }
+    let named = arguments.get("account").and_then(Value::as_str).is_some_and(|account| !account.is_empty());
+    let has = |name: &str| arguments.get(name).is_some_and(|value| !value.is_null() && value.as_str() != Some(""));
+    let outcome = match tool {
+        // Every account's, each item saying whose.
+        "list_all_conversations" if !named => {
+            let lists: Vec<(String, std::sync::Arc<ConversationList>)> = driver.app().drivers().into_iter().map(|(key, account)| (key.to_string(), account.list())).collect();
+            let lists: Vec<(String, &ConversationList)> = lists.iter().map(|(key, list)| (key.clone(), list.as_ref())).collect();
+            list_all_conversations(arguments, &lists, room)
+        }
+        "search_messages" if !named && !has("token") && !has("cursor") => search_every_account(arguments, driver, room).await,
+        _ => match super::account_for(driver, arguments) {
+            Ok(chosen) => match chosen.session() {
+                Some(session) => {
+                    let key = chosen.account_key().map(|key| key.to_string()).unwrap_or_default();
+                    let list = chosen.list();
+                    // The conversation open, where it is this account's.
+                    let open = open.filter(|token| list.get(token).is_some());
+                    run(tool, arguments, &session, &list, &key, open, room).await.map(|(value, count)| (super::with_account(value, &key), count))
+                }
+                None => Err("That account cannot reach its server now.".to_owned()),
+            },
+            Err(refusal) => Err(refusal),
+        },
     };
-    let list = driver.list();
-    match run(tool, arguments, &session, &list, open, room).await {
+    match outcome {
         Ok((value, count)) => {
             budget().spend(Instant::now(), count);
             request.data(&value, true)
@@ -134,15 +161,42 @@ pub async fn answer(request: &Request, tool: &str, arguments: &Value, driver: &A
     }
 }
 
+/// `search_messages` on every account's server, a page each within the call's room: each hit with its account, and
+/// where an account has more, its cursor with its account (`more`) to ask that account's next page with.
+async fn search_every_account(arguments: &Value, driver: &AccountDriver, room: usize) -> Answer {
+    let accounts = driver.app().drivers();
+    let mut hits = Vec::new();
+    let mut more = Vec::new();
+    let mut read = 0;
+    let mut term = Value::Null;
+    for (key, account) in &accounts {
+        let Some(session) = account.session() else { continue };
+        let left = room.saturating_sub(read);
+        if left == 0 {
+            break;
+        }
+        let (found, count) = search_messages(arguments, &session, &account.list(), key.as_str(), left).await?;
+        read += count;
+        term = found["term"].clone();
+        if let Some(Value::Array(found)) = found.get("hits") {
+            hits.extend(found.iter().cloned());
+        }
+        if let Some(cursor) = found.get("cursor").filter(|cursor| !cursor.is_null()) {
+            more.push(json!({ "account": key.as_str(), "cursor": cursor }));
+        }
+    }
+    Ok((json!({ "term": term, "hits": hits, "more": more }), read))
+}
+
 /// A tool's data and how many items it read, or why it could not.
 type Answer = Result<(Value, usize), String>;
 
-/// Runs a Read tool against `session` and `list`, reading at most `room` items.
-pub async fn run(tool: &str, arguments: &Value, session: &Session, list: &ConversationList, open: Option<&str>, room: usize) -> Answer {
+/// Runs a Read tool against one account (`session`, its `list`, its key `account`), reading at most `room` items.
+pub async fn run(tool: &str, arguments: &Value, session: &Session, list: &ConversationList, account: &str, open: Option<&str>, room: usize) -> Answer {
     match tool {
-        "list_all_conversations" => list_all_conversations(arguments, list, room),
+        "list_all_conversations" => list_all_conversations(arguments, &[(account.to_owned(), list)], room),
         "read_messages" => read_messages(arguments, session, conversation(list, arguments, open)?, room).await,
-        "search_messages" => search_messages(arguments, session, list, room).await,
+        "search_messages" => search_messages(arguments, session, list, account, room).await,
         "list_threads" => list_threads(arguments, session, conversation(list, arguments, open)?, room).await,
         "read_thread" => read_thread(arguments, session, conversation(list, arguments, open)?, room).await,
         "list_participants" => list_participants(arguments, session, conversation(list, arguments, open)?, room).await,
@@ -256,24 +310,27 @@ fn messages(page: &[Message]) -> Vec<Value> {
     shown.into_iter().map(message).collect()
 }
 
-/// `list_all_conversations`: every conversation the account is in, archived ones too, the newest activity first, not
-/// the sidebar's filter or order; whose names match `filter` where given, as the sidebar's search matches them. At most
-/// `limit` from `offset`. Sensitive ones are left out and counted in `hidden`, the same count whatever the filter, so
-/// a filter cannot tell whether a sensitive conversation's name holds its words.
-fn list_all_conversations(arguments: &Value, list: &ConversationList, room: usize) -> Answer {
+/// `list_all_conversations`: every conversation of the accounts in `lists` (each its key and list), archived ones
+/// too, the newest activity first, not the sidebar's filter or order; whose names match `filter` where given, as the
+/// sidebar's search matches them. At most `limit` from `offset`, each with its account. Sensitive ones are left out
+/// and counted in `hidden`, the same count whatever the filter, so a filter cannot tell whether a sensitive
+/// conversation's name holds its words.
+fn list_all_conversations(arguments: &Value, lists: &[(String, &ConversationList)], room: usize) -> Answer {
     let filter = arguments.get("filter").and_then(Value::as_str).map(str::trim).unwrap_or_default();
     let offset = arguments.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
     let count = limit(arguments, "limit", CONVERSATIONS_DEFAULT, CONVERSATIONS_MOST, room);
-    let hidden = list.all().filter(|conversation| conversation.is_sensitive).count();
-    let mut found: Vec<&Conversation> = list.all().filter(|conversation| !conversation.is_sensitive && (filter.is_empty() || crate::sidebar::matches(conversation, filter))).collect();
-    found.sort_by(|one, other| other.last_activity.cmp(&one.last_activity).then_with(|| one.token.cmp(&other.token)));
+    let all = || lists.iter().flat_map(|(account, list)| list.all().map(move |conversation| (account.as_str(), *list, conversation)));
+    let hidden = all().filter(|(_, _, conversation)| conversation.is_sensitive).count();
+    let mut found: Vec<(&str, &ConversationList, &Conversation)> = all().filter(|(_, _, conversation)| !conversation.is_sensitive && (filter.is_empty() || crate::sidebar::matches(conversation, filter))).collect();
+    found.sort_by(|(one_account, _, one), (other_account, _, other)| other.last_activity.cmp(&one.last_activity).then_with(|| one.token.cmp(&other.token)).then_with(|| one_account.cmp(other_account)));
     let conversations: Vec<Value> = found
         .iter()
         .skip(offset)
         .take(count)
-        .map(|conversation| {
+        .map(|(account, list, conversation)| {
             let unread = crate::sidebar::row_unread(list, conversation);
             json!({
+                "account": account,
                 "token": conversation.token,
                 "title": conversation.display_name,
                 "kind": super::views::kind(conversation),
@@ -478,7 +535,7 @@ async fn list_shared_items(arguments: &Value, session: &Session, conversation: &
 /// `search_messages`: the server's search, as Go To's message mode asks it (`palette::messages`), in every
 /// conversation or one (`token`), by one author (`person`); hits in a sensitive conversation, or one not in the list,
 /// are left out.
-async fn search_messages(arguments: &Value, session: &Session, list: &ConversationList, room: usize) -> Answer {
+async fn search_messages(arguments: &Value, session: &Session, list: &ConversationList, account: &str, room: usize) -> Answer {
     let term = arguments.get("term").and_then(Value::as_str).unwrap_or_default().trim();
     if term.chars().count() < crate::palette::messages::MIN_LETTERS {
         return Err(format!("term needs {} letters at least.", crate::palette::messages::MIN_LETTERS));
@@ -501,6 +558,7 @@ async fn search_messages(arguments: &Value, session: &Session, list: &Conversati
             let conversation = list.get(&hit.token).filter(|conversation| !conversation.is_sensitive)?;
             let found = crate::palette::messages::from_server(term, hit, Some(&conversation.display_name));
             Some(json!({
+                "account": account,
                 "conversation": named(conversation),
                 "messageId": found.message_id,
                 "thread": found.thread_id,
@@ -675,7 +733,7 @@ mod tests {
         let session = session(&server, tickets.clone());
         let list = list();
         for (tool, arguments) in calls() {
-            let answer = run(tool, &arguments, &session, &list, Some("design"), ITEMS_PER_WINDOW).await;
+            let answer = run(tool, &arguments, &session, &list, "ann@cloud", Some("design"), ITEMS_PER_WINDOW).await;
             assert!(answer.is_ok(), "{tool} {arguments}: {answer:?}");
         }
         let requests = requests.lock().unwrap().clone();
@@ -699,7 +757,7 @@ mod tests {
         let list = list();
         let run = |tool: &'static str, arguments: serde_json::Value, open: Option<&'static str>| {
             let (session, list) = (&session, &list);
-            async move { run(tool, &arguments, session, list, open, ITEMS_PER_WINDOW).await }
+            async move { run(tool, &arguments, session, list, "ann@cloud", open, ITEMS_PER_WINDOW).await }
         };
         // The open conversation's newest messages, oldest first, the reaction's system message left out.
         let (read, count) = run("read_messages", json!({}), Some("design")).await.unwrap();

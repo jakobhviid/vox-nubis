@@ -97,9 +97,9 @@ impl Palette {
         Ref::map(self.learned.borrow(), FileStore::store)
     }
 
-    /// A conversation's participants as just fetched: its members, for two names finding it.
-    pub fn remember_members(&self, token: &str, participants: &[Participant], own_user: &str) {
-        self.members.borrow_mut().remember(token, participants, own_user);
+    /// A conversation's participants as just fetched, on `account`: its members, for two names finding it.
+    pub fn remember_members(&self, account: &str, token: &str, participants: &[Participant], own_user: &str) {
+        self.members.borrow_mut().remember(account, token, participants, own_user);
         self.members_version.set(self.members_version.get() + 1);
     }
 
@@ -493,12 +493,28 @@ type Loaded = Vec<(String, Vec<vox_core::talk_api::chat::Message>)>;
 /// The server's pages of messages for the text typed.
 #[derive(Default)]
 struct Paging {
-    cursor: Option<String>,
-    has_more: bool,
+    /// Each account's server's place in its results, once its first page was asked for (SPEC.md, "More than one
+    /// account": message mode searches every account).
+    pages: Vec<AccountPage>,
     /// A page is being asked for.
     asking: bool,
     /// The messages shown, local and the server's: each once.
     shown: HashSet<(String, i64)>,
+}
+
+/// One account's place in message mode's results from its server.
+#[derive(Clone, Debug)]
+struct AccountPage {
+    account: AccountKey,
+    cursor: Option<String>,
+    has_more: bool,
+}
+
+impl Paging {
+    /// Whether a server has more to give: none asked yet, or one with a next page.
+    fn has_more(&self) -> bool {
+        self.pages.is_empty() || self.pages.iter().any(|page| page.has_more)
+    }
 }
 
 /// A row in the list's model, with the widget it is drawn in while it is bound (the entry's active descendant).
@@ -865,10 +881,11 @@ impl Ui {
     /// Privately where the message menu offers it. Its author and excerpt over them.
     fn show_message_actions(self: &Rc<Self>, found: Found) -> bool {
         let Some(window) = self.window.upgrade() else { return false };
-        let Some(session) = window.session() else { return false };
+        // Its own account's: the token names it (`ConversationKey::id` for another account's).
+        let Some(driver) = window.key_of(&found.token).and_then(|key| window.entry(&key.account)).map(|entry| entry.driver) else { return false };
+        let Some(session) = driver.session() else { return false };
         let actions = {
-            let opened = self.opened.borrow();
-            let here = opened.as_ref().and_then(|opened| opened.first(&found.token)).map(|conversation| vox_core::allowed::Here::of(conversation, &session.capabilities(conversation)));
+            let here = driver.conversation(ConversationKey::token_of(&found.token)).map(|conversation| vox_core::allowed::Here::of(&conversation, &session.capabilities(&conversation)));
             messages::actions(&found, here.as_ref(), &session.account.user_id)
         };
         let title = vox_core::drafts::reply_label(&found.author, &found.excerpt);
@@ -922,12 +939,12 @@ impl Ui {
             let Some(opened) = opened.as_ref() else { return };
             let members = palette.members.borrow();
             let learned = palette.learned();
-            let mut found: Vec<(f64, i64, Hit)> = sources::conversations_with(&user, opened.firsts(), &members)
+            let mut found: Vec<(f64, i64, Hit)> = sources::conversations_with(&opened.account, &user, opened.firsts(), &members)
                 .into_iter()
                 .map(|conversation| (learned.frecency(&conversation_id(&opened.account, &conversation.token), opened.now), conversation.last_activity, self.conversation_hit(conversation)))
                 .collect();
             found.sort_by(|left, right| right.0.total_cmp(&left.0).then(right.1.cmp(&left.1)));
-            let unseen: Vec<String> = sources::members_unseen(opened.firsts(), &members, MEMBERS_ASKED).into_iter().map(|conversation| conversation.token.clone()).collect();
+            let unseen: Vec<String> = sources::members_unseen(&opened.account, opened.firsts(), &members, MEMBERS_ASKED).into_iter().map(|conversation| conversation.token.clone()).collect();
             let mut rows = vec![Row::Heading(conversations_with_title(&subject.title), subject.clone())];
             rows.extend(found.into_iter().map(|(_, _, hit)| Row::Hit { hit, why: None }));
             if unseen.is_empty() && rows.len() == 1 {
@@ -964,13 +981,14 @@ impl Ui {
         let Some(window) = self.window.upgrade() else { return };
         let Some(session) = window.session() else { return };
         let own = Rc::new(session.account.user_id.clone());
+        let account = Rc::new(session.account.key());
         let waiting = Rc::new(Cell::new(tokens.len()));
         let added = Rc::new(Cell::new(0usize));
         let (user, name) = (Rc::new(user), Rc::new(name));
         for token in tokens {
             let client = session.client.clone();
             let asked = token.clone();
-            let (own, waiting, added, user, name) = (own.clone(), waiting.clone(), added.clone(), user.clone(), name.clone());
+            let (own, account, waiting, added, user, name) = (own.clone(), account.clone(), waiting.clone(), added.clone(), user.clone(), name.clone());
             tasks::run(
                 async move { client.participants(&asked, false).await },
                 glib::clone!(
@@ -983,7 +1001,7 @@ impl Ui {
                             this.members_answered(&user, &name, waiting.get(), added.get());
                             return;
                         };
-                        palette.remember_members(&token, &participants, &own);
+                        palette.remember_members(&account, &token, &participants, &own);
                         let showing = this.aside.borrow().is_some() && this.aside_for.borrow().as_deref() == Some(user.as_str());
                         let holds = participants.iter().any(|participant| participant.actor_type == "users" && participant.actor_id == *user);
                         let hit = {
@@ -1171,37 +1189,71 @@ impl Ui {
         *self.server_wait.borrow_mut() = Some(wait);
     }
 
+    /// Asks every connected account's server for people (SPEC.md, "More than one account"), together; each account's
+    /// are its own, its label before their line where there are two or more.
     fn ask_server(self: &Rc<Self>, text: String, generation: u64) {
         let Some(window) = self.window.upgrade() else { return };
-        let Some(session) = window.session() else { return };
+        let several = window.entries().len() > 1;
+        let asked: Vec<(String, String, vox_core::talk_api::Client)> = window
+            .drivers()
+            .iter()
+            .filter_map(|driver| {
+                let session = driver.session()?;
+                let label = if several { window.label_of(&AccountKey::of(&session.account)).text } else { String::new() };
+                Some((session.account.key(), label, session.client))
+            })
+            .collect();
+        if asked.is_empty() {
+            return;
+        }
         self.insert_before_tail(vec![Row::Searching]);
-        let client = session.client.clone();
         let term = text.trim().to_string();
-        tasks::run(async move { client.people_search(&term, "", &[ParticipantSource::Users], SERVER_PEOPLE).await }, glib::clone!(
+        let searches = async move {
+            // Each server asked at once, the answers in the accounts' order.
+            let asking: Vec<_> = asked
+                .into_iter()
+                .map(|(account, label, client)| {
+                    let term = term.clone();
+                    tokio::spawn(async move { (account, label, client.people_search(&term, "", &[ParticipantSource::Users], SERVER_PEOPLE).await.unwrap_or_default()) })
+                })
+                .collect();
+            let mut answers = Vec::new();
+            for asked in asking {
+                if let Ok(answer) = asked.await {
+                    answers.push(answer);
+                }
+            }
+            answers
+        };
+        tasks::run(searches, glib::clone!(
             #[weak(rename_to = this)]
             self,
-            move |result| {
+            move |answers| {
                 if this.generation.get() != generation {
                     return;
                 }
                 this.remove_searching();
-                let found: Vec<vox_core::people::Person> = result.unwrap_or_default().into_iter().filter_map(vox_core::people::Person::from_suggestion).collect();
-                if let Some(palette) = this.palette.upgrade() {
-                    palette.members.borrow_mut().found(&found);
-                }
-                let late: Vec<Hit> = {
+                let mut late: Vec<Hit> = Vec::new();
+                for (account, label, result) in answers {
+                    let found: Vec<vox_core::people::Person> = result.into_iter().filter_map(vox_core::people::Person::from_suggestion).collect();
+                    if let Some(palette) = this.palette.upgrade() {
+                        palette.members.borrow_mut().found(&account, &found);
+                    }
                     let opened = this.opened.borrow();
                     let Some(opened) = opened.as_ref() else { return };
                     let pattern = Query::parse(&text).pattern;
-                    sources::server_people(&opened.account, &found, &opened.users)
-                        .into_iter()
-                        .map(|entry| {
-                            let candidate = Candidate::new(entry);
-                            let matched = pattern.matches(&candidate);
-                            Hit { entry: candidate.entry.clone(), matched, learned: false }
-                        })
-                        .collect()
-                };
+                    late.extend(sources::server_people(&account, &found, &opened.users).into_iter().map(|mut entry| {
+                        if !label.is_empty() {
+                            entry.detail = Some(match entry.detail.take() {
+                                Some(detail) => vox_core::accounts::label_and_time(&label, &detail),
+                                None => label.clone(),
+                            });
+                        }
+                        let candidate = Candidate::new(entry);
+                        let matched = pattern.matches(&candidate);
+                        Hit { entry: candidate.entry.clone(), matched, learned: false }
+                    }));
+                }
                 let added = this.results.borrow_mut().append(late);
                 if added.is_empty() {
                     return;
@@ -1359,13 +1411,24 @@ impl Ui {
                     rows.push(Row::Message(found));
                 }
             }
-            // Then the cached messages of every conversation, from the offline index (docs/store.md, 6.5): never a
-            // sensitive conversation's, nor one no longer in the list.
-            if let Some(key) = window.account_key() {
-                let list = window.driver().list();
-                let cached = window.store.files().search_cached(&key, text, messages::LOCAL_LIMIT * 4);
+            // Then the cached messages of every conversation of every account, from each account's offline index
+            // (docs/store.md, 6.5): never a sensitive conversation's, nor one no longer in the list. Another account's
+            // are named by `ConversationKey::id`, as its rows are.
+            let first = window.account_key();
+            let filtered = only_in.and_then(|only| window.key_of(only));
+            for driver in window.drivers() {
+                let Some(key) = driver.account_key() else { continue };
+                if filtered.as_ref().is_some_and(|only| only.account != key) {
+                    continue;
+                }
+                let list = driver.list();
+                let cached = window.store.files().search_cached(key.as_str(), text, messages::LOCAL_LIMIT * 4);
                 let hidden = |token: &str| list.get(token).is_none_or(|conversation| conversation.is_sensitive);
-                for found in messages::cached(text, cached, only_in, author, hidden, &paging.shown) {
+                let only = filtered.as_ref().map(|only| only.token.as_str());
+                for mut found in messages::cached(text, cached, only, author, hidden, &paging.shown) {
+                    if first.as_deref() != Some(key.as_str()) {
+                        found.token = key.conversation(&found.token).id();
+                    }
                     paging.shown.insert(found.key());
                     rows.push(Row::Message(found));
                 }
@@ -1405,69 +1468,113 @@ impl Ui {
     }
 
     /// Asks the server for a page of messages, the next one when there was one; its new ones are added below.
+    /// Asks every account's server for a page of messages (the one `In` names alone), the next one of each that had
+    /// one; the new ones are added below, each account's named as its rows are.
     fn ask_messages(self: &Rc<Self>, text: String, generation: u64) {
         let Some(window) = self.window.upgrade() else { return };
-        let Some(session) = window.session() else { return };
-        let cursor = {
-            let mut paging = self.paging.borrow_mut();
-            if paging.asking {
-                return;
-            }
-            paging.asking = true;
-            paging.cursor.clone()
-        };
         let (only_in, author) = match &*self.filter.borrow() {
             Filter::None => (None, None),
-            Filter::In { token, .. } => (Some(token.clone()), None),
+            Filter::In { token, .. } => (window.key_of(token), None),
             Filter::From { user, .. } => (None, Some(user.clone())),
         };
+        let asked: Vec<(AccountKey, vox_core::talk_api::Client, Option<String>)> = {
+            let mut paging = self.paging.borrow_mut();
+            if paging.asking || !paging.has_more() {
+                return;
+            }
+            if paging.pages.is_empty() {
+                paging.pages = window
+                    .drivers()
+                    .iter()
+                    .filter_map(|driver| driver.account_key())
+                    .filter(|key| only_in.as_ref().is_none_or(|only| only.account == *key))
+                    .map(|account| AccountPage { account, cursor: None, has_more: true })
+                    .collect();
+            }
+            paging.asking = true;
+            paging
+                .pages
+                .iter()
+                .filter(|page| page.has_more)
+                .filter_map(|page| Some((page.account.clone(), window.entry(&page.account)?.driver.session()?.client, page.cursor.clone())))
+                .collect()
+        };
+        if asked.is_empty() {
+            self.paging.borrow_mut().asking = false;
+            return;
+        }
         self.insert_before_tail(vec![Row::Searching]);
-        let client = session.client.clone();
         let term = text.trim().to_string();
+        let only_token = only_in.map(|only| only.token);
+        let searches = async move {
+            let asking: Vec<_> = asked
+                .into_iter()
+                .map(|(account, client, cursor)| {
+                    let (term, only_token, author) = (term.clone(), only_token.clone(), author.clone());
+                    tokio::spawn(async move {
+                        let mut query = MessageSearch::new(&term);
+                        query.limit = messages::PAGE;
+                        query.cursor = cursor;
+                        query.conversation = only_token.as_deref();
+                        query.person = author.as_deref();
+                        (account, client.search_messages(&query).await)
+                    })
+                })
+                .collect();
+            let mut answers = Vec::new();
+            for asked in asking {
+                if let Ok(answer) = asked.await {
+                    answers.push(answer);
+                }
+            }
+            answers
+        };
         tasks::run(
-            async move {
-                let mut query = MessageSearch::new(&term);
-                query.limit = messages::PAGE;
-                query.cursor = cursor;
-                query.conversation = only_in.as_deref();
-                query.person = author.as_deref();
-                client.search_messages(&query).await
-            },
+            searches,
             glib::clone!(
                 #[weak(rename_to = this)]
                 self,
-                move |result| {
+                move |answers| {
                     if this.generation.get() != generation {
                         return;
                     }
                     this.remove_searching();
-                    let page = match result {
-                        Ok(page) => page,
-                        Err(error) => {
-                            this.paging.borrow_mut().asking = false;
-                            log::warn!("searching messages failed: {error}");
-                            if !this.has_results() {
-                                // Translators: Go To's message mode when the server did not answer the search.
-                                this.insert_before_tail(vec![Row::Note(tr("The server could not search messages").to_string())]);
+                    let Some(window) = this.window.upgrade() else { return };
+                    let first = window.account_key();
+                    let mut found: Vec<Found> = Vec::new();
+                    let mut failed = 0;
+                    let mut paging = this.paging.borrow_mut();
+                    for (account, result) in answers {
+                        let Some(page_of) = paging.pages.iter_mut().find(|page| page.account == account) else { continue };
+                        let page = match result {
+                            Ok(page) => page,
+                            Err(error) => {
+                                log::warn!("searching messages failed: {error}");
+                                page_of.has_more = false;
+                                failed += 1;
+                                continue;
                             }
-                            return;
+                        };
+                        page_of.cursor = page.cursor;
+                        page_of.has_more = page.has_more;
+                        let list = window.entry(&account).map(|entry| entry.driver.list());
+                        for hit in page.hits {
+                            let conversation = list.as_ref().and_then(|list| list.get(&hit.token)).map(|conversation| conversation.display_name.clone());
+                            let mut one = messages::from_server(&text, hit, conversation.as_deref());
+                            if first.as_deref() != Some(account.as_str()) {
+                                one.token = account.conversation(&one.token).id();
+                            }
+                            found.push(one);
                         }
-                    };
-                    let found: Vec<Found> = {
-                        let opened = this.opened.borrow();
-                        let name = |token: &str| opened.as_ref().and_then(|opened| opened.first(token)).map(|conversation| conversation.display_name.clone());
-                        page.hits.into_iter().map(|hit| {
-                            let conversation = name(&hit.token);
-                            messages::from_server(&text, hit, conversation.as_deref())
-                        }).collect()
-                    };
-                    let added = {
-                        let mut paging = this.paging.borrow_mut();
-                        paging.asking = false;
-                        paging.cursor = page.cursor;
-                        paging.has_more = page.has_more;
-                        messages::new_ones(found, &mut paging.shown)
-                    };
+                    }
+                    paging.asking = false;
+                    let added = messages::new_ones(found, &mut paging.shown);
+                    drop(paging);
+                    if added.is_empty() && failed > 0 && !this.has_results() {
+                        // Translators: Go To's message mode when the server did not answer the search.
+                        this.insert_before_tail(vec![Row::Note(tr("The server could not search messages").to_string())]);
+                        return;
+                    }
                     let count = added.len();
                     if count > 0 {
                         this.insert_before_tail(added.into_iter().map(Row::Message).collect());
@@ -1503,7 +1610,7 @@ impl Ui {
         let results = self.model.n_items() - self.tail();
         let wanted = {
             let paging = self.paging.borrow();
-            paging.has_more && !paging.asking
+            paging.has_more() && !paging.asking
         };
         if wanted && selected != gtk::INVALID_LIST_POSITION && selected + NEAR_THE_END >= results {
             let text = self.entry.text().to_string();
@@ -1688,7 +1795,7 @@ impl Ui {
     /// conversations' participants, the server's search); none for a group, a command or a status not known.
     fn presence(&self, id: &str) -> Option<vox_core::statuses::Colour> {
         match Target::parse(id)? {
-            Target::Person { user, .. } => vox_core::statuses::dot(self.palette.upgrade()?.members.borrow().status_of(&user)),
+            Target::Person { account, user } => vox_core::statuses::dot(self.palette.upgrade()?.members.borrow().status_of(&account, &user)),
             Target::Conversation { .. } => {
                 let opened = self.opened.borrow();
                 let conversation = opened.as_ref()?.conversation(id)?;
@@ -1749,7 +1856,9 @@ impl Ui {
             Row::MessageAction(action, found) => {
                 self.close();
                 self.to_main(&window);
-                match (action, found.private_reply(), window.session()) {
+                let session = window.key_of(&found.token).and_then(|key| window.entry(&key.account)).and_then(|entry| entry.driver.session());
+                let reply = found.private_reply().map(|reply| vox_core::private_reply::PrivateReply { from: ConversationKey::token_of(&reply.from).to_owned(), ..reply });
+                match (action, reply, session) {
                     (FoundAction::ReplyPrivately, Some(reply), Some(session)) => crate::conversation::reply_privately(&window, &session, reply),
                     _ => open_at(&window, &found),
                 }
@@ -1911,7 +2020,7 @@ fn when_open(window: &Rc<Window>, token: &str, then: impl FnOnce(Rc<crate::conve
     let mut then = Some(then);
     let tries = Cell::new(0);
     glib::timeout_add_local(Duration::from_millis(100), move || {
-        if let Some(view) = window.open_view().filter(|view| view.token == token) {
+        if let Some(view) = window.open_view().filter(|view| view.token == ConversationKey::token_of(&token)) {
             if let Some(then) = then.take() {
                 then(view);
             }
