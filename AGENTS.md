@@ -251,6 +251,14 @@ Rules:
   not dirty: snapshot an instance once it is set up, and restore that snapshot before each check (`lab/warm.sh`).
   Give each instance `user.expires`; a session starts by deleting the expired ones. Never run the Erebus teardown
   script with `--delete`: other projects' instances run there too.
+- **Slots: agents working in parallel each take a slot** (`lab/slot.sh`): a lasting worktree beside this checkout
+  (`vox-nubis-slot-<letter>`) whose target folder stays, a Mac checkout of the same name whose `mac/build` and
+  `target` stay, a GNOME VM (`ind-vox-gnome-<letter>`) that keeps its `fresh` snapshot, and the slot's own lab users,
+  kept between rounds. `slot.sh start <slot> <branch>` begins a round on a new branch from `origin/develop` in
+  seconds and `slot.sh end <slot>` closes it; nothing is built again from cold, and nothing warm is deleted at a
+  round's end. A slot is retired (`slot.sh retire`, its users dropped, its VM deleted) only when it is no longer
+  wanted. **Why:** a fresh worktree, VM and Mac checkout per round cost a cold build on both machines and a VM build
+  each time, for nothing.
 - **Prefix instance names with `ind-`,** and work in the `lab` project. Verso's lab shares the host and the prefix:
   Vox Nubis's instances carry `vox` in their names (`ind-vox-gnome-1`, `ind-vox-nc-1`), and leave Verso's alone.
   Agents that run at the same time use a name suffix of their own.
