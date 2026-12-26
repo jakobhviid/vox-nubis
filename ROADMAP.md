@@ -65,7 +65,8 @@ memory up to 10 minutes; attendee changes shown at once; the feed as a wake and 
 the non-person writes as listed; rings from the call notification, Decline local; a federated pair's row chosen per
 pair; messages of a conversation unopened for 90 days dropped from the cache). Stages 0 (the groundwork), 1 (the
 list and archive state), 2 (one persistence layer) and 3 (read state and threads) are in (ARCHITECTURE.md, "The
-store"); stage 4a, the apps' derived state, is next. Where this section and the design differ,
+store"), and stage 4a (the apps' derived state) as far as its "As built" says, with what it left below; stage 4b
+(rings, notifications, the call manager) is next. Where this section and the design differ,
 the design is the later word: Client Push names no conversation (only the notifications list's diff does), and the 30
 s list poll stays with Client Push too.
 - **Left open by stages 0 and 1, for the stages that follow:**
@@ -76,8 +77,8 @@ s list poll stays with Client Push too.
     intents yet: they go in as the server answers them (`AccountDriver::answer`), held against older lists; the
     design names only attendee-level changes for stage 1.
   - *An intent's outcome goes to its caller* (`act_and_wait`), not yet into the feed (`docs/store.md`, 7.1, intents
-    and outcomes): each app words a refusal as before. The feed's outcome list comes when the Mac's other models move
-    onto the feed (stage 4a).
+    and outcomes): each app words a refusal as before. Stage 4a left it there: the Mac's timeline takes its rows as a
+    wake and a take, and its other models still read the bridge's answers, so there is no feed for outcomes yet.
   - *Tags:* the list's view has a tag filter and `SetTags` is an intent, with no UI (the Show menu is fixed at its
     five choices); a tag picker is a design question for later.
   - *Targeted refresh's budget* (four rooms in a burst, then a list) and the quarter-second coalescing are stage 5's;
@@ -123,7 +124,7 @@ s list poll stays with Client Push too.
 - **Left open by stage 3** (`docs/store.md`, 11, stage 3's "As built"):
   - *The threads' list, a thread's messages and replies are not the store's yet:* stage 3 as the design writes it
     moves the read state and the counts; the Threads list and the thread pane fetch as before, and the `threads`
-    table stays unwritten. A reply in a thread is a send (stage 4a); renaming a thread and its level are direct
+    table stays unwritten. A reply in a thread is a send (left by stage 4a, below); renaming a thread and its level are direct
     writes with the person's ticket, not intents, so they show after the answer. Moving them into the store, with
     the list cached for an offline start, is open.
   - *Mark Unread from Here offline fails at once,* the line put back and the error said, as it waits for the
@@ -142,6 +143,21 @@ s list poll stays with Client Push too.
   - *The Mac's VoiceOver name for the filter's Archived badge* says "need attention" when anything there needs the
     person, also while Count Every Unread counts every unread one; Linux's says "unread" then. Word it from the
     setting, as Linux does.
+  - *Not built in stage 4a, in the order its section lists them after what was built:* the details' cached reads
+    (the Mac's `DetailsModel.details`, read again through the bridge with each list; Linux's panel reads the store's
+    conversation since 4a);
+    Linux's view copies `participants` (the header's count, fetched) and `settings_seen` (the newest membership
+    notice), which need the participants as store entities; sends as intents ("a reply is a send": the outbox and
+    the conversation's commands are the conversation's driver's, not the queue's), so a send, an edit, a deletion
+    or a reaction does not wait offline; the intents' outcomes in a feed (above). Each is a step of its own, with
+    its checks.
+  - *Seen in stage 4a's lab on Linux, not explained:* a message the moderator pinned a second after posting it
+    showed the bar but no pin mark on its bubble, while one pinned later had it. The timeline's parent replacement
+    (`timeline::Change::Replace`, skipped for a message in the same batch) is the likely place; this stage did not
+    touch it.
+  - *The call's chat read-only on Linux is not seen:* Talk ends the call for everyone when a moderator locks the
+    conversation, and Linux's call window closes with the call, so only the main window shows the composer gone
+    (the Mac's call window stays with The Call Ended, and its chat drew read-only and back).
 - **The rest of the plan, below, is the agreed scope the design follows.**
 
 Why: many of the bugs fixed in the

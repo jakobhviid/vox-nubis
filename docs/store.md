@@ -1193,6 +1193,17 @@ user, as the analysis did.
     and their take sees rows at least as new. Not a `store::feed` subscription: Linux lays its rows out in its own
     view (`rows::layout`), so the bridge is the one place that diffs; the rows, laid out from the conversation's
     driver's snapshots, are not store entities yet.
+  - *Not built:* the details' cached reads, Linux's `participants` and `settings_seen`, sends as intents and the
+    intents' outcomes in a feed (ROADMAP.md, "Left open by stage 4a").
+  - *Lab, both apps (GNOME 50 VM and the macOS test VM, two lab users of their own):* a moderator locking the
+    conversation from another device took the composer away within seconds in the main window, and on the Mac in
+    the call window's chat too (Talk ends the call for everyone as it locks, and Linux's call window closes with
+    it); unlocking brought both back. A pin hidden on another device went at the next list on both (on the Mac, it
+    stayed until the conversation opened again before); a pin hidden here went at once and stayed. The Dock's badge
+    and the top bar's "New Messages in N Conversations" fell by one when a conversation was muted on another device,
+    and back when unmuted, at the next list; and at once when one was read here. A favourite set with the server
+    out of reach showed at once, stayed for the 40 s looked at with the server's value unchanged, and went to the
+    server once it answered again.
 
 ### Stage 4b: rings, notifications and the call manager
 

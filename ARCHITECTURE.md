@@ -311,7 +311,9 @@ tells the driver.
 One state for each account in the core, which both apps draw from, with every change the person makes as a typed
 intent: 3.0.0's first part, designed in `docs/store.md` (its decisions D1 to D14 taken as it recommends) and built in
 the stages its section 11 lists. Stages 0 to 3 are in: groundwork that changes nothing a person sees, the
-conversation list and archive state, one persistence layer, then read state and threads. It lives in `vox_core::store`, pure, like the rest
+conversation list and archive state, one persistence layer, then read state and threads; and stage 4a as far as
+`docs/store.md` says (the open conversation's view, the summary, offline intents, the timeline's wake and take). It
+lives in `vox_core::store`, pure, like the rest
 of the core's rules; the account's driver runs it.
 
 - **Keys carry the account** (`store::keys`): `AccountKey` (`Account::key`), `ConversationKey { account, token }`,
