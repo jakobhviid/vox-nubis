@@ -466,6 +466,9 @@ impl CallsShared {
     /// does not tell): its media stops and Swift hears it ended.
     pub(crate) fn over(&self, generation: Generation) {
         if let Some(running) = self.take(generation) {
+            // A breakout room's call is over as its lobby comes on with the rooms closing; the same list may show the
+            // close, and the call go back to the parent (`Follower::ended`).
+            locked(&self.follower).ended(&running.token);
             running.stop();
             running.listener.event(CallUpdate::Ended { words: tr("The call has ended").to_string(), ending: CallEnding::Ended });
         }
@@ -1504,7 +1507,7 @@ impl Account {
         log::info!("{}", processing_line(chosen, &chain, vox_call::audio::APM_BUILT_IN));
         *locked(&self.calls.running) = Some(running.clone());
         // The call's events, in order, with "You are muted" kept to time and the statistics in the log.
-        let (driver, events_running) = (self.driver.clone(), running.clone());
+        let (driver, events_running, calls) = (self.driver.clone(), running.clone(), self.calls.clone());
         runtime().spawn(async move {
             let mut tick = tokio::time::interval(Duration::from_secs(1));
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -1513,6 +1516,11 @@ impl Account {
                 tokio::select! {
                     event = events.recv() => match event {
                         Some(event) => {
+                            // Ended by the server, as a breakout room's lobby does when its rooms close: the call may
+                            // still go back to the parent (`Follower::ended`).
+                            if matches!(&event, CallEvent::Ended { reason } if reason != "left") {
+                                locked(&calls.follower).ended(&events_running.token);
+                            }
                             if !events_running.on_event(event, &driver) {
                                 break;
                             }
@@ -1640,7 +1648,8 @@ impl Account {
 
     /// After each update of the list: the conversation this client's call moves to, as breakout rooms opened or closed
     /// (`vox_core::breakout::Follower`, which reads what the HPB's `switchto` would say off the list, so a call on the
-    /// internal signaling follows too; through the HPB the move has usually happened already). Every list counts,
+    /// internal signaling follows too; through the HPB the move has usually happened already), a call the rooms closing
+    /// ended among them (`Follower::ended`). Every list counts,
     /// with a call or without, so only a change seen moves a call: the first list after the start only sets what is
     /// known.
     pub fn breakout_call_move(&self) -> Option<String> {

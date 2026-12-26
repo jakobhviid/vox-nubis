@@ -2701,6 +2701,11 @@ impl CallWindow {
     /// "Call ended" or who ended it), then goes, and with it the call's media and objects, which leave the
     /// conversation's session.
     pub fn ended(self: &Rc<Self>, why: &str, ending: Ending) {
+        // A breakout room's lobby ends its call as the rooms close (the signaling's end, or the list's without it):
+        // the call may still go back to the parent, with the camera as it was.
+        if let Some(parent) = self.parent.upgrade() {
+            crate::breakout_rooms::call_ended(&parent, &self.token, self.camera_on());
+        }
         self.status.set_label(why);
         // Translators: the subtitle of a call's window after the call ended.
         self.title.set_subtitle(tr("Ended"));

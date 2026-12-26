@@ -607,10 +607,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   conversation.
 - **Calls follow breakout rooms:** when the rooms open, a participant's call in the main conversation leaves and
   joins their room's call (the camera as it was), and the room opens in the window; when they close, a call in a
-  room goes back to the main conversation's. With the HPB this follows Talk's `switchto` at once; without it, the
-  next refresh of the list (within 10 seconds) shows the change and the call follows the same way (Breakout rooms,
-  below). A call joined while the rooms are open stays where it was joined, and a moderator is never moved into a
-  room.
+  room goes back to the main conversation's, also when the room's lobby coming on ended it first (within a minute,
+  and while no other call has begun). With the HPB this follows Talk's `switchto` at once; without it, the next
+  refresh of the list shows the change and the call follows the same way (Breakout rooms, below). A call joined
+  while the rooms are open stays where it was joined, and a moderator is never moved into a room.
 - **The window** opens at the size and maximised state it was closed in, and at the conversation that was open when
   the app quit (the settings' `openConversation`), once the server's list has it, at the place it was read to; one
   the list no longer has (left or deleted meanwhile) is forgotten, and a conversation opened before the list came (a

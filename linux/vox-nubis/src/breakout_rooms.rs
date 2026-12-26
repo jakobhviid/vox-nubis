@@ -37,14 +37,27 @@ pub fn follow(window: &Rc<Window>) {
     }
 }
 
-/// Moves the call in `from` to `to`'s: leaves it, opens `to` and joins its call with the camera as it was. Only
-/// when `from`'s call is open here, and once: `switchto` and the list may both ask.
+thread_local! {
+    /// The call that ended without this client leaving, and its camera then, for its way back to the parent.
+    static ENDED: RefCell<Option<(String, bool)>> = const { RefCell::new(None) };
+}
+
+/// A call ended without this client leaving, as a breakout room's does when its lobby comes on with the rooms
+/// closing: the follower may still move it back (`Follower::ended`), with the camera as it was.
+pub fn call_ended(window: &Rc<Window>, token: &str, camera: bool) {
+    window.breakout.borrow_mut().ended(token);
+    ENDED.with_borrow_mut(|ended| *ended = Some((token.to_string(), camera)));
+}
+
+/// Moves the call in `from` to `to`'s: leaves it, opens `to` and joins its call with the camera as it was (a call
+/// the rooms closing ended included, [`call_ended`]). Once: `switchto` and the list may both ask.
 pub fn switch_call(window: &Rc<Window>, from: &str, to: &str) {
     if window.in_call(to) {
         return;
     }
-    let (Some(call), Some(session)) = (window.call_window(from), window.session()) else { return };
-    let video = call.camera_on();
+    let Some(session) = window.session() else { return };
+    let ended = ENDED.with_borrow_mut(|ended| ended.take_if(|(token, _)| token == from)).map(|(_, camera)| camera);
+    let video = window.call_window(from).map(|call| call.camera_on()).or(ended).unwrap_or(false);
     window.hang_up_in(from);
     open(window, session, to, Some(video));
 }

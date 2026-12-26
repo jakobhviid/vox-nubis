@@ -480,8 +480,9 @@ video, the Dock's bounce while ringing and the menu bar item's ring and call row
 1. On `develop` after 1.0.0, checked with the lab's PipeWire camera; a real UVC camera, `vajpegdec` with one, and the
    Flatpak with an MJPEG camera are unchecked ("Found in use").
 2. Built from Talk's documentation; the lab has no transcription service.
-3. Checked on the internal signaling, on the Mac's test VM and in the GNOME VM, as the rooms open and close (a
-   moderator through the API); the HPB's `switchto` is unchecked (M2).
+3. Checked on the internal signaling, on the Mac's test VM, as the rooms open and close (a moderator through the API;
+   closing turns the rooms' lobby on, which ends their calls first, and the call still goes back); the HPB's
+   `switchto` is unchecked (M2).
 4. AEC3 and RNNoise, each with a switch; checked on simulated rooms only (`docs/echo-test-plan.md`, M5). The Mac uses
    macOS's voice processing, below the app, by Noise Suppression's choice, and AEC3 where it is off or will not start
    (ARCHITECTURE.md, "Audio on the Mac"); only AEC3 has run, on the test VM, whose sound device refuses voice

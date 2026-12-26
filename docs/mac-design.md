@@ -1289,7 +1289,9 @@ call bar, the toolbar's capsule, "You are muted" and push to talk are as below; 
   opening and closing off the list (`breakout::Follower`), through the HPB Talk says it (`switchto`); either way the
   call leaves, the room or the parent opens in the main window and its call is joined with the camera as it was,
   without the sheet unless the recording's consent is asked (`CallEntry.move`). The breakout bar's Back to Main Room,
-  Go to Your Room and a room chosen move the call the same way during it. Checked on the test VM against the lab's internal
+  Go to Your Room and a room chosen move the call the same way during it. Closing the rooms turns each room's lobby
+  on, which takes everyone out of its call before the list shows the rooms closed; such a call still goes back to the
+  parent (`Follower::ended`), with the camera as it was. Checked on the test VM against the lab's internal
   signaling, with a moderator opening and closing the rooms through the API: the call moved to the room and back
   each time, 20 to 60 s after the change (the list's next refresh; Client Push brings no change of the parent), and
   with the bar's two buttons. The HPB's `switchto` is unchecked.

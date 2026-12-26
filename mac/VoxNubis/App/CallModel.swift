@@ -62,6 +62,9 @@ final class CallModel {
     var joinMuted = false
     /// The camera is on: before joining (the sheet's switch, its preview) and in the call.
     private(set) var cameraOn = false
+    /// The camera as a call that ended without this client leaving had it, for its way back to the breakout rooms'
+    /// parent once its window has gone (`move(to:)`).
+    @ObservationIgnored private var endedWithCamera = false
     /// Why the camera is off when it was asked for (not allowed, none, stopped), for the window's line.
     private(set) var cameraProblem: String?
     /// The tiles that have a picture now, by key (`VideoTiles.own`, a session, `screen:` and theirs).
@@ -479,6 +482,7 @@ final class CallModel {
             if let said = recordingAnnouncement(before: self.recording, now: recording) { VoiceOver.say(said, priority: .high) }
             self.recording = recording
         case .ended(let words, let ending):
+            endedWithCamera = cameraOn
             audio.attach(nil)
             audio.stop()
             camera.stop()
@@ -834,10 +838,12 @@ final class CallModel {
     /// The call moves to `target`'s (breakout rooms opened or closed, or the breakout bar's Back to Main Room, Go to
     /// Your Room or a room chosen, during the call): this one is left, the conversation opened in the main window
     /// (fetched where the list does not have it yet) and its call joined with the camera as it was, without the sheet
-    /// unless the server asks for the recording's consent (`CallEntry.move`).
+    /// unless the server asks for the recording's consent (`CallEntry.move`). A call the rooms closing ended (the
+    /// room's lobby takes everyone out first) goes back too, with the camera as it was.
     func move(to target: String) {
-        guard let from = token, target != from else { return }
-        let video = cameraOn
+        let from = token
+        guard target != from else { return }
+        let video = from != nil ? cameraOn : endedWithCamera
         Log.call.info("call: moves to another conversation's call (breakout rooms), video \(video, privacy: .public)")
         Task {
             try? await account.holdConversation(token: target)

@@ -1142,7 +1142,13 @@ while they are closed; Talk refuses to set it by hand), because opening and clos
 an incremental list brings them, while the parent's status changes without any activity there and an incremental
 list leaves it out (*verified*, Talk 25). The follower acts on changes only, as `switchto` does, and runs on the HPB
 too, where it finds the move already made. A call follows within one refresh (10 seconds on GNOME) rather than at
-once.
+once. Closing turns each room's lobby on, and the lobby takes everyone but moderators out of the room's call: the
+call ends for the client (the list says it is over, `call_over`) before or with the list that shows the rooms
+closed (*verified* on the Mac's test VM, Talk 25). So a call that ended without the client leaving is told to the
+follower (`Follower::ended`), which still moves it back to the parent when a list within a minute shows the close,
+and only while no other call has begun; the app joins the parent's call with the camera as the ended call had it,
+which each app keeps (Linux's breakout code, the Mac's `CallModel`). Both apps' call stacks report the end: Linux's
+call window as it shows it, the bridge as the call ends by the signaling or by the list.
 - **Not chosen: polling the parent from the call** (`vox_call` fetching the conversation every few seconds while in
   a call): more requests for what the list already brings, and the breakout rules would live in the call stack.
 - **Not chosen: not following without the HPB,** as Talk's web client does (it only offers a button): calls would

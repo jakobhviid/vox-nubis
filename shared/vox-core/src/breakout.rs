@@ -15,10 +15,14 @@
 //! signaling has nothing of the kind, so [`Follower`] reads the same moves off the conversation list: a
 //! participant's call in a parent whose rooms just opened goes to their room, and a call in a breakout room whose
 //! rooms just closed goes back. Only the change counts, as with `switchto`: a call joined while the rooms are open
-//! stays where it was joined, and a moderator is never moved into a room.
+//! stays where it was joined, and a moderator is never moved into a room. Closing turns each room's lobby on, which
+//! takes everyone but its moderators out of the room's call before the list shows the rooms closed: a call that
+//! ended so, without this client leaving ([`Follower::ended`]), still goes back to the parent when the next lists
+//! show the close, for a minute and while no other call has begun.
 
 use talk_api::IntentTicket;
 use std::collections::{BTreeMap, HashMap};
+use std::time::{Duration, Instant};
 use talk_api::breakout::{AttendeeMap, BreakoutRoomMode, BreakoutRoomStatus, MAX_ROOMS, MIN_ROOMS};
 use talk_api::conversations::Conversation;
 use talk_api::participants::Participant;
@@ -400,11 +404,27 @@ pub struct Move {
 pub struct Follower {
     /// Each parent's rooms open or not, as last seen.
     open: HashMap<String, bool>,
+    /// The call that ended without this client leaving, and when: a breakout room's, as its lobby came on.
+    ended: Option<(String, Instant)>,
 }
 
+/// How long a call ended by the server still follows its rooms closing ([module docs](self)): the list that shows
+/// the close comes with Client Push at once, and without it within a poll.
+const ENDED_FOLLOWS: Duration = Duration::from_secs(60);
+
 impl Follower {
+    /// `token`'s call ended without this client leaving ([module docs](self)).
+    pub fn ended(&mut self, token: &str) {
+        self.ended = Some((token.to_string(), Instant::now()));
+    }
+
     /// The calls to move, given the list as it is now and the conversations whose call the account is in.
     pub fn observe<'a>(&mut self, conversations: impl IntoIterator<Item = &'a Conversation>, calls: &[String]) -> Vec<Move> {
+        let ended = self.ended.take().filter(|(_, at)| at.elapsed() < ENDED_FOLLOWS && calls.is_empty());
+        let calls: Vec<String> = match &ended {
+            Some((token, _)) => vec![token.clone()],
+            None => calls.to_vec(),
+        };
         let list: Vec<&Conversation> = conversations.into_iter().collect();
         let mut opened = Vec::new();
         let mut closed = Vec::new();
@@ -423,15 +443,19 @@ impl Follower {
             }
         }
         let mut moves = Vec::new();
-        for call in calls {
+        for call in &calls {
             let Some(conversation) = list.iter().find(|conversation| &conversation.token == call) else { continue };
-            if opened.contains(&call.as_str()) && !conversation.participant_type.is_moderator() {
+            if opened.contains(&call.as_str()) && !conversation.participant_type.is_moderator() && ended.is_none() {
                 if let Some(room) = own_room(call, &list) {
                     moves.push(Move { from: call.clone(), to: room.to_string() });
                 }
             } else if let Some(parent) = conversation.breakout_parent().filter(|parent| closed.contains(parent)) {
                 moves.push(Move { from: call.clone(), to: parent.to_string() });
             }
+        }
+        // Kept until a list shows its room's rooms closed, or its minute is over.
+        if moves.is_empty() {
+            self.ended = ended;
         }
         moves
     }
@@ -574,6 +598,32 @@ mod tests {
         let in_room = vec!["one".to_string()];
         assert_eq!(follower.observe([&parent(3, 2, 1), &closed], &in_room), vec![Move { from: "one".into(), to: "parent".into() }]);
         assert!(follower.observe([&parent(3, 2, 0), &closed], &in_room).is_empty(), "a closed room is not left twice");
+    }
+
+    #[test]
+    fn a_call_the_rooms_closing_ended_still_goes_back() {
+        let mut follower = Follower::default();
+        let in_room = vec!["one".to_string()];
+        let open = open_room(11, "one", 3, 0, true);
+        follower.observe([&parent(3, 2, 1), &open], &in_room);
+        // The room's lobby took this client out of its call before any list showed the rooms closed.
+        follower.ended("one");
+        assert!(follower.observe([&parent(3, 2, 1), &open], &[]).is_empty(), "a list from before the close");
+        assert_eq!(follower.observe([&parent(3, 2, 0), &room(11, "one", 3, 0)], &[]), vec![Move { from: "one".into(), to: "parent".into() }]);
+        assert!(follower.observe([&parent(3, 2, 0), &room(11, "one", 3, 0)], &[]).is_empty(), "once");
+
+        // Another call begun since stays where it is.
+        let mut busy = Follower::default();
+        busy.observe([&parent(3, 2, 1), &open], &in_room);
+        busy.ended("one");
+        let other = vec!["elsewhere".to_string()];
+        assert!(busy.observe([&parent(3, 2, 0), &room(11, "one", 3, 0)], &other).is_empty());
+
+        // An ended call in the parent does not go into a room as the rooms open.
+        let mut parent_call = Follower::default();
+        parent_call.observe([&parent(3, 2, 0), &room(11, "one", 3, 0)], &["parent".to_string()]);
+        parent_call.ended("parent");
+        assert!(parent_call.observe([&parent(3, 2, 1), &open], &[]).is_empty());
     }
 
     #[test]
