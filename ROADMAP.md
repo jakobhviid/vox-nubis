@@ -140,9 +140,6 @@ s list poll stays with Client Push too.
   - *Offline (D5):* the person's edits, deletions and reactions are the conversation's commands, not intents, and
     do not wait; nothing waits across a restart, and an intent made during a start without the server fails as
     signed out.
-  - *The Mac's VoiceOver name for the filter's Archived badge* says "need attention" when anything there needs the
-    person, also while Count Every Unread counts every unread one; Linux's says "unread" then. Word it from the
-    setting, as Linux does.
   - *Not built in stage 4a:* sends as intents ("a reply is a send": the outbox and the conversation's commands are
     the conversation's driver's, not the queue's), so a send, an edit, a deletion or a reaction does not wait
     offline; it waits for the voice messages' send path, built beside it. The intents' outcomes in a feed (above),

@@ -686,6 +686,9 @@ struct ListSections: Equatable {
     var archivedBadge: UInt32 = 0
     /// Something archived needs the person: the badge in the accent colour.
     var archivedAttention = false
+    /// The badge counts every unread archived conversation (Count Every Unread Conversation): VoiceOver says it as
+    /// unread ones.
+    var archivedCountsAll = false
     /// The server archives conversations: Archive in the row menu, and Archive Instead when leaving.
     var canArchive = false
 
@@ -697,6 +700,7 @@ struct ListSections: Equatable {
         shown = Self.applied(changes.shown, to: shown, reset: changes.reset)
         archivedBadge = changes.archivedBadge
         archivedAttention = changes.archivedAttention
+        archivedCountsAll = changes.archivedCountsAll
         canArchive = changes.canArchive
     }
 

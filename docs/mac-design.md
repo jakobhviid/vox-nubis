@@ -255,7 +255,8 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   conversations not archived. A search finds every conversation, archived ones marked, whatever the filter.
   Archived's badge rides on the filter's button, Badge's capsule at its upper trailing corner: in the accent colour
   for those that need the person (an unread mention, an unread one-to-one, a call), grey for the count of every
-  unread one where Settings say so; VoiceOver says it in the button's name ("Filter, Archived: 2 need attention").
+  unread one where Settings say so; VoiceOver says it in the button's name, worded from the setting as Linux words
+  it ("Filter, Archived: 2 need attention", or "2 unread" while Count Every Unread is on).
   Linux has the same button and choices, a GNOME menu button at the sidebar header's end.
 - **A row,** as Messages' on macOS 27 (`ref-02`), with Talk's presence (DESIGN.md, "Presence and unread"): the
   unread mark in a leading gutter of 14 points (a dot of 9 points filled in the accent while the messages alert, a

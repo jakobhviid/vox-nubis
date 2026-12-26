@@ -502,7 +502,9 @@ struct SidebarFilter: View {
         guard badge > 0 else {
             return tr("Filter", comment: "The sidebar's filter button: what the list shows; its tooltip and name for VoiceOver.")
         }
-        return sections.archivedAttention
+        // Worded from the setting, as Linux does: with Count Every Unread Conversation on, the badge counts every
+        // unread one, whether it needs the person or not.
+        return !sections.archivedCountsAll
             ? tr(one: "Filter, Archived: {count} needs attention", other: "Filter, Archived: {count} need attention", count: badge, comment: "What VoiceOver calls the sidebar's filter when archived conversations mention one or ring.")
             : tr(one: "Filter, Archived: {count} unread", other: "Filter, Archived: {count} unread", count: badge, comment: "What VoiceOver calls the sidebar's filter with unread archived conversations.")
     }

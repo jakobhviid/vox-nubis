@@ -1185,9 +1185,9 @@ user, as the analysis did.
     (each list, a ring, the call's stage), not fed: the menus are drawn as they open.
   - *The Archived filter's badge stays the list view's* (`ListRows::archived_badge`), not the summary's: it follows
     that view's filter and Count Every Unread, and two views (the Mac's windows) may differ. The rule that none shows
-    while Archived shows moved into the view (`views::rows`), out of both apps. The two apps' words for it still
-    differ: Linux says "unread" when Count Every Unread is on, the Mac "need attention" when anything there needs the
-    person, which is wrong while it counts every unread one (ROADMAP.md, "Left open by stage 4a").
+    while Archived shows moved into the view (`views::rows`), out of both apps. Both apps word it from the setting:
+    "unread" while Count Every Unread is on, "need attention" otherwise (the Mac's from the take's
+    `ListChanges.archived_counts_all`, as the count is the view's).
   - *The timeline's feed is a wake and a take* (D7), in the bridge where the Mac's rows are kept: a change marks the
     rows waiting and tells `TimelineEvent::Changed` once; `Conversation::take` lays them out on the main actor as one
     diff from what Swift shows (the newest snapshot's `cached`, a gap filled by any of them), so a burst of

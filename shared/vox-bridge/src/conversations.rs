@@ -585,6 +585,9 @@ pub struct ListChanges {
     pub archived_badge: u32,
     /// Something archived needs the person: the badge in the accent colour.
     pub archived_attention: bool,
+    /// The badge counts every unread archived conversation (Count Every Unread Conversation), so it is said as unread
+    /// ones, not as ones that need attention.
+    pub archived_counts_all: bool,
     /// The server archives conversations (`archived-conversations-v2`): Archive in the row menu, and Archive Instead
     /// when leaving.
     pub can_archive: bool,
@@ -617,7 +620,11 @@ impl ListFeed {
     /// What changed since the last take (everything at the first).
     pub fn take(&self) -> ListChanges {
         let list = self.driver.list();
-        let diff = self.feed.take(|view, shown| make_rows(&self.driver, &self.files, views::rows(&list, view, shown)));
+        let mut counts_all = false;
+        let diff = self.feed.take(|view, shown| {
+            counts_all = view.count_all;
+            make_rows(&self.driver, &self.files, views::rows(&list, view, shown))
+        });
         let can_archive = self.driver.session().is_some_and(|session| session.talk().has("archived-conversations-v2"));
         ListChanges {
             reset: diff.reset,
@@ -626,6 +633,7 @@ impl ListFeed {
             shown: diff.shown.into(),
             archived_badge: u32::try_from(diff.archived_badge).unwrap_or(u32::MAX),
             archived_attention: diff.archived_attention,
+            archived_counts_all: counts_all,
             can_archive,
         }
     }
