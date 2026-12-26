@@ -577,7 +577,7 @@ final class ConversationList {
     /// The first message to `person`: the one-to-one is made (or found, as Talk answers the one there is), opened, and
     /// the message sent in it once its timeline is there. False where the conversation could not be made.
     func start(with person: PersonDraft, text: String) async -> Bool {
-        guard let token = await oneToOne(withUser: person.user, name: person.name) else { return false }
+        guard let token = await oneToOne(withUser: person.user, name: person.name, account: person.account) else { return false }
         open(token)
         for _ in 0..<150 {
             if let timeline = TimelineModel.find(token), let conversation = timeline.conversation, timeline.loaded {
@@ -593,10 +593,11 @@ final class ConversationList {
         return true
     }
 
-    /// The one-to-one with a user, started if there is none yet.
-    func oneToOne(withUser user: String, name: String) async -> String? {
+    /// The one-to-one with a user of account `key` (the first account where none is given), started if there is none
+    /// yet; named as the list names conversations (`AppModel.named`).
+    func oneToOne(withUser user: String, name: String, account key: String? = nil) async -> String? {
         do {
-            return try await account.oneToOne(userId: user)
+            return try await (AppModel.shared.model(forKey: key)?.account ?? account).oneToOne(userId: user)
         } catch {
             failure = error.saying(.startConversation)
             return nil
@@ -808,6 +809,8 @@ enum SearchToken: Identifiable, Hashable {
 struct PersonDraft: Equatable {
     let user: String
     let name: String
+    /// The key of the account they were found on (Go To's row), written to as it; none: the first account.
+    var account: String? = nil
 }
 
 /// One of Go To's rows in the sidebar's selection (a person, a command, "Search messages for"): `found:<row id>`.

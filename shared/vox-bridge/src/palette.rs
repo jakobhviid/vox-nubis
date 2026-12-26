@@ -181,6 +181,9 @@ pub struct PaletteRow {
     pub action: Option<PaletteAction>,
     /// A message's link in Talk's web app, where the server gave one.
     pub link: Option<String>,
+    /// The key of the account a conversation, a person or a message found is of (SPEC.md, "More than one
+    /// account"): a person found is written to as it, a message's private reply goes from it.
+    pub account: Option<String>,
 }
 
 impl PaletteRow {
@@ -206,6 +209,7 @@ impl PaletteRow {
             thread: None,
             action: None,
             link: None,
+            account: None,
         }
     }
 }
@@ -519,13 +523,12 @@ impl Account {
 /// What a palette searches while it shows, gathered as it opens.
 struct Opened {
     account: String,
-    own_user: String,
     places: Arc<Vec<Candidate>>,
     users: Arc<HashSet<String>>,
     commands: Vec<Candidate>,
     /// The commands that wait (the lobby), by entry id: rows that say why and are not selected.
     held: HashSet<String>,
-    /// The primary account's conversations, by token (message mode, people, Conversations with).
+    /// The primary account's conversations, by token.
     conversations: HashMap<String, Conversation>,
     /// The other accounts' conversations, by the name Swift knows them by (`ConversationKey::id`, `crate::app`).
     others: HashMap<String, Conversation>,
@@ -538,6 +541,19 @@ struct Opened {
 }
 
 impl Opened {
+    /// A conversation by the name Swift knows it by (`crate::app`): the primary's by its token, another's with its key.
+    fn conversation_named(&self, named: &str) -> Option<&Conversation> {
+        self.conversations.get(named).or_else(|| self.others.get(named))
+    }
+
+    /// Account `account`'s conversations.
+    fn conversations_of<'a>(&'a self, account: &'a str) -> Box<dyn Iterator<Item = &'a Conversation> + 'a> {
+        if account == self.account {
+            return Box::new(self.conversations.values());
+        }
+        Box::new(self.others.iter().filter(move |(named, _)| vox_core::store::ConversationKey::from_id(named).is_some_and(|key| key.account.as_str() == account)).map(|(_, conversation)| conversation))
+    }
+
     fn conversation(&self, id: &str) -> Option<&Conversation> {
         match Target::parse(id)? {
             Target::Conversation { account, token } if account == self.account => self.conversations.get(&token),
@@ -568,11 +584,11 @@ struct FoldedPlaces {
     users: Arc<HashSet<String>>,
 }
 
-/// Message mode's server pages for the text typed.
+/// Message mode's server pages for the text typed: each account's (SPEC.md, "More than one account").
 #[derive(Default)]
 struct Paging {
-    cursor: Option<String>,
-    has_more: bool,
+    /// Each account asked, by its key: the cursor of its next page and whether it has one. Empty until the first ask.
+    pages: Vec<(String, Option<String>, bool)>,
     /// The messages shown, local and the server's: each once.
     shown: HashSet<(String, i64)>,
     /// The messages shown, by their rows' ids, for their actions.
@@ -657,16 +673,22 @@ impl Palette {
             thread: None,
             action: None,
             link: None,
+            account: match target {
+                Some(Target::Person { account, .. } | Target::Conversation { account, .. }) => Some(account),
+                _ => None,
+            },
         }
     }
 
     /// A message found's actions (`messages::actions`): Show in Conversation, and Reply Privately where its
     /// conversation's message menu offers it, under a heading with the reply bar's line for it ("Ben: Lunch?"),
-    /// whose picture is its author's (`detail`).
+    /// whose picture is its author's (`detail`). A message of another account's conversation is weighed with that
+    /// account's session.
     fn message_actions(&self, opened: Option<&Opened>, row: &PaletteRow, found: &Found) -> Vec<PaletteRow> {
-        let session = self.account.driver.session();
+        let (account, _) = self.owner(&found.token);
+        let session = self.account_of(&account).and_then(|account| account.driver.session());
         let here = opened
-            .and_then(|opened| opened.conversations.get(&found.token))
+            .and_then(|opened| opened.conversation_named(&found.token))
             .zip(session.as_ref())
             .map(|(conversation, session)| vox_core::allowed::Here::of(conversation, &session.capabilities(conversation)));
         let own_user = session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default();
@@ -678,6 +700,7 @@ impl Palette {
         heading.detail = Some(found.author.clone());
         heading.message_id = Some(found.message_id);
         heading.user = found.author_id.clone();
+        heading.account = row.account.clone();
         let mut rows = vec![heading];
         for action in actions {
             let title = match action {
@@ -691,15 +714,17 @@ impl Palette {
                 message_id: Some(found.message_id),
                 link: found.link.clone(),
                 action: Some(action.into()),
+                account: row.account.clone(),
                 ..PaletteRow::words(PaletteRowKind::Action, title, true)
             });
         }
         rows
     }
 
+    /// A message found as a row; its token is the name Swift knows its conversation by (`crate::app`).
     fn message_row(&self, opened: Option<&Opened>, found: &Found) -> PaletteRow {
         let name = opened
-            .and_then(|opened| opened.conversations.get(&found.token))
+            .and_then(|opened| opened.conversation_named(&found.token))
             .map(|conversation| conversation.display_name.clone())
             .unwrap_or_default();
         // Translators: on a message found by Go To's message mode, after its author and time: it is a thread's.
@@ -720,7 +745,54 @@ impl Palette {
             timestamp: found.timestamp,
             thread,
             link: found.link.clone(),
+            account: Some(self.owner(&found.token).0),
             ..PaletteRow::words(PaletteRowKind::Message, name, true)
+        }
+    }
+
+    /// Every account signed in, the primary first: its key, its label where there are two or more, and its object.
+    pub(crate) fn every_account(&self) -> Vec<(String, String, Arc<Account>)> {
+        let app = &self.account.app;
+        let primary = self.account.account_key();
+        let drivers = app.store.drivers();
+        let labels = if drivers.len() > 1 { app.labels() } else { Vec::new() };
+        let kept: Vec<String> = app.kept_accounts().into_iter().map(|details| details.key).collect();
+        let mut every: Vec<(String, String, Arc<Account>)> = drivers
+            .into_iter()
+            .filter_map(|(key, _)| {
+                let account = if primary.as_ref() == Some(&key) { self.account.clone() } else { app.account(&key)? };
+                let label = labels.iter().find(|label| label.key == key.as_str()).map(|label| label.text.clone()).unwrap_or_default();
+                Some((key.to_string(), label, account))
+            })
+            .collect();
+        // The primary first, then the accounts' order.
+        every.sort_by_key(|(key, ..)| (primary.as_ref().is_none_or(|primary| primary.as_str() != key), kept.iter().position(|each| each == key)));
+        every
+    }
+
+    /// The account of key `key`.
+    fn account_of(&self, key: &str) -> Option<Arc<Account>> {
+        if self.account.account_key().is_some_and(|primary| primary.as_str() == key) {
+            return Some(self.account.clone());
+        }
+        self.account.app.account(&vox_core::store::AccountKey::from_kept(key))
+    }
+
+    /// The name Swift knows conversation `token` of account `account` by: its token for the primary's, else the
+    /// token and the key (`ConversationKey::id`).
+    pub(crate) fn named(&self, account: &str, token: &str) -> String {
+        if self.account.account_key().is_none_or(|primary| primary.as_str() == account) {
+            token.to_string()
+        } else {
+            vox_core::store::AccountKey::from_kept(account).conversation(token).id()
+        }
+    }
+
+    /// The account and the token a name Swift gave is of ([`Palette::named`] backwards).
+    pub(crate) fn owner(&self, named: &str) -> (String, String) {
+        match vox_core::store::ConversationKey::from_id(named) {
+            Some(key) => (key.account.to_string(), key.token),
+            None => (self.account.account_key().map(|key| key.to_string()).unwrap_or_default(), named.to_string()),
         }
     }
 
@@ -785,7 +857,6 @@ impl Palette {
             return;
         };
         let account = session.account.key();
-        let own_user = session.account.user_id.clone();
         let list = driver.list();
         // Every account's places (SPEC.md, "More than one account"), the primary's first, each with its label on its
         // second line where there are two or more.
@@ -844,7 +915,7 @@ impl Palette {
             // Each account names its rows as Swift knows them (`Account::named`).
             rows.extend(other.rows(other_list.all()).into_iter().map(|row| (row.token.clone(), row)));
         }
-        state.opened = Some(Opened { account, own_user, places, users, commands, held, conversations, others, rows, open: context.open, now: SystemTime::now() });
+        state.opened = Some(Opened { account, places, users, commands, held, conversations, others, rows, open: context.open, now: SystemTime::now() });
         state.results = Results::default();
         state.paging = Paging::default();
     }
@@ -889,16 +960,44 @@ impl Palette {
     }
 
     /// The server's people for `text`, those not shown yet, to put below the local rows (above "Search messages
-    /// for"); none when a newer text was typed since `generation`.
+    /// for"): every account's server's at once, each found person with its account's label; none when a newer text
+    /// was typed since `generation`.
     pub async fn server_people(&self, text: String, generation: u64, cancel: Arc<Cancel>) -> Result<Vec<PaletteRow>, BridgeError> {
-        let Some(session) = self.account.driver.session() else { return Ok(Vec::new()) };
+        let asked: Vec<(String, String, String, talk_api::Client)> = self
+            .every_account()
+            .into_iter()
+            .filter_map(|(key, label, account)| account.driver.session().map(|session| (key, label, session.account.user_id.clone(), session.client.clone())))
+            .collect();
+        if asked.is_empty() {
+            return Ok(Vec::new());
+        }
+        let own: HashSet<String> = asked.iter().map(|(key, _, user, _)| vox_core::palette::person_id(key, user)).collect();
         let term = text.trim().to_string();
-        let found = cancellable(Some(cancel), async move {
-            Ok(session.client.people_search(&term, "", &[ParticipantSource::Users], SERVER_PEOPLE).await?)
+        let answers = cancellable(Some(cancel), async move {
+            let mut asking = tokio::task::JoinSet::new();
+            for (index, (key, label, _, client)) in asked.into_iter().enumerate() {
+                let term = term.clone();
+                asking.spawn(async move { (index, key, label, client.people_search(&term, "", &[ParticipantSource::Users], SERVER_PEOPLE).await) });
+            }
+            let mut answers = Vec::new();
+            while let Some(answer) = asking.join_next().await {
+                answers.extend(answer.ok());
+            }
+            answers.sort_by_key(|(index, ..)| *index);
+            Ok(answers)
         })
         .await?;
-        let found: Vec<vox_core::people::Person> = found.into_iter().filter_map(vox_core::people::Person::from_suggestion).collect();
-        locked(&self.account.palette.members).found(&session.account.key(), &found);
+        let mut found_by: Vec<(String, String, Vec<vox_core::people::Person>)> = Vec::new();
+        for (_, key, label, result) in answers {
+            match result {
+                Ok(found) => {
+                    let found: Vec<vox_core::people::Person> = found.into_iter().filter_map(vox_core::people::Person::from_suggestion).collect();
+                    locked(&self.account.palette.members).found(&key, &found);
+                    found_by.push((key, label, found));
+                }
+                Err(error) => log::warn!("searching an account's people failed: {error}"),
+            }
+        }
         let mut state = locked(&self.state);
         if state.generation != generation {
             return Ok(Vec::new());
@@ -907,21 +1006,28 @@ impl Palette {
         let Some(opened) = opened.as_ref() else { return Ok(Vec::new()) };
         let pattern = Query::parse(&text).pattern;
         let mut shown = (*opened.users).clone();
-        shown.insert(vox_core::palette::person_id(&opened.account, &opened.own_user));
-        let late: Vec<Hit> = sources::server_people(&opened.account, &found, &shown)
-            .into_iter()
-            .map(|entry| {
+        shown.extend(own);
+        let mut late: Vec<Hit> = Vec::new();
+        for (key, label, found) in &found_by {
+            late.extend(sources::server_people(key, found, &shown).into_iter().map(|mut entry| {
+                if !label.is_empty() {
+                    entry.detail = Some(match entry.detail.take() {
+                        Some(detail) => vox_core::accounts::label_and_time(label, &detail),
+                        None => label.clone(),
+                    });
+                }
                 let candidate = Candidate::new(entry);
                 let matched = pattern.matches(&candidate);
                 Hit { entry: candidate.entry.clone(), matched, learned: false }
-            })
-            .collect();
+            }));
+        }
         let added = results.append(late);
         Ok(added.iter().map(|hit| self.row_for(opened, hit)).collect())
     }
 
     /// Message mode's rows for `text` at once: the messages `open` holds (the window's open conversation) that
-    /// match, narrowed by `filter`; or what to type first; and whether the server is to be asked.
+    /// match, then every account's cached messages (each account's offline index), narrowed by `filter`; or what to
+    /// type first; and whether the servers are to be asked. Another account's are named as Swift knows them.
     pub fn messages(&self, text: String, filter: MessageFilter, open: Option<Arc<OpenConversation>>, connected: bool) -> MessagePage {
         let mut state = locked(&self.state);
         state.generation += 1;
@@ -932,25 +1038,40 @@ impl Palette {
         if enough {
             let (only_in, author) = match &filter {
                 MessageFilter::Everywhere => (None, None),
-                MessageFilter::In { token, .. } => (Some(token.as_str()), None),
+                MessageFilter::In { token, .. } => (Some(self.owner(token)), None),
                 MessageFilter::From { user, .. } => (None, Some(user.as_str())),
             };
             let mut found_here: Vec<messages::Found> = Vec::new();
-            if let Some(open) = open.filter(|open| only_in.is_none_or(|only| only == open.inner.token)) {
-                let held: Vec<talk_api::chat::Message> = open.held_messages();
-                found_here.extend(messages::local(&text, &open.inner.token, held.iter(), author));
+            if let Some(open) = open {
+                let account = open.inner.account.account_key().map(|key| key.to_string()).unwrap_or_default();
+                if only_in.as_ref().is_none_or(|(only_account, only)| *only_account == account && *only == open.inner.token) {
+                    let held: Vec<talk_api::chat::Message> = open.held_messages();
+                    found_here.extend(messages::local(&text, &open.inner.token, held.iter(), author).into_iter().map(|mut found| {
+                        found.token = self.named(&account, &found.token);
+                        found
+                    }));
+                }
             }
-            // Then the cached messages of every conversation, from the offline index (docs/store.md, 6.5): never a
-            // sensitive conversation's, nor one no longer in the list.
-            if let Some(key) = self.account.details().map(|details| details.key) {
-                let list = self.account.driver.list();
+            // Then the cached messages of every conversation of every account, from each account's offline index
+            // (docs/store.md, 6.5): never a sensitive conversation's, nor one no longer in the list.
+            for (key, _, account) in self.every_account() {
+                if only_in.as_ref().is_some_and(|(only_account, _)| *only_account != key) {
+                    continue;
+                }
+                let list = account.driver.list();
                 let cached = self.account.files.search_cached(&key, &text, messages::LOCAL_LIMIT * 4);
                 let hidden = |token: &str| list.get(token).is_none_or(|conversation| conversation.is_sensitive);
                 let shown: HashSet<(String, i64)> = found_here.iter().map(messages::Found::key).collect();
-                found_here.extend(messages::cached(&text, cached, only_in, author, hidden, &shown));
+                let only = only_in.as_ref().map(|(_, token)| token.as_str());
+                found_here.extend(messages::cached(&text, cached, only, author, hidden, &shown).into_iter().map(|mut found| {
+                    found.token = self.named(&key, &found.token);
+                    found
+                }));
             }
             for found in found_here {
-                state.paging.shown.insert(found.key());
+                if !state.paging.shown.insert(found.key()) {
+                    continue;
+                }
                 let row = self.message_row(state.opened.as_ref(), &found);
                 state.paging.found.insert(row.id.clone(), found);
                 rows.push(row);
@@ -969,64 +1090,105 @@ impl Palette {
         MessagePage { rows, generation, ask_server: enough && connected, note }
     }
 
-    /// The server's next page of messages for `text`, those not shown yet; with `ask_server` when there is another
-    /// page. None when a newer text was typed since `generation`. A note says when nothing at all was found.
+    /// The servers' next pages of messages for `text`, those not shown yet: every connected account's server at
+    /// once (the one `filter` names alone), each with its next page; with `ask_server` while any has another. None
+    /// when a newer text was typed since `generation`. A note says when nothing at all was found.
     pub async fn more_messages(&self, text: String, filter: MessageFilter, generation: u64, cancel: Arc<Cancel>) -> Result<MessagePage, BridgeError> {
         let empty = MessagePage { rows: Vec::new(), generation, ask_server: false, note: None };
-        let Some(session) = self.account.driver.session() else { return Ok(empty) };
-        let (cursor, nothing_yet) = {
-            let state = locked(&self.state);
-            (state.paging.cursor.clone(), state.paging.shown.is_empty())
-        };
         let (only_in, author) = match &filter {
             MessageFilter::Everywhere => (None, None),
-            MessageFilter::In { token, .. } => (Some(token.clone()), None),
+            MessageFilter::In { token, .. } => (Some(self.owner(token)), None),
             MessageFilter::From { user, .. } => (None, Some(user.clone())),
         };
+        let accounts = self.every_account();
+        let (asked, nothing_yet) = {
+            let mut state = locked(&self.state);
+            if state.paging.pages.is_empty() {
+                state.paging.pages = accounts
+                    .iter()
+                    .filter(|(key, ..)| only_in.as_ref().is_none_or(|(only_account, _)| only_account == key))
+                    .map(|(key, ..)| (key.clone(), None, true))
+                    .collect();
+            }
+            let asked: Vec<(String, talk_api::Client, Option<String>)> = state
+                .paging
+                .pages
+                .iter()
+                .filter(|(_, _, has_more)| *has_more)
+                .filter_map(|(key, cursor, _)| {
+                    let session = accounts.iter().find(|(each, ..)| each == key)?.2.driver.session()?;
+                    Some((key.clone(), session.client.clone(), cursor.clone()))
+                })
+                .collect();
+            (asked, state.paging.shown.is_empty())
+        };
+        if asked.is_empty() {
+            return Ok(empty);
+        }
         let term = text.trim().to_string();
-        let result = cancellable(Some(cancel), async move {
-            let mut query = MessageSearch::new(&term);
-            query.limit = messages::PAGE;
-            query.cursor = cursor;
-            query.conversation = only_in.as_deref();
-            query.person = author.as_deref();
-            Ok(session.client.search_messages(&query).await?)
+        let only_token = only_in.map(|(_, token)| token);
+        let answers = cancellable(Some(cancel), async move {
+            let mut asking = tokio::task::JoinSet::new();
+            for (index, (key, client, cursor)) in asked.into_iter().enumerate() {
+                let (term, only_token, author) = (term.clone(), only_token.clone(), author.clone());
+                asking.spawn(async move {
+                    let mut query = MessageSearch::new(&term);
+                    query.limit = messages::PAGE;
+                    query.cursor = cursor;
+                    query.conversation = only_token.as_deref();
+                    query.person = author.as_deref();
+                    (index, key, client.search_messages(&query).await)
+                });
+            }
+            let mut answers = Vec::new();
+            while let Some(answer) = asking.join_next().await {
+                answers.extend(answer.ok());
+            }
+            answers.sort_by_key(|(index, ..)| *index);
+            Ok(answers)
         })
-        .await;
+        .await?;
         let mut state = locked(&self.state);
         if state.generation != generation {
             return Ok(empty);
         }
-        let page = match result {
-            Ok(page) => page,
-            Err(BridgeError::Cancelled) => return Err(BridgeError::Cancelled),
-            Err(error) => {
-                log::error!("searching messages failed: {error}");
-                // Translators: Go To's message mode when the server did not answer the search.
-                let note = nothing_yet.then(|| PaletteRow::words(PaletteRowKind::Note, tr("The server could not search messages").to_string(), false));
-                return Ok(MessagePage { note, ..empty });
+        let (mut found, mut failed) = (Vec::new(), 0);
+        let asked_count = answers.len();
+        for (_, key, result) in answers {
+            let Some(index) = state.paging.pages.iter().position(|(each, ..)| *each == key) else { continue };
+            let page = match result {
+                Ok(page) => page,
+                Err(error) => {
+                    log::error!("searching an account's messages failed: {error}");
+                    state.paging.pages[index].2 = false;
+                    failed += 1;
+                    continue;
+                }
+            };
+            state.paging.pages[index].1 = page.cursor;
+            state.paging.pages[index].2 = page.has_more;
+            let list = accounts.iter().find(|(each, ..)| *each == key).map(|(.., account)| account.driver.list());
+            for hit in page.hits {
+                let name = list.as_ref().and_then(|list| list.get(&hit.token)).map(|conversation| conversation.display_name.clone());
+                let mut one = messages::from_server(&text, hit, name.as_deref());
+                one.token = self.named(&key, &one.token);
+                found.push(one);
             }
-        };
-        let found: Vec<Found> = {
-            let opened = state.opened.as_ref();
-            page.hits
-                .into_iter()
-                .map(|hit| {
-                    let name = opened.and_then(|opened| opened.conversations.get(&hit.token)).map(|conversation| conversation.display_name.clone());
-                    messages::from_server(&text, hit, name.as_deref())
-                })
-                .collect()
-        };
-        state.paging.cursor = page.cursor;
-        state.paging.has_more = page.has_more;
+        }
+        let has_more = state.paging.pages.iter().any(|(_, _, has_more)| *has_more);
         let added = messages::new_ones(found, &mut state.paging.shown);
         let rows: Vec<PaletteRow> = added.iter().map(|found| self.message_row(state.opened.as_ref(), found)).collect();
         for (row, found) in rows.iter().zip(added) {
             state.paging.found.insert(row.id.clone(), found);
         }
-        // Translators: Go To's message mode when neither the loaded messages nor the server's hold the words typed.
-        let note = state.paging.shown.is_empty().then(|| PaletteRow::words(PaletteRowKind::Note, tr("No messages found").to_string(), false));
-        Ok(MessagePage { rows, generation, ask_server: state.paging.has_more, note })
+        let note = if failed == asked_count && nothing_yet {
+            // Translators: Go To's message mode when the server did not answer the search.
+            Some(PaletteRow::words(PaletteRowKind::Note, tr("The server could not search messages").to_string(), false))
+        } else {
+            // Translators: Go To's message mode when neither the loaded messages nor the server's hold the words typed.
+            state.paging.shown.is_empty().then(|| PaletteRow::words(PaletteRowKind::Note, tr("No messages found").to_string(), false))
+        };
+        Ok(MessagePage { rows, generation, ask_server: has_more, note })
     }
 
     /// A row was picked for the text typed: its use counts and the text learns it. A conversation's use is counted
@@ -1066,6 +1228,7 @@ impl Palette {
         heading.id = row.id.clone();
         heading.conversation = row.conversation.clone();
         heading.user = row.user.clone();
+        heading.account = row.account.clone();
         let mut rows = vec![heading];
         for action in actions {
             let title = action_title(action, &row.title);
@@ -1074,6 +1237,7 @@ impl Palette {
                 conversation: row.conversation.clone(),
                 user: row.user.clone(),
                 action: Some(action.into()),
+                account: row.account.clone(),
                 ..PaletteRow::words(PaletteRowKind::Action, title, true)
             });
         }
@@ -1085,32 +1249,40 @@ impl Palette {
     /// a message shown, or its author is not a user.
     pub fn private_reply(&self, id: String) -> Option<crate::timeline::PrivateReplyStart> {
         let reply = locked(&self.state).paging.found.get(&id)?.private_reply()?;
-        Some(crate::timeline::PrivateReplyStart { author: reply.author, message_id: reply.message_id, from: reply.from, label: reply.label })
+        // The quote names the conversation on its own server: its token, without the account Swift's name adds.
+        let from = self.owner(&reply.from).1;
+        Some(crate::timeline::PrivateReplyStart { author: reply.author, message_id: reply.message_id, from, label: reply.label })
     }
 
-    /// Conversations with someone, at once: their one-to-one and the groups seen with them, most used first, under a
-    /// heading; the server is asked for the rest ([`Palette::more_conversations_with`]).
-    pub fn conversations_with(&self, user: String, name: String) -> Vec<PaletteRow> {
+    /// Conversations with someone of account `account` (the primary where none is given), at once: their one-to-one
+    /// and the groups seen with them on that account, most used first, under a heading; the server is asked for the
+    /// rest ([`Palette::more_conversations_with`]).
+    pub fn conversations_with(&self, user: String, name: String, account: Option<String>) -> Vec<PaletteRow> {
         let state = locked(&self.state);
         let Some(opened) = state.opened.as_ref() else { return Vec::new() };
+        let account = account.unwrap_or_else(|| opened.account.clone());
         let mut heading = PaletteRow::words(PaletteRowKind::Heading, action_title(RowAction::ConversationsWith, &name), false);
         heading.user = Some(user.clone());
+        heading.account = Some(account.clone());
         let members = locked(&self.account.palette.members);
-        let found: Vec<&Conversation> = sources::conversations_with(&opened.account, &user, opened.conversations.values(), &members);
+        let found: Vec<&Conversation> = sources::conversations_with(&account, &user, opened.conversations_of(&account), &members);
+        drop(members);
         let mut rows = vec![heading];
-        rows.extend(self.conversation_rows(opened, found));
+        rows.extend(self.conversation_rows(opened, &account, found));
         rows
     }
 
-    /// The groups whose members were not seen yet, asked for theirs (30 at most, the most recently active); those
-    /// holding `user`, as rows. The members found are remembered, for two names finding a group too.
-    pub async fn more_conversations_with(&self, user: String, cancel: Arc<Cancel>) -> Result<Vec<PaletteRow>, BridgeError> {
-        let Some(session) = self.account.driver.session() else { return Ok(Vec::new()) };
+    /// The groups of account `account` (the primary where none is given) whose members were not seen yet, asked for
+    /// theirs (30 at most, the most recently active); those holding `user`, as rows. The members found are
+    /// remembered, for two names finding a group too.
+    pub async fn more_conversations_with(&self, user: String, account: Option<String>, cancel: Arc<Cancel>) -> Result<Vec<PaletteRow>, BridgeError> {
+        let account = account.or_else(|| self.account.account_key().map(|key| key.to_string())).unwrap_or_default();
+        let Some(session) = self.account_of(&account).and_then(|each| each.driver.session()) else { return Ok(Vec::new()) };
         let tokens: Vec<String> = {
             let state = locked(&self.state);
             let Some(opened) = state.opened.as_ref() else { return Ok(Vec::new()) };
             let members = locked(&self.account.palette.members);
-            sources::members_unseen(&opened.account, opened.conversations.values(), &members, MEMBERS_ASKED).into_iter().map(|conversation| conversation.token.clone()).collect()
+            sources::members_unseen(&account, opened.conversations_of(&account), &members, MEMBERS_ASKED).into_iter().map(|conversation| conversation.token.clone()).collect()
         };
         let client = session.client.clone();
         let answers = cancellable(Some(cancel), async move {
@@ -1128,32 +1300,32 @@ impl Palette {
             Ok(answers)
         })
         .await?;
-        let (own_user, account) = (session.account.user_id.clone(), session.account.key());
+        let own_user = session.account.user_id.clone();
         let mut holding = Vec::new();
         for (token, participants) in &answers {
             self.account.palette.remember_members(&account, token, participants, &own_user);
             if participants.iter().any(|participant| participant.actor_type == "users" && participant.actor_id == user) {
-                holding.push(token.clone());
+                holding.push(self.named(&account, token));
             }
         }
         let state = locked(&self.state);
         let Some(opened) = state.opened.as_ref() else { return Ok(Vec::new()) };
-        let found: Vec<&Conversation> = holding.iter().filter_map(|token| opened.conversations.get(token)).collect();
-        Ok(self.conversation_rows(opened, found))
+        let found: Vec<&Conversation> = holding.iter().filter_map(|named| opened.conversation_named(named)).collect();
+        Ok(self.conversation_rows(opened, &account, found))
     }
 }
 
 impl Palette {
-    /// Conversations as rows, the most used first, then the latest activity.
-    fn conversation_rows(&self, opened: &Opened, mut found: Vec<&Conversation>) -> Vec<PaletteRow> {
+    /// Conversations of account `account` as rows, the most used first, then the latest activity.
+    fn conversation_rows(&self, opened: &Opened, account: &str, mut found: Vec<&Conversation>) -> Vec<PaletteRow> {
         let store = locked(&self.account.palette.store);
-        let frecency = |conversation: &Conversation| store.store().frecency(&conversation_id(&opened.account, &conversation.token), opened.now);
+        let frecency = |conversation: &Conversation| store.store().frecency(&conversation_id(account, &conversation.token), opened.now);
         found.sort_by(|left, right| frecency(right).total_cmp(&frecency(left)).then(right.last_activity.cmp(&left.last_activity)));
         drop(store);
         found
             .into_iter()
             .map(|conversation| {
-                let entry = sources::conversation_entry(&opened.account, conversation, &[]);
+                let entry = sources::conversation_entry(account, conversation, &[]);
                 let hit = Hit { entry: Arc::new(entry), matched: None, learned: false };
                 self.row_for(opened, &hit)
             })

@@ -1151,10 +1151,12 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   gives the account its own values back. The attachments folder (a path on one server) and what a server lacks stay
   per account. Notification levels and bells stay per conversation.
 - **Go To and the system's search with every account:** Go To's places are every account's on both apps, each with
-  its label, and Spotlight on the Mac holds every account's conversations (each account's in its own domain). On
-  Linux, Go To's message mode searches every account (the loaded messages, each account's offline index, and each
-  account's server, a page each, the next page of each that has more), and the people the server finds are every
-  account's server's, each with its label; a message or person found opens or is written to on its own account.
+  its label, and Spotlight on the Mac holds every account's conversations (each account's in its own domain). Go To's
+  message mode searches every account (the loaded messages, each account's offline index, and each account's server,
+  a page each, the next page of each that has more), and the people the server finds are every account's server's,
+  each with its label; a message or person found opens or is written to on its own account (the Mac's first message
+  to someone says it: "Message Ann as Work"), Reply Privately to a message found goes from its account, and
+  Conversations with someone lists those of the account they were found on.
   Members seen in a conversation are kept per account and conversation, so two accounts with one token keep theirs
   apart.
 - **Two of one's accounts in one conversation** (federation, `store::pairs`): a conversation one account takes part
@@ -1170,8 +1172,7 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   side, with that account's label (before the time on Linux, over the bubble on the Mac) and no read mark. Kept in
   `settings.json` (`pairs`), by the conversation's host and its token there.
 - **What stays one account's** for now (ROADMAP.md, "Left open by the accounts UI round"): the account menu's
-  picture, and on the Mac Go To's message mode, the people its server finds and Conversations with, which are the
-  first account's.
+  picture.
 
 ### Notifications
 

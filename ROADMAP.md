@@ -225,13 +225,10 @@ s list poll stays with Client Push too.
     a second account.
 - **Left open by the accounts UI round** (`docs/store.md`, 9, "As built in the accounts UI round"; SPEC.md, "More
   than one account"):
-  - *The Mac, one account's still:* Go To's message mode, the people its server finds and Conversations with are the
-    first account's (D43: a `PersonDraft` names no account, so a person found on another server would be written to as
-    the first); a notification's sender picture from another account's server is fetched through the first; another
-    account's Unarchive on New Messages note is not shown.
-  - *One account's still:* the account menu's picture (D25); Linux's Conversations with someone (Go To's action) asks
-    the first account's groups; the MCP confirmation's heading names no account ("Claude Code wants to send to Design
-    review", without "as Work").
+  - *The Mac, one account's still:* a notification's sender picture from another account's server is fetched through
+    the first; another account's Unarchive on New Messages note is not shown.
+  - *One account's still:* the account menu's picture (D25); the MCP confirmation's heading names no account ("Claude
+    Code wants to send to Design review", without "as Work").
   - *Two default labels alike:* hosts with a long common start and no distinctive part (the lab's
     `ind-vox-nc-1` and `ind-vox-nc-release-1`) shorten to look alike ("ind-vox-nc-1", "ind-vox-nc-…"; D20); the
     person can rename them, but the default could cut where they differ.
@@ -794,6 +791,8 @@ Built, not yet seen where it matters.
 
 ### In the GNOME VM
 
+- Go To's Conversations with someone with two accounts: a person or a one-to-one of the second account lists that
+  account's conversations with them (the core and the window are built and tested; the lab row was the Mac's).
 - AI agents: `vox-nubis --mcp` starting Vox Nubis when it is not running (checked on the Mac only; in the VM the
   bridge's `incus exec` would end the app it starts: run it from a detached `run-in-session.sh -d`), and a real
   client (Claude Code) added with Add, started after and reaching Vox Nubis (the lab checked fixture files, never a

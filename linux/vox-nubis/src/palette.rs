@@ -383,15 +383,19 @@ impl Opened {
         self.conversations.get(&key_id(id)?)
     }
 
-    /// The first account's conversation `token`: message search, the people found and a row's actions are the first
-    /// account's for now (ROADMAP, "Left open by the accounts UI round").
-    fn first(&self, token: &str) -> Option<&Conversation> {
-        self.conversations.get(&ConversationKey { account: AccountKey::from_kept(self.account.clone()), token: token.to_string() }.id())
+    /// Account `account`'s conversation `token`.
+    fn of(&self, account: &str, token: &str) -> Option<&Conversation> {
+        self.conversations.get(&ConversationKey { account: AccountKey::from_kept(account), token: token.to_string() }.id())
     }
 
-    /// The first account's conversations.
-    fn firsts(&self) -> impl Iterator<Item = &Conversation> {
-        self.conversations.iter().filter(|(id, _)| ConversationKey::from_id(id).is_some_and(|key| key.account.as_str() == self.account)).map(|(_, conversation)| conversation)
+    /// The first account's conversation `token`.
+    fn first(&self, token: &str) -> Option<&Conversation> {
+        self.of(&self.account, token)
+    }
+
+    /// Account `account`'s conversations.
+    fn all_of<'a>(&'a self, account: &'a str) -> impl Iterator<Item = &'a Conversation> {
+        self.conversations.iter().filter(move |(id, _)| ConversationKey::from_id(id).is_some_and(|key| key.account.as_str() == account)).map(|(_, conversation)| conversation)
     }
 
     /// The badge of the conversation entry `id`, as its row shows it.
@@ -930,23 +934,28 @@ impl Ui {
         }
     }
 
-    /// The conversations someone is in with the account, by frecency, in place of the results (Conversations with
-    /// Anna): those whose members the app has seen at once, then the most recently active groups it has not seen are
-    /// asked for their members (`MEMBERS_ASKED`), and those holding the person are added below.
+    /// The conversations someone is in with the account they were found on (the row's), by frecency, in place of the
+    /// results (Conversations with Anna): those whose members the app has seen at once, then the most recently active
+    /// groups it has not seen are asked for their members (`MEMBERS_ASKED`), and those holding the person are added
+    /// below.
     fn show_conversations_with(self: &Rc<Self>, subject: &Subject) {
         let Some(user) = subject.user.clone() else { return };
         let Some(palette) = self.palette.upgrade() else { return };
-        let (rows, unseen) = {
+        let (rows, unseen, account) = {
             let opened = self.opened.borrow();
             let Some(opened) = opened.as_ref() else { return };
+            let account = match Target::parse(&subject.id) {
+                Some(Target::Person { account, .. } | Target::Conversation { account, .. }) => account,
+                _ => opened.account.clone(),
+            };
             let members = palette.members.borrow();
             let learned = palette.learned();
-            let mut found: Vec<(f64, i64, Hit)> = sources::conversations_with(&opened.account, &user, opened.firsts(), &members)
+            let mut found: Vec<(f64, i64, Hit)> = sources::conversations_with(&account, &user, opened.all_of(&account), &members)
                 .into_iter()
-                .map(|conversation| (learned.frecency(&conversation_id(&opened.account, &conversation.token), opened.now), conversation.last_activity, self.conversation_hit(conversation)))
+                .map(|conversation| (learned.frecency(&conversation_id(&account, &conversation.token), opened.now), conversation.last_activity, conversation_hit(&account, conversation)))
                 .collect();
             found.sort_by(|left, right| right.0.total_cmp(&left.0).then(right.1.cmp(&left.1)));
-            let unseen: Vec<String> = sources::members_unseen(&opened.account, opened.firsts(), &members, MEMBERS_ASKED).into_iter().map(|conversation| conversation.token.clone()).collect();
+            let unseen: Vec<String> = sources::members_unseen(&account, opened.all_of(&account), &members, MEMBERS_ASKED).into_iter().map(|conversation| conversation.token.clone()).collect();
             let mut rows = vec![Row::Heading(conversations_with_title(&subject.title), subject.clone())];
             rows.extend(found.into_iter().map(|(_, _, hit)| Row::Hit { hit, why: None }));
             if unseen.is_empty() && rows.len() == 1 {
@@ -955,7 +964,7 @@ impl Ui {
             if !unseen.is_empty() {
                 rows.push(Row::Searching);
             }
-            (rows, unseen)
+            (rows, unseen, account)
         };
         let count = rows.iter().filter(|row| row.selectable()).count();
         // Translators: what a screen reader hears when Go To lists the conversations with someone.
@@ -963,14 +972,10 @@ impl Ui {
         self.show_aside(rows, &format!("{}, {said}", conversations_with_title(&subject.title)));
         if !unseen.is_empty() {
             *self.aside_for.borrow_mut() = Some(user.clone());
-            self.ask_members(user, subject.title.clone(), unseen);
+            self.ask_members(&account, user, subject.title.clone(), unseen);
         }
     }
 
-    fn conversation_hit(&self, conversation: &Conversation) -> Hit {
-        let account = self.opened.borrow().as_ref().map(|opened| opened.account.clone()).unwrap_or_default();
-        Hit { entry: Arc::new(sources::conversation_entry(&account, conversation, &[])), matched: None, learned: false }
-    }
 
     /// Asks for the members of the groups not seen yet, each group on its own; each answer holding `user` is added as
     /// it comes, below the rows already there, while the list of the conversations with them shows.
@@ -979,9 +984,9 @@ impl Ui {
     /// an order that is the answers'. The groups are asked most recently active first, so the answers come mostly in
     /// that order. "Searching the server…" stays until the last answer, and how many were added is said once then,
     /// not at each answer.
-    fn ask_members(self: &Rc<Self>, user: String, name: String, tokens: Vec<String>) {
+    fn ask_members(self: &Rc<Self>, account: &str, user: String, name: String, tokens: Vec<String>) {
         let Some(window) = self.window.upgrade() else { return };
-        let Some(session) = window.session() else { return };
+        let Some(session) = window.entry(&AccountKey::from_kept(account)).and_then(|entry| entry.driver.session()) else { return };
         let own = Rc::new(session.account.user_id.clone());
         let account = Rc::new(session.account.key());
         let waiting = Rc::new(Cell::new(tokens.len()));
@@ -1008,7 +1013,7 @@ impl Ui {
                         let holds = participants.iter().any(|participant| participant.actor_type == "users" && participant.actor_id == *user);
                         let hit = {
                             let opened = this.opened.borrow();
-                            opened.as_ref().and_then(|opened| opened.first(&token)).map(|conversation| this.conversation_hit(conversation))
+                            opened.as_ref().and_then(|opened| opened.of(&account, &token)).map(|conversation| conversation_hit(&account, conversation))
                         };
                         if let (true, true, Some(hit)) = (showing, holds, hit) {
                             this.insert_before_tail(vec![Row::Hit { hit, why: None }]);
@@ -2008,6 +2013,11 @@ fn found_action_title(action: FoundAction) -> String {
         FoundAction::Show => tr("Show in Conversation").to_string(),
         FoundAction::ReplyPrivately => tr("Reply Privately").to_string(),
     }
+}
+
+/// A conversation of account `account` as a row of Go To.
+fn conversation_hit(account: &str, conversation: &Conversation) -> Hit {
+    Hit { entry: Arc::new(sources::conversation_entry(account, conversation, &[])), matched: None, learned: false }
 }
 
 fn conversations_with_title(name: &str) -> String {

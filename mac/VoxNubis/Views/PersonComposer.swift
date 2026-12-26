@@ -12,6 +12,14 @@ struct PersonComposer: View {
     @State private var sending = false
     @FocusState private var focused: Bool
 
+    /// "Message", or with more than one account "Message Ann as Work": the account it is written as.
+    private var placeholder: String {
+        guard let label = AppModel.shared.label(forKey: person.account ?? AppModel.shared.account.details?.key)?.text else {
+            return tr("Message", comment: "The message field's placeholder, empty.")
+        }
+        return composerPlaceholder(name: person.name, label: label)
+    }
+
     private var canSend: Bool { !sending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
@@ -26,7 +34,7 @@ struct PersonComposer: View {
             }
             .frame(maxHeight: .infinity)
             HStack(alignment: .bottom, spacing: 6) {
-                TextField(tr("Message", comment: "The message field's placeholder, empty."), text: $text, axis: .vertical)
+                TextField(placeholder, text: $text, axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1...6)
                     .focused($focused)

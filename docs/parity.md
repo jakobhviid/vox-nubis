@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 281 | 295 |
-| Partly | 1 | 8 |
+| Built | 281 | 296 |
+| Partly | 1 | 7 |
 | Not built | 12 | 11 |
 | N/A | 38 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 5 | 13 |
 
-Of the 332 rows, 193 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-17 are **not yet** (a step brings it), 119 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
+Of the 332 rows, 194 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+16 are **not yet** (a step brings it), 119 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 2 gap rows make the 2 items below.
 
 ### The gaps, with a recommendation
@@ -743,7 +743,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | In a Call on Every Account (the setting, on by default) | Built | Built | on purpose: Preferences' Account page on GNOME, each account's details in Settings, Accounts on the Mac (docs/store.md, D36) |
 | Talk's settings one for all: the app's value, "Differs on" an account, an added account taking them with Undo | Built | Built | on purpose: a toast with Undo on GNOME, a note at the sidebar's top on the Mac (no toasts there) |
 | Trusted Certificates per account | Built (unchecked) | Built (unchecked) | on purpose: one list saying whose on GNOME, each account's details on the Mac |
-| Go To with every account: places, message mode, the server's people | Built | Partly | not yet: the Mac's message mode and server people are the first account's (docs/store.md, D43) |
+| Go To with every account: places, message mode, the server's people | Built | Built | |
 | Spotlight with every account's conversations | N/A | Built (unchecked) | on purpose: Spotlight is the Mac's; GNOME's search provider already folds every account |
 | The MCP tools with every account (`account`, each answer naming it) | Built | Built | |
 | New Conversation "As" an account | Built | Built | |

@@ -1177,6 +1177,13 @@ mod tests {
         app.set_focus_accounts(Some(vec!["nobody@http://127.0.0.3:9/".into()]));
         assert_eq!(app.focus_accounts(), None, "a Focus keeping no account signed in is none");
         assert_eq!(app.shown_accounts(), vox_core::list_filter::Accounts::One(key.clone()));
+        // Go To names another account's conversations and people as Swift does, and asks every account.
+        let palette = first.clone().palette();
+        assert_eq!(palette.every_account().iter().map(|(key, label, _)| (key.clone(), label.clone())).collect::<Vec<_>>()[1], (home.key(), "Home".to_string()));
+        assert_eq!(palette.named(&home.key(), "abc"), format!("abc {}", home.key()));
+        assert_eq!(palette.named(&work.key(), "abc"), "abc");
+        assert_eq!(palette.owner(&format!("abc {}", home.key())), (home.key(), "abc".to_string()));
+        assert_eq!(palette.owner("abc"), (work.key(), "abc".to_string()));
         // Removing the second leaves the first, its label gone with one account left.
         second.remove();
         assert_eq!(app.kept_accounts().iter().map(|details| details.key.clone()).collect::<Vec<_>>(), [work.key()]);

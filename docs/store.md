@@ -977,6 +977,11 @@ What the store holds for it, so stage 1 does not paint it into a corner:
   - *Tests:* `store::pairs` (the probe's fields, a choice, a filter, a third server's conversation, the scheme and
     case), `identities` (a cloud id with a scheme), and against two fake servers
     `a_federated_pair_is_one_row_counted_once_and_read_on_both_copies` (`driver/accounts.rs`).
+  - *Go To with every account* (D26, D43): on the Mac, `Palette::server_people` asks every account's server at
+    once, `messages` reads every account's offline index and `more_messages` pages each account's server
+    (`Paging::pages`), each result named as Swift knows it (`Palette::named`); a row carries its account
+    (`PaletteRow::account`), which the Mac's `PersonDraft`, Reply Privately and `conversations_with` take. Linux's
+    Conversations with takes the row's account from its entry's id.
   - *The Mac's Focus filter* (D51 to D53): `VoxFocusFilter`, an App Intents `SetFocusFilterIntent` in the app's
     bundle, with one parameter, the accounts (`AccountEntity` over `VoxApp::kept_accounts`). The system performs it as
     the Focus starts and ends, and the app reads `VoxFocusFilter.current` as it starts; it sets
@@ -1750,7 +1755,7 @@ reasoning.
 | D23 | Rings and sounds with two accounts in one conversation | (a) keyed by token: once; (b) by `ConversationKey`: twice | (a) until the pairs (D13): two rings for one call would be wrong, and a token in two accounts is the federated case |
 | D24 | Sign Out with more than one account | (a) Remove per account, in its settings; Sign Out only with one; (b) Sign Out of all | (a): signing out of everything at once is rare and drastic; removing the last account is signing out |
 | D25 | The account menu's picture and status line | (a) the first account's, the status set there going to all; (b) one line per account | (a): one status for all (the design); each account's own is its settings' lasting override |
-| D26 | Go To's message search, the people the server finds, and the MCP tools | (a) the first account's for now; (b) every account's this round | (a): Go To's places are every account's, which is what it is used for most; the rest is recorded in ROADMAP.md |
+| D26 | Go To's message search, the people the server finds, and the MCP tools | (a) the first account's alone; (b) every account's, each result naming its account | (b): what is looked for may be on any account, and each result opens, or is written to, on its own (D43) |
 | D27 | The account filter and the counts | (a) the top bar's or Dock's count follows the filter, notifications come from every account (Linux), Focus takes the banners too (the Mac); (b) all follow the filter | (a): a filter chosen by hand is a view of the list; a Focus is a choice to be left alone, as Apple's filters work |
 | D28 | How the Mac's Swift names another account's conversation | (a) its token with its account's key after it, routed by the bridge; (b) every Swift call site given its account's `Account` | (a): Swift's 200 uses of a row's token stay as they are, the routing is Rust's and tested on Linux, and one account names nothing new; the system's names are `ConversationRef` |
 | D29 | A label in a Mac notification | (a) after the sender's or the group's name ("Alice · Work"); (b) the subtitle | (a): a communication notification shows no subtitle on macOS 27, as the lab showed; it is the GNOME form too |
@@ -1772,7 +1777,7 @@ reasoning.
 | D40 | How the MCP tools name an account | (a) its key (`user@server`) in every answer and an optional `account` argument, the first account holding a token when none is given; (b) tokens prefixed with the account | (a): agents written for one account keep working, and the key does not change when the person relabels an account |
 | D41 | Go To's members seen | (a) by account and token; (b) by token | (a): two accounts with one token (a federated pair) have members of their own, and a person on one server is not the same user id on another |
 | D42 | Message mode's server search with more than one account | (a) every account's server at once, a page each, and the next page of each with more as the list nears its end; (b) one account at a time | (a): one list of results, ranked as they come, and no account waits behind another's slow server |
-| D43 | The Mac's Go To with more than one account | (a) every account's places, and message mode, the server's people and Conversations with the first account's until a draft for someone carries its account; (b) all at once | (a): places are what Go To is used for most; a person found on another account's server would be written to as the first account, which `PersonDraft` cannot yet say otherwise |
+| D43 | Whose account a person or a message Go To found is | (a) the account it was found on: a person is written to as it (the Mac's `PersonDraft.account`), a message's Reply Privately goes from it, Conversations with someone lists that account's; (b) the first account | (a): a user id is a user on one server, so the same id on another account's server may be someone else |
 
 **Made in round 5b (2026-12-26),** each where the design left it open; the maintainer may change any:
 

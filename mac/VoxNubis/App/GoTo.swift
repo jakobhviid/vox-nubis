@@ -304,7 +304,8 @@ final class GoToModel {
 
     private func refreshMessages() {
         let timeline = (commands?.row?.token).flatMap(TimelineModel.find)
-        let connected = account.connected && account.banner == nil
+        // Some account's server can be searched: message mode asks every connected account's.
+        let connected = AppModel.shared.accounts.contains { $0.connected && $0.banner == nil }
         let page = palette.messages(text: text, filter: filter, open: timeline?.conversation, connected: connected)
         generation = page.generation
         rows = page.rows + (page.note.map { [$0] } ?? [])
@@ -416,7 +417,7 @@ final class GoToModel {
         case .person:
             palette.picked(id: row.id, text: text)
             close()
-            if let user = row.user { openPerson(user, name: row.title) }
+            if let user = row.user { openPerson(user, name: row.title, account: row.account) }
         case .command:
             palette.picked(id: row.id, text: text)
             let name = String(row.id.dropFirst("cmd:".count))
@@ -445,7 +446,7 @@ final class GoToModel {
         case .searchMessages:
             open(mode: .messages, text: typed.trimmingCharacters(in: .whitespaces), filter: filter)
         case .person:
-            if let user = row.user { openPerson(user, name: row.title) }
+            if let user = row.user { openPerson(user, name: row.title, account: row.account) }
         case .command:
             let name = String(row.id.dropFirst("cmd:".count))
             // Search Messages opens the card in message mode with an empty field, not with the timeline's selection
@@ -491,10 +492,10 @@ final class GoToModel {
 
     /// Someone without a one-to-one (or its row's Chat): an empty composer for them in the main window; the
     /// conversation is made with the first message.
-    private func openPerson(_ user: String, name: String) {
+    private func openPerson(_ user: String, name: String, account: String?) {
         guard let commands else { return }
         if commands.ownToken != nil { commands.openMain() }
-        commands.list.write(to: PersonDraft(user: user, name: name))
+        commands.list.write(to: PersonDraft(user: user, name: name, account: account))
     }
 
     /// Goes to a message: its conversation opens, the timeline goes to it once it is there, and the composer takes the
@@ -575,11 +576,13 @@ final class GoToModel {
     private func act(_ action: PaletteAction, on row: PaletteRow) {
         guard let commands else { return }
         let token = row.conversation?.token
+        // An action row's title is the action's ("Chat"): whom it is for is its heading's.
+        let subject = rows.first { $0.kind == .heading && $0.id == row.id }?.title ?? row.title
         switch action {
         case .open, .chat:
             palette.picked(id: row.id, text: text)
             close()
-            if let token { openConversation(token) } else if let user = row.user { openPerson(user, name: row.title) }
+            if let token { openConversation(token) } else if let user = row.user { openPerson(user, name: subject, account: row.account) }
         case .call, .videoCall:
             // The conversation opens and its call begins, as its toolbar's call button does.
             palette.picked(id: row.id, text: text)
@@ -599,17 +602,17 @@ final class GoToModel {
             toMessages("")
         case .messagesFrom:
             guard let user = row.user else { return }
-            filter = .from(user: user, name: row.conversation?.name ?? row.title)
+            filter = .from(user: user, name: row.conversation?.name ?? subject)
             toMessages("")
         case .conversationsWith:
             guard let user = row.user else { return }
-            let name = row.conversation?.name ?? row.title
-            showAside(palette.conversationsWith(user: user, name: name))
+            let name = row.conversation?.name ?? subject
+            showAside(palette.conversationsWith(user: user, name: name, account: row.account))
             let cancel = Cancel()
             self.cancel = cancel
             insertBeforeTail([paletteSearchingRow()])
             waiting = Task { [weak self, palette] in
-                let more = (try? await palette.moreConversationsWith(user: user, cancel: cancel)) ?? []
+                let more = (try? await palette.moreConversationsWith(user: user, account: row.account, cancel: cancel)) ?? []
                 guard !Task.isCancelled, let self, self.aside != nil else { return }
                 self.removeSearching()
                 let shown = Set(self.rows.map(\.id))
@@ -629,7 +632,8 @@ final class GoToModel {
         case .replyPrivately:
             guard let start = palette.privateReply(id: row.id) else { return }
             close()
-            let account = self.account.account
+            // The reply goes from the message's account (SPEC.md, "More than one account").
+            let account = AppModel.shared.model(forKey: row.account)?.account ?? self.account.account
             Task {
                 do {
                     try await Opening.replyPrivately(start, account: account)
