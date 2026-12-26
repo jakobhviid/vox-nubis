@@ -43,13 +43,14 @@ target=aarch64-apple-darwin
 
 # The call's C and C++ parts are built from source (ARCHITECTURE.md, "The Mac's build"): libopus with cmake, AEC3
 # (webrtc-audio-processing) with meson and ninja. Where the Mac lacks them they are kept in mac/build/tools, a Python
-# environment of this checkout's own, never installed on the Mac.
+# environment of this checkout's own, never installed on the Mac. One that no longer runs (its scripts name the folder
+# it was made in, so a mac/build copied from another checkout has them point elsewhere) is made again.
 tools=$PWD/$out/tools
 tools_path=
 for tool in cmake meson ninja; do command -v "$tool" >/dev/null || tools_path=$tools/bin; done
-if [ -n "$tools_path" ] && [ ! -x "$tools/bin/meson" ]; then
+if [ -n "$tools_path" ] && ! "$tools/bin/meson" --version >/dev/null 2>&1; then
   echo "cmake, meson or ninja missing: kept in $out/tools"
-  python3 -m venv "$tools"
+  python3 -m venv --clear "$tools"
   "$tools/bin/python3" -m pip install -q cmake==3.31.6 meson==1.7.0 ninja==1.11.1.4
 fi
 # AEC3's build renames its symbols with rust-objcopy, which rustup's llvm-tools has. Without it, LLVM's llvm-objcopy
