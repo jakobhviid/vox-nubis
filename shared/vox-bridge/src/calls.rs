@@ -85,6 +85,8 @@ pub struct CallPlan {
     pub recording_line: Option<String>,
     /// The call rang out here unanswered and went on: its missed call's notification goes.
     pub missed_goes: bool,
+    /// The emoji the server takes as reactions in a call, in its order (`call_basics::reactions`).
+    pub reactions: Vec<String>,
 }
 
 /// What a conversation's call buttons and call bar show (`vox_core::calls::Buttons`).
@@ -227,6 +229,9 @@ pub enum CallUpdate {
     OwnHand { position: u32, words: String },
     /// A participant's shared screen came (its first picture) or went: its tile's key and its name ("Bob's screen").
     Screen { key: String, name: String, shown: bool },
+    /// Someone sent a reaction: it floats up over the stage with their name ("Someone" while not known), and VoiceOver
+    /// hears `spoken` ("Bob reacted with 👍").
+    Reaction { name: String, emoji: String, spoken: String },
 }
 
 /// The server's recording of the call, as the call window shows it (`vox_core::call_basics::Recording`).
@@ -694,7 +699,16 @@ impl Running {
                 };
                 self.video_line(&what, line);
             }
-            // Reactions, typing, transcripts and breakout rooms' moves are not shown on the Mac yet (ROADMAP.md).
+            CallEvent::Reaction { from, emoji } => {
+                let name = {
+                    let state = locked(&self.state);
+                    // Translators: a participant whose name is not known yet, in a call.
+                    state.people.iter().find(|participant| participant.session_id == from).map(|participant| Self::name(&state.names, participant)).unwrap_or_else(|| tr("Someone").to_string())
+                };
+                let spoken = call_basics::reaction_spoken(&name, &emoji);
+                self.listener.event(CallUpdate::Reaction { name, emoji, spoken });
+            }
+            // Typing, transcripts and breakout rooms' moves are not shown on the Mac yet (ROADMAP.md).
             other => log::debug!("call: not shown on the Mac yet: {other:?}"),
         }
         true
@@ -969,6 +983,11 @@ impl CallSession {
         self.running.tell_people();
     }
 
+    /// Sends a reaction (one of [`CallPlan::reactions`]) to everyone in the call; Swift floats it up as "You" at once.
+    pub fn send_reaction(&self, emoji: String) {
+        self.running.call.send_reaction(&emoji);
+    }
+
     /// Where the tiles go now, on a stage of `width` by `height` points (`narrow`: one tile to a line), with one's own
     /// camera on or off (`vox_core::call_layout::LayoutState::arrange`).
     pub fn arrange(&self, width: f64, height: f64, narrow: bool, own_camera_on: bool) -> CallArrangement {
@@ -1077,6 +1096,12 @@ pub fn sharing_title(whole_screen: bool, app: Option<String>) -> String {
     if whole_screen { Shared::Screen.title() } else { Shared::Window(app).title() }
 }
 
+/// At most this many reactions float over the stage at once (`call_basics::REACTIONS_AT_ONCE`), as on Linux.
+#[uniffi::export]
+pub fn call_reactions_at_once() -> u32 {
+    call_basics::REACTIONS_AT_ONCE as u32
+}
+
 /// The call bar's words for a call one is not in, with the count once known.
 #[uniffi::export]
 pub fn call_bar_words(people: Option<u32>) -> String {
@@ -1104,6 +1129,7 @@ impl Account {
             join_label: call_basics::join_label(consent).to_string(),
             recording_line: consent.then(|| tr(call_basics::RECORDING_LINE).to_string()),
             missed_goes,
+            reactions: call_basics::reactions(&session.talk().config),
         };
         match self.driver.calls(|controls| controls.start(&token, sheet)) {
             Start::Present(generation) => Some(plan(generation, true)),

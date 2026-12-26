@@ -65,12 +65,6 @@ fn note_call_video(key: String, line: String) {
     }
 }
 
-/// Talk's own reactions in a call, for a server that does not list them (`config => call => supported-reactions`).
-const DEFAULT_REACTIONS: [&str; 12] = ["❤️", "🎉", "👏", "👋", "👍", "👎", "🔥", "😂", "🤩", "🤔", "😲", "😥"];
-
-/// At most this many reactions float at once; more are not shown, so a burst cannot bury the stage.
-const MAX_FLOATING: usize = 12;
-
 /// One's own tile's key, beside the others' (their session ids, and `screen:` and a session id for a share).
 const OWN: &str = "own";
 
@@ -656,13 +650,7 @@ impl CallWindow {
         *this.me.borrow_mut() = Rc::downgrade(&this);
         let talk = session.talk();
         // The reactions the server takes in a call, else Talk's own list.
-        let reactions: Vec<String> = talk
-            .config
-            .pointer("/call/supported-reactions")
-            .and_then(|value| value.as_array())
-            .map(|list| list.iter().filter_map(|emoji| emoji.as_str().map(str::to_string)).collect::<Vec<_>>())
-            .filter(|list| !list.is_empty())
-            .unwrap_or_else(|| DEFAULT_REACTIONS.iter().map(|emoji| emoji.to_string()).collect());
+        let reactions = call_basics::reactions(&talk.config);
         this.build(video, talk.config.pointer("/call/live-transcription").and_then(|value| value.as_bool()).unwrap_or(false), &reactions);
         this.wire_tile(&this.own_tile);
         parent.load_conversation_avatar(&conversation, &this.waiting_avatar);
@@ -3204,7 +3192,7 @@ impl CallWindow {
         let layer = &self.reactions_layer;
         let (width, height) = (f64::from(layer.width()), f64::from(layer.height()));
         self.floating.borrow_mut().retain(|animation| animation.state() != adw::AnimationState::Finished);
-        if width < 1.0 || height < 1.0 || self.floating.borrow().len() >= MAX_FLOATING {
+        if width < 1.0 || height < 1.0 || self.floating.borrow().len() >= call_basics::REACTIONS_AT_ONCE {
             return;
         }
         let bubble = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();

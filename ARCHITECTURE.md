@@ -2860,6 +2860,11 @@ bridge's `video` and `calls`). The engine, its codec plan and the layout are `vo
   the stage with a strip at its side or below; a click puts a tile on the stage, and a peer's shared screen goes there
   by itself. Grid or Speaker View is kept per conversation (`AccountFiles::call_layout`, as on Linux),
   and the strip's side follows Settings' People Strip.
+- **What floats over the stage comes through the bridge with its words:** a reaction received is
+  `CallUpdate::Reaction`, with the sender's name from the call's names (the core's "Someone" while unknown) and what
+  VoiceOver says (`call_basics::reaction_spoken`); the emoji offered are the plan's (`CallPlan::reactions`, from the
+  server's capabilities by `call_basics::reactions`), and one sent is `CallSession::send_reaction`. Swift only animates
+  them, with the core's limit at once.
 
 ### The Keychain
 

@@ -6,8 +6,9 @@ import VoxCore
 /// the conversation's name as its title with one state as its subtitle, the layout (Grid, Speaker View) at the title
 /// bar's trailing end; the tiles where the core's layout puts them (`vox_core::call_layout`, through the bridge), each
 /// with its video or picture, its name, a muted microphone, a numbered raised hand and a blue ring while speaking; one
-/// glass bar of controls at the foot (Microphone and Camera with their devices, Share Screen, Raise Hand, More, Leave
-/// with End Call for Everyone for moderators); "You are muted" over it with Unmute; ⌥Space held to talk while muted.
+/// glass bar of controls at the foot (Microphone and Camera with their devices, Share Screen, Raise Hand, Reactions,
+/// More, Leave with End Call for Everyone for moderators); "You are muted" over it with Unmute; ⌥Space held to talk
+/// while muted. Reactions, sent or received, float up over the stage's lower left with who sent them, and fade.
 /// Before joining, the sheet: the camera's preview and switch, the microphone's level and devices, Join Muted, the
 /// recording's line, Join.
 ///
@@ -19,6 +20,8 @@ struct CallWindowView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var model = CallModel.shared
     @FocusState private var focused: Bool
+    /// The Reactions popover is open.
+    @State private var reacting = false
 
     var body: some View {
         stageAndControls
@@ -86,6 +89,8 @@ struct CallWindowView: View {
         }
         .frame(minWidth: 480, minHeight: 360)
         .background(Color(white: 0.08))
+        // Over the call, clear of a strip of people under the stage.
+        .overlay { ReactionsLayer(floating: model.floating, clearance: 72 + stripBelowHeight) }
         .safeAreaInset(edge: .bottom) { controls }
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
@@ -134,6 +139,12 @@ struct CallWindowView: View {
             }
             .padding(12)
         }
+    }
+
+    /// The height of a strip of people under the stage, with its spacing; 0 without one.
+    private var stripBelowHeight: CGFloat {
+        if case .stage(_, let strip, let below) = model.arrangement, below, !strip.isEmpty { return 98 }
+        return 0
     }
 
     /// The tiles as the core arranges them.
@@ -259,6 +270,7 @@ struct CallWindowView: View {
                 model.raiseHand(model.ownHand == 0)
             }
             .disabled(model.stage != .inCall)
+            ReactionsButton(model: model, shown: $reacting)
             Menu {
                 Button(tr("Video Effects…", comment: "The call window's menu item that opens macOS's Video Effects, as macOS names them.")) { SystemCaptureMenus.show(.videoEffects, camera: Devices.camera(named: SettingsModel.shared.app.camera)) }
                 Button(tr("Show Mini Window", comment: "The call window's menu item that shows the small call window.")) { MiniWindow.shared.show() }
@@ -362,6 +374,96 @@ private struct CallChatPane: View {
 
     var body: some View {
         ConversationPane(model: timeline, here: row.here)
+    }
+}
+
+/// The Reactions button: a popover of the server's emoji, six to a line, as Linux's and Talk's own picker; one chosen
+/// goes to everyone and floats up here as "You".
+private struct ReactionsButton: View {
+    let model: CallModel
+    @Binding var shown: Bool
+
+    var body: some View {
+        let words = tr("React", comment: "The button that sends an emoji as a reaction in a call.")
+        Button {
+            shown.toggle()
+        } label: {
+            Image(systemName: "face.smiling").font(.title3).frame(width: 44, height: 44)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .help(words)
+        .accessibilityLabel(words)
+        .disabled(model.stage != .inCall || model.reactions.isEmpty)
+        .popover(isPresented: $shown, arrowEdge: .top) {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(38), spacing: 2), count: 6), spacing: 2) {
+                ForEach(model.reactions, id: \.self) { emoji in
+                    Button {
+                        model.react(emoji)
+                        shown = false
+                    } label: {
+                        Text(emoji).font(.system(size: 26)).frame(width: 38, height: 38).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .help(emoji)
+                }
+            }
+            .padding(8)
+        }
+    }
+}
+
+/// Reactions floating over the stage: from its lower left, spread so several at once do not cover each other, rising
+/// and fading out (`FloatingReaction.seconds`), each with who sent it in a dark pill under it; with Reduce Motion they
+/// fade where they are. Every click goes through to the tiles, and VoiceOver hears them as they come (`CallModel`).
+private struct ReactionsLayer: View {
+    let floating: [FloatingReaction]
+    /// What is kept clear at the stage's foot: the controls, a strip of people under the stage.
+    let clearance: CGFloat
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .bottomLeading) {
+                ForEach(floating) { reaction in
+                    FloatingReactionView(reaction: reaction, rise: max(0, min(geometry.size.height * 0.6, geometry.size.height - clearance - 80)))
+                        .padding(.leading, 24 + min(CGFloat(reaction.id * 53 % 160), max(0, geometry.size.width - 120)))
+                        .padding(.bottom, clearance)
+                }
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .bottomLeading)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct FloatingReactionView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    let reaction: FloatingReaction
+    let rise: CGFloat
+    @State private var risen = false
+    @State private var faded = false
+
+    var body: some View {
+        VStack(spacing: 2) {
+            Text(reaction.emoji).font(.system(size: 44))
+            Text(reaction.name)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .frame(maxWidth: 120)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(solid ? Color.black : Color.black.opacity(0.55), in: Capsule())
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .offset(y: risen && !reduceMotion ? -rise : 0)
+        .opacity(faded ? 0 : 1)
+        .onAppear {
+            withAnimation(.easeOut(duration: FloatingReaction.seconds)) { risen = true }
+            withAnimation(.easeIn(duration: FloatingReaction.seconds * 0.3).delay(FloatingReaction.seconds * 0.7)) { faded = true }
+        }
     }
 }
 

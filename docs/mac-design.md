@@ -1232,9 +1232,16 @@ call bar, the toolbar's capsule, "You are muted" and push to talk are as below; 
   said in the inspector and the Chat button's count as its value. Not checked: full screen, another Space, a window
   covered long enough for the mini window.
 - **The controls** are Microphone and Camera with their chevrons (the camera's also holds Video Effects…), Share
-  Screen, Raise Hand, More (Video Effects…, Show Mini Window) and Leave with End Call for Everyone… for moderators.
-  Reactions, Live Transcription, Hide My Video and Hide People Without Video are not built, and the controls do not
+  Screen, Raise Hand, Reactions, More (Video Effects…, Show Mini Window) and Leave with End Call for Everyone… for
+  moderators. Live Transcription, Hide My Video and Hide People Without Video are not built, and the controls do not
   hide over video.
+- **Reactions** are a popover of the server's emoji, six to a line (`call_basics::reactions`, Talk's own twelve where
+  the server lists none), also the Call menu's Reactions submenu; one chosen goes to everyone and closes the popover.
+  One sent or received floats up from the stage's lower left (above a strip of people under the stage), large, with
+  who sent it in a dark pill under it ("You" for one's own, "Someone" while a name is not known), and fades out in 4
+  s, as Linux's; at most 12 at once (`REACTIONS_AT_ONCE`). With Reduce Motion it fades where it appeared. They let
+  every click through to the tiles, and VoiceOver hears others' at low priority in the core's words ("Bob reacted
+  with 👍").
 - **The layouts** are the core's, but the grid shows its first page only, one's own tile in a corner stays at the
   bottom right, and a tile has no context menu (Pin for Me, Open in New Window); a shared screen shows fitted on the
   stage, with no window of its own and no zoom.

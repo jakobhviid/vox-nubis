@@ -487,7 +487,7 @@ struct MessageCommands: Commands {
 // MARK: Call
 
 /// The Call menu and Window > Show Call, with the table's titles and keys: start or join (with video), mute, the camera,
-/// sharing the screen, the hand, the layout, the Chat inspector, leave, end for everyone, show.
+/// sharing the screen, the hand, reactions, the layout, the Chat inspector, leave, end for everyone, show.
 struct CallCommands: Commands {
     @FocusedValue(\.windowCommands) private var window
     private var calls: CallModel { CallModel.shared }
@@ -519,6 +519,12 @@ struct CallCommands: Commands {
             Button(MenuCommand.title(calls.ownHand > 0 ? "lower-hand" : "raise-hand")) { calls.raiseHand(calls.ownHand == 0) }
                 .menuKey("raise-hand")
                 .disabled(calls.stage != .inCall)
+            Menu(tr("Reactions", context: "call", comment: "The Call menu's submenu of the emoji one may send as a reaction in the call.")) {
+                ForEach(calls.reactions, id: \.self) { emoji in
+                    Button(emoji) { calls.react(emoji) }
+                }
+            }
+            .disabled(calls.stage != .inCall || calls.reactions.isEmpty)
             Divider()
             Toggle(MenuCommand.title("grid-view"), isOn: Binding(get: { calls.layout == .grid }, set: { if $0 { calls.setLayout(.grid) } }))
                 .menuKey("grid-view")

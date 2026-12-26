@@ -72,6 +72,10 @@ final class CallModel {
     /// This client's raised hand's place in the order (0 lowered) and its words.
     private(set) var ownHand: UInt32 = 0
     private(set) var ownHandWords = ""
+    /// Reactions floating up over the stage, the newest last: sent here ("You") or by others, each for a few seconds
+    /// (`call_basics::REACTIONS_AT_ONCE` at most, so a burst cannot bury the stage).
+    private(set) var floating: [FloatingReaction] = []
+    @ObservationIgnored private var reactionsFloated = 0
     /// Where the tiles go (`vox_core::call_layout`, through the bridge).
     private(set) var arrangement = CallArrangement.waiting(own: VideoTiles.own)
     private(set) var layout = CallLayout.grid
@@ -279,6 +283,7 @@ final class CallModel {
         askingEnd = false
         ownHand = 0
         ownHandWords = ""
+        floating = []
         arrangement = .waiting(own: VideoTiles.own)
         VideoTiles.shared.forgetAll()
         miniKey = nil
@@ -405,6 +410,9 @@ final class CallModel {
                 forgetPicture(key)
             }
             rearrange()
+        case .reaction(let name, let emoji, let spoken):
+            float(emoji, from: name)
+            VoiceOver.say(spoken, priority: .low)
         case .mutedNotice(let shown):
             if shown && !mutedNoticeShown {
                 VoiceOver.say(tr("You are muted", comment: "The notice in the call window when one speaks while muted."))
@@ -587,6 +595,34 @@ final class CallModel {
         session?.setCompact(compact: false)
         rearrange()
         CallWindowWatch.shared.update()
+    }
+
+    // MARK: Reactions
+
+    /// The emoji the server takes as reactions in a call, in its order (the call window's Reactions popover, the Call
+    /// menu's Reactions).
+    var reactions: [String] { plan?.reactions ?? [] }
+
+    /// A reaction sent from the popover or the Call menu: to everyone, and floating up here as "You" at once.
+    func react(_ emoji: String) {
+        guard stage == .inCall, let session else { return }
+        session.sendReaction(emoji: emoji)
+        float(emoji, from: tr("You", comment: "Oneself, beside an emoji one sent as a reaction in a call."))
+    }
+
+    /// A reaction floats up over the stage for `FloatingReaction.seconds`, unless as many float already as the core
+    /// allows at once.
+    private func float(_ emoji: String, from name: String) {
+        guard floating.count < Int(callReactionsAtOnce()) else { return }
+        reactionsFloated += 1
+        let reaction = FloatingReaction(id: reactionsFloated, emoji: emoji, name: name)
+        floating.append(reaction)
+        let generation = generation
+        Task {
+            try? await Task.sleep(for: .seconds(FloatingReaction.seconds))
+            guard self.generation == generation else { return }
+            self.floating.removeAll { $0.id == reaction.id }
+        }
     }
 
     // MARK: Hands and the layout
@@ -783,4 +819,13 @@ enum UNUserNotificationCenterBridge {
     @MainActor static func withdrawMissed(_ token: String) {
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [NotificationContent.identifier(missed: token)])
     }
+}
+
+/// A reaction floating up over the call's stage: its emoji and who sent it.
+struct FloatingReaction: Identifiable, Equatable {
+    /// How long one floats: it rises and fades out in this time, as Linux's does.
+    static let seconds = 4.0
+    let id: Int
+    let emoji: String
+    let name: String
 }

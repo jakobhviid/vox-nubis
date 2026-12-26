@@ -17,6 +17,7 @@
 //!   screen reader hears as it starts, stops or fails.
 //! - **The controls over video** ([`controls_hide`]): they hide a while after the pointer last moved, only over video
 //!   and while nothing holds them up.
+//! - **Reactions** ([`reactions`]): the emoji the server takes in a call, and what a screen reader hears of one.
 //!
 //! The apps feed them what happened, with the time in milliseconds of a clock of their own, and show what they say.
 
@@ -308,6 +309,30 @@ pub fn hands_raised(names: &[String]) -> String {
         // Translators: a toast in a call. {one} is a participant's name, {count} how many more raised a hand.
         [one, rest @ ..] => fill(tr_n("{one} and {count} other raised their hands", "{one} and {count} others raised their hands", rest.len() as u64), &[("one", one), ("count", &rest.len())]),
     }
+}
+
+/// Talk's own reactions in a call, for a server that does not list them (`config => call => supported-reactions`).
+pub const DEFAULT_REACTIONS: [&str; 12] = ["❤️", "🎉", "👏", "👋", "👍", "👎", "🔥", "😂", "🤩", "🤔", "😲", "😥"];
+
+/// At most this many reactions float over a call's stage at once; more are not shown, so a burst cannot bury it.
+pub const REACTIONS_AT_ONCE: usize = 12;
+
+/// The reactions the server takes in a call (its Talk capabilities' `config`, `call => supported-reactions`), in its
+/// order, else Talk's own list ([`DEFAULT_REACTIONS`]).
+pub fn reactions(config: &serde_json::Value) -> Vec<String> {
+    config
+        .pointer("/call/supported-reactions")
+        .and_then(|value| value.as_array())
+        .map(|list| list.iter().filter_map(|emoji| emoji.as_str().filter(|emoji| !emoji.is_empty()).map(str::to_string)).collect::<Vec<_>>())
+        .filter(|list| !list.is_empty())
+        .unwrap_or_else(|| DEFAULT_REACTIONS.iter().map(|emoji| emoji.to_string()).collect())
+}
+
+/// What a screen reader hears as someone's reaction floats over the call: "Bob reacted with 👍".
+pub fn reaction_spoken(name: &str, emoji: &str) -> String {
+    // Translators: what a screen reader says when someone sends a reaction in a call. {name} is theirs, {emoji} the
+    // reaction.
+    fill(tr("{name} reacted with {emoji}"), &[("name", &name), ("emoji", &emoji)])
 }
 
 /// Push to talk: while a key is held in the call's window, a muted microphone is on, and letting go (or the window
@@ -702,5 +727,15 @@ mod tests {
         let names: Vec<String> = ["Alice", "Bob", "Carol", "Dave"].iter().map(|name| name.to_string()).collect();
         assert_eq!(hands_raised(&names[..3]), "Alice, Bob and Carol raised their hands");
         assert_eq!(hands_raised(&names), "Alice and 3 others raised their hands");
+    }
+
+    #[test]
+    fn the_reactions_are_the_servers_else_talks_own() {
+        let listed = serde_json::json!({"call": {"supported-reactions": ["👍", "", "🎉"]}});
+        assert_eq!(reactions(&listed), ["👍", "🎉"]);
+        for none in [serde_json::json!({}), serde_json::json!({"call": {"supported-reactions": []}}), serde_json::json!({"call": {"supported-reactions": "👍"}})] {
+            assert_eq!(reactions(&none), DEFAULT_REACTIONS, "{none}");
+        }
+        assert_eq!(reaction_spoken("Bob", "👍"), "Bob reacted with 👍");
     }
 }
