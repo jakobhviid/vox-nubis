@@ -2025,14 +2025,15 @@ impl Window {
         if self.state.borrow().open.as_ref().is_some_and(|(open, _)| open == token) {
             return None;
         }
-        let account = self.session()?.account.key();
+        // The kept account's too, so the cached list a start without the server shows has its drafts.
+        let account = self.account_key()?;
         self.store.draft(&account, token)
     }
 
     /// A conversation's row shows it again: its draft changed, or it was opened or closed.
     pub fn refresh_row(self: &Rc<Self>, token: &str) {
         let (Some(conversation), Some(row)) = (self.driver.conversation(token), self.rows.borrow().get(token).cloned()) else { return };
-        let own_user = self.session().map(|session| session.account.user_id.clone()).unwrap_or_default();
+        let own_user = self.kept_account().map(|account| account.user_id).unwrap_or_default();
         let archived_shown = self.state.borrow().show == Show::Archived;
         row.show(self, &self.driver.list(), &conversation, &own_user, conversation.is_archived && !archived_shown);
     }
@@ -2162,6 +2163,8 @@ impl Window {
         }
         self.load_account_avatar(&session);
         self.stack.set_visible_child_name("main");
+        // The rows a start without the server drew from the cache fetch their pictures now.
+        self.render_list();
     }
 
     fn load_account_avatar(self: &Rc<Self>, session: &Session) {
@@ -2414,7 +2417,7 @@ impl Window {
         // The favourites as a grid, where chosen, over All Conversations; the filters list them as rows.
         let grid = grid_chosen && show == Show::All;
         let mut wanted_tiles: Vec<gtk::FlowBoxChild> = Vec::new();
-        let own_user = self.session().map(|session| session.account.user_id.clone()).unwrap_or_default();
+        let own_user = self.kept_account().map(|account| account.user_id).unwrap_or_default();
         // Favourites (Talk's pinned conversations, the same on every device) in a section of their own, over All
         // Conversations.
         let sections = show == Show::All
@@ -2644,8 +2647,13 @@ impl Window {
     }
 
     /// The account signed in, or kept for a start that has not connected yet (the cached list shows meanwhile).
+    pub fn kept_account(&self) -> Option<vox_core::account::Account> {
+        self.session().map(|session| session.account).or_else(|| self.store.account())
+    }
+
+    /// The key of [`Window::kept_account`].
     pub fn account_key(&self) -> Option<String> {
-        self.session().map(|session| session.account.key()).or_else(|| self.store.account().map(|account| account.key()))
+        self.kept_account().map(|account| account.key())
     }
 
     /// The account's own order, for Manual, kept with the account (`AccountFiles::manual_order`). An order kept in
@@ -3626,7 +3634,10 @@ impl ConversationRow {
         if *self.avatar_key.borrow() != avatar_key {
             self.avatar.set_text(Some(&conversation.display_name));
             window.load_conversation_avatar(conversation, &self.avatar);
-            *self.avatar_key.borrow_mut() = avatar_key;
+            // Nothing is fetched before the first connection (the cached list): asked again at the next show.
+            if window.session().is_some() {
+                *self.avatar_key.borrow_mut() = avatar_key;
+            }
         }
         let face = RowFace::of(window, list, conversation, own_user, archived_mark);
         if self.face.borrow().as_ref() == Some(&face) {
@@ -3740,7 +3751,10 @@ impl FavoriteTile {
         if *self.avatar_key.borrow() != avatar_key {
             self.avatar.set_text(Some(&conversation.display_name));
             window.load_conversation_avatar(conversation, &self.avatar);
-            *self.avatar_key.borrow_mut() = avatar_key;
+            // Nothing is fetched before the first connection (the cached list): asked again at the next show.
+            if window.session().is_some() {
+                *self.avatar_key.borrow_mut() = avatar_key;
+            }
         }
         let face = RowFace::of(window, list, conversation, own_user, false);
         if self.face.borrow().as_ref() == Some(&face) {

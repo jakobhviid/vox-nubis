@@ -199,7 +199,8 @@ impl Palette {
     }
 
     fn show(self: &Rc<Self>, window: &Rc<Window>, text: &str, mode: Mode) {
-        if window.session().is_none() {
+        // Before the first connection too: the cached list and messages are searched (docs/store.md, 6.5).
+        if window.kept_account().is_none() {
             return;
         }
         let existing = self.ui.borrow().clone();
@@ -260,10 +261,10 @@ impl Palette {
     /// What Go To searches as it opens: the places (folded again only when the list or the members changed), the
     /// commands that apply now, and the clock.
     fn gather(&self, window: &Rc<Window>) -> Opened {
-        let session = window.session().expect("signed in");
-        let account = session.account.key();
+        let kept = window.kept_account().expect("an account is kept");
+        let account = kept.key();
         let list = window.driver.list();
-        self.fold_places(window, &session);
+        self.fold_places(window, &kept);
         let (places, users, owners) = {
             let folded = self.places.borrow();
             let folded = folded.as_ref().expect("folded above");
@@ -285,14 +286,14 @@ impl Palette {
 
 impl Palette {
     /// Folds the places again where the list, the members or the account changed since they were last folded.
-    fn fold_places(&self, window: &Rc<Window>, session: &vox_core::driver::Session) {
-        let account = session.account.key();
+    fn fold_places(&self, window: &Rc<Window>, kept: &vox_core::account::Account) {
+        let account = kept.key();
         let list = window.driver.list();
         let fresh = self.places.borrow().as_ref().is_some_and(|places| Arc::ptr_eq(&places.list, &list) && places.members == self.members_version.get() && places.account == account);
         if fresh {
             return;
         }
-        let places = sources::places(&account, list.all(), &session.account.user_id, &self.members.borrow());
+        let places = sources::places(&account, list.all(), &kept.user_id, &self.members.borrow());
         *self.places.borrow_mut() = Some(FoldedPlaces {
             list,
             members: self.members_version.get(),
@@ -306,7 +307,7 @@ impl Palette {
     /// The places as Go To searches them, for the desktop's search (`crate::search_provider`): none while signed out.
     pub fn places(&self, window: &Rc<Window>) -> Option<Rc<Vec<Candidate>>> {
         let session = window.session()?;
-        self.fold_places(window, &session);
+        self.fold_places(window, &session.account);
         self.places.borrow().as_ref().map(|places| places.candidates.clone())
     }
 }
