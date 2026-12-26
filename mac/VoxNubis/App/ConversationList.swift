@@ -152,20 +152,43 @@ final class ConversationList {
         }
     }
 
-    /// The list narrows by what it shows or by its account: the title over it, with Show All.
-    var narrowed: Bool { show != .all || accountFilter != nil }
+    /// The accounts a Focus filter keeps while one is on (`VoxFocusFilter`; docs/store.md, D51 to D53), by their keys;
+    /// none while no Focus filter is on, or after Show All until the Focus changes. Apart from `accountFilter`, the
+    /// one chosen by hand, which shows again when the Focus ends.
+    var focusAccounts: [String]? {
+        didSet {
+            guard focusAccounts != oldValue else { return }
+            AppModel.shared.app.setFocusAccounts(keys: focusAccounts)
+            reload()
+            Background.shared.refresh()
+        }
+    }
 
-    /// The title over a narrowed list: the account's label and the filter's name ("Work · Unread").
+    /// The accounts the list shows, where it shows fewer than every one: the one chosen by hand where the Focus filter
+    /// keeps it, else the Focus filter's (`vox_core::list_filter::Accounts::under_focus`).
+    var shownAccounts: [String]? {
+        let focus = (focusAccounts ?? []).filter { AppModel.shared.model(forKey: $0) != nil }
+        let chosen = AppModel.shared.accounts.count > 1 ? accountFilter : nil
+        if let chosen, focus.isEmpty || focus.contains(chosen) { return [chosen] }
+        return focus.isEmpty ? nil : focus
+    }
+
+    /// The list narrows by what it shows or by its accounts: the title over it, with Show All.
+    var narrowed: Bool { show != .all || shownAccounts != nil }
+
+    /// The title over a narrowed list: the accounts' labels and the filter's name ("Work · Unread", "Work and School").
     var narrowedTitle: String {
-        guard let key = accountFilter else { return show.title }
-        let label = AppModel.shared.label(forKey: key)?.text ?? AppModel.shared.model(forKey: key)?.details?.displayName ?? ""
+        guard let keys = shownAccounts else { return show.title }
+        let labels = keys.map { key in AppModel.shared.label(forKey: key)?.text ?? AppModel.shared.model(forKey: key)?.details?.displayName ?? "" }
+        let label = ListFormatter.localizedString(byJoining: labels)
         return show == .all ? label : accountLabelAnd(label: label, line: show.title)
     }
 
-    /// Show All: every conversation of every account.
+    /// Show All: every conversation of every account, a Focus filter's left out until the Focus changes.
     func showAll() {
         show = .all
         accountFilter = nil
+        focusAccounts = nil
     }
 
     /// Signed in, connected or not: the account's key names its Manual order.
@@ -173,6 +196,7 @@ final class ConversationList {
         accountKey = key
         accountFilter = AppModel.shared.app.accountFilter()
         Spotlight.shared.signedIn(key: key)
+        VoxFocusFilter.follow(self)
         ShareInbox.shared.signedIn(key: key)
         if openToken == nil, let kept = UserDefaults.standard.string(forKey: Self.openKey) {
             openToken = kept

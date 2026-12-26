@@ -142,6 +142,8 @@ pub enum Accounts {
     #[default]
     All,
     One(AccountKey),
+    /// The accounts a Focus filter keeps (the Mac), more than one.
+    Several(Vec<AccountKey>),
 }
 
 impl Accounts {
@@ -150,6 +152,19 @@ impl Accounts {
         match self {
             Self::All => true,
             Self::One(one) => one == key,
+            Self::Several(kept) => kept.contains(key),
+        }
+    }
+
+    /// The accounts shown with the filter chosen by hand (`self`) while a Focus filter keeps `focus` (the Mac's Focus
+    /// filters, docs/store.md, D51): the hand's account where the Focus keeps it, else the Focus's accounts; the
+    /// hand's choice alone without a Focus. The hand's choice is kept apart, and comes back as the Focus ends.
+    pub fn under_focus(&self, focus: Option<&[AccountKey]>) -> Accounts {
+        let Some(focus) = focus.filter(|focus| !focus.is_empty()) else { return self.clone() };
+        match self {
+            Self::One(one) if focus.contains(one) => Self::One(one.clone()),
+            _ if focus.len() == 1 => Self::One(focus[0].clone()),
+            _ => Self::Several(focus.to_vec()),
         }
     }
 }
@@ -322,5 +337,22 @@ mod tests {
         assert!(Accounts::All.keeps(&work) && Accounts::One(work.clone()).keeps(&work));
         assert!(!Accounts::One(work).keeps(&AccountKey::from_kept("ann@home.example.org")));
         assert!(Show::All.empty().is_none() && Show::ALL.iter().skip(1).all(|show| show.empty().is_some()));
+    }
+
+    #[test]
+    fn a_focus_keeps_its_accounts_and_the_hands_choice_within_them() {
+        let (work, home, club) = (AccountKey::from_kept("ann@work.example.com"), AccountKey::from_kept("ann@home.example.org"), AccountKey::from_kept("ann@club.example.net"));
+        // No Focus: the hand's choice.
+        assert_eq!(Accounts::One(home.clone()).under_focus(None), Accounts::One(home.clone()));
+        assert_eq!(Accounts::All.under_focus(Some(&[])), Accounts::All, "a Focus keeping none filters nothing");
+        // A Focus of one account: that one, whatever the hand chose.
+        assert_eq!(Accounts::All.under_focus(Some(std::slice::from_ref(&work))), Accounts::One(work.clone()));
+        assert_eq!(Accounts::One(home.clone()).under_focus(Some(std::slice::from_ref(&work))), Accounts::One(work.clone()));
+        // Of two: both, or the hand's one where the Focus keeps it.
+        let two = [work.clone(), club.clone()];
+        let both = Accounts::All.under_focus(Some(&two));
+        assert!(both.keeps(&work) && both.keeps(&club) && !both.keeps(&home));
+        assert_eq!(Accounts::One(club.clone()).under_focus(Some(&two)), Accounts::One(club));
+        assert_eq!(Accounts::One(home).under_focus(Some(&two)), Accounts::Several(two.to_vec()));
     }
 }

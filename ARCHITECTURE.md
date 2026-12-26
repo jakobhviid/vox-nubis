@@ -472,7 +472,10 @@ of the core's rules; the account's driver runs it.
   those that failed (`AppStore::set_status`, `set_talk_setting`; an account's lasting status override is skipped).
   Whose messages are one's own is `store::identities`: `Own::is_mine` holds one's user and one's other accounts as
   `federated_users`, `Own::is_account` this account's user alone (what it may edit or delete); no view compares an
-  actor with the session's user. Both apps hold every account through it.
+  actor with the session's user. Both apps hold every account through it. The Mac's Focus filter (`VoxFocusFilter`,
+  App Intents) gives it the accounts a Focus keeps (`AppStore::set_focus`): the accounts shown are the filter chosen
+  by hand under them (`list_filter::Accounts::under_focus`), and the others post no banner and ring for nothing
+  (`AppStore::hidden_by_focus`; docs/store.md, D51 to D53).
 - **Federated pairs** (`store::pairs`; docs/store.md, 9, D44 to D49): one conversation two of one's accounts take
   part in, each from its own server, is one row. Each copy has an origin, its host's server and its token there
   (`remoteServer` and `remoteToken` on a proxy's copy, its own account's server and token on the host's); copies of

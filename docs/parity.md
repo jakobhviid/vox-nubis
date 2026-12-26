@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 281 | 294 |
+| Built | 281 | 295 |
 | Partly | 1 | 8 |
-| Not built | 12 | 12 |
+| Not built | 12 | 11 |
 | N/A | 38 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 6 | 14 |
+| Of the built, unchecked | 5 | 13 |
 
 Of the 332 rows, 193 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-18 are **not yet** (a step brings it), 118 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
+17 are **not yet** (a step brings it), 119 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 2 gap rows make the 2 items below.
 
 ### The gaps, with a recommendation
@@ -749,8 +749,8 @@ Both take what notifies from the core (`vox_core::notifications`).
 | New Conversation "As" an account | Built | Built | |
 | Two of one's accounts in one conversation (federation): one row, unread and alerts once, read on both | Built | Built | |
 | Read and Write As, the copy of such a conversation | Built | Built | on purpose: the header's conversation menu on GNOME, the menu bar's Conversation menu on the Mac |
-| One's other account's messages as one's own, with its label | Built (unchecked) | Built (unchecked) | on purpose: the label before the time on GNOME, over the bubble on the Mac, whose bubbles show no time |
-| Focus filter per account | N/A | Not built | on purpose: GNOME has no Focus; not yet on the Mac (ROADMAP.md, "Left open by the accounts UI round") |
+| One's other account's messages as one's own, with its label | Built | Built | on purpose: the label before the time on GNOME, over the bubble on the Mac, whose bubbles show no time |
+| Focus filter per account | N/A | Built | on purpose: GNOME has no Focus |
 
 1. The Mac adds Show Certificate… (the system's panel). Its browser half is unchecked: the lab has no HTTPS.
 2. Both: an emoji, the text, the server's suggested messages and Clear After (Don't Clear, 15 Minutes to This Week),
@@ -935,7 +935,7 @@ Each platform's own; a row only one platform can have is N/A on the other.
 | Handoff | N/A | Built [4] | on purpose |
 | Quick Look | N/A | Built | on purpose |
 | Login item helper | N/A | Built | on purpose |
-| App Intents, Focus filter, widgets | N/A | Not built | not yet (after the release) |
+| App Intents for Shortcuts and Siri, widgets | N/A | Not built | not yet (after the release); the Focus filter is built (above) |
 | Talk links open in the app | Not built | Not built | (later, both) |
 
 1. Linux's, outside the Flatpak, by day and by night. The Mac's icons are Icon Composer documents in light, dark,

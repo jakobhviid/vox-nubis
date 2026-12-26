@@ -83,8 +83,9 @@ struct Sidebar: View {
                     FilterTitle(list: list)
                 }
             } else {
-                // One account's conversations alone: its name over them, with Show All.
-                if list.accountFilter != nil {
+                // One account's conversations alone, or a Focus filter's accounts': their names over them, with
+                // Show All.
+                if list.shownAccounts != nil {
                     Section {} header: { FilterTitle(list: list) }
                 }
                 if !sections.favorites.isEmpty {

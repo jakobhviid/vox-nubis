@@ -2107,7 +2107,8 @@ impl Window {
         let title = match &shown_accounts {
             vox_core::list_filter::Accounts::One(key) if show == Show::All => self.account_name(key),
             vox_core::list_filter::Accounts::One(key) => vox_core::accounts::label_and_time(&self.account_name(key), show.title()),
-            vox_core::list_filter::Accounts::All => show.title().to_string(),
+            // A Focus filter's several accounts are the Mac's: Linux has no Focus.
+            vox_core::list_filter::Accounts::All | vox_core::list_filter::Accounts::Several(_) => show.title().to_string(),
         };
         let tooltip = if narrows { fill(tr("Filter: {filter}"), &[("filter", &title)]) } else { name.to_string() };
         self.filter_button.set_tooltip_text(Some(&tooltip));

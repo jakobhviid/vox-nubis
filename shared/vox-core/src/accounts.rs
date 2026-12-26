@@ -359,14 +359,16 @@ pub fn spoken_label(label: &str) -> String {
 }
 
 /// The account the New Conversation sheet starts as: the filter's account where one is on, else the last one used
-/// while it is still signed in, else the first.
+/// while it is still signed in (and a Focus filter's several accounts keep it), else the first (the first such).
 pub fn starting_account(signed_in: &[AccountKey], filter: &crate::list_filter::Accounts, last_used: Option<&AccountKey>) -> Option<AccountKey> {
     if let crate::list_filter::Accounts::One(one) = filter {
         if signed_in.contains(one) {
             return Some(one.clone());
         }
     }
-    last_used.filter(|last| signed_in.contains(last)).cloned().or_else(|| signed_in.first().cloned())
+    let offered: Vec<&AccountKey> = signed_in.iter().filter(|key| filter.keeps(key)).collect();
+    let offered = if offered.is_empty() { signed_in.iter().collect() } else { offered };
+    last_used.filter(|last| offered.contains(last)).or_else(|| offered.first().copied()).cloned()
 }
 
 /// The sheet's "As" choice: "As: Work"; the account's name where its label is empty.
@@ -505,5 +507,11 @@ mod tests {
         let gone = AccountKey::from_kept("ann@gone.example");
         assert_eq!(starting_account(&signed_in, &Accounts::One(gone.clone()), Some(&gone)), Some(work.clone()));
         assert_eq!(starting_account(&[], &Accounts::All, None), None);
+        // A Focus filter's several accounts: the last used among them, else the first of them.
+        let school = AccountKey::from_kept("ann@school.example");
+        let three = [work.clone(), home.clone(), school.clone()];
+        let focus = Accounts::Several(vec![home.clone(), school.clone()]);
+        assert_eq!(starting_account(&three, &focus, Some(&school)), Some(school.clone()));
+        assert_eq!(starting_account(&three, &focus, Some(&work)), Some(home.clone()));
     }
 }

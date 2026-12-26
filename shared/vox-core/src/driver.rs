@@ -777,8 +777,11 @@ impl AccountDriver {
         // each copy's server alerts what it alerts (the host its user's level, a proxy the mentions of its own
         // identity), and a later copy's alert of the same message is not posted.
         let key = if events.iter().any(|event| matches!(event, AccountEvent::Post(_))) { self.account_key() } else { None };
+        // An account a Focus filter hides posts no banner (D52).
+        let hidden = key.as_ref().is_some_and(|key| self.inner.app.hidden_by_focus(key));
         let pairs = key.as_ref().map(|_| self.inner.app.pairs()).filter(|pairs| !pairs.is_empty());
         let events = events.into_iter().filter_map(|event| match (event, &key, &pairs) {
+            (AccountEvent::Post(_), _, _) if hidden => None,
             (AccountEvent::Post(mut posting), Some(key), Some(pairs)) => {
                 posting.posted.retain(|posted| match (&posted.token, posted.message_id) {
                     (Some(token), Some(message)) => self.inner.app.first_alert(pairs, &key.conversation(token.as_str()), message),

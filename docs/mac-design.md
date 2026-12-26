@@ -1110,9 +1110,11 @@ UI round:
   label (and the Show filter's name after it) with Show All, and the Dock's badge counts that account's.
 - **New Conversation** has "As: Acme Cloud ▾" under its title with more than one account: the filter's account, else
   the one last started from; choosing another opens the sheet anew with that account's people.
-- **Focus filters** (App Intents' `SetFocusFilterIntent`, one account's conversations, the Dock's badge and the banners
-  in a chosen Focus, as Mail and Calendar filter theirs) are not built: ROADMAP.md, "Left open by the accounts UI
-  round", has their design.
+- **Focus filters** (App Intents' `SetFocusFilterIntent`, `VoxFocusFilter`): in System Settings, Focus, a Focus's
+  Focus Filters have Vox Nubis Accounts, with the accounts to show, by label and server. While the Focus is on, the
+  list, the Dock's badge, the banners and the rings are those accounts' alone, as Mail and Calendar filter theirs; the
+  list is titled with their labels ("Work and School") with Show All, and the filter chosen by hand comes back when
+  the Focus ends (docs/store.md, D51 to D53).
 - The account at the sidebar's foot stays the first account's, its status set for all (docs/store.md, D25).
 
 With one account nothing of this shows.
@@ -1578,7 +1580,7 @@ conversation (SPEC.md, "Archived conversations"), and the bar goes at once; the 
 | Translate | **In** | The system's Translate “…” on selected text in a bubble, and Translate for a whole message in its menu and the Message menu: the system's panel (`translationPresentation`) over the bubble, from a hosting view put there while it shows, as the timeline is AppKit's. The panel closes with a click outside it |
 | Writing Tools, dictation, Services on selected text | **In** (free with `NSTextView`) | The system's, nothing to build |
 | Spotlight | **In, conversations only** | Core Spotlight items for the conversations (names and pictures), so Spotlight opens one. Messages' text is not indexed: the app is a view with a cache, not a store (PRINCIPLES.md, 5). Sensitive conversations are left out, as the index is the system's, on disk (ARCHITECTURE.md, "The Mac's own integration") |
-| App Intents (Shortcuts, Spotlight actions, Siri) | **Later** (after M3's chat) | Send a Message, Start a Call, Set Status, Open Conversation, with conversations as entities. A Focus filter that sets Talk's status to Do Not Disturb while a Focus is on is the most useful of them; with more than one account, the same filter shows one account |
+| App Intents (Shortcuts, Spotlight actions, Siri) | **Later** (after M3's chat) | Send a Message, Start a Call, Set Status, Open Conversation, with conversations as entities. A Focus filter that sets Talk's status to Do Not Disturb while a Focus is on is the most useful of them. The Focus filter of accounts (Vox Nubis Accounts, "More than one account" above) is built |
 | Handoff | **In, small** | The key window's conversation is its window's `NSUserActivity` (AppKit makes it current while the window is key), named by its account and token and carrying its Talk link (`webpageURL`), so another device continues in the browser, or in Vox Nubis on another Mac. A sensitive conversation is not offered. Talk's own iOS app is not ours and cannot take a Handoff from us |
 | Services ("Send with Vox Nubis") | **Out** | The share extension covers it, in the place people look today |
 | Widgets | **Later** | Favourites with their unread counts on the desktop. Little a menu bar item does not already show |

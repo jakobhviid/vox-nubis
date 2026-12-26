@@ -22,29 +22,16 @@ unread. What is left of a step is below under its area.
 
 ## In flight, to resume
 
-2.1.0 is out as stable. Of 3.0's seven rounds, 1 to 4 are merged (round 4's Focus filter on the Mac is not built;
-"Left open by the accounts UI round" has it and the rest), and so is everything the Mac adds up to the share
-extension's pictures. Round 5 (the confirmation kinds, one status for all with In a Call on Every Account, Talk's
-settings one for all, Go To, Spotlight and the MCP tools with every account) is on the branch `round-5`, through the
-gate, the Mac's checks and the lab rows, waiting for review. Left from these:
-- **Round 5 left:** the Mac's Go To message mode, server people and Conversations with (D43); the Focus filter; the
-  rest under "Left open by the accounts UI round".
-- **Round 5b, paused 2026-12-26 (branch `round-5b` in slot b, not pushed):**
-  - *Done, committed:* step 1, the federated pairs in the core and on both apps (`store::pairs`, D44 to D50), with
-    tests and docs; `cargo check` and the core's, the bridge's and talk-api's tests pass. Not run: the full gate
-    (clippy), the Mac's build and `mac/check.py` (the Swift of Read and Write As and the sent-as label is unbuilt),
-    the lab rows (parity marks them unchecked).
-  - *Half-done:* `AppStore::set_focus` (the accounts a Focus keeps) is in the core, used by nothing yet: step 2's
-    start.
-  - *Lab state:* ind-vox-nc-1 and ind-vox-nc-release-1 have `federation_enabled` and `ocm_signed_request_disabled`
-    on (set them back at the round's end); sb-ann, sb-ben and sb-cat on nc-1 have new passwords and sb-ann exists on
-    release-1, in `~/scratch/round-5b/creds.env` (0600); the pair is "Federated review", host `jougsmda` on nc-1
-    (sb-cat's), proxy `zq3cja4g` on release-1. Post to either only through the instance's own name as Host
-    (`~/scratch/round-5b/ocs.sh`), or the host drops the federated participant (docs/store.md, 9).
-  - *Next:* the full gate; the Mac's sync, build and checks; the pairs' lab rows on GNOME (two accounts at
-    `ind-vox-nc-1.incus:8280` and `ind-vox-nc-release-1.incus:8380`) and the Mac VM (`/etc/hosts` names, reverse
-    tunnels on 8280 and 8380); the skill's federation steps; then steps 2 to 4 of the brief (the Focus filter, D43's
-    leftovers, the smaller leftovers).
+2.1.0 is out as stable. Of 3.0's seven rounds, 1 to 5 are merged, and so is everything the Mac adds up to the share
+extension's pictures. Left from these:
+- **Round 5b (branch `round-5b` in slot b, not pushed):** step 1, the federated pairs (`store::pairs`, D44 to D50),
+  and step 2, the Mac's Focus filter (D51 to D53), are committed, through the gate, the Mac's checks and the lab rows
+  on both apps. Next: step 3, D43's leftovers on the Mac (Go To's message mode, the people its server finds and
+  Conversations with, across accounts), and step 4, the smaller leftovers under "Left open by the accounts UI round".
+  *Lab state:* ind-vox-nc-1 and ind-vox-nc-release-1 have `federation_enabled` and `ocm_signed_request_disabled` on
+  (set them back at the round's end); sb-ann, sb-ben and sb-cat on nc-1 and sb-ann on release-1, passwords in
+  `~/scratch/round-5b/creds.env` (0600); the pair is "Federated review", host `jougsmda` on nc-1, proxy `zq3cja4g`
+  on release-1.
 - (Mac) **The share sheet with two accounts:** the pictures beside the list per account (merged by hand when the
   share's pictures were rebased on round 4) are not tried in the lab: two accounts signed in, both accounts'
   pictures in the sheet, light and dark, and removing one account removes its folder.
@@ -238,12 +225,6 @@ s list poll stays with Client Push too.
     a second account.
 - **Left open by the accounts UI round** (`docs/store.md`, 9, "As built in the accounts UI round"; SPEC.md, "More
   than one account"):
-  - *The Mac's Focus filters* (`SetFocusFilterIntent`): the design is an App Intents filter, "Vox Nubis Accounts",
-    with one parameter, the accounts to show (an `AppEntity` over `VoxApp.keptAccounts`, its label and server); set by
-    a Focus, it sets the list's account filter for as long as the Focus is on (kept apart from the filter chosen by
-    hand, which comes back after), and the Dock's badge and the banners of the accounts it hides go quiet, as Mail's
-    and Calendar's filters do (docs/store.md, D27). It needs the app's intents in the main bundle and a check on the
-    test VM with a Focus set in System Settings.
   - *The Mac, one account's still:* Go To's message mode, the people its server finds and Conversations with are the
     first account's (D43: a `PersonDraft` names no account, so a person found on another server would be written to as
     the first); a notification's sender picture from another account's server is fetched through the first; another
@@ -281,6 +262,10 @@ s list poll stays with Client Push too.
     the cache at a start): the account's name shows in place of its label until the row is drawn again.
   - *The MCP interface tool `list_conversations` on Linux* lists the first account's rows of the sidebar, without
     their account; `list_all_conversations` (Read) has every account's.
+  - *The Mac's Focus filter lists the accounts by label alone* (System Settings shows no entity's subtitle in the
+    filter's list), so two labels cut alike at 12 characters ("ind-vox-nc-…") are told apart only by their order.
+  - *A conversation open as a Focus starts* stays open in its window, though its account is hidden, as with the
+    filter chosen by hand.
 - **The rest of the plan, below, is the agreed scope the design follows.**
 
 Why: many of the bugs fixed in the
@@ -597,7 +582,7 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 - (Mac) **The share extension, what is left:** a share of several files at once and of a video, not tried; an
   extension turned off by a new install of Vox Nubis Dev (each Dev build registers anew), to see whether a release's
   update keeps it on.
-- (Mac) Later: App Intents with the Focus filter, and widgets.
+- (Mac) Later: App Intents for Shortcuts and Siri (the Focus filter is built), and widgets.
 - (Mac) **No Apple Help Book:** Keyboard Shortcuts is a window. Recommended: keep the window until a help book is
   written, then make Keyboard Shortcuts its page (whether the Tips app shows a third-party help book is unchecked).
 

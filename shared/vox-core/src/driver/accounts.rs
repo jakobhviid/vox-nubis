@@ -490,3 +490,23 @@ async fn a_federated_pair_is_one_row_counted_once_and_read_on_both_copies() {
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(read(&at_plain, "host1"), 0);
 }
+
+#[tokio::test]
+async fn a_focus_filter_keeps_its_accounts_and_quiets_the_others() {
+    let two = Two::new().await;
+    let (work, home) = (two.work_key(), two.home_key());
+    assert!(!two.app.hidden_by_focus(&home), "no Focus filter: nothing hidden");
+    // A Focus keeping work: home's rows, count, rings and banners go; the filter chosen by hand comes back after.
+    two.app.set_focus(Some(vec![work.clone()]));
+    assert!(two.app.hidden_by_focus(&home) && !two.app.hidden_by_focus(&work));
+    let shown = two.app.shown_accounts(&Accounts::One(home.clone()));
+    assert_eq!(shown, Accounts::One(work.clone()), "a filter by hand on an account the Focus hides gives way");
+    assert_eq!(names(&two.app.rows(&ListView { accounts: shown.clone(), ..ListView::default() }, &[]).conversations), [(work.to_string(), "Design review".into()), (work.to_string(), "Budget".into())]);
+    assert_eq!(two.app.summary(&shown).unread_conversations, 1, "the Dock counts work's alone");
+    assert_eq!(two.app.quiet_tokens(&home), std::collections::HashSet::from(["t".to_string()]), "home rings for nothing");
+    assert!(two.app.quiet_tokens(&work).is_empty());
+    // The Focus ends: the hand's choice again.
+    two.app.set_focus(None);
+    assert_eq!(two.app.shown_accounts(&Accounts::One(home.clone())), Accounts::One(home.clone()));
+    assert!(two.app.quiet_tokens(&home).is_empty());
+}

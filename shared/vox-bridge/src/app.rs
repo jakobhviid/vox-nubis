@@ -182,6 +182,21 @@ impl VoxApp {
         self.store.wake_lists();
     }
 
+    /// The accounts a Focus filter keeps while one is on (`VoxFocusFilter`, an App Intents `SetFocusFilterIntent`; docs/
+    /// store.md, D51 and D52), by their keys; none, or none of them signed in, while no Focus filter is on (or the
+    /// person chose Show All). Kept in memory: the system tells the filter again at each start.
+    pub fn set_focus_accounts(&self, keys: Option<Vec<String>>) {
+        let kept: Vec<String> = self.files.accounts().iter().map(|account| account.key()).collect();
+        let keys = keys.map(|keys| keys.into_iter().filter(|key| kept.contains(key)).map(AccountKey::from_kept).collect::<Vec<_>>()).filter(|keys| !keys.is_empty());
+        log::info!("focus: {}", keys.as_ref().map_or_else(|| "no filter".to_string(), |keys| format!("{} accounts kept", keys.len())));
+        self.store.set_focus(keys);
+    }
+
+    /// The accounts a Focus filter keeps now, by their keys ([`VoxApp::set_focus_accounts`]).
+    pub fn focus_accounts(&self) -> Option<Vec<String>> {
+        self.store.focus().map(|keys| keys.iter().map(ToString::to_string).collect())
+    }
+
     /// A federated pair's copies (`vox_core::store::pairs`), for the conversation menu's Read and Write As: each
     /// copy as Swift names it, by its account's name, the one shown chosen. Empty where `named` is in no pair.
     pub fn read_as_choices(&self, named: String) -> Vec<ReadAsChoice> {
@@ -217,7 +232,7 @@ impl VoxApp {
     pub fn starting_account(&self) -> Option<String> {
         let signed_in: Vec<AccountKey> = self.files.accounts().iter().map(AccountKey::of).collect();
         let settings = self.settings.get();
-        let filter = settings.accounts_shown(&signed_in);
+        let filter = self.store.shown_accounts(&settings.accounts_shown(&signed_in));
         let last = Some(settings.last_account.clone()).filter(|last| !last.is_empty()).map(AccountKey::from_kept);
         core_accounts::starting_account(&signed_in, &filter, last.as_ref()).map(|key| key.to_string())
     }
@@ -253,6 +268,16 @@ impl VoxApp {
 }
 
 impl VoxApp {
+    /// The accounts the list and the Dock's count show: the filter chosen by hand, with more than one account, under
+    /// a Focus filter's accounts while one is on (`vox_core::list_filter::Accounts::under_focus`).
+    pub(crate) fn shown_accounts(&self) -> vox_core::list_filter::Accounts {
+        let chosen = match self.account_filter() {
+            Some(key) if self.kept_accounts().len() > 1 => vox_core::list_filter::Accounts::One(AccountKey::from_kept(key)),
+            _ => vox_core::list_filter::Accounts::All,
+        };
+        self.store.shown_accounts(&chosen)
+    }
+
     /// An account made in the app, routed to from now on.
     pub(crate) fn join(&self, account: &Arc<Account>) {
         let mut accounts = locked(&self.accounts);

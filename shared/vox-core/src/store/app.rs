@@ -325,6 +325,10 @@ impl AppStore {
 
     /// [`AppStore::quiet_copies`] of account `key`, by token.
     pub fn quiet_tokens(&self, key: &AccountKey) -> std::collections::HashSet<String> {
+        // Every conversation of an account a Focus filter hides (D52).
+        if self.hidden_by_focus(key) {
+            return self.account(key).map(|driver| driver.list().all().map(|conversation| conversation.token.clone()).collect()).unwrap_or_default();
+        }
         self.quiet_copies().into_iter().filter(|copy| &copy.account == key).map(|copy| copy.token).collect()
     }
 
@@ -368,6 +372,18 @@ impl AppStore {
 
     pub fn focus(&self) -> Option<Vec<AccountKey>> {
         locked(&self.focus).clone()
+    }
+
+    /// Whether a Focus filter hides account `key` (D52): its banners, rings and missed calls go quiet, as its rows and
+    /// its part of the Dock's count do (`list_filter::Accounts::under_focus`). None while no Focus filter is on.
+    pub fn hidden_by_focus(&self, key: &AccountKey) -> bool {
+        locked(&self.focus).as_ref().is_some_and(|kept| !kept.is_empty() && !kept.contains(key))
+    }
+
+    /// The accounts the list, the summary and the Dock's count show: `chosen` (the filter chosen by hand) under the
+    /// Focus filter's accounts while one is on.
+    pub fn shown_accounts(&self, chosen: &Accounts) -> Accounts {
+        chosen.under_focus(locked(&self.focus).as_deref())
     }
 
     // The merged list.

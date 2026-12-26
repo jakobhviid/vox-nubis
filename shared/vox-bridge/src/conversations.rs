@@ -667,10 +667,7 @@ impl ListFeed {
     pub fn set_view(&self, options: ListViewOptions) {
         // Swift's names to the core's tokens (`crate::app`); the core places each token in each account's order.
         let token = |named: &str| vox_core::store::ConversationKey::token_of(named).to_string();
-        let accounts = match self.app.account_filter() {
-            Some(key) if self.app.kept_accounts().len() > 1 => vox_core::list_filter::Accounts::One(vox_core::store::AccountKey::from_kept(key)),
-            _ => vox_core::list_filter::Accounts::All,
-        };
+        let accounts = self.app.shown_accounts();
         self.feed.set_view(ListView {
             order: options.order.into(),
             manual: options.manual.iter().map(|named| token(named)).collect(),

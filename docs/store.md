@@ -903,8 +903,8 @@ What the store holds for it, so stage 1 does not paint it into a corner:
 - **Everything keyed by account** (section 2.2), one `AccountStore` each, one database pair each, one request clock
   each, one driver each. The `AppStore` holds the map; one account is the case N = 1, not a special case.
 - **The merged list** is the list view over every account, with the account filter (one, all) as a parameter and the
-  account's label on the row. The Mac's Focus filters set the filter, and the Dock's count and the banners follow it
-  (the effects carry the account).
+  account's label on the row. The Mac's Focus filters narrow it over the filter chosen by hand (D51), and the
+  Dock's count, the banners and the rings follow them (D52; the effects carry the account).
 - **Identities across accounts:** the set of one's actors (`users`/user id on each server, and the `federated_users`
   ids under which one's other accounts appear) answers "is this message mine" everywhere. Code that compares
   `actor_id` with the session's user id goes through it.
@@ -977,6 +977,16 @@ What the store holds for it, so stage 1 does not paint it into a corner:
   - *Tests:* `store::pairs` (the probe's fields, a choice, a filter, a third server's conversation, the scheme and
     case), `identities` (a cloud id with a scheme), and against two fake servers
     `a_federated_pair_is_one_row_counted_once_and_read_on_both_copies` (`driver/accounts.rs`).
+  - *The Mac's Focus filter* (D51 to D53): `VoxFocusFilter`, an App Intents `SetFocusFilterIntent` in the app's
+    bundle, with one parameter, the accounts (`AccountEntity` over `VoxApp::kept_accounts`). The system performs it as
+    the Focus starts and ends, and the app reads `VoxFocusFilter.current` as it starts; it sets
+    `ConversationList.focusAccounts`, which gives `VoxApp::set_focus_accounts` the keys (those still kept) and
+    `AppStore::set_focus` them. `list_filter::Accounts::under_focus` makes the accounts shown from the filter chosen
+    by hand and the Focus's (`Several` where it keeps more than one), and the list's view, the summary and the Dock's
+    count take them (`VoxApp::shown_accounts`). `AppStore::hidden_by_focus` quiets the rest: their posts are dropped in
+    `AccountDriver::tell`, and `quiet_tokens` holds every conversation of theirs, so they neither ring nor post a
+    missed call. Tests: `a_focus_keeps_its_accounts_and_the_hands_choice_within_them` (`list_filter`),
+    `a_focus_filter_keeps_its_accounts_and_quiets_the_others` (`driver/accounts.rs`), and the bridge's two accounts.
 
 **The federation probe** (lab, 2026-12-26, for the pairing): one conversation hosted on Nextcloud 35.0.4 with Talk
 25.0.10 (`ind-vox-nc-1`) with a user of Nextcloud 34.0.7 with Talk 24.0.11 (`ind-vox-nc-old-1`) invited, and one the
@@ -1775,3 +1785,6 @@ reasoning.
 | D48 | Which reads reach the other copies | (a) every read marker moved forward (`MarkRead`, the person's and what was seen), to copies behind it; (b) Mark Unread too | (a): reading once is what the design asks; Mark Unread is the person's choice on the copy they see, and the quiet copy counts nothing anyway |
 | D49 | Where the copy is chosen | (a) the conversation's menu, Read and Write As, its accounts by label; (b) the details pane | (a): a choice made rarely, beside the conversation's other states (its notifications); the composer's placeholder already names the account |
 | D50 | How one's other identity's message shows | (a) one's own, on the trailing side, its account's label before the time (Linux) or over the bubble (the Mac, whose bubbles show no time), no read mark; (b) another person's | (a): the design's; the read mark is the account's own messages', which the other identity's are not |
+| D51 | How a Focus filter and the filter chosen by hand combine | (a) the Focus narrows the hand's choice: its account where the Focus keeps it, else the Focus's accounts, and the hand's choice is back when the Focus ends; (b) the Focus replaces the hand's choice, which stays changed after | (a): a Focus is for its time, as Apple's filters are, and the person's own choice is not lost to it |
+| D52 | What a Focus filter hides | (a) the other accounts' rows, their part of the Dock's count, their banners, rings and missed calls, the accounts staying connected; (b) their rows alone, as the filter chosen by hand | (a): a Focus is a choice to be left alone (D27), as Mail's and Calendar's filters quiet the badge and the banners too; connected, the list is current when it ends |
+| D53 | How the sidebar shows a Focus filter | (a) the list titled with its accounts' labels, with Show All, which leaves the Focus out until it changes; the Accounts picker keeps the hand's choice; (b) nothing shows it | (a): a list missing accounts with no word of why reads as a fault; Show All is the way out the hand's filter has too |

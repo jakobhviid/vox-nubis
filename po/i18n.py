@@ -24,7 +24,9 @@ them where the words alone do not say what they mean and where they show:
                 to_translate("...") in a table of texts translated where they show (to_translate_in!("verb", "Pin")
                 in a context), each with a `// Translators: ...` comment on the lines just above
     Swift       tr("Sign In", comment: "..."), tr("Pin", context: "verb", comment: "..."),
-                tr(one: "{count} person", other: "{count} people", count: count, comment: "...")
+                tr(one: "{count} person", other: "{count} people", count: count, comment: "..."), and
+                LocalizedStringResource("...", table: "VoxNubis", comment: "...") where the system shows the text
+                itself (the App Intents a Focus filter is made of)
 
 Python's standard library only, so it runs on the Mac and in every build container as it is. Adapted from Verso's
 (THIRD-PARTY-NOTICES.md).
@@ -84,7 +86,7 @@ SKIPPED = ("/tests/", "Tests/", "/examples/", "/build/", "/target/", "/.build/",
 CALLS = {
     "rust": {"tr": ["text"], "tr_in": ["context", "text"], "tr_n": ["text", "plural"], "to_translate": ["text"],
              "to_translate_in!": ["context", "text"]},
-    "swift": {"tr": ["text"]},
+    "swift": {"tr": ["text"], "LocalizedStringResource": ["text"]},
 }
 # Swift's named arguments, as the catalog names them.
 SWIFT_LABELS = {"context": "context", "comment": "comment", "one": "text", "other": "plural"}

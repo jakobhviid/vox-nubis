@@ -1111,8 +1111,15 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   notifications come from every account, as the filter is a view of the list. The share extension (the Mac) lists
   every signed-in account's conversations. The choice is kept (`accountFilter`).
   Manual order is each account's own.
+- **A Focus filter (the Mac):** in System Settings, Focus, a Focus's Focus Filters offer Vox Nubis Accounts, with the
+  accounts to show (each by its label and server; none chosen, every account). While that Focus is on, the list shows
+  those accounts' conversations, the Dock's count is theirs, and only they post banners, ring and post missed calls;
+  the others stay connected, and what came meanwhile shows when the Focus ends. A filter chosen by hand on an account
+  the Focus keeps stays; on one it hides, the Focus's accounts show, and the choice made by hand comes back when the
+  Focus ends. The list is titled with the Focus's accounts ("Work and School") with Show All, which shows every
+  account until the Focus changes. New Conversation starts as an account the Focus keeps. Linux has no Focus.
 - **Starting something:** New Conversation starts as the filter's account where one is chosen, else the account last
-  started from or opened (`lastAccount`), else the first; with more than one account the dialog has an "As: Work"
+  started from or opened (`lastAccount`), else the first (each among those a Focus filter keeps); with more than one account the dialog has an "As: Work"
   choice. A conversation found in Go To opens on its own account, and writing to someone found there starts on the
   account they were found on.
 - **Each account's settings:** its label and colour, a lasting status (Same as Other Accounts, Away, Busy, Do Not

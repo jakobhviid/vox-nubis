@@ -123,11 +123,8 @@ impl Account {
             let conversation = self.app.store.conversation(&key)?;
             Some(BackgroundCall { name: conversation.display_name.clone(), token: self.app.named(&key) })
         });
-        // The count follows the filter's account, as the list does (docs/store.md, D27).
-        let accounts = match self.app.account_filter() {
-            Some(key) if self.app.kept_accounts().len() > 1 => vox_core::list_filter::Accounts::One(vox_core::store::AccountKey::from_kept(key)),
-            _ => vox_core::list_filter::Accounts::All,
-        };
+        // The count follows the filter's account and a Focus filter's, as the list does (docs/store.md, D27, D51).
+        let accounts = self.app.shown_accounts();
         let summary = self.app.store.summary(&accounts);
         let first_unread = summary.first_unread.as_ref().map(|key| self.app.named(key));
         let mut view = BackgroundView::from(summary);

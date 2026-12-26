@@ -1168,6 +1168,15 @@ mod tests {
         app.set_account_filter(Some(home.key()));
         assert_eq!(app.account_filter(), Some(home.key()));
         assert_eq!(app.starting_account(), Some(home.key()), "New Conversation takes the filter's account");
+        // A Focus filter keeping the first: the list, the count and New Conversation are the first's until it ends,
+        // and the filter chosen by hand comes back; an account not kept is left out of it.
+        app.set_focus_accounts(Some(vec![work.key(), "nobody@http://127.0.0.3:9/".into()]));
+        assert_eq!(app.focus_accounts(), Some(vec![work.key()]));
+        assert_eq!(app.shown_accounts(), vox_core::list_filter::Accounts::One(vox_core::store::AccountKey::of(&work)));
+        assert_eq!(app.starting_account(), Some(work.key()));
+        app.set_focus_accounts(Some(vec!["nobody@http://127.0.0.3:9/".into()]));
+        assert_eq!(app.focus_accounts(), None, "a Focus keeping no account signed in is none");
+        assert_eq!(app.shown_accounts(), vox_core::list_filter::Accounts::One(key.clone()));
         // Removing the second leaves the first, its label gone with one account left.
         second.remove();
         assert_eq!(app.kept_accounts().iter().map(|details| details.key.clone()).collect::<Vec<_>>(), [work.key()]);
