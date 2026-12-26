@@ -520,9 +520,6 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### Core, the API and the lab
 
-- (lab) **`lab/mac-vm/vm.sh` knows only Vox Nubis Dev in two places** (2026-12-26, 2.1.0's beta check):
-  `start -- -loginItem off` fails when only the release app is on the VM, and `reset` clears the Keychain by starting
-  Vox Nubis Dev, so a release app's Keychain item can stay. Both should take the app that is installed.
 - (both) **Talk's API not used yet:** federation invitations, calendar meetings. (Starting and stopping a recording is
   left to the web client on purpose; bots, Matterbridge, CSV imports and presets are parked.)
 - (both) **Conversation summaries** (`chat-summary-api`, through Nextcloud's task processing): the lab has no AI

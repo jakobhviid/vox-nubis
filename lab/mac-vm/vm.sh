@@ -5,16 +5,23 @@
 #
 #   lab/mac-vm/vm.sh status                       reachable, which Vox Nubis apps are installed and running
 #   lab/mac-vm/vm.sh install-mac [APP]            an app from the maintainer's Mac (default /Applications/Vox Nubis Dev.app;
-#                                                 a slot's own: ~/Developer/Private/vox-nubis-slot-a/mac/build/DevData/
-#                                                 Build/Products/Debug/Vox Nubis Dev.app, from `ci/mac.sh dev --build-only`)
+#                                                 a slot's own: '~/Developer/Private/vox-nubis-slot-a/mac/build/DevData/
+#                                                 Build/Products/Debug/Vox Nubis Dev.app', quoted so ~ is the Mac's,
+#                                                 from `ci/mac.sh dev --build-only`)
 #   lab/mac-vm/vm.sh install FILE                 a local .app, .zip of one, or .dmg
 #   lab/mac-vm/vm.sh judge DMG                    a disk image as a person downloads it: marked as from the internet,
 #                                                 judged by Gatekeeper, its app copied to /Applications, judged, its
 #                                                 quarantine cleared once both were accepted, opened
 #   lab/mac-vm/vm.sh install-release TAG          the release TAG's disk image from GitHub, through `judge`
-#   lab/mac-vm/vm.sh start [APP] [-- ARGS...]     open it in the session (default Vox Nubis Dev; a name or a path)
+#   lab/mac-vm/vm.sh start [APP] [-- ARGS...]     open it in the session (a name or a path; default the Vox Nubis app
+#                                                 installed: Vox Nubis Dev, else the release, Vox Nubis); a release
+#                                                 takes no launch arguments
 #   lab/mac-vm/vm.sh quit [APP]                   quit it, by signal (a translocated copy of it too)
-#   lab/mac-vm/vm.sh reset                        quit every Vox Nubis app, delete them and all they keep
+#   lab/mac-vm/vm.sh allow-notifications [APP] [SECONDS]   let it notify: its permission prompt answered Allow
+#                                                 (waiting up to SECONDS, default 10), or where it asked before,
+#                                                 System Settings' Allow notifications for it turned on
+#   lab/mac-vm/vm.sh reset                        every Vox Nubis app's Open at Login turned off and Keychain item
+#                                                 forgotten, then each quit and deleted with all it keeps
 #   lab/mac-vm/vm.sh shot [NAME]                  a screenshot into $VM_SHOTS (default ~/.cache/vox-vmshot); prints its path
 #   lab/mac-vm/vm.sh window [APP] [NAME]          the same, of the app's front window alone
 #   lab/mac-vm/vm.sh ui [APP]                     the app's accessibility tree: role "label" @x,y
@@ -54,6 +61,10 @@ ssh_options=(-i "$key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=
 remote() { ssh "${ssh_options[@]}" "$MAC_VM_HOST" "zsh -lc $(printf '%q' "$1")" </dev/null; }
 # quote WORD...: each word quoted for the remote shell.
 quote() { printf '%q ' "$@"; }
+# installed_app: the Vox Nubis app a command without APP takes: Vox Nubis Dev where it is installed, else the release.
+installed_app() {
+  remote 'if [ -d "/Applications/Vox Nubis Dev.app" ]; then echo "Vox Nubis Dev"; elif [ -d "/Applications/Vox Nubis.app" ]; then echo "Vox Nubis"; else echo "Vox Nubis Dev"; fi'
+}
 # app_path NAME_OR_PATH: an app's path on the VM.
 app_path() {
   case $1 in
@@ -113,6 +124,8 @@ case $command in
   install-mac)
     : "${MAC_HOST:?MAC_HOST (user@address of the Mac that builds) is not set}"
     app=${1:-/Applications/Vox Nubis Dev.app}
+    # ~/ is the build Mac's home: a path relative to it is what ssh starts in.
+    app=${app#\~/}
     # shellcheck disable=SC2086 # word splitting of MAC_SSH_OPTIONS is wanted
     # A name of its own on each machine, so two agents copying to the two VMs at once do not meet.
     copy=/tmp/vox-copy-$$-$RANDOM.zip
@@ -180,20 +193,39 @@ case $command in
     "$0" judge "$tmp"/vox-nubis-*.dmg
     rm -rf "$tmp" ;;
   start)
-    app="Vox Nubis Dev"
-    if [ $# -gt 0 ] && [ "$1" != -- ]; then app=$1; shift; fi
+    if [ $# -gt 0 ] && [ "$1" != -- ]; then app=$1; shift; else app=$(installed_app); fi
     [ "${1:-}" = -- ] && shift
     path=$(app_path "$app")
+    # Only a Debug build reads launch arguments (LaunchArguments.swift); a release ignores them.
+    if [ $# -gt 0 ] && [[ $path != *Dev.app ]]; then echo "vm.sh: $app takes no launch arguments, so $* does nothing" >&2; fi
     remote "pkill -f $(quote "$(running_pattern "$path")MacOS") && sleep 1; open -n $(quote "$path") ${*:+--args $(quote "$@")}" ;;
   quit)
-    remote "pkill -f $(quote "$(running_pattern "$(app_path "${1:-Vox Nubis Dev}")")") || true" ;;
+    remote "pkill -f $(quote "$(running_pattern "$(app_path "${1:-$(installed_app)}")")") || true" ;;
+  allow-notifications)
+    app=${1:-$(installed_app)}
+    scp -q "${ssh_options[@]}" "$here/allow.js" "$MAC_VM_HOST:/tmp/vox-allow.js"
+    path=$(app_path "$app")
+    remote "osascript -l JavaScript /tmp/vox-allow.js $(quote "$(basename "$path" .app)") \
+      \$(defaults read $(quote "$path/Contents/Info") CFBundleIdentifier) $(quote "${2:-10}")" ;;
   reset)
-    # Vox Nubis's alone: Verso shares the VM. A login item it registered stays in the system's list until the app
-    # unregisters it (`start -- -loginItem off`, before this).
-    # The app password lives in the data-protection Keychain, which outlives the app's folders and which `security`
-    # cannot reach: a Dev build forgets its own items (`-forgetKeychain`) before it goes. Verso's items stay.
+    # Vox Nubis's alone: Verso shares the VM. A login item an app registered stays in the system's list until the app
+    # unregisters it, and the app password lives in the data-protection Keychain, which outlives the app's folders
+    # and which `security` cannot reach. So each app installed undoes both itself before it goes: a Dev build through its launch arguments (`-loginItem off`, then `-forgetKeychain YES`, which
+    # deletes its own items and quits); a release, which takes none, through its Settings as a person would
+    # (forget.js: Open at Login off, Sign Out). Verso's items stay.
+    scp -q "${ssh_options[@]}" "$here/forget.js" "$MAC_VM_HOST:/tmp/vox-forget.js"
     remote 'pkill -f "Vox Nubis[^/]*\.app/Contents/" ; sleep 1
-      if [ -d "/Applications/Vox Nubis Dev.app" ]; then open -W -n "/Applications/Vox Nubis Dev.app" --args -forgetKeychain YES; fi
+      for app in /Applications/Vox\ Nubis*.app(N); do
+        if [[ $app == *Dev.app ]]; then
+          open -n "$app" --args -loginItem off; sleep 5; pkill -f "$app/Contents/"; sleep 1
+          open -W -n "$app" --args -forgetKeychain YES
+          echo "${app:t:r}: Open at Login off, its Keychain items forgotten"
+        else
+          open "$app"; sleep 3
+          print -r -- "${app:t:r}: $(osascript -l JavaScript /tmp/vox-forget.js "$app" "${app:t:r}" 2>&1)"
+          pkill -f "$app/Contents/"; sleep 1
+        fi
+      done
       for app in /Applications/Vox\ Nubis*.app(N); do /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$app"; rm -rf "$app"; done
       rm -rf ~/Library/Containers/dev.hviid.VoxNubis*(N) ~/Library/Group\ Containers/*dev.hviid.VoxNubis*(N) \
         ~/Library/Preferences/dev.hviid.VoxNubis*(N) ~/Library/Caches/dev.hviid.VoxNubis*(N) \
@@ -203,7 +235,7 @@ case $command in
     remote 'screencapture -x /tmp/vox-shot.png'
     picture /tmp/vox-shot.png "${1:-}" ;;
   window)
-    app=${1:-Vox Nubis Dev}
+    app=${1:-$(installed_app)}
     scp -q "${ssh_options[@]}" "$here/ui.js" "$MAC_VM_HOST:/tmp/vox-ui.js"
     remote "id=\$(osascript -l JavaScript /tmp/vox-ui.js window $(quote "$app"))
       [ \"\$id\" != 0 ] || { echo $(quote "no window of $app on screen") >&2; exit 1; }
@@ -212,10 +244,10 @@ case $command in
   ui)
     scp -q "${ssh_options[@]}" "$here/ui.js" "$MAC_VM_HOST:/tmp/vox-ui.js"
     # The walk takes about 30 s, and minutes with a sheet open: give up after 90.
-    remote "$(limited 90 "osascript -l JavaScript /tmp/vox-ui.js dump $(quote "${1:-Vox Nubis Dev}")")" ;;
+    remote "$(limited 90 "osascript -l JavaScript /tmp/vox-ui.js dump $(quote "${1:-$(installed_app)}")")" ;;
   press)
     scp -q "${ssh_options[@]}" "$here/ui.js" "$MAC_VM_HOST:/tmp/vox-ui.js"
-    result=$(remote "$(limited 90 "osascript -l JavaScript /tmp/vox-ui.js press $(quote "${2:-Vox Nubis Dev}" "${1:?press LABEL [APP]}")")")
+    result=$(remote "$(limited 90 "osascript -l JavaScript /tmp/vox-ui.js press $(quote "${2:-$(installed_app)}" "${1:?press LABEL [APP]}")")")
     printf '%s\n' "$result"
     # An element without AXPress is clicked at its centre.
     if [[ $result == click\ * ]]; then read -r _ x y <<<"$result"; input "c:$(points "$x" "$y")"; fi ;;

@@ -31,8 +31,8 @@ which with `MAC_VM=1` or `MAC_VM=2`, which goes before every `lab/mac-vm/vm.sh` 
 names a Verso app that runs; if one runs that you did not start, another agent may be checking: ask before taking the
 VM over, and never quit or reset Verso's apps. **Put your own build on it:** `ci/mac.sh dev --build-only` signs the
 app in your slot's Mac checkout without touching the build Mac's `/Applications`, and
-`MAC_VM=N lab/mac-vm/vm.sh install-mac "$HOME/Developer/Private/vox-nubis-slot-<letter>/mac/build/DevData/Build/Products/Debug/Vox Nubis Dev.app"`
-copies it over (`$HOME` there is the build Mac's), so two agents never install over each other.
+`MAC_VM=N lab/mac-vm/vm.sh install-mac '~/Developer/Private/vox-nubis-slot-<letter>/mac/build/DevData/Build/Products/Debug/Vox Nubis Dev.app'`
+copies it over (in single quotes: `~` is the build Mac's home), so two agents never install over each other.
 
 **The second VM** is a UTM clone of the first (same `developer` account, SSH key, and the permissions sshd holds),
 with its own MAC address, a static `192.168.1.8` set in the guest and its own computer name (stacks repo,
@@ -64,13 +64,14 @@ $V status                                  # reachable, Vox Nubis apps installed
 $V install-mac                             # /Applications/Vox Nubis Dev.app from the Mac that builds
 $V judge vox-nubis-1.2.0.dmg               # a disk image as downloaded: Gatekeeper's verdicts, installed, opened
 $V install-release v1.2.0-beta.1           # the release's disk image from GitHub, through judge
-$V start -- -serverAddress cloud.nextcloud.com   # Vox Nubis Dev, quitting a running one first, with launch arguments
+$V start -- -serverAddress cloud.nextcloud.com   # the app installed (Dev, else the release), quitting a running one first; launch arguments reach a Dev build alone
+$V allow-notifications                     # let the app notify: its prompt answered Allow, or System Settings' switch turned on
 $V shot [name]                             # prints the picture's path (~/.cache/vox-vmshot/<name>.jpg); read it
 $V ui                                      # role "label" @x,y for each element of Vox Nubis Dev's windows (about 30 s)
 $V click 590 167; $V type cloud.example.com; $V key return; $V combo cmd q
 $V log 5                                   # 5 minutes of Vox Nubis's log, info level
 $V sh 'any command'                        # in a login shell there
-$V reset                                   # quit and delete every Vox Nubis app and what it keeps
+$V reset                                   # each Vox Nubis app's Open at Login off and Keychain item gone, then the apps and what they keep deleted
 lab/mcp/call.sh mac get_state              # the app's MCP server, as an agent calls it (AGENTS.md, "Checking the apps through MCP")
 ```
 
@@ -95,10 +96,24 @@ match a translocated copy too (one opened by hand with its quarantine). One that
 the screen (`shot`); close it with `key esc`. A release build is `Vox Nubis.app`, beside Vox Nubis Dev; `reset`
 removes it too.
 
-**Leave it clean:** `start -- -loginItem off` before `reset` when a check registered a login item, then `reset`, so
-the next check starts from a fresh Mac; stop any server a check started. `reset` first starts Vox Nubis Dev with
-`-forgetKeychain YES`, which deletes its own Keychain items and quits: the data-protection Keychain outlives the
-app's folders, `security` cannot reach it, and Verso's items share its file, so it is never deleted whole.
+**Leave it clean:** `reset`, so the next check starts from a fresh Mac; stop any server a check started. A login item
+stays registered after its app is deleted, and the data-protection Keychain outlives the app's folders, `security`
+cannot reach it, and Verso's items share its file, so it is never deleted whole: each app undoes both itself before
+`reset` deletes it. Vox Nubis Dev is started with `-loginItem off`, then with `-forgetKeychain YES`, which deletes its
+own Keychain items and quits. A release takes no launch arguments, so `lab/mac-vm/forget.js` goes through its Settings
+as a person would: General's Open at Login turned off, and Accounts' Sign Out (−, then Sign Out), which revokes its
+app password on the server and forgets its Keychain item (about 10 s). `reset` prints what each app did.
+
+## Notifications
+
+`allow-notifications [APP]` lets the app post banners. macOS keeps the answer by bundle ID, across `reset`, so an
+app asks once on a VM: with the app started, the command waits 10 s (or `[SECONDS]`) for its prompt, "“Vox Nubis”
+Notifications", and performs its Allow through NotificationCenter (`lab/mac-vm/allow.js`); with no prompt (asked
+before, perhaps answered Don't Allow), it opens System Settings' pane for the app
+(`x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=BUNDLE_ID`) and turns Allow notifications
+on. The app shows in System Settings only once it has asked. A banner then comes for a message while the app is in the
+background (`open -a Finder` brings another app forward), and goes after a few seconds: take the shot as the app's
+log says `notifications: posted`.
 
 ## Signing in against the lab server
 
@@ -152,6 +167,8 @@ Seen on macOS 27.2.1:
 - **The VM's clock is its own** (hours from the workstation's): read log times relative to each other.
 - **`cliclick` loses its last events when it exits at once:** `vm.sh` ends each input with a short wait (`w:300`); a
   `cliclick` called by hand needs one too.
+- **SwiftUI's icon buttons keep their accessibility label from System Events** (Settings, Accounts' − has "Sign
+  Out…" only as its tooltip, `help`); `ui` shows the tooltip, and `forget.js` matches it.
 - **SwiftUI's prominent buttons have no label System Events can read:** `ui` lists them as `Button "(no label)"` with
   their centre, to be clicked by coordinates.
 - **A permission prompt on the VM's screen waits for an answer,** and the command that raised it waits with it.
@@ -196,8 +213,8 @@ Seen on macOS 27.2.1:
   about 45 s.
 - **A one-to-one conversation made through the API** has the other person only once a message is posted: before
   that the browser peer gets 404 for it.
-- **The notification permission prompt's buttons** do not show in a screenshot when hovered. Press them through
-  System Events: `osascript -e 'tell application "System Events" to tell process "NotificationCenter" to perform
+- **The notification permission prompt's buttons** do not show in a screenshot when hovered. `allow-notifications`
+  answers it; by hand, press them through System Events: `osascript -e 'tell application "System Events" to tell process "NotificationCenter" to perform
   (first action of group 2 of group 1 of scroll area 1 of group 1 of group 1 of window 1 whose description is
   "Allow")'` (the group's index is the prompt's place in the stack; `get description of actions of ...` lists them).
 - **The VM has no camera:** start the app with `-testCamera YES` (`vm.sh start -- -testCamera YES`) for the colour
