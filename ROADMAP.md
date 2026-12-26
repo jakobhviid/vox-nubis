@@ -20,27 +20,20 @@ polls, threads, breakout rooms), 9 the app icons and Settings, 10 running in the
 calls, 13 what the Mac adds, 14 accessibility, 15 the release, 16 videos, 17 the first beta's review, 18 presence and
 unread. What is left of a step is below under its area.
 
-## In flight, to resume (stopped 2026-12-26 to save usage)
+## In flight, to resume
 
-2.1.0 is out as stable. Of 3.0's seven rounds, 1 to 3 are merged; round 4 is half done. Two branches are pushed and
-not merged, each in its warm slot:
-- **`accounts-ui`** (round 4, slot b): the Linux half is in 74792c4 and c9d2855 (one list for more than one account,
-  labels on tiles, one account's filter). The full gate has not run on c9d2855. Left:
-  - (Linux) lab rows: the filter back to All with counts, changing a label or colour, New Conversation's "As", two
-    accounts on one server (sb-cat; sign Firefox out of `ind-vox-nc-1` first), removing an account. Use a dev build
-    and `lab/gnome-vm/deploy.sh target/debug/vox-nubis` (a release build's LTO link can run out of memory beside
-    another build); Firefox must be the VM's default browser for Login Flow. Lab user sb-dan on
-    `ind-vox-nc-release-1` is kept, with a one-to-one with alice.
-  - (Mac) all of it: an AppStore bridge object per app with `AccountDriver::in_app`, rows keyed by `ConversationKey`
-    with labels, Settings > Accounts with + and - and a page per account, the pills, the Accounts section of the
-    filter, the Focus filter (`SetFocusFilterIntent`), the "As" choice, `mac/check.py`, a Dev build and screenshots.
-  - Then parity's rows and counts, README, the gate, merge, `lab/slot.sh end b`.
-- **`mac-share-2`** (M3 step 13, slot a): what the Mac adds is merged up to the share extension; this branch adds the
-  sheet's pictures and the names of a browser's image, and settles a release build's signing of the extension
-  (Developer ID alone, notarized, shared from on test VM 2). Left: merge; then the share extension's items under
-  "What the Mac adds".
-- **Round 5 also takes** the confirmation kinds under "More than one account": Do Not Disturb asks once per agent (kind 2), and Note to self
-  stops asking.
+2.1.0 is out as stable. Of 3.0's seven rounds, 1 to 4 are merged (round 4's Focus filter on the Mac is not built;
+"Left open by the accounts UI round" has it and the rest), and so is everything the Mac adds up to the share
+extension's pictures. Next is round 5. Left from these:
+- (Mac) **The share sheet with two accounts:** the pictures beside the list per account (merged by hand when the
+  share's pictures were rebased on round 4) are not tried in the lab: two accounts signed in, both accounts'
+  pictures in the sheet, light and dark, and removing one account removes its folder.
+- **Round 5 also takes** the confirmation kinds under "More than one account": Do Not Disturb asks once per agent
+  (kind 2), and Note to self stops asking.
+- (Lab) `lab/slot.sh start` does not link `lab/mac-vm/.env.local` into the slot, so the pool cannot reach test VM 2
+  from it (`link_env`).
+- (Lab) A release build (`ci/release.sh build`) needs 15 GB free in `target/release-tmp`; the host's disk was full on
+  2026-12-26 (cargo's incremental folders in the slots and `target/release-cache` were cleared, 46 GB).
 - (Lab) Erebus `docs/traps.md`: record that a guest restart shows STOPPED and fails `wait_for`, once the file's
   uncommitted edit by someone else is settled.
 
