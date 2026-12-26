@@ -62,12 +62,14 @@ vm sh -c 'grep -q "root=UUID=" /etc/kernel/cmdline && ! grep -rq loop0p2 /etc/ke
 #   mesa-dri-drivers          llvmpipe software rendering (no GPU in the VM)
 #   gtk4, libadwaita          what Vox Nubis's window links (the VM runs a build, never builds)
 #   adwaita-*-fonts           so text renders in screenshots
+#   google-noto-color-emoji-fonts   emoji (Note to self's avatar, reactions, status) render, not boxes
 #   pipewire, wireplumber, pipewire-pulseaudio   a call's audio: a null sink and source stand in for a headset
 #   gnome-keyring             the Secret Service, where the app password is kept
 #   xdg-desktop-portal(-gnome)   notifications, the camera, screen sharing and the file chooser go through them
 #   gstreamer1-plugins-good   videotestsrc and friends, a camera stand-in for calls
 #   strace, dbus-tools, glib2 tracing and poking at D-Bus
 PKGS=(gnome-shell nautilus mesa-dri-drivers gtk4 libadwaita adwaita-sans-fonts adwaita-mono-fonts
+      google-noto-color-emoji-fonts
       pipewire wireplumber pipewire-pulseaudio pipewire-utils gnome-keyring
       xdg-desktop-portal xdg-desktop-portal-gnome gstreamer1-plugins-good
       strace glib2 dbus-tools xdg-user-dirs)
