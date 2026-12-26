@@ -251,6 +251,8 @@ struct State {
     kept_reads: HashMap<String, Kept>,
     /// The pins of the conversations open in a view (`store::open`).
     pins: crate::store::open::OpenPins,
+    /// The participants of the conversations open in a view, where one wants them (`store::participants`).
+    participants: crate::store::participants::OpenParticipants,
     /// What each open conversation's views were last told of it ([`AccountDriver::open_view`]), to tell them only
     /// when it changes ([`ConversationEvent::Changed`](crate::conversation::ConversationEvent::Changed)).
     told_views: HashMap<String, Option<OpenView>>,
@@ -405,6 +407,7 @@ impl AccountDriver {
             keeping: false,
             kept_reads: HashMap::new(),
             pins: Default::default(),
+            participants: Default::default(),
             told_views: HashMap::new(),
         };
         let inner = Inner {
@@ -1160,7 +1163,75 @@ impl AccountDriver {
         let conversation = state.list.get(token)?.clone();
         let here = crate::allowed::Here::of(&conversation, &session.capabilities(&conversation));
         let pin = state.pins.banner(token, conversation.hidden_pinned_id, crate::now_seconds()).cloned();
-        Some(OpenView { conversation, here, pin })
+        let people = state.participants.view(token);
+        Some(OpenView { conversation, here, pin, people })
+    }
+
+    /// A view of the open conversation `token` wants its participants (a group's header, the details' participants),
+    /// and the bans where `bans`: fetched where none are known, the bans are new or what is known is older than
+    /// `store::participants::FRESH`; from then on, fetched again after a membership notice or a change made here,
+    /// while a view shows the conversation. They are drawn from [`AccountDriver::open_view`] (`people`), and every view
+    /// hears when they change (`ConversationEvent::Changed`).
+    pub fn want_participants(&self, token: &str, bans: bool) {
+        let fetch = {
+            let mut state = self.state();
+            let state = &mut *state;
+            let newest = state.list.get(token).and_then(|conversation| conversation.last_message.as_ref()).map_or(0, |message| message.id);
+            state.session.is_some() && state.participants.want(token, bans, newest, Instant::now())
+        };
+        if fetch {
+            self.fetch_participants(token);
+        }
+    }
+
+    /// What views of the open conversation `token` draw of its participants (as [`AccountDriver::open_view`] has
+    /// them), without the conversation; none while no view wants them.
+    pub fn participants(&self, token: &str) -> Option<crate::store::participants::OpenPeople> {
+        self.state().participants.view(token)
+    }
+
+    /// The account changed someone in `token` (promoted, removed, banned, permissions, people added): its participants
+    /// are fetched again where a view wants them.
+    pub fn participants_changed(&self, token: &str) {
+        if self.state().participants.changed_here(token) {
+            self.fetch_participants(token);
+        }
+    }
+
+    /// Fetches the participants of an open conversation (and its bans where a view wants them); once in, its views
+    /// follow. Another wanted meanwhile is made after it, and only its answer shows (`store::participants`).
+    fn fetch_participants(&self, token: &str) {
+        let (client, bans) = {
+            let mut state = self.state();
+            let Some(client) = state.session.as_ref().map(|session| session.client.clone()) else {
+                state.participants.not_asked(token);
+                return;
+            };
+            (client, state.participants.bans_wanted(token))
+        };
+        let (driver, signin, token) = (self.clone(), self.signin(), token.to_string());
+        self.spawn(async move {
+            let answer = match client.participants(&token, true).await {
+                Ok(people) => {
+                    let bans = if bans { client.bans(&token).await.ok() } else { None };
+                    Ok((people, bans))
+                }
+                Err(error) => Err(crate::store::participants::Failed {
+                    said: crate::failure::say(crate::failure::Action::ShowParticipants, &error),
+                    briefly: crate::failure::briefly(&error),
+                }),
+            };
+            if !driver.current(signin) {
+                return;
+            }
+            let (changed, again) = driver.state().participants.fetched(&token, answer, Instant::now());
+            if again {
+                driver.fetch_participants(&token);
+            }
+            if changed {
+                driver.follow_open_views();
+            }
+        });
     }
 
     /// The views of each open conversation hear that it changed in the store, where what they draw of it did
@@ -1168,12 +1239,19 @@ impl AccountDriver {
     fn follow_open_views(&self) {
         let Some(views) = self.inner.views.get() else { return };
         let tokens = views.tokens();
-        let (changed, asks) = {
+        let (changed, asks, people) = {
             let mut state = self.state();
             let state = &mut *state;
             state.told_views.retain(|token, _| tokens.contains(token));
+            state.participants.retain(&tokens);
             let mut asks = Vec::new();
+            let mut people = Vec::new();
             for token in &tokens {
+                // Someone added, removed or promoted, from any device: the participants are fetched again.
+                let last = state.list.get(token).and_then(|conversation| conversation.last_message.as_ref());
+                if state.session.is_some() && state.participants.messages(token, last) {
+                    people.push(token.clone());
+                }
                 let last_pinned = state.list.get(token).map(|conversation| conversation.last_pinned_id);
                 if let (Some(last_pinned), true) = (last_pinned, state.session.is_some()) {
                     if state.pins.wants_list(token, last_pinned) {
@@ -1189,13 +1267,16 @@ impl AccountDriver {
                     state.told_views.insert(token.clone(), now.clone()).is_some_and(|before| before != now)
                 })
                 .collect();
-            (changed, asks)
+            (changed, asks, people)
         };
         for token in changed {
             views.changed(&token);
         }
         for token in asks {
             self.ask_pins(&token);
+        }
+        for token in people {
+            self.fetch_participants(&token);
         }
     }
 
@@ -1850,7 +1931,7 @@ impl AccountDriver {
     /// changed.
     pub fn timeline_held(&self, token: &str, items: &[crate::rows::Item], newest: Option<i64>, cached: bool) -> bool {
         let held: Vec<&Message> = crate::rows::held_messages(items).collect();
-        let (marked, read_changed, row_changed) = {
+        let (marked, read_changed, row_changed, people) = {
             let mut state = self.state();
             let state = &mut *state;
             match state.session.as_ref() {
@@ -1867,11 +1948,16 @@ impl AccountDriver {
                     if !cached {
                         state.pins.held(token, items);
                     }
-                    (marked, read_changed, row_changed)
+                    // A membership notice in the timeline fetches the participants again, where a view wants them.
+                    let people = !cached && state.participants.messages(token, held.iter().copied());
+                    (marked, read_changed, row_changed, people)
                 }
-                None => (false, false, false),
+                None => (false, false, false, false),
             }
         };
+        if people {
+            self.fetch_participants(token);
+        }
         // The views take what they draw of it after this, from their own snapshot (`AccountDriver::reading`).
         if read_changed {
             self.keep_list_soon();

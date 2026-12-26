@@ -27,6 +27,8 @@ struct World {
     unreachable: bool,
     /// The pinned messages, as the shared items' list of pins answers them.
     pinned: Vec<serde_json::Value>,
+    /// Each conversation's participants, by token.
+    participants: BTreeMap<String, Vec<serde_json::Value>>,
 }
 
 impl World {
@@ -168,6 +170,9 @@ impl World {
             let (token, message) = (token.to_string(), message.parse::<i64>().unwrap_or(0));
             self.set(&token, "hiddenPinnedId", message.into());
             return (200, serde_json::json!({}));
+        }
+        if let Some(token) = line.strip_prefix(&format!("{room}/")).and_then(|path| path.strip_suffix("/participants")) {
+            return (200, serde_json::Value::Array(self.participants.get(token).cloned().unwrap_or_default()));
         }
         match line {
             _ if line == room => (200, serde_json::Value::Array(self.conversations.values().cloned().collect())),
@@ -916,5 +921,60 @@ async fn hiding_the_pin_here_shows_at_once_and_is_the_persons_intent() {
     replay.run(&Step::List).await;
     assert_eq!(replay.driver.open_view("a").unwrap().pin, None, "the pending hide holds");
     drop(view);
+    replay.driver.sign_out();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_participant_promoted_elsewhere_reaches_every_view_at_the_next_list() {
+    let replay = Replay::new(&["a"]).await;
+    let person = |attendee: i64, name: &str, kind: u8| {
+        serde_json::json!({ "attendeeId": attendee, "actorType": "users", "actorId": name, "displayName": name, "participantType": kind })
+    };
+    replay.world.lock().unwrap().participants.insert("a".into(), vec![person(1, "ann", 1), person(2, "ben", 3)]);
+    replay.run(&Step::List).await;
+    let open = replay.open.clone();
+    replay.run(&Step::Open(Some("a".into()))).await;
+    let (main, main_heard) = replay.open_view(&open, "a");
+    let (panel, panel_heard) = replay.open_view(&open, "a");
+    replay.quiet().await;
+    let fetched = || replay.asked(&format!("{LIST}/a/participants"));
+    assert_eq!(replay.driver.open_view("a").unwrap().people, None, "no view wants them yet");
+    // The header and the details both want them: one fetch.
+    replay.driver.want_participants("a", false);
+    replay.driver.want_participants("a", false);
+    replay.quiet().await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(fetched(), 1);
+    let moderators = |replay: &Replay| {
+        let people = replay.driver.open_view("a").unwrap().people.unwrap().known.unwrap();
+        people.people.iter().filter(|person| person.participant_type.is_moderator()).count()
+    };
+    assert_eq!(moderators(&replay), 1);
+    assert!(main_heard.heard("changed") && panel_heard.heard("changed"), "every view heard they came");
+    main_heard.0.lock().unwrap().clear();
+    panel_heard.0.lock().unwrap().clear();
+    // Ben made a moderator on another device: the list's last message says so, and they are fetched again.
+    {
+        let mut world = replay.world.lock().unwrap();
+        world.participants.insert("a".into(), vec![person(1, "ann", 1), person(2, "ben", 2)]);
+        let notice = world.system_message("a", "ann", "moderator_promoted");
+        world.set("a", "lastMessage", notice);
+    }
+    replay.run(&Step::List).await;
+    replay.quiet().await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(fetched(), 2);
+    assert_eq!(moderators(&replay), 2, "both views draw the promotion");
+    assert!(main_heard.heard("changed") && panel_heard.heard("changed"));
+    // A list that says nothing new about who is in fetches nothing.
+    replay.run(&Step::List).await;
+    replay.quiet().await;
+    assert_eq!(fetched(), 2);
+    // A change made here fetches them again.
+    replay.driver.participants_changed("a");
+    replay.quiet().await;
+    assert_eq!(fetched(), 3);
+    replay.check("participants");
+    drop((main, panel));
     replay.driver.sign_out();
 }

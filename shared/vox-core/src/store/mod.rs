@@ -14,7 +14,8 @@
 //!   and the unread counts worked out from it.
 //! - [`refresh`]: the conversations marked stale, fetched alone, and what in a timeline marks one.
 //! - [`open`]: the open conversation as its views draw it (stage 4a): the conversation, what may be done there, its
-//!   pin.
+//!   pin, its participants.
+//! - [`participants`]: the participants of the conversations open in a view, fetched while one wants them.
 //! - [`summary`]: the account's summary (stage 4a): the Dock's and the top bar's count, the menu bar item's badge.
 //! - [`views`]: the list's view (the filter, the order, the search, the selected row), its rows and their diffs.
 //! - [`feed`]: a view delivered as a wake, then a take of what changed.
@@ -30,6 +31,7 @@ pub mod feed;
 pub mod intents;
 pub mod keys;
 pub mod open;
+pub mod participants;
 pub mod pending;
 pub mod read;
 pub mod refresh;

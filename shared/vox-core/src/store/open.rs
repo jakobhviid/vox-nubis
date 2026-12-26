@@ -1,5 +1,6 @@
 //! The open conversation as its views draw it (docs/store.md, 2.5, a timeline's view; stage 4a): the conversation as
-//! the list works it out, what the person may do there, and the pinned message the bar shows. One for every view of
+//! the list works it out (and so its details), what the person may do there, the pinned message the bar shows, and
+//! its participants where a view wants them (`store::participants`). One for every view of
 //! the conversation (the main window's and the call's chat), worked out by the account's driver
 //! (`AccountDriver::open_view`), so no view keeps a copy of its own (F6).
 //!
@@ -26,6 +27,8 @@ pub struct OpenView {
     /// The pinned message for the bar: the newest pin that holds, unless the account hid it; none before the pins are
     /// known.
     pub pin: Option<Message>,
+    /// Its participants (`store::participants`); none while no view wants them.
+    pub people: Option<crate::store::participants::OpenPeople>,
 }
 
 /// One open conversation's pins.

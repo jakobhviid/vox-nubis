@@ -408,7 +408,13 @@ of the core's rules; the account's driver runs it.
   (`OpenPins`): the server's list, asked for once the conversation names a pin the store does not know
   (`lastPinnedId`), and the chat's pin and unpin notices followed after it; hiding the bar is an intent
   (`Action::HidePin`, the attendee field `hiddenPinnedId` pending over the server's), so a pin hidden here goes at
-  once from every view and one hidden on another device goes with the next list that says so.
+  once from every view and one hidden on another device goes with the next list that says so. The participants are
+  the store's too, while a view wants them (`store::participants`, `AccountDriver::want_participants`: a group's
+  header for its count, the details' People page with the bans where the account may ban): fetched where none are
+  known or what is known is older than five minutes, then again after a membership notice (someone added, removed,
+  promoted or demoted, from any device, seen in the open timeline or as the list's last message) or a change made
+  here (`participants_changed`). Only the answer to the fetch last asked for shows; a failure is kept, worded, for
+  the People page to say. They are drawn from the open view (`people`) and forgotten as the last view closes.
 - **What may be done, per conversation** (`allowed::ConversationCapabilities`): `Here` and the palette's context
   take the capabilities that apply in that conversation (`Session::capabilities`, `AccountDriver::here` by its key),
   the account's today, a federated conversation's own server's once it has its own.

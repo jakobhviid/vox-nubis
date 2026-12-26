@@ -1197,6 +1197,18 @@ user, as the analysis did.
     and their take sees rows at least as new. Not a `store::feed` subscription: Linux lays its rows out in its own
     view (`rows::layout`), so the bridge is the one place that diffs; the rows, laid out from the conversation's
     driver's snapshots, are not store entities yet.
+  - *The participants are the store's* (`store::participants`), per open conversation while a view wants them, as
+    the pins are: Linux's header (for its count) and either app's details (for the People page, with the bans where
+    the account may ban) ask (`AccountDriver::want_participants`); they are fetched where none are known, the bans
+    are newly wanted, or what is known is older than `FRESH` (five minutes), and again after a
+    membership notice (`MEMBERSHIP_CHANGES`: someone added, removed, promoted or demoted, seen in the open
+    timeline's messages from the server or as the list's last message, so a change on another device reaches every
+    view) or a change made here (`participants_changed`, after the answer, refused or not). One fetch at a time per
+    conversation; one wanted meanwhile follows it and only its answer shows, so an answer that left before a change
+    never shows after it. A failure is kept, worded (`failure::say`, `ShowParticipants`), for the People page; the
+    count keeps what was known. Every view hears through `ConversationEvent::Changed` (the open view's `people`),
+    and they are forgotten as the last view closes. Not entities on disk: they are read where shown, and Talk's
+    list does not carry them.
   - *Opening a conversation holds nothing the store waits for:* a cached timeline tells the store as the
     conversation opens (`ConversationStore::held`), and the store asks which conversations are open
     (`OpenConversations::tokens`); `OpenConversations::open` held its map across the opening, so a conversation
