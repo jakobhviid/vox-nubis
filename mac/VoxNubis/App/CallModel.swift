@@ -89,6 +89,17 @@ final class CallModel {
     /// Where the tiles go (`vox_core::call_layout`, through the bridge).
     private(set) var arrangement = CallArrangement.waiting(own: VideoTiles.own)
     private(set) var layout = CallLayout.grid
+    /// The tile pinned for oneself (Pin for Me), for the pin in its name's pill.
+    private(set) var pinned: String?
+    /// Each shown tile's menu, as the core offers it now (`CallSession.tileMenu`), made with each arrangement.
+    private(set) var tileMenus: [String: [CallTileItem]] = [:]
+    /// Hide My Video and Hide People Without Video (the More menu; one's own tile's menu hides one's own too).
+    private(set) var hidesOwn = false
+    private(set) var hidesWithoutVideo = false
+    /// Live transcription is on for this client (its switch, where the server offers it: `CallPlan.liveTranscription`),
+    /// and its latest line while it is on, in the core's words ("Bob: Good morning").
+    private(set) var transcriptionOn = false
+    private(set) var caption: String?
     /// A moderator's: End Call for Everyone.
     private(set) var canEndForEveryone = false
     /// End Call for Everyone… being asked about in the call's window.
@@ -229,6 +240,7 @@ final class CallModel {
                 audio.attach(session)
                 stage = .inCall
                 layout = session.layout()
+                hidesWithoutVideo = session.hidesWithoutVideo()
                 rearrange()
                 if let folder = Self.audioDumpFolder(), session.recordAudio(folder: folder.path) {
                     Log.call.info("call: recording its audio for analysis in \(folder.path, privacy: .public)")
@@ -297,6 +309,13 @@ final class CallModel {
         handNotice = nil
         floating = []
         arrangement = .waiting(own: VideoTiles.own)
+        pinned = nil
+        tileMenus = [:]
+        hidesOwn = false
+        hidesWithoutVideo = false
+        transcriptionOn = false
+        caption = nil
+        ShareWindowController.closeAll()
         VideoTiles.shared.forgetAll()
         miniKey = nil
         miniEnding = nil
@@ -417,9 +436,15 @@ final class CallModel {
             ownHand = position
             ownHandWords = words
         case .screen(let key, let name, let shown):
-            if shown { screens[key] = name } else {
+            if shown {
+                screens[key] = name
+                ShareWindowController.retitle(key, name)
+            } else {
                 screens[key] = nil
                 forgetPicture(key)
+                // The share ended: its window of its own closes with it.
+                ShareWindowController.close(key)
+                session?.popOut(key: key, out: false)
             }
             rearrange()
         case .handToast(let words):
@@ -427,6 +452,13 @@ final class CallModel {
         case .reaction(let name, let emoji, let spoken):
             float(emoji, from: name)
             VoiceOver.say(spoken, priority: .low)
+        case .switchTo(let target):
+            move(to: target)
+        case .liveTranscription(let on):
+            transcriptionOn = on
+            if !on { caption = nil }
+        case .caption(let text):
+            if transcriptionOn { caption = text }
         case .mutedNotice(let shown):
             if shown && !mutedNoticeShown {
                 VoiceOver.say(tr("You are muted", comment: "The notice in the call window when one speaks while muted."))
@@ -706,6 +738,52 @@ final class CallModel {
         rearrange()
     }
 
+    /// An item of a tile's menu (its context menu, its menu button, VoiceOver's actions on it).
+    func perform(_ action: CallTileAction, on key: String) {
+        guard let session else { return }
+        switch action {
+        case .putOnStage, .backToLayout:
+            session.clickTile(key: key)
+        case .hideMyVideo:
+            setHidesOwn(true)
+            return
+        case .openInNewWindow:
+            openShare(key)
+            return
+        case .pinForMe, .unpin:
+            session.togglePin(key: key)
+            Log.call.info("call: a tile \(action == .pinForMe ? "pinned" : "unpinned", privacy: .public)")
+        }
+        rearrange()
+    }
+
+    /// Hide My Video (the More menu, one's own tile's menu): one's own tile is not shown, to oneself.
+    func setHidesOwn(_ hidden: Bool) {
+        session?.setHideOwn(hidden: hidden)
+        hidesOwn = hidden
+        rearrange()
+    }
+
+    /// Hide People Without Video (the More menu), kept for the conversation's next call.
+    func setHidesWithoutVideo(_ hidden: Bool) {
+        session?.setHideWithoutVideo(hidden: hidden)
+        hidesWithoutVideo = hidden
+        rearrange()
+    }
+
+    /// A shared screen in a window of its own (its tile's Open in New Window, a double click on it): off the stage
+    /// while that window is open, back when it closes; the window closes as the share ends.
+    func openShare(_ key: String) {
+        guard let session, key.hasPrefix("screen:") else { return }
+        ShareWindowController.show(key: key, title: name(of: key)) { [weak self] in
+            guard let self, self.session === session else { return }
+            session.popOut(key: key, out: false)
+            self.rearrange()
+        }
+        session.popOut(key: key, out: true)
+        rearrange()
+    }
+
     private func rearrange() {
         guard let session else {
             arrangement = .waiting(own: VideoTiles.own)
@@ -714,6 +792,59 @@ final class CallModel {
         let narrow = stageSize.width < 420
         let next = session.arrange(width: stageSize.width, height: stageSize.height, narrow: narrow, ownCameraOn: cameraOn)
         if next != arrangement { arrangement = next }
+        let pin = session.pinned()
+        if pin != pinned { pinned = pin }
+        let shown: [String]
+        switch next {
+        case .waiting(let own): shown = own.map { [$0] } ?? []
+        case .solo(let other, let own): shown = [other] + (own.map { [$0] } ?? [])
+        case .grid(let tiles, _, _, _, _): shown = tiles
+        case .stage(let stage, let strip, _): shown = [stage] + strip
+        }
+        var menus: [String: [CallTileItem]] = [:]
+        for key in shown { menus[key] = session.tileMenu(key: key) }
+        if menus != tileMenus { tileMenus = menus }
+    }
+
+    // MARK: Live transcription
+
+    /// The server offers live transcription: the switch among the controls shows, as Linux's.
+    var transcriptionOffered: Bool { plan?.liveTranscription ?? false }
+
+    /// Live transcription's switch: asked of the server, which says when it took (`CallUpdate.liveTranscription`).
+    /// Off, its line goes at once.
+    func setTranscription(_ on: Bool) {
+        guard stage == .inCall, let session else { return }
+        session.setLiveTranscription(on: on)
+        if !on {
+            transcriptionOn = false
+            caption = nil
+        }
+    }
+
+    // MARK: Breakout rooms
+
+    /// After each update of the list: the call follows breakout rooms opening or closing, as the core reads them off
+    /// the list (on the internal signaling; through the HPB, Talk's `switchto` says it first).
+    func listUpdated() {
+        guard let target = account.breakoutCallMove() else { return }
+        move(to: target)
+    }
+
+    /// The call moves to `target`'s (breakout rooms opened or closed, or the breakout bar's Back to Main Room, Go to
+    /// Your Room or a room chosen, during the call): this one is left, the conversation opened in the main window
+    /// (fetched where the list does not have it yet) and its call joined with the camera as it was, without the sheet
+    /// unless the server asks for the recording's consent (`CallEntry.move`).
+    func move(to target: String) {
+        guard let from = token, target != from else { return }
+        let video = cameraOn
+        Log.call.info("call: moves to another conversation's call (breakout rooms), video \(video, privacy: .public)")
+        Task {
+            try? await account.holdConversation(token: target)
+            guard self.token == from else { return }
+            AppModel.shared.account.list.open(target)
+            begin(target, entry: .move, video: video)
+        }
     }
 
     /// A tile's name: "You", a participant's, a screen's.

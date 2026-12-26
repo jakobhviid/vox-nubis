@@ -91,6 +91,9 @@ final class PictureSink: CallVideoSink {
 final class VideoTileNSView: NSView {
     private let display = AVSampleBufferDisplayLayer()
     private(set) var key = ""
+    /// The pictures' size in pixels, told as it changes (a shared screen's window lays its zoom out by it).
+    var onSize: ((CGSize) -> Void)?
+    private(set) var pictureSize = CGSize.zero
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -101,6 +104,9 @@ final class VideoTileNSView: NSView {
     }
 
     required init?(coder: NSCoder) { nil }
+
+    /// Clicks go through to the tile around it (its click, its menu, a double click), which takes them.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func layout() {
         super.layout()
@@ -121,6 +127,11 @@ final class VideoTileNSView: NSView {
     }
 
     func show(_ buffer: CVPixelBuffer) {
+        let size = CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
+        if size != pictureSize {
+            pictureSize = size
+            onSize?(size)
+        }
         var format: CMVideoFormatDescription?
         guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: buffer, formatDescriptionOut: &format) == noErr, let format else { return }
         var timing = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: .invalid, decodeTimeStamp: .invalid)

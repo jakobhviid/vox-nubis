@@ -28,6 +28,8 @@ struct CallWindowView: View {
     @State private var hiding = ControlsHiding()
     /// The controls' size, measured: what they cover while they float, and whether they fit beside a strip.
     @State private var controlsSize = CGSize(width: 520, height: 72)
+    /// Where the controls are in the window's stage, measured, for the tiles' names they would cover.
+    @State private var controlsFrame = CGRect.zero
 
     var body: some View {
         stageAndControls
@@ -40,7 +42,8 @@ struct CallWindowView: View {
                 // keep the rows it had.
                 if let token = model.token, model.chatShown {
                     CallChat(token: token)
-                        .id(model.chatHidings)
+                        // Made again for another conversation too: the call moved with breakout rooms.
+                        .id("\(model.chatHidings) \(token)")
                         .inspectorColumnWidth(min: 300, ideal: 340, max: 480)
                 }
             }
@@ -97,6 +100,8 @@ struct CallWindowView: View {
             .onChange(of: floats, initial: true) { _, floats in hiding.floating = floats }
             .onChange(of: reacting) { _, open in hiding.popoverOpen = open }
             .onChange(of: saying, initial: true) { _, saying in hiding.saying = saying }
+            // A new line of live transcription is a line to read: the controls and the lines over them come back.
+            .onChange(of: model.caption) { _, caption in if caption != nil { hiding.show() } }
     }
 
     /// The stage with its glass bar of controls at the foot and the notices over it. Over video the controls float
@@ -114,6 +119,7 @@ struct CallWindowView: View {
         .overlay { ReactionsLayer(floating: model.floating, clearance: floats ? max(24, floatingLift + 8) : 72 + stripBelowHeight) }
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
+                if let caption = model.caption { captionLine(caption) }
                 if let words = model.handNotice { handNotice(words) }
                 if let problem = model.cameraProblem { notice(problem, symbol: "video.slash.fill") }
                 if model.mutedNoticeShown { mutedNotice }
@@ -138,12 +144,17 @@ struct CallWindowView: View {
         .onContinuousHover { phase in
             if case .active = phase { hiding.show() }
         }
+        // The tiles' names the floating controls would cover sit above them while they show (`TileFrame`).
+        .environment(\.callControlsCover, floats && hiding.shown ? controlsFrame : nil)
+        .coordinateSpace(.named(CallWindowView.space))
         .animation(.easeOut(duration: 0.2), value: model.mutedNoticeShown)
         .animation(.easeOut(duration: 0.2), value: model.handNotice)
     }
 
     /// How far the floating controls sit from the stage's foot and sides.
     static let floatMargin: CGFloat = 16
+    /// The call window's own coordinates, in which the tiles and the controls measure where they are.
+    nonisolated static let space = "call-stage"
     /// The space above and below the controls in their bar under the stage.
     static let barPadding: CGFloat = 14
 
@@ -158,8 +169,9 @@ struct CallWindowView: View {
         floats && hiding.shown ? Self.floatMargin + controlsSize.height : 0
     }
 
-    /// A line over the controls says something they should stay up for: a camera's problem, "You are muted".
-    private var saying: Bool { model.cameraProblem != nil || model.mutedNoticeShown }
+    /// A line over the controls says something they should stay up for: live transcription's line, a camera's
+    /// problem, "You are muted".
+    private var saying: Bool { model.caption != nil || model.cameraProblem != nil || model.mutedNoticeShown }
 
     /// Beside a strip of people at the stage's side, the floating controls and the notices are centred on the stage
     /// alone, so they never cover the strip; where the controls would not fit there, on both together.
@@ -235,6 +247,9 @@ struct CallWindowView: View {
                 tile(other)
                 if let own { tile(own).frame(width: corner, height: corner * 9 / 16).padding(12).padding(.bottom, covered ? floatingLift : 0).shadow(radius: 8) }
             }
+        case .grid(let tiles, _, _, _, _) where tiles.isEmpty:
+            // Everyone hidden (Hide My Video and Hide People Without Video), as Linux's stage says.
+            ContentUnavailableView(tr("Nobody Shown", comment: "A call's stage when everyone is hidden: one's own video and those without video."), systemImage: "video.slash")
         case .grid(let tiles, let across, let page, let pages, let cells):
             // Laid out for the page's cells, so a later page's tiles keep the first page's size, from its upper left;
             // the pager under the grid while there is more than one page.
@@ -277,10 +292,10 @@ struct CallWindowView: View {
                     if model.pictured.contains(key) { VideoTile(key: key, fit: true) } else { ProgressView() }
                 }
             } else if let person = model.people.first(where: { $0.sessionId == key }) {
-                PersonTile(person: person, speaking: model.speaking.contains(key), video: person.cameraOn && model.pictured.contains(key))
+                PersonTile(person: person, speaking: model.speaking.contains(key), video: person.cameraOn && model.pictured.contains(key), pinned: model.pinned == key)
             }
         }
-        .onTapGesture { model.click(key) }
+        .modifier(TileMenu(key: key, model: model))
     }
 
     /// The title bar's Chat button: shows or hides the Chat inspector; while it is hidden, the conversation's unread
@@ -353,8 +368,27 @@ struct CallWindowView: View {
             }
             .disabled(model.stage != .inCall)
             ReactionsButton(model: model, shown: $reacting)
+            // Live transcription's switch, where the server offers it, beside Reactions as Linux has it.
+            if model.transcriptionOffered {
+                let words = tr("Live Transcription", comment: "A call's switch that shows the server's live captions of what is said, and its tooltip.")
+                Toggle(isOn: Binding(get: { model.transcriptionOn }, set: { model.setTranscription($0) })) {
+                    Image(systemName: model.transcriptionOn ? "captions.bubble.fill" : "captions.bubble").font(.title3).frame(width: 44, height: 44)
+                }
+                .toggleStyle(.button)
+                .buttonStyle(.plain)
+                .glassEffect(model.transcriptionOn ? .regular.tint(.accentColor).interactive() : .regular.interactive(), in: .circle)
+                .help(words)
+                .accessibilityLabel(words)
+                .disabled(model.stage != .inCall)
+            }
             Menu {
                 Button(tr("Video Effects…", comment: "The call window's menu item that opens macOS's Video Effects, as macOS names them.")) { SystemCaptureMenus.show(.videoEffects, camera: Devices.camera(named: SettingsModel.shared.app.camera)) }
+                Divider()
+                Toggle(tr("Hide My Video", comment: "The call window's More menu: one's own tile is not shown, to oneself."), isOn: Binding(get: { model.hidesOwn }, set: { model.setHidesOwn($0) }))
+                    .disabled(model.stage != .inCall)
+                Toggle(tr("Hide People Without Video", comment: "The call window's More menu: participants whose camera is off are not shown."), isOn: Binding(get: { model.hidesWithoutVideo }, set: { model.setHidesWithoutVideo($0) }))
+                    .disabled(model.stage != .inCall)
+                Divider()
                 Button(tr("Show Mini Window", comment: "The call window's menu item that shows the small call window.")) { MiniWindow.shared.show() }
                     .disabled(model.stage != .inCall)
             } label: {
@@ -391,6 +425,7 @@ struct CallWindowView: View {
         }
         .padding(.vertical, floats ? 0 : Self.barPadding)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { controlsSize = $0 }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { controlsFrame = $0 }
         .onHover { hiding.pointerOn = $0 }
         .frame(maxWidth: floats ? nil : .infinity)
     }
@@ -410,6 +445,21 @@ struct CallWindowView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .glassEffect(.regular, in: .capsule)
+    }
+
+    /// Live transcription's latest line, in the core's words ("Bob: Good morning"), over the controls as Linux shows
+    /// it: two lines at most, its newest words kept.
+    private func captionLine(_ caption: String) -> some View {
+        Text(caption)
+            .lineLimit(2)
+            .truncationMode(.head)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 640)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .glassEffect(.regular, in: .rect(cornerRadius: 14))
+            .accessibilityLabel(caption)
+            .accessibilityAddTraits(.updatesFrequently)
     }
 
     /// Others' raised hands, in the core's words ("Bob raised a hand"), for a few seconds: in place over the controls,
@@ -753,6 +803,75 @@ private struct CamerasMenu: View {
     }
 }
 
+/// A tile's click, its menu and its double click (DESIGN.md, "The call window"; Linux's tile menu): a click puts it on
+/// the stage and takes it back; its menu (a right click, or its button in the upper right corner while the pointer is
+/// over it, as Linux's) has what the core offers for it now (`CallModel.tileMenus`: Put on Stage or Back to Layout, Pin
+/// for Me or Unpin, Open in New Window for a shared screen, Hide My Video on one's own), also VoiceOver's actions on the
+/// tile; a double click on a shared screen opens it in a window of its own.
+private struct TileMenu: ViewModifier {
+    let key: String
+    let model: CallModel
+    @State private var hovering = false
+
+    private var items: [CallTileItem] { model.tileMenus[key] ?? [] }
+    private var screen: Bool { key.hasPrefix("screen:") }
+
+    func body(content: Content) -> some View {
+        clicks(content)
+            .contextMenu {
+                ForEach(items, id: \.action) { item in
+                    Button(item.label) { model.perform(item.action, on: key) }
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if !items.isEmpty {
+                    Menu {
+                        ForEach(items, id: \.action) { item in
+                            Button(item.label) { model.perform(item.action, on: key) }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis").font(.body.weight(.semibold)).frame(width: 28, height: 28).contentShape(Circle())
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .help(tr("Tile Menu", comment: "The tooltip of the button that opens the menu of a participant's tile in a call."))
+                    .padding(8)
+                    .opacity(hovering ? 1 : 0)
+                    // VoiceOver has the same items as the tile's actions.
+                    .accessibilityHidden(true)
+                }
+            }
+            .onHover { hovering = $0 }
+            .accessibilityActions {
+                ForEach(items, id: \.action) { item in
+                    Button(item.label) { model.perform(item.action, on: key) }
+                }
+            }
+    }
+}
+
+extension TileMenu {
+    /// A shared screen's tile takes a double click too (which holds its single click back a moment); a person's only
+    /// the click.
+    @ViewBuilder fileprivate func clicks(_ content: Content) -> some View {
+        if screen {
+            content
+                .onTapGesture(count: 2) { model.openShare(key) }
+                .onTapGesture { model.click(key) }
+        } else {
+            content.onTapGesture { model.click(key) }
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// Where the call window's floating controls are while they show over the stage, in its coordinates
+    /// (`CallWindowView.space`): the tiles' names they would cover sit above them.
+    @Entry var callControlsCover: CGRect? = nil
+}
+
 /// A tile's frame: dark, rounded, the picture centred, the name in a pill at the foot, a raised hand with its number
 /// at the top, a blue ring while speaking. VoiceOver reads it as one line: "Carol Weber, speaking, camera on".
 private struct TileFrame<Picture: View>: View {
@@ -767,7 +886,16 @@ private struct TileFrame<Picture: View>: View {
     var hand = ""
     /// The hand's place in the order, from 1.
     var handNumber: UInt32 = 0
+    /// Pinned for oneself (Pin for Me): a pin in the name's pill.
+    var pinned = false
     @ViewBuilder let picture: Picture
+    @Environment(\.callControlsCover) private var cover
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var tileFrame = CGRect.zero
+    @State private var pillSize = CGSize.zero
+
+    /// How far the name's pill sits from the tile's foot.
+    static var nameMargin: CGFloat { 8 }
 
     var body: some View {
         RoundedRectangle(cornerRadius: 14)
@@ -777,12 +905,19 @@ private struct TileFrame<Picture: View>: View {
                 HStack(spacing: 5) {
                     if muted { Image(systemName: "mic.slash.fill").foregroundStyle(.red) }
                     Text(name).lineLimit(1)
+                    if pinned {
+                        Image(systemName: "pin.fill")
+                            .help(tr("Pinned for you", comment: "The tooltip of the pin on a tile one pinned to the stage of a call, for oneself alone."))
+                    }
                 }
                 .font(.callout)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 4)
                 .background(solid || contrast == .increased ? Color.black : Color.black.opacity(0.45), in: Capsule())
-                .padding(8)
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { pillSize = $0 }
+                .padding(.horizontal, Self.nameMargin)
+                .padding(.bottom, nameLift)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: nameLift)
             }
             .overlay(alignment: .topLeading) {
                 if !hand.isEmpty {
@@ -803,15 +938,29 @@ private struct TileFrame<Picture: View>: View {
                 RoundedRectangle(cornerRadius: 14).strokeBorder(Color.accentColor, lineWidth: speaking ? 3 : 0)
             }
             .animation(.easeOut(duration: 0.15), value: speaking)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(CallWindowView.space)) } action: { tileFrame = $0 }
             .contentShape(RoundedRectangle(cornerRadius: 14))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spoken)
             .accessibilityAddTraits(.isButton)
     }
 
+    /// The name's distance from the tile's foot: above the floating controls while they show over it, as Linux lifts
+    /// its names; only a name they would cover moves, and never out of its own tile.
+    private var nameLift: CGFloat {
+        guard let cover, tileFrame.width > 0 else { return Self.nameMargin }
+        let left = tileFrame.minX + Self.nameMargin
+        let right = left + pillSize.width
+        let beside = right <= cover.minX || left >= cover.maxX
+        guard !beside, tileFrame.maxY > cover.minY else { return Self.nameMargin }
+        let highest = tileFrame.height - pillSize.height - Self.nameMargin
+        return max(Self.nameMargin, min((tileFrame.maxY - cover.minY).rounded(.up) + Self.nameMargin, highest))
+    }
+
     /// What VoiceOver reads for the tile: its name, then each state that holds.
     private var spoken: String {
         var words = [name]
+        if pinned { words.append(tr("pinned", comment: "What VoiceOver adds after a call tile's name while one pinned it for oneself.")) }
         if muted { words.append(tr("muted", comment: "What VoiceOver adds after a call tile's name while that person's microphone is off.")) }
         if speaking { words.append(tr("speaking", comment: "What VoiceOver adds after a call tile's name while that person speaks.")) }
         if cameraOn { words.append(tr("camera on", comment: "What VoiceOver adds after a call tile's name while that person's camera is on.")) }
@@ -844,10 +993,11 @@ private struct PersonTile: View {
     let person: CallPerson
     let speaking: Bool
     let video: Bool
+    var pinned = false
     @State private var drawn: Pictures.Drawn?
 
     var body: some View {
-        TileFrame(name: person.name, muted: !person.microphoneOn, speaking: speaking && person.microphoneOn, cameraOn: person.cameraOn, hand: person.handWords, handNumber: person.hand) {
+        TileFrame(name: person.name, muted: !person.microphoneOn, speaking: speaking && person.microphoneOn, cameraOn: person.cameraOn, hand: person.handWords, handNumber: person.hand, pinned: pinned) {
             if video {
                 VideoTile(key: person.sessionId)
             } else {

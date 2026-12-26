@@ -1237,8 +1237,14 @@ call bar, the toolbar's capsule, "You are muted" and push to talk are as below; 
   said in the inspector and the Chat button's count as its value. Not checked: full screen, another Space, a window
   covered long enough for the mini window.
 - **The controls** are Microphone and Camera with their chevrons (the camera's also holds Video Effects…), Share
-  Screen, Raise Hand, Reactions, More (Video Effects…, Show Mini Window) and Leave with End Call for Everyone… for
-  moderators. Live Transcription, Hide My Video and Hide People Without Video are not built.
+  Screen, Raise Hand, Reactions, Live Transcription where the server offers it (`call_basics::live_transcription`), More
+  (Video Effects…, Hide My Video, Hide People Without Video, Show Mini Window) and Leave with End Call for Everyone…
+  for moderators. Live Transcription is a round glass switch beside Reactions, as Linux places it, rather than in More:
+  it is turned on and off during the call, and its tint says it is on. Its captions are the core's line
+  (`call_basics::caption`: "Bob: Good morning", "You: …"), two lines at most with the newest words kept, first among
+  the notices over the controls, bringing the controls back as it changes, and heard by VoiceOver with the notices.
+  Not checked: the lab has no transcription service (`config.call.live-transcription` false), so the switch is
+  absent there.
 - **Over video the controls float, and hide,** as Linux's (`call_basics::controls_float`, `controls_hide`): while
   someone's video or a shared screen shows on the stage (one's own tile aside), they leave the bar under the stage and
   float 16 points over the stage's foot, centred on the stage alone beside a strip of people at its side (on both
@@ -1247,9 +1253,10 @@ call bar, the toolbar's capsule, "You are muted" and push to talk are as below; 
   popover is open, Tab was pressed since the last click (the keyboard in them), VoiceOver runs, a line over them says
   something (a camera's problem, "You are muted"), or the pointer rests on them. With Reduce Motion they go without
   fading. Without video, with the grid's pager, or with a strip under the stage they sit in the bar, always shown.
-  While they show, the notices and reactions above them and one's own corner tile where they would cover it are
-  lifted above them; a tile's name pill is not (Linux lifts those too). The stage is laid out as if they were in the
-  bar, so the strip's side does not change as they move.
+  While they show, the notices and reactions above them, one's own corner tile and the tiles' name pills where they
+  would cover them are lifted above them, the names as Linux's are: 8 points clear of the controls, within the tile, a
+  name beside the controls staying put. The stage is laid out as if they were in the bar, so the strip's side does not
+  change as they move. Checked on the test VM with the controls shown and hidden.
 - **Reactions** are a popover of the server's emoji, six to a line (`call_basics::reactions`, Talk's own twelve where
   the server lists none), also the Call menu's Reactions submenu; one chosen goes to everyone and closes the popover.
   One sent or received floats up from the stage's lower left (above a strip of people under the stage), large, with
@@ -1257,15 +1264,41 @@ call bar, the toolbar's capsule, "You are muted" and push to talk are as below; 
   s, as Linux's; at most 12 at once (`REACTIONS_AT_ONCE`). With Reduce Motion it fades where it appeared. They let
   every click through to the tiles, and VoiceOver hears others' at low priority in the core's words ("Bob reacted
   with 👍").
-- **The layouts** are the core's, but one's own tile in a corner stays at the bottom right, and a tile has no context
-  menu (Pin for Me, Open in New Window); a shared screen shows fitted on the stage, with no window of its own and no
-  zoom.
+- **The layouts** are the core's, but one's own tile in a corner stays at the bottom right.
+- **A tile's menu** is the core's (`LayoutState::tile_menu`, the words Linux's): Put on Stage or Back to Layout, then
+  Hide My Video on one's own tile, Open in New Window on a shared screen, Pin for Me or Unpin on a person's. It is the
+  tile's context menu, a glass ellipsis button at its top trailing corner while the pointer is over it (as Linux's
+  hover button), and VoiceOver's actions on the tile. A pinned person leads the grid, a pin in their name pill
+  ("pinned" to VoiceOver). A click puts a tile on the stage; a double-click on a shared screen opens its window.
+  Hide My Video and Hide People Without Video are also switches in More, which is where one's own tile comes back;
+  with everyone hidden the stage says "Nobody Shown". Checked on the test VM: Pin for Me and Unpin, Hide My Video and
+  back, Open in New Window.
+- **A shared screen's window** (`ShareWindowController`, an `NSWindowController`): the screen at its own size in a
+  dark window of its own, titled with the screen's name, opened from the tile's menu or a double-click, one per
+  screen; the share leaves the call window's stage while its window is open and comes back when the window closes,
+  and the window closes as the share stops. It zooms by the core's steps (`call_basics::zoom_step`, 25% to 400%, with
+  the fit among them): its toolbar's Zoom Out, the zoom's label ("Fit", "150%"; pressed, it fits) and Zoom In, as
+  Preview's are; ⌘+ and ⌘− in the View menu's places of the text size while it is in front, with Actual Size and
+  Zoom to Fit (⌥⌘0; ⌘0 is the main window's and ⌘1 to ⌘9 the favourites', so Actual Size has no key); pinch, freely up
+  to 400%, back to the fit when it ends below it. Dragging pans (an open hand, closed while dragging); its context menu holds the four. It
+  fits again as the window is resized while fitted. VoiceOver reads it as an image named by the screen, its zoom as
+  the value. Checked on the test VM with a browser peer's share: opened both ways, zoomed by key, button and menu,
+  panned, fitted, closed by hand and by the share stopping. Pinch is not checked (the VM takes no synthetic magnify
+  gesture).
+- **Breakout rooms move the call** as Linux's does, from the core: on the internal signaling the core reads the rooms
+  opening and closing off the list (`breakout::Follower`), through the HPB Talk says it (`switchto`); either way the
+  call leaves, the room or the parent opens in the main window and its call is joined with the camera as it was,
+  without the sheet unless the recording's consent is asked (`CallEntry.move`). The breakout bar's Back to Main Room,
+  Go to Your Room and a room chosen move the call the same way during it. Checked on the test VM against the lab's internal
+  signaling, with a moderator opening and closing the rooms through the API: the call moved to the room and back
+  each time, 20 to 60 s after the change (the list's next refresh; Client Push brings no change of the parent), and
+  with the bar's two buttons. The HPB's `switchto` is unchecked.
 - **The grid's pages** (more than 16 tiles) turn with a pager under the grid, as Linux's: Previous Page, "1 of 2" and
   Next Page in a glass capsule, and Page Up and Page Down in the call window. The page and the count are the core's
   (`LayoutState::arrange`, through the bridge with the cells a page is laid out for), so a later page's tiles keep the
-  first page's size, from its upper left. VoiceOver hears the page after a turn ("2 of 2"), and the arrows' labels
-  are the tooltips' words. A Dev build's `-callPageSize N` makes a page hold fewer tiles, for a check with few
-  people.
+  first page's size, from its upper left, as Linux's last page does. VoiceOver hears the page after a turn ("2 of 2"),
+  and the arrows' labels are the tooltips' words. A Dev build's `-callPageSize N` makes a page hold fewer tiles, for a
+  check with few people (Linux: `VOX_NUBIS_CALL_PAGE_SIZE`).
 - **The recording's mark** is as designed below. Checked on the test VM against the HPB lab with a stand-in
   recording server, in English and Danish, light and dark: the consent sheet and its Cancel, Soon, Recording, Failed
   and stopped, the mini window's dot, the tooltips, and with VoiceOver each change said.

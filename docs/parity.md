@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 259 | 263 |
-| Partly | 1 | 9 |
-| Not built | 15 | 20 |
+| Built | 259 | 267 |
+| Partly | 1 | 7 |
+| Not built | 15 | 18 |
 | N/A | 35 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 3 | 9 |
+| Of the built, unchecked | 3 | 10 |
 
-Of the 310 rows, 180 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-23 are **not yet** (a step brings it), 102 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
+Of the 310 rows, 184 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+19 are **not yet** (a step brings it), 102 **on purpose**, 4 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 4 gap rows make the 4 items below.
 
 ### The gaps, with a recommendation
@@ -332,8 +332,8 @@ The rows behind each are marked **gap** in the tables below.
    goes to the message). Links and Show All are unchecked (Talk 25's overview has no link kind).
 8. Both apps ask before Remove, with the same words ("Remove {name}?", a red Remove). Clear History is unchecked
    on the VM.
-9. Both run on the core's `breakout` (the rooms fetched and changed, the bar's words). A call does not move with the
-   rooms on the Mac yet (step 12, with calls).
+9. Both run on the core's `breakout` (the rooms fetched and changed, the bar's words). On both, a call moves with the
+   rooms (the core's `breakout::Follower`, Calls, 3) and with the bar's Back to Main Room and Go to Your Room.
 10. The same on both (DESIGN.md, "Presence and unread"): a dot on a picture is presence only. Unread differs on
    purpose: Linux has GNOME's bold and a count capsule; the Mac has Messages' and Mail's dot in the row's leading
    gutter (at a favourite's upper left), filled in the accent while it alerts and a hollow grey ring otherwise, "@" in
@@ -453,8 +453,8 @@ video, the Dock's bounce while ringing and the menu bar item's ring and call row
 | Screen sharing | Built (portal) | Built (ScreenCaptureKit) | |
 | Small window while sharing | Built (Compact View) | Built (the mini window) | |
 | A preview of one's own share | Not built | Not built | gap |
-| Grid, speaker view, pages, pin | Built | Partly (no Pin for Me) | not yet: pin (2.1) |
-| A share in its own window, zoom | Built | Partly (large on the stage) | not yet (step 12) |
+| Grid, speaker view, pages, pin | Built | Built | |
+| A share in its own window, zoom | Built | Built [17] | |
 | Raised hands numbered, hand toast | Built | Built (a notice) | |
 | Reactions in a call | Built | Built | |
 | "You are muted" | Built | Built | |
@@ -463,8 +463,8 @@ video, the Dock's bounce while ringing and the menu bar item's ring and call row
 | Full screen | Built (F11) | Built (the window's own) | |
 | End Call for Everyone (groups) | Built | Built | |
 | Recording state shown | Built | Built [16] | |
-| Live transcription | Built (unchecked) [2] | Not built | not yet (step 12) |
-| Calls follow breakout rooms | Built [3] | Not built | not yet (step 12) |
+| Live transcription | Built (unchecked) [2] | Built (unchecked) [2] | |
+| Calls follow breakout rooms | Built [3] | Built [3] | |
 | Echo cancellation, noise suppression | Built [4] | Built [4] | system's on purpose |
 | Video on the GPU | Built [5] | Partly [5] | not yet: no copies (step 12) |
 | The call kept in reach | Built (Compact View, top bar menu, global mute key) [6] | Built (the mini window) [6] | on purpose |
@@ -480,7 +480,8 @@ video, the Dock's bounce while ringing and the menu bar item's ring and call row
 1. On `develop` after 1.0.0, checked with the lab's PipeWire camera; a real UVC camera, `vajpegdec` with one, and the
    Flatpak with an MJPEG camera are unchecked ("Found in use").
 2. Built from Talk's documentation; the lab has no transcription service.
-3. Checked on the internal signaling; the HPB's `switchto` is unchecked (M2).
+3. Checked on the internal signaling, on the Mac's test VM and in the GNOME VM, as the rooms open and close (a
+   moderator through the API); the HPB's `switchto` is unchecked (M2).
 4. AEC3 and RNNoise, each with a switch; checked on simulated rooms only (`docs/echo-test-plan.md`, M5). The Mac uses
    macOS's voice processing, below the app, by Noise Suppression's choice, and AEC3 where it is off or will not start
    (ARCHITECTURE.md, "Audio on the Mac"); only AEC3 has run, on the test VM, whose sound device refuses voice
@@ -536,7 +537,8 @@ video, the Dock's bounce while ringing and the menu bar item's ring and call row
    where nothing at the stage's foot would sit under them, the grid's pages or the strip of people under the stage
    (`call_basics::controls_float`); there they sit under the stage. Beside a strip at the side, Linux centres the pill
    and its toasts on the stage alone, so they never cover the strip (the eighth Linux sweep); the Mac centres its
-   controls and notices the same way. The Mac lifts its own corner tile above them but not the tiles' names.
+   controls and notices the same way, and lifts its own corner tile and the tiles' names above them by the same rule
+   as Linux's (8 points clear, a name beside the controls staying put), checked on the test VM.
 16. Both show the core's states (`call_basics::Recording`): a mark in the call window's header (Linux, at its start)
    or title bar (the Mac, in its centre, the toolbar's status place) with "Recording Soon", "Recording" or "Recording
    Failed" and a tooltip, a dot on the Compact View or the mini window while it records or starts, and an
@@ -546,6 +548,13 @@ video, the Dock's bounce while ringing and the menu bar item's ring and call row
    Join; Talk refuses a join without it. Checked on both against the HPB lab with a stand-in recording server; on the
    Mac in English and Danish, light and dark, with VoiceOver hearing each change. Orca's announcements on Linux are
    unchecked.
+17. A screen share in a window of its own, opened from the share's tile menu (Open in New Window; on the Mac also a
+   double-click on the tile, as a Mac opens an item in a window), the share leaving the stage while it is open; it zooms by the core's steps (`call_basics::ZOOM_STEPS`,
+   25% to 400% with the fit among them), pans by dragging, and closes as the share stops. Linux: a window with the zoom
+   at its header's end, Ctrl and the scroll wheel, a pinch, F11 (DESIGN.md, "The call window"). The Mac: a window with
+   the zoom in its toolbar, ⌘+, ⌘−, ⌥⌘0 and Actual Size in the View menu while it is in front, a pinch
+   (`docs/mac-design.md`, "Calls", "A shared screen's window"). Checked on the test VM with a browser peer's share; the
+   pinch is not (the VM takes no synthetic magnify gesture).
 
 ## Notifications
 

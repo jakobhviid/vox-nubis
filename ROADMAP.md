@@ -36,9 +36,6 @@ restart after an update, so that one hop took a click on "Install and Relaunch")
 ## 2.1: the Mac's group calls first
 
 Agreed with the maintainer on 2026-12-25, after 2.0.0, in this order:
-- (Mac) **The rest of calls on the Mac** (step 12): a tile's context menu (Pin for Me, Open in New Window); a share
-  in a window of its own with zoom; calls following breakout rooms; live transcription; a tile's name lifted above the
-  floating controls, as Linux's are.
 - (both) **Recording a voice message** from the composer, as Talk Desktop and the web client do; MP3 or WAV
   (ARCHITECTURE.md, "Voice messages"), the recording's rules in the core. Agreed for after 1.2.0; `docs/parity.md`'s
   gap 1.
@@ -349,6 +346,13 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 - (both) **End-to-end encrypted calls** (`call-end-to-end-encryption`, Olm and frame keys), HPB only.
 - (both) **After a Decline, a call started again at once** does not ring until the list has seen the first end (the
   core's rule; it rang after about 50 s).
+- (both) **A call following breakout rooms on the internal signaling** moves at the list's next refresh: on the Mac's
+  test VM 20 to 60 s after the moderator opened or closed them (Client Push brings no change of the parent), on GNOME
+  within 10 to 30 s. Talk's web client is no faster there (it offers a button). Asking for the parent while in a
+  call would be quicker, at a request every few seconds (ARCHITECTURE.md, "Breakout rooms move calls").
+- (both) **The account shows Offline for up to 30 s while a call moves** between a breakout room and its parent: on
+  the Mac's test VM the server's own status went to offline as the old call was left and back to busy, "In a call",
+  after the new one was joined. Not yet read: whether Talk does it, and whether Linux shows the same.
 - (Linux) **Background blur or replacement,** later, for its cost in battery.
 - (Linux) **Plasma's real floating window** for the compact call: a layer-shell surface or the `xx-pip` protocol where
   KWin offers it, so it floats without Always on Top.
@@ -574,8 +578,12 @@ Built, not yet seen where it matters.
   dropped: each try waits the 10 s connect timeout).
 - A forward of a file its owner does not let be shared (withheld and said), against the lab.
 - The call window's Reactions submenu in the Call menu, and its controls held while Tab moves the focus through them
-  (built, not seen on the VM). A last grid page with fewer tiles than a page holds puts them at the top left (seen
-  with `-callPageSize 2`, a lone tile on page 2): compare with Linux and centre them if Linux does.
+  (built, not seen on the VM).
+- Calls, the second part's leftovers: live transcription's switch and captions (the lab's Talk offers none,
+  `config.call.live-transcription` false; Talk's transcription is an ExApp with the HPB); a pinch on a shared
+  screen's window (the VM takes no synthetic magnify gesture); a share window on another display or in full screen;
+  the tile menu's hover button and the tile's actions with VoiceOver; the share window, the tile menu and the More
+  switches in Danish.
 - Drops on a row: several files at once, a picture or a link from Safari, a drop while signed out.
 - Background: the closed main window's view told it is not shown, so Talk notifies (`ConversationList.mainWindowShown`);
   the login item helper quitting when the app runs; the login item from a released build.
@@ -650,7 +658,6 @@ Built, not yet seen where it matters.
   bridge's `incus exec` would end the app it starts: run it from a detached `run-in-session.sh -d`), and a real
   client (Claude Code) added with Add, started after and reaching Vox Nubis (the lab checked fixture files, never a
   client itself).
-- Breakout rooms: a participant's call following into their room as the rooms open.
 - Threads: one renamed while open in place; going to a message on a server without `chat-get-context` (the place
   dropped, opening at the newest); a reply by someone else seen live in an open thread; a rename the server refuses
   (403, 406); Linux's thread page in the panel as an overlay in a narrow window.
@@ -763,7 +770,7 @@ Built, not yet seen where it matters.
 
 ### With the HPB lab
 
-- The HPB's `switchto` for breakout rooms, and breakout rooms moving people in a call; a ring's end over the HPB; the
+- The HPB's `switchto` for breakout rooms, and breakout rooms moving people in a call (both apps); a ring's end over the HPB; the
   call bar after hanging up while another call stays; `browser-peer.sh users --hpb`; the "You left the call" line with
   the HPB's goodbye.
 - Simulcast layers traced to Vox Nubis's own `selectStream` requests; pausing a tile's video (`update-sdp`) for another

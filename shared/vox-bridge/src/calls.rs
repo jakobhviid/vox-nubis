@@ -18,6 +18,11 @@
 //! [`CallVideoSink`], at most 20 a second a tile, as Linux's window draws them. VideoToolbox's encoders and decoders
 //! come from the probe (`crate::video`). Where the tiles go is the core's `call_layout`, kept here per call
 //! ([`CallSession::arrange`]), and so is the order of the raised hands (`call_basics::RaisedHands`).
+//!
+//! **A tile's menu, breakout rooms and live transcription:** what a tile's menu offers is the layout's
+//! ([`CallSession::tile_menu`]); a call moves with breakout rooms through the HPB's `switchto`
+//! ([`CallUpdate::SwitchTo`]) and, on the internal signaling, by the core's reading of the list
+//! ([`Account::breakout_call_move`]); live transcription's lines come worded by the core ([`CallUpdate::Caption`]).
 
 use talk_api::IntentTicket;
 use std::collections::HashMap;
@@ -30,7 +35,8 @@ use vox_call::audio::{EchoCancellation, Processing};
 use vox_call::call::{Call, CallEvent, CallOptions, Participant};
 use vox_call::controller::{Mode, PeerKey};
 use vox_core::call_basics::{self, Entry, HandToast, MutedNotice, PushToTalk, RaisedHands, Recording, Shared};
-use vox_core::call_layout::{Arrangement, LayoutChoice, LayoutState, StripPlacement, StripSide, Tile, TileKind};
+use vox_core::breakout::Follower;
+use vox_core::call_layout::{Arrangement, LayoutChoice, LayoutState, StripPlacement, StripSide, Tile, TileAction, TileKind};
 use vox_core::calls::{self as core_calls, Buttons, Generation, Phase, Start};
 use vox_core::driver::AccountDriver;
 use vox_core::i18n::tr;
@@ -56,6 +62,9 @@ pub enum CallEntry {
     Start,
     /// The person answers a call that rings: the ring's Answer.
     Answer,
+    /// The call moves by itself, with breakout rooms opening or closing: no sheet, unless the server asks for the
+    /// recording's consent.
+    Move,
 }
 
 impl From<CallEntry> for Entry {
@@ -63,6 +72,7 @@ impl From<CallEntry> for Entry {
         match entry {
             CallEntry::Start => Entry::Start,
             CallEntry::Answer => Entry::Answer,
+            CallEntry::Move => Entry::Move,
         }
     }
 }
@@ -87,6 +97,8 @@ pub struct CallPlan {
     pub missed_goes: bool,
     /// The emoji the server takes as reactions in a call, in its order (`call_basics::reactions`).
     pub reactions: Vec<String>,
+    /// The server offers live transcription: the call window's switch shows (`call_basics::live_transcription`).
+    pub live_transcription: bool,
 }
 
 /// What a conversation's call buttons and call bar show (`vox_core::calls::Buttons`).
@@ -240,6 +252,45 @@ pub enum CallUpdate {
     /// Someone sent a reaction: it floats up over the stage with their name ("Someone" while not known), and VoiceOver
     /// hears `spoken` ("Bob reacted with 👍").
     Reaction { name: String, emoji: String, spoken: String },
+    /// Talk moves the call to `token`'s (the HPB's `switchto`, as breakout rooms open or close): Swift leaves this one
+    /// and joins that one's, with the camera as it was.
+    SwitchTo { token: String },
+    /// Live transcription was turned on or off for this client (its switch, or the server's answer to it).
+    LiveTranscription { on: bool },
+    /// A line of live transcription while it is on, as the call window shows it ("Bob: Good morning";
+    /// `call_basics::caption`).
+    Caption { text: String },
+}
+
+/// An item of a tile's menu ([`CallSession::tile_menu`]; `vox_core::call_layout::TileAction`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum CallTileAction {
+    PutOnStage,
+    BackToLayout,
+    HideMyVideo,
+    OpenInNewWindow,
+    PinForMe,
+    Unpin,
+}
+
+impl From<TileAction> for CallTileAction {
+    fn from(action: TileAction) -> Self {
+        match action {
+            TileAction::PutOnStage => CallTileAction::PutOnStage,
+            TileAction::BackToLayout => CallTileAction::BackToLayout,
+            TileAction::HideMyVideo => CallTileAction::HideMyVideo,
+            TileAction::OpenInNewWindow => CallTileAction::OpenInNewWindow,
+            TileAction::PinForMe => CallTileAction::PinForMe,
+            TileAction::Unpin => CallTileAction::Unpin,
+        }
+    }
+}
+
+/// A tile's menu item: what it does and its words.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CallTileItem {
+    pub action: CallTileAction,
+    pub label: String,
 }
 
 /// The server's recording of the call, as the call window shows it (`vox_core::call_basics::Recording`).
@@ -393,6 +444,8 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[derive(Default)]
 pub(crate) struct CallsShared {
     running: Mutex<Option<Arc<Running>>>,
+    /// Breakout rooms opening and closing, read off each list ([`Account::breakout_call_move`]).
+    follower: Mutex<Follower>,
 }
 
 impl CallsShared {
@@ -465,6 +518,10 @@ struct RunState {
     layout: LayoutState,
     /// The grid's pages at the last arrangement, for turning them.
     pages: usize,
+    /// The last arrangement, for a tile's menu.
+    arranged: Option<Arrangement>,
+    /// Live transcription is on for this client: its lines go to Swift.
+    transcription: bool,
     /// When each tile was last given a picture, how many it got and the last one's size.
     last_picture: HashMap<String, Instant>,
     pictures: HashMap<String, u64>,
@@ -756,8 +813,27 @@ impl Running {
                 let spoken = call_basics::reaction_spoken(&name, &emoji);
                 self.listener.event(CallUpdate::Reaction { name, emoji, spoken });
             }
-            // Typing, transcripts and breakout rooms' moves are not shown on the Mac yet (ROADMAP.md).
-            other => log::debug!("call: not shown on the Mac yet: {other:?}"),
+            CallEvent::SwitchTo { token } => {
+                log::info!("call: Talk moves the call to another conversation's (breakout rooms)");
+                self.listener.event(CallUpdate::SwitchTo { token });
+            }
+            CallEvent::LiveTranscription(on) => {
+                locked(&self.state).transcription = on;
+                self.listener.event(CallUpdate::LiveTranscription { on });
+            }
+            CallEvent::Transcript { speaker, text, .. } => {
+                let caption = {
+                    let state = locked(&self.state);
+                    let name = state.people.iter().find(|participant| participant.session_id == speaker).map(|participant| Self::name(&state.names, participant));
+                    let own = name.is_none() && state.own_session == speaker;
+                    state.transcription.then(|| call_basics::caption(name.as_deref(), own, &text))
+                };
+                if let Some(text) = caption {
+                    self.listener.event(CallUpdate::Caption { text });
+                }
+            }
+            // Typing in the chat is not shown in a call (the chat beside it shows it).
+            other => log::debug!("call: not shown on the Mac: {other:?}"),
         }
         true
     }
@@ -1047,6 +1123,7 @@ impl CallSession {
             Arrangement::Grid { pages, .. } => *pages,
             _ => 1,
         };
+        state.arranged = Some(arrangement.clone());
         arrangement.into()
     }
 
@@ -1072,6 +1149,73 @@ impl CallSession {
     /// A tile clicked: onto the stage, or back to the layout when it is there by a click already.
     pub fn click_tile(&self, key: String) {
         locked(&self.running.state).layout.click(&key);
+    }
+
+    /// What the tile's menu offers now, in its order (`LayoutState::tile_menu`): Put on Stage or Back to Layout, then
+    /// Hide My Video (one's own), Open in New Window (a shared screen), or Pin for Me or Unpin (a person).
+    pub fn tile_menu(&self, key: String) -> Vec<CallTileItem> {
+        let state = locked(&self.running.state);
+        let Some(arranged) = state.arranged.as_ref() else { return Vec::new() };
+        let kind = if key == OWN_TILE {
+            TileKind::Own
+        } else if key.starts_with("screen:") {
+            TileKind::Screen
+        } else {
+            TileKind::Person
+        };
+        state.layout.tile_menu(arranged, &key, kind).into_iter().map(|action| CallTileItem { action: action.into(), label: action.label().to_string() }).collect()
+    }
+
+    /// Pin for Me or Unpin: the person stays on the speaker view's stage and first in the grid, for oneself.
+    pub fn toggle_pin(&self, key: String) {
+        locked(&self.running.state).layout.toggle_pin(&key);
+    }
+
+    /// The tile pinned for oneself, for the pin in its name's pill.
+    pub fn pinned(&self) -> Option<String> {
+        locked(&self.running.state).layout.pinned().map(str::to_string)
+    }
+
+    /// A shared screen opened in a window of its own (`out`), which takes it off the stage, or closed again.
+    pub fn pop_out(&self, key: String, out: bool) {
+        log::info!("call: a shared screen {} a window of its own", if out { "opens in" } else { "leaves" });
+        locked(&self.running.state).layout.pop_out(&key, out);
+    }
+
+    /// Hide My Video: one's own tile is not shown, to oneself, for this call.
+    pub fn set_hide_own(&self, hidden: bool) {
+        locked(&self.running.state).layout.hide_own = hidden;
+    }
+
+    pub fn hides_own(&self) -> bool {
+        locked(&self.running.state).layout.hide_own
+    }
+
+    /// Hide People Without Video, kept for the conversation's next call, as the layout is.
+    pub fn set_hide_without_video(&self, hidden: bool) {
+        let remembered = {
+            let mut state = locked(&self.running.state);
+            state.layout.hide_without_video = hidden;
+            state.layout.remembered()
+        };
+        if let Err(error) = self.running.files.save_call_layout(&self.running.account_key, &self.running.token, &remembered) {
+            log::warn!("call: the layout was not kept: {error}");
+        }
+    }
+
+    pub fn hides_without_video(&self) -> bool {
+        locked(&self.running.state).layout.hide_without_video
+    }
+
+    /// Turns live transcription on or off for this client, where the server offers it ([`CallPlan::live_transcription`]):
+    /// [`CallUpdate::LiveTranscription`] says when the server took it, and [`CallUpdate::Caption`]s follow while it is
+    /// on. Off, no line goes to Swift from then on.
+    pub fn set_live_transcription(&self, on: bool) {
+        log::info!("call: live transcription {}", if on { "asked for" } else { "turned off" });
+        if !on {
+            locked(&self.running.state).transcription = false;
+        }
+        self.running.call.set_live_transcription(on);
     }
 
     /// The layout chosen: the grid, or the speaker view.
@@ -1187,6 +1331,26 @@ pub fn call_controls_float(video: bool, pages: bool, strip_below: bool) -> bool 
     call_basics::controls_float(video, pages, strip_below)
 }
 
+/// A shared screen's zoom in its window of its own, one step in or out from `now` (the scale shown), with `fit` the
+/// scale that fits the window and `zoom` the one chosen (none while fitted): the next zoom, none to fit
+/// (`call_basics::zoom_step`).
+#[uniffi::export]
+pub fn share_zoom_step(now: f64, fit: f64, zoom: Option<f64>, inwards: bool) -> Option<f64> {
+    call_basics::zoom_step(now, fit, zoom, inwards)
+}
+
+/// What a shared screen's zoom says: "Fit" while fitted, else its percentage (`call_basics::zoom_label`).
+#[uniffi::export]
+pub fn share_zoom_label(zoom: Option<f64>) -> String {
+    call_basics::zoom_label(zoom)
+}
+
+/// The largest zoom of a shared screen in its window of its own (`call_basics::ZOOM_STEPS`' last).
+#[uniffi::export]
+pub fn share_zoom_most() -> f64 {
+    call_basics::ZOOM_STEPS[call_basics::ZOOM_STEPS.len() - 1]
+}
+
 /// At most this many reactions float over the stage at once (`call_basics::REACTIONS_AT_ONCE`), as on Linux.
 #[uniffi::export]
 pub fn call_reactions_at_once() -> u32 {
@@ -1221,6 +1385,7 @@ impl Account {
             recording_line: consent.then(|| tr(call_basics::RECORDING_LINE).to_string()),
             missed_goes,
             reactions: call_basics::reactions(&session.talk().config),
+            live_transcription: call_basics::live_transcription(&session.talk().config),
         };
         match self.driver.calls(|controls| controls.start(&token, sheet)) {
             Start::Present(generation) => Some(plan(generation, true)),
@@ -1473,6 +1638,20 @@ impl Account {
         })
     }
 
+    /// After each update of the list: the conversation this client's call moves to, as breakout rooms opened or closed
+    /// (`vox_core::breakout::Follower`, which reads what the HPB's `switchto` would say off the list, so a call on the
+    /// internal signaling follows too; through the HPB the move has usually happened already). Every list counts,
+    /// with a call or without, so only a change seen moves a call: the first list after the start only sets what is
+    /// known.
+    pub fn breakout_call_move(&self) -> Option<String> {
+        let current = self.driver.calls(|controls| controls.current().filter(|(_, _, phase)| phase.is_active()).map(|(token, _, _)| token.to_string()));
+        let list = self.driver.list();
+        let moves = locked(&self.calls.follower).observe(list.all(), current.as_slice());
+        let step = moves.into_iter().next()?;
+        log::info!("call: breakout rooms {} the call moves", if list.get(&step.to).and_then(|room| room.breakout_parent()).is_some() { "opened:" } else { "closed:" });
+        Some(step.to)
+    }
+
     /// Who ended the conversation's call for everyone, where its newest message tells it (`call_ended_everyone`), for
     /// the mini window's "Bob ended the call".
     pub fn call_ender(&self, token: String) -> Option<String> {
@@ -1576,6 +1755,34 @@ mod tests {
         assert!(!call_controls_hide(true, CallControlsHeld { pointer_on: true, ..free }));
         assert!(call_controls_float(true, false, false));
         assert!(!call_controls_float(true, true, false) && !call_controls_float(true, false, true) && !call_controls_float(false, false, false));
+    }
+
+    #[test]
+    fn a_move_with_breakout_rooms_asks_nothing_unless_the_recording_needs_consent() {
+        assert!(!call_basics::shows_sheet(CallEntry::Move.into(), false));
+        assert!(call_basics::shows_sheet(CallEntry::Move.into(), true));
+        assert!(call_basics::shows_sheet(CallEntry::Start.into(), false));
+    }
+
+    #[test]
+    fn a_tiles_menu_reaches_swift_with_the_cores_words() {
+        let mut layout = LayoutState::default();
+        let tiles = [Tile::new(OWN_TILE, TileKind::Own), Tile::new("a", TileKind::Person), Tile::new("b", TileKind::Person)];
+        let arranged = layout.arrange(&tiles, 0, 1200.0, 600.0, false);
+        layout.toggle_pin("a");
+        let items: Vec<CallTileItem> = layout.tile_menu(&arranged, "a", TileKind::Person).into_iter().map(|action| CallTileItem { action: action.into(), label: action.label().to_string() }).collect();
+        assert_eq!(items, [
+            CallTileItem { action: CallTileAction::PutOnStage, label: "Put on Stage".into() },
+            CallTileItem { action: CallTileAction::Unpin, label: "Unpin".into() },
+        ]);
+    }
+
+    #[test]
+    fn a_shared_screens_zoom_is_the_cores() {
+        assert_eq!(share_zoom_step(0.8, 0.8, None, true), Some(1.0));
+        assert_eq!(share_zoom_step(1.0, 0.8, Some(1.0), false), None);
+        assert_eq!(share_zoom_label(Some(2.0)), "200%");
+        assert_eq!(share_zoom_most(), 4.0);
     }
 
     #[test]

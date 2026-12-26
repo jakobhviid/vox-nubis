@@ -67,6 +67,13 @@ struct CallChecks {
         expect(callControlsFloat(video: true, pages: false, stripBelow: false), "over video they float")
         expect(!callControlsFloat(video: true, pages: true, stripBelow: false), "not over the grid's pager")
         expect(!callControlsFloat(video: true, pages: false, stripBelow: true), "not over a strip under the stage")
+        // A shared screen's zoom in its window of its own: the core's steps and words.
+        expect(shareZoomStep(now: 0.8, fit: 0.8, zoom: nil, inwards: true) == 1.0, "in from the fit goes to 100%")
+        expect(shareZoomStep(now: 1.0, fit: 0.8, zoom: 1.0, inwards: false) == nil, "out past the fit fits")
+        expect(shareZoomLabel(zoom: nil) == "Fit" && shareZoomLabel(zoom: 1.5) == "150%", "the zoom's words: \(shareZoomLabel(zoom: 1.5))")
+        expect(shareZoomMost() == 4, "the largest zoom: \(shareZoomMost())")
+        // Signed out, no call moves with breakout rooms.
+        expect(account.breakoutCallMove() == nil, "no call to move signed out")
         expect(LaunchArguments(["app", "-callPageSize", "4"]).callPageSize == 4, "-callPageSize reads")
         expect(LaunchArguments(["app", "-callPageSize", "0"]).callPageSize == nil, "a page of none is no page size")
 

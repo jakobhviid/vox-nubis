@@ -2886,7 +2886,25 @@ bridge's `video` and `calls`). The engine, its codec plan and the layout are `vo
 - **The grid's pages are the core's:** `CallArrangement::Grid` carries the page, the count and the cells a page is
   laid out for (`Arrangement::grid_cells`), and `CallSession::turn_page` turns them against the last arrangement's
   count, as Linux's pager does. `LayoutState::page_size` makes a page hold fewer than sixteen for a check (a Dev
-  build's `-callPageSize`, through `JoinRequest`); a release has no way to set it.
+  build's `-callPageSize`, through `JoinRequest`; Linux's `VOX_NUBIS_CALL_PAGE_SIZE`); a release has no way to set it.
+- **A tile's menu is the core's** (`LayoutState::tile_menu`: Put on Stage or Back to Layout, Hide My Video, Open in New
+  Window, Pin for Me or Unpin, with their words), which Linux's menu is built from too. The bridge keeps the last
+  arrangement and hands Swift each tile's items (`CallSession::tile_menu`, `CallTileItem`), and takes the person's
+  choice back as the layout's (`toggle_pin`, `pop_out`, `set_hide_own`, `set_hide_without_video`, which keeps the
+  remembered layout as Linux's does). A shared screen popped out leaves the stage while its window is open
+  (`ShareWindowController`, AppKit's `NSScrollView` magnification for the zoom), and goes back as the window closes
+  or the share stops. The zoom's steps and their words are the core's (`call_basics::zoom_step`, `zoom_label`,
+  through `share_zoom_step` and `share_zoom_label`), as Linux's share window takes them; pinching is AppKit's, free
+  between the fit and the last step.
+- **Breakout rooms move the Mac's call as Linux's:** the bridge keeps one `breakout::Follower` per account
+  (`CallsShared`) and Swift asks it after each list (`Account::breakout_call_move`, the conversation to move to),
+  while the HPB's `switchto` arrives as `CallUpdate::SwitchTo`; either way `CallModel.move(to:)` leaves, opens the
+  conversation and joins with `CallEntry::Move` (`call_basics::Entry::Move`: no sheet unless the recording's consent
+  is asked).
+- **Live transcription** is offered by the plan (`CallPlan::live_transcription`, from `call_basics::live_transcription`)
+  and turned on and off through `CallSession::set_live_transcription`; the server's answer is
+  `CallUpdate::LiveTranscription`, and each line while it is on a `CallUpdate::Caption` in the core's words
+  (`call_basics::caption`, which Linux's captions use too).
 - **The controls over video follow the core's rules:** whether they float (`call_controls_float`, from video on the
   stage, the pager and a strip below) and whether they hide when the core's delay runs out (`call_controls_hide`,
   with what holds them up), as Linux's do. Swift's `ControlsHiding` gathers the holds: AppKit's menu tracking

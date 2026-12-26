@@ -204,9 +204,29 @@ struct ListCommands: Commands {
         }
     }
 
-    /// Messages' words and keys for the size of the messages' and the composer's text.
+    /// Messages' words and keys for the size of the messages' and the composer's text; while a shared screen's window
+    /// is in front, Preview's for its zoom in their place, on the same keys (docs/mac-design.md, "The call window").
     @ViewBuilder private var textSize: some View {
         let _ = sizeStep
+        let shares = ShareWindows.shared
+        let _ = shares.changes
+        if let share = shares.front {
+            Button(tr("Zoom In", comment: "A View menu item and a shared screen's toolbar button, as Preview names it.")) { share.zoomIn() }
+                .keyboardShortcut("+")
+                .disabled(!share.canZoomIn)
+            Button(tr("Zoom Out", comment: "A View menu item and a shared screen's toolbar button, as Preview names it.")) { share.zoomOut() }
+                .keyboardShortcut("-")
+                .disabled(!share.canZoomOut)
+            Button(tr("Actual Size", comment: "A View menu item and a shared screen's menu item, as Preview names it: the screen at its own size.")) { share.actualSize() }
+            Button(tr("Zoom to Fit", comment: "A View menu item and a shared screen's menu item, as Preview names it.")) { share.fit() }
+                .keyboardShortcut("0", modifiers: [.command, .option])
+                .disabled(share.fitted)
+        } else {
+            textSizeItems
+        }
+    }
+
+    @ViewBuilder private var textSizeItems: some View {
         Button(tr("Make Text Bigger", comment: "A View menu item, as Messages names it: the messages' text larger.")) { TextSize.bigger() }
             .keyboardShortcut("+")
             .disabled(!TextSize.canGrow)

@@ -339,7 +339,10 @@ struct BreakoutBar: View {
         }
     }
 
+    /// From this conversation to another: the call moves along when this client is in this conversation's call (as
+    /// Linux's bar), else the other is opened.
     private func go(to target: String) {
+        if movesCall(to: target) { return }
         busy = true
         Task {
             do {
@@ -358,12 +361,22 @@ struct BreakoutBar: View {
         Task {
             do {
                 let joined = try await account.switchBreakoutRoom(parent: parent, target: room)
-                AppModel.shared.account.list.open(joined)
+                if !movesCall(to: joined) { AppModel.shared.account.list.open(joined) }
             } catch {
                 model.problem = error.localizedDescription
             }
             busy = false
         }
+    }
+}
+
+extension BreakoutBar {
+    /// This client's call is in the bar's conversation: it moves to `target`'s, which opens it too.
+    fileprivate func movesCall(to target: String) -> Bool {
+        let calls = CallModel.shared
+        guard calls.active, calls.token == token else { return false }
+        calls.move(to: target)
+        return true
     }
 }
 

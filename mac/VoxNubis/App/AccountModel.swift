@@ -323,6 +323,8 @@ final class AccountModel {
         case .listUpdated(let removed):
             list.listUpdated(removed: removed)
             Background.shared.refresh()
+            // A call follows breakout rooms opening and closing, as the list shows them.
+            CallModel.shared.listUpdated()
             // The Focus as it is now, for the next list's rings.
             Notifier.shared.readFocus()
         case .signedOutByServer:
