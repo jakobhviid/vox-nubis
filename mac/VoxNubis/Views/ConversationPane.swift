@@ -74,6 +74,10 @@ struct ConversationPane: View {
         .onChange(of: model.finding.showing) { _, _ in model.table?.pinChanged() }
         .onChange(of: here, initial: true) { _, here in model.follow(here) }
         .onAppear { model.open(shown: true) }
+        // Picked from the cached list before the account connected (a start without the server): opened once it has.
+        .onChange(of: AppModel.shared.account.connected) { _, connected in
+            if connected { model.openIfNotOpened() }
+        }
         .onDisappear { model.close() }
         // The session's state (`vox_core::attention`): the focus is the window's, key or main in the active app; whether
         // it shows on screen is the timeline's to say (`TimelineTable`, its occlusion).

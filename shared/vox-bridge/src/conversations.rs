@@ -405,8 +405,10 @@ pub fn pointer_rest_millis() -> u64 {
 /// and what may be done in each (its own capabilities, `AccountDriver::capabilities_for`).
 fn make_rows(driver: &vox_core::driver::AccountDriver, files: &vox_core::files::AccountFiles, rows: ListRows<Row>) -> ListRows<ConversationRow> {
     let session = driver.session();
-    let own_user = session.as_ref().map(|session| session.account.user_id.clone()).unwrap_or_default();
-    let drafts = session.as_ref().map(|session| files.drafts(&session.account.key())).unwrap_or_default();
+    // The kept account before the first connection, so the cached list has its drafts and "You:".
+    let account = session.as_ref().map(|session| session.account.clone()).or_else(|| files.account());
+    let own_user = account.as_ref().map(|account| account.user_id.clone()).unwrap_or_default();
+    let drafts = account.as_ref().map(|account| files.drafts(&account.key())).unwrap_or_default();
     let link = |token: &str| session.as_ref().map(|session| session.client.conversation_link(token)).unwrap_or_default();
     let talk = session.as_ref().map(Session::talk);
     rows.map(|row| {

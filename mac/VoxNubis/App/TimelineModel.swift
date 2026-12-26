@@ -145,6 +145,13 @@ final class TimelineModel {
         }
     }
 
+    /// Opens it where it could not open yet: picked from the cached list before the account had connected.
+    func openIfNotOpened() {
+        guard conversation == nil, problem != nil else { return }
+        problem = nil
+        open(shown: true)
+    }
+
     func close() {
         unregisterOpen()
         // A voice message of this conversation stops with it, as a conversation left in Messages stops its audio.
