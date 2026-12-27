@@ -1027,6 +1027,14 @@ impl AccountDriver {
                 self.state().connecting = false;
                 events.push(AccountEvent::UntrustedCertificate(certificate));
             }
+            // The server refuses the kept app password (revoked elsewhere while the app was closed): said once, as
+            // for a session it ends, the cached list gone with it, rather than tried again into Nextcloud's
+            // brute-force throttle, which would slow every login from this address.
+            Err(error) if error.status() == Some(401) => {
+                log::info!("connecting: the server refuses the kept app password");
+                let wake = Self::signed_out(&mut self.state());
+                return self.tell_signed_out(None, wake);
+            }
             Err(error) => {
                 let mut state = self.state();
                 state.connecting = false;
@@ -1205,24 +1213,33 @@ impl AccountDriver {
             let mut state = self.state();
             let Some(gone) = state.session.take() else { return };
             self.inner.app.leave(&AccountKey::of(&gone.account));
-            state.pending = None;
-            state.connecting = false;
-            state.network = None;
-            // The list goes with the session, as at Sign Out: shown after the next sign-in (which may be another
-            // account's), its rows would open conversations before that session is there.
-            state.list = AccountList::default();
-            state.inbox = Inbox::default();
-            state.rings = Rings::default();
-            state.notifications_failing = false;
-            state.scheduled_here.clear();
-            state.intents = Queue::default();
-            state.offline = false;
-            state.offline_errors.clear();
-            state.refresh.clear();
-            state.kept.clear();
-            (state.connection.answered().then(|| state.connection.banner()), calls_changed(&mut state, []))
+            (state.connection.answered().then(|| state.connection.banner()), Self::signed_out(&mut state))
         };
         let (banner, wake) = banner;
+        self.tell_signed_out(banner, wake);
+    }
+
+    /// What a sign-out by the server leaves of the account's state: nothing of the session, the list or what waits.
+    fn signed_out(state: &mut State) -> Option<AccountEvent> {
+        state.pending = None;
+        state.connecting = false;
+        state.network = None;
+        // The list goes with the session, as at Sign Out: shown after the next sign-in (which may be another
+        // account's), its rows would open conversations before that session is there.
+        state.list = AccountList::default();
+        state.inbox = Inbox::default();
+        state.rings = Rings::default();
+        state.notifications_failing = false;
+        state.scheduled_here.clear();
+        state.intents = Queue::default();
+        state.offline = false;
+        state.offline_errors.clear();
+        state.refresh.clear();
+        state.kept.clear();
+        calls_changed(state, [])
+    }
+
+    fn tell_signed_out(&self, banner: Option<Option<Banner>>, wake: Option<AccountEvent>) {
         self.inner.signin.send_modify(|signin| *signin += 1);
         self.progressed();
         let mut events = vec![AccountEvent::SignedOutByServer];
@@ -4154,6 +4171,43 @@ mod tests {
         assert_eq!(*recorder.0.lock().unwrap(), ["Banner(Some(Unreachable))", "ConnectFailed"]);
         assert_eq!(driver.banner(), Some(Banner::Unreachable));
         driver.sign_out();
+    }
+
+    #[tokio::test]
+    async fn an_app_password_refused_while_connecting_signs_out_once_and_is_not_tried_again() {
+        use std::io::{Read, Write};
+        let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
+        let driver = AccountDriver::new(Handle::current(), recorder.clone(), Arc::new(MemoryCredentials::default()), "test");
+        // A server that refuses every request, as Nextcloud does an app password revoked elsewhere.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = format!("http://{}/", listener.local_addr().unwrap());
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        std::thread::spawn({
+            let asked = asked.clone();
+            move || {
+                for stream in listener.incoming() {
+                    let Ok(mut stream) = stream else { break };
+                    let mut request = [0u8; 4096];
+                    let _ = stream.read(&mut request);
+                    asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let body = r#"{"ocs":{"meta":{"status":"failure","statuscode":997,"message":"Unauthorised"},"data":[]}}"#;
+                    let _ = write!(stream, "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                }
+            }
+        });
+        let account = Account { server, login_name: "alice".into(), user_id: "alice".into(), display_name: "Alice".into(), trusted_certificates: Vec::new() };
+        driver.connect(account, Credentials { login_name: "alice".into(), app_password: "revoked".into() });
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while recorder.0.lock().unwrap().is_empty() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let events = recorder.0.lock().unwrap().clone();
+        assert_eq!(events.first().map(String::as_str), Some("SignedOutByServer"), "{events:?}");
+        assert!(!events.iter().any(|event| event == "ConnectFailed" || event.starts_with("Banner")), "no failure to retry: {events:?}");
+        assert!(tokio::time::timeout(Duration::from_secs(1), driver.ready_session()).await.expect("at once").is_none());
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1, "not tried again into the brute-force throttle");
+        assert_eq!(driver.banner(), None);
     }
 
     #[tokio::test]
