@@ -85,6 +85,17 @@ lab/gnome-vm/run-in-session.sh -d flatpak run dev.hviid.VoxNubis
 lab/gnome-vm/run-in-session.sh flatpak kill dev.hviid.VoxNubis     # never pkill: another build is vox-nubis too
 ```
 
+**An update of the Flatpak, for its restart** (SPEC.md, "A new version installed"): a newer bundle is the same files
+under a new commit, made in the VM (`dnf -y install ostree`): `ostree --repo=repo init --mode=archive`, `flatpak
+build-import-bundle repo v1.flatpak`, then for each newer one `flatpak build-commit-from --force
+--src-ref=app/dev.hviid.VoxNubis/x86_64/master repo app/dev.hviid.VoxNubis/x86_64/master` and `flatpak build-bundle
+repo v2.flatpak dev.hviid.VoxNubis --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo`; `flatpak install
+--user` of it over the running app is the update. The portal looks every 30 minutes: a drop-in for tester's
+`flatpak-portal.service` (`ExecStart=` emptied, then `ExecStart=/usr/libexec/flatpak-portal --poll-timeout=20
+--verbose`, `systemctl --user daemon-reload` and `stop flatpak-portal`) makes it 20 seconds and logs each look. `flatpak
+ps --columns=pid,application,commit` says which commit runs; the app's lines after a restart are in the journal under
+`flatpak-portal`, as the portal started it.
+
 Start the portals and unlock the keyring first (Traps): the Flatpak keeps its credential through the Secret portal,
 which needs GNOME Keyring unlocked. It starts at the sign-in page (its folders are its own); sign in with the browser
 (Traps, "There is no browser") at `http://ind-vox-nc-1.incus:8280`, as a lab user other than the one the contract

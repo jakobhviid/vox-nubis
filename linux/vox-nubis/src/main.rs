@@ -76,6 +76,8 @@ fn main() -> glib::ExitCode {
     app.add_main_option("version", glib::Char::from(0), glib::OptionFlags::NONE, glib::OptionArg::None, "Print the version and exit", None);
     app.add_main_option("restart-for-update", glib::Char::from(0), glib::OptionFlags::NONE, glib::OptionArg::None, "Ask a running Vox Nubis to restart as this version, after its call where one is going, and exit", None);
     app.add_main_option("replacing", glib::Char::from(0), glib::OptionFlags::HIDDEN, glib::OptionArg::Int, "Wait for the version this one replaces to end", Some("PID"));
+    // Started by the Flatpak portal after an update (`restart`): a newer version keeps taking it.
+    app.add_main_option("replacing-app", glib::Char::from(0), glib::OptionFlags::HIDDEN, glib::OptionArg::None, "Wait for the running Vox Nubis, by its name on the bus, to end", None);
     // Taken before the application starts (`mcp::pump`); listed for --help.
     app.add_main_option("mcp", glib::Char::from(0), glib::OptionFlags::NONE, glib::OptionArg::None, "Be the stdio MCP server an AI agent starts, passing its lines to the running Vox Nubis", None);
     app.connect_handle_local_options(glib::clone!(
@@ -93,6 +95,9 @@ fn main() -> glib::ExitCode {
             }
             if let Ok(Some(pid)) = options.lookup::<i32>("replacing") {
                 restart::wait_for(pid);
+            }
+            if options.contains("replacing-app") {
+                restart::wait_for_app();
             }
             start_hidden.set(options.contains("background") || options.contains("search-provider"));
             if options.contains("search-provider") {
@@ -124,6 +129,7 @@ fn main() -> glib::ExitCode {
         ));
         app.add_action(&quit);
         restart::install(app.upcast_ref());
+        restart::watch_flatpak_updates(app.upcast_ref());
         quit_on_signals(app.upcast_ref());
     });
     app.connect_activate(move |app| {

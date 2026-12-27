@@ -1090,8 +1090,12 @@ as the new version on its own (`vox_core::update_restart`; ARCHITECTURE.md, "Res
   "Vox Nubis restarts as the new version once the call ends.". A running version from before 2.0.0's builds, which
   cannot be asked, is quit and started again ("Vox Nubis was restarted as the new version."), in the background where
   it was started hidden (at login, `--background`, or by the desktop's search, `--search-provider`), else with its
-  window, and with its window where how it was started cannot be read. The Flatpak is updated by Flatpak, which
-  restarts nothing.
+  window, and with its window where how it was started cannot be read.
+- **Linux, in a Flatpak:** Flatpak restarts nothing, so the app asks the Flatpak portal to tell it of updates. Once a
+  newer version is installed (by the software centre, `flatpak update`, or the next release's bundle installed over
+  it), the portal says so at its next look, within half an hour (it does not look on a metered network), and the app
+  restarts as the new version by the same rules, through the portal. An update the portal finds but nobody installed
+  is left to the software centre.
 - **The Mac, from Sparkle:** an update downloaded on its own (Sparkle's "Automatically download and install updates")
   installs and relaunches as soon as it is ready, by the same rules, rather than at the next quit. An update the
   person installs from Sparkle's window relaunches at once, as Sparkle does. **From Homebrew** (`brew upgrade

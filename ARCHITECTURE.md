@@ -2581,7 +2581,8 @@ there, and forbid AI tools for it (ROADMAP.md, "Waiting for the maintainer").
   one it built before.
 - **The bundle carries Flathub as its runtime's home** (`--runtime-repo`), so `flatpak install
   ./vox-nubis-x86_64.flatpak` fetches GNOME's runtime by itself. Its origin is a remote without an address, so
-  `flatpak update` leaves it: the next release installs from its own bundle the same way, over it.
+  `flatpak update` leaves it: the next release installs from its own bundle the same way, over it, and the running
+  app restarts as it ("Restarting for an update").
 - **Two modules of its own: freedesktop.org's sound theme,** its files alone. The runtime has no sound theme, and the
   sandbox sees none of the host's, so without it no message sound plays and no call rings (SPEC.md, "Sounds").
   **And libspelling** 0.4.11 (meson, without its introspection, Vala bindings, documentation or sysprof), which the
@@ -3821,6 +3822,22 @@ app's to keep.
   empty home and the environment's names prefixed `HOMEBREW_`; the step asks for `network_access` so the bus's socket
   is reachable, and finds the bus from `HOMEBREW_DBUS_SESSION_BUS_ADDRESS` or `/run/user/UID/bus`. Nothing started
   from the step would leave the sandbox, which is why the running app, or the bus, starts the new version.
+- **Linux in a Flatpak** (`restart::watch_flatpak_updates`): no step runs after a Flatpak update, and the sandbox
+  sees neither its installation nor the host's processes, so at its start the app asks the Flatpak portal
+  (`org.freedesktop.portal.Flatpak`, which every sandboxed app may call: no permission is added) for an update
+  monitor (`CreateUpdateMonitor`) and listens for its `UpdateAvailable`. An installed commit (`local-commit`) other
+  than the running one (`running-commit`) is an update installed, and asks the rule as the cask's step does; a remote
+  commit alone is one not installed, left to the software centre (the monitor's `Update` would install it from
+  inside the app, which is the software centre's job and fails for any update that asks for a permission more). The
+  new version starts through the portal's `Spawn` with `latest-version` (flag 2), in a new sandbox: a child started
+  in the old one would run the old files. It gets `--replacing-app` rather than `--replacing PID`, as its sandbox has
+  process ids of its own, and waits until the app's name on the bus has no owner; `watch-bus` is not set, so the
+  portal keeps it running as the old one quits. **The battery:** the portal looks every 30 minutes, the installed
+  commit and the remote's (a small request, skipped on a metered network), and wakes the app only when something
+  changed; the app runs no timer of its own. A later version must keep taking `--replacing-app`, as the version
+  before it starts it so. **Not chosen:** watching the installation's files (not visible in the sandbox), or the
+  host's `flatpak` command (`flatpak-spawn --host`, which needs `--talk-name=org.freedesktop.Flatpak`, a hole through
+  the sandbox Flathub refuses without cause).
 - **The Mac** (`UpdateRestart` in `Updates.swift`, the rule through the bridge's `UpdateRestartRule`): Sparkle, with
   automatic downloads, installs an update only when the app quits; its delegate's
   `updater(_:willInstallUpdateOnQuit:immediateInstallationBlock:)` takes it on and calls the block, which installs and

@@ -58,7 +58,6 @@ restart after an update, so that one hop took a click on "Install and Relaunch")
 - (Mac) **Sparkle from 1.2.0 to 2.0.0** on the test VM, and the restart after an update with a signed build during a
   call (tested with Dev builds and a local feed alone, with a window and in the background).
 - (Linux) **`brew upgrade` of both casks** on the GNOME VM, with the running app restarting as the new version.
-- (Linux) **The Flatpak's restart after an update** is not built (the tarball's is).
 - A beta.2 install checks for updates on its own only from its second launch (Sparkle asks then), then every 24 hours.
 
 ## 2.1: the Mac's group calls first
@@ -873,9 +872,6 @@ Built, not yet seen where it matters.
 
 ### In the Flatpak
 
-- A Flatpak update leaves the running app as the old version: Flatpak restarts nothing (SPEC.md, "A new version
-  installed"). The portal's update monitor (`org.freedesktop.portal.Flatpak`, `CreateUpdateMonitor`, its
-  `UpdateAvailable` signal) would let it restart as the cask's does; not built.
 - AI agents: `flatpak run dev.hviid.VoxNubis --mcp` reaching the app's socket in its runtime folder, and saying to
   open Vox Nubis first where it is not running (SPEC.md, "Vox Nubis for AI agents"). Agents on This Computer's menus:
   the commands copied, and Add and Remove through the file chooser, where the document portal lends the file (whether

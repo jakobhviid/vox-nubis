@@ -18,6 +18,16 @@
 //! Homebrew runs the postflight in its sandbox, with its own empty home and its environment's names prefixed with
 //! `HOMEBREW_`, so the session's bus is found from those, else at `/run/user/UID/bus`; processes started from there
 //! would stay in the sandbox, which is why the running app, or the bus, starts the new one.
+//!
+//! **In a Flatpak** nothing runs after an update, and the app cannot see its installation, so it asks the Flatpak
+//! portal (`org.freedesktop.portal.Flatpak`) for an update monitor at its start (`watch_flatpak_updates`). The portal
+//! says `UpdateAvailable` with the running, installed and remote commits; an installed commit other than the running
+//! one is an update installed (by the software centre, `flatpak update`), and asks the same rule as the cask's step
+//! does. A remote commit alone is an update not installed yet, which the app leaves to the software centre. The new
+//! version starts through the portal's `Spawn` with its `latest-version` flag, in a sandbox of its own (not the old
+//! one's, which would run the old files), with `--replacing-app` (and `--background` where the window was hidden): its
+//! process ids are not this sandbox's, so it waits for the app's name on the bus to have no owner rather than for a
+//! process id. The portal keeps no tie to it (no `watch-bus` flag), so it runs on as this one quits.
 
 use crate::window::Window;
 use gtk::prelude::*;
@@ -38,22 +48,42 @@ const RESTARTING: &str = "restarting";
 /// and a camera stopping two more.
 const REPLACING_WAIT: Duration = Duration::from_secs(30);
 
+/// What starts the new version.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Target {
+    /// This program, the new version's (Homebrew's `bin/vox-nubis`).
+    Program(String),
+    /// The Flatpak portal's `Spawn`, the installed version in a new sandbox.
+    Flatpak,
+}
+
 struct State {
     window: Weak<Window>,
     rule: UpdateRestart,
-    program: Option<String>,
+    target: Option<Target>,
+    /// The Flatpak portal's update monitor's signal, while the app runs.
+    monitor: Option<gio::SignalSubscription>,
 }
 
 thread_local! {
-    static STATE: RefCell<State> = RefCell::new(State { window: Weak::new(), rule: UpdateRestart::new(), program: None });
+    static STATE: RefCell<State> = RefCell::new(State { window: Weak::new(), rule: UpdateRestart::new(), target: None, monitor: None });
 }
+
+/// The Flatpak portal, on the session bus.
+const PORTAL: &str = "org.freedesktop.portal.Flatpak";
+const PORTAL_PATH: &str = "/org/freedesktop/portal/Flatpak";
+const MONITOR: &str = "org.freedesktop.portal.Flatpak.UpdateMonitor";
+/// `Spawn`'s flag for the latest installed version of the app, rather than the running one's commit.
+const SPAWN_LATEST_VERSION: u32 = 2;
+/// The Flatpak's command (`command:` in `linux/packaging/flatpak/dev.hviid.VoxNubis.yml`).
+const FLATPAK_COMMAND: &str = "vox-nubis";
 
 /// The action, on the app from its start (`main`'s startup), so the bus has it as soon as the app has its name.
 pub fn install(app: &gtk::Application) {
     let action = gio::SimpleAction::new_stateful(ACTION, Some(glib::VariantTy::STRING), &"".to_variant());
     action.connect_activate(|action, parameter| {
         let Some(program) = parameter.and_then(|parameter| parameter.get::<String>()).filter(|program| !program.is_empty()) else { return };
-        let answer = asked(program);
+        let answer = asked(Target::Program(program));
         action.set_state(&match answer {
             Some(Answer::AfterTheCall) => WAITING,
             _ => RESTARTING,
@@ -67,19 +97,64 @@ pub fn attach(window: &Rc<Window>) {
     STATE.with(|state| state.borrow_mut().window = Rc::downgrade(window));
 }
 
-fn asked(program: String) -> Option<Answer> {
+fn asked(target: Target) -> Option<Answer> {
     let window = STATE.with(|state| state.borrow().window.upgrade());
     let (in_call, shown) = window.as_ref().map_or((false, false), |window| (window.in_any_call(), window.window.is_visible()));
     let answer = STATE.with(|state| {
         let mut state = state.borrow_mut();
-        state.program = Some(program.clone());
+        state.target = Some(target.clone());
         state.rule.asked(in_call, shown)
     });
-    log::info!("asked to restart for an update as {program}: {answer:?}");
+    log::info!("asked to restart for an update as {target:?}: {answer:?}");
     if let Answer::Now(mode) = answer {
-        restart(&program, mode);
+        restart(&target, mode);
     }
     Some(answer)
+}
+
+/// In a Flatpak (`/.flatpak-info`), from the app's start: the portal's update monitor, whose `UpdateAvailable` with an
+/// installed commit other than the running one asks for a restart, as the cask's step does. Outside a Flatpak, or
+/// where the portal has no monitor (before Flatpak 1.5), nothing.
+pub fn watch_flatpak_updates(app: &gtk::Application) {
+    if !std::path::Path::new("/.flatpak-info").exists() {
+        return;
+    }
+    let Some(bus) = app.dbus_connection() else { return };
+    let options = glib::VariantDict::new(None).end();
+    bus.call(Some(PORTAL), PORTAL_PATH, PORTAL, "CreateUpdateMonitor", Some(&glib::Variant::tuple_from_iter([options])), Some(glib::VariantTy::new("(o)").expect("a type")), gio::DBusCallFlags::NONE, -1, gio::Cancellable::NONE, glib::clone!(
+        #[strong]
+        bus,
+        move |answer| {
+            let path = match answer.map(|reply| reply.child_value(0).str().map(str::to_owned)) {
+                Ok(Some(path)) => path,
+                Ok(None) => return,
+                Err(error) => {
+                    log::warn!("no Flatpak update monitor, so no restart after an update: {error}");
+                    return;
+                }
+            };
+            log::info!("watching for Flatpak updates at {path}");
+            let subscription = bus.subscribe_to_signal(Some(PORTAL), Some(MONITOR), Some("UpdateAvailable"), Some(&path), None, gio::DBusSignalFlags::NONE, |signal| {
+                let Some(info) = signal.parameters.try_child_value(0).map(|info| glib::VariantDict::new(Some(&info))) else { return };
+                let commit = |key: &str| info.lookup_value(key, Some(glib::VariantTy::STRING)).and_then(|value| value.get::<String>());
+                let (running, local) = (commit("running-commit"), commit("local-commit"));
+                log::info!("the Flatpak portal says an update is available: running {running:?}, installed {local:?}, remote {:?}", commit("remote-commit"));
+                if installed_update(running.as_deref(), local.as_deref()) {
+                    asked(Target::Flatpak);
+                }
+            });
+            STATE.with(|state| state.borrow_mut().monitor = Some(subscription));
+        }
+    ));
+}
+
+/// Whether the portal's commits say a newer version is installed: the installed commit is known and is not the
+/// running one. A remote commit alone is an update not installed yet.
+fn installed_update(running: Option<&str>, local: Option<&str>) -> bool {
+    match (running, local) {
+        (Some(running), Some(local)) => !local.is_empty() && local != running,
+        _ => false,
+    }
 }
 
 /// A call started, changed or ended (`Window::refresh_call_buttons`): a restart that waited for it goes now.
@@ -89,23 +164,71 @@ pub fn call_changed(window: &Window) {
         return;
     }
     let (in_call, shown) = (window.in_any_call(), window.window.is_visible());
-    let (mode, program) = STATE.with(|state| {
+    let (mode, target) = STATE.with(|state| {
         let mut state = state.borrow_mut();
-        (state.rule.call_changed(in_call, shown), state.program.clone())
+        (state.rule.call_changed(in_call, shown), state.target.clone())
     });
-    if let (Some(mode), Some(program)) = (mode, program) {
+    if let (Some(mode), Some(target)) = (mode, target) {
         log::info!("the call ended: restarting for the update, {mode:?}");
         // After the call's own leave has been handed off, on the next turn of the loop.
-        glib::idle_add_local_once(move || restart(&program, mode));
+        glib::idle_add_local_once(move || restart(&target, mode));
     }
 }
 
-/// Starts `program` to replace this process, in `mode`, and quits as Quit does. Where it cannot be started, the app
-/// runs on, as the old version, and says so on stderr (the journal, where the session keeps it).
+/// Starts the new version to replace this process, in `mode`, and quits as Quit does. Where it cannot be started, the
+/// app runs on, as the old version, and says so on stderr (the journal, where the session keeps it).
+fn restart(target: &Target, mode: Mode) {
+    match target {
+        Target::Program(program) => restart_program(program, mode),
+        Target::Flatpak => restart_flatpak(mode),
+    }
+}
+
+/// The Flatpak's restart: the portal's `Spawn` of the installed version, in a new sandbox, then Quit once it answers.
+fn restart_flatpak(mode: Mode) {
+    let Some(bus) = gio::Application::default().and_then(|app| app.dbus_connection()) else { return };
+    let home = glib::home_dir();
+    bus.call(Some(PORTAL), PORTAL_PATH, PORTAL, "Spawn", Some(&spawn_args(&home.to_string_lossy(), mode)), Some(glib::VariantTy::new("(u)").expect("a type")), gio::DBusCallFlags::NONE, -1, gio::Cancellable::NONE, move |answer| {
+        match answer.map(|reply| reply.child_value(0).get::<u32>()) {
+            Ok(pid) => {
+                log::info!("restarting as the new version through the Flatpak portal ({pid:?}), {mode:?}");
+                if let Some(app) = gio::Application::default() {
+                    app.quit();
+                }
+            }
+            Err(error) => log::warn!("the Flatpak portal did not start the new version: {error}; running on"),
+        }
+    });
+}
+
+/// `Spawn`'s `(ayaaya{uh}a{ss}ua{sv})`: `vox-nubis --replacing-app` (with `--background` in that mode) run from
+/// `directory`, the latest installed version, with no files passed, no environment beyond the sandbox's own and no
+/// options. Paths and arguments are bytestrings with their closing nul, as the portal reads them.
+fn spawn_args(directory: &str, mode: Mode) -> glib::Variant {
+    let bytes = |text: &str| {
+        let mut bytes = text.as_bytes().to_vec();
+        bytes.push(0);
+        glib::Variant::array_from_fixed_array(&bytes)
+    };
+    let mut arguments = vec![FLATPAK_COMMAND, "--replacing-app"];
+    if mode == Mode::Background {
+        arguments.push("--background");
+    }
+    glib::Variant::tuple_from_iter([
+        bytes(directory),
+        glib::Variant::array_from_iter_with_type(glib::VariantTy::BYTE_STRING, arguments.into_iter().map(bytes)),
+        glib::Variant::array_from_iter_with_type(glib::VariantTy::new("{uh}").expect("a type"), std::iter::empty::<glib::Variant>()),
+        std::collections::HashMap::<String, String>::new().to_variant(),
+        SPAWN_LATEST_VERSION.to_variant(),
+        glib::VariantDict::new(None).end(),
+    ])
+}
+
+/// Starts `program` to replace this process, in `mode`, and quits as Quit does.
 ///
 /// Under systemd it starts in a scope of its own (`systemd-run --user --scope`): started by the bus or at login, the
 /// app is a systemd service, and the service's processes all end with it, a child in a session of its own too.
-fn restart(program: &str, mode: Mode) {
+fn restart_program(program: &str, mode: Mode) {
     let mut arguments = Vec::new();
     if mode == Mode::Background {
         arguments.push("--background".to_string());
@@ -169,6 +292,16 @@ fn spawn(command: &mut std::process::Command) -> std::io::Result<std::process::C
 pub fn wait_for(pid: i32) {
     let deadline = Instant::now() + REPLACING_WAIT;
     while Instant::now() < deadline && std::path::Path::new(&format!("/proc/{pid}")).exists() {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// `--replacing-app`: started through the Flatpak portal by the version it replaces, whose process ids this sandbox
+/// does not see, waits for the app's name on the session bus to have no owner (the old version gone) before going on.
+pub fn wait_for_app() {
+    let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else { return };
+    let deadline = Instant::now() + REPLACING_WAIT;
+    while Instant::now() < deadline && has_owner(&bus) {
         std::thread::sleep(Duration::from_millis(100));
     }
 }
@@ -344,6 +477,27 @@ mod tests {
         // Unknown: the window, as an extra one does less harm than one that seems to have quit.
         assert_eq!(old_version_mode(None), Mode::Window);
         assert_eq!(mode(&[]), Mode::Window);
+    }
+
+    #[test]
+    fn an_update_is_installed_when_the_installed_commit_is_not_the_running_one() {
+        assert!(installed_update(Some("aaa"), Some("bbb")), "installed, not yet running");
+        assert!(!installed_update(Some("aaa"), Some("aaa")), "only a remote commit differs: not installed yet");
+        assert!(!installed_update(Some("aaa"), Some("")));
+        assert!(!installed_update(None, Some("bbb")), "unknown: no restart");
+        assert!(!installed_update(Some("aaa"), None));
+    }
+
+    #[test]
+    fn spawn_carries_the_portals_types_and_the_latest_version() {
+        let window = spawn_args("/home/ann", Mode::Window);
+        assert_eq!(window.type_().as_str(), "(ayaaya{uh}a{ss}ua{sv})");
+        assert_eq!(window.child_value(0).fixed_array::<u8>().unwrap(), b"/home/ann\0");
+        let arguments = |args: &glib::Variant| (0..args.child_value(1).n_children()).map(|index| args.child_value(1).child_value(index).fixed_array::<u8>().unwrap().to_vec()).collect::<Vec<_>>();
+        assert_eq!(arguments(&window), vec![b"vox-nubis\0".to_vec(), b"--replacing-app\0".to_vec()]);
+        assert_eq!(window.child_value(4).get::<u32>(), Some(SPAWN_LATEST_VERSION));
+        let background = spawn_args("/home/ann", Mode::Background);
+        assert_eq!(arguments(&background).last().map(Vec::as_slice), Some(&b"--background\0"[..]));
     }
 
     #[test]

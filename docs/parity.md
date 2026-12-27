@@ -918,10 +918,12 @@ Both take what notifies from the core (`vox_core::notifications`).
 4. The running app restarts as the new version once an update is installed, at once or as the call ends, with its
    window or in the background as it ran (SPEC.md, "A new version installed"): on Linux asked by the Homebrew cask's
    postflight over D-Bus, on the Mac when Sparkle has an update ready, or by Homebrew's upgrade quitting and opening
-   it. The Flatpak restarts nothing, as Flatpak updates it. Checked: Linux in the GNOME VM through a local tap (with
-   the window, in the background, during a call with a lab peer and after its hang-up, not running, and from
-   2.0.0-beta.2 with Run in Background on and off), and with a call on hold, waiting through Resume and the current
-   call's end until the held one ended; the Mac on the test VM with Sparkle and Dev builds, with the window and in the
+   it; in the Flatpak, when the Flatpak portal's update monitor says a newer version is installed. Checked: Linux in
+   the GNOME VM through a local tap (with the window, in the background, during a call with a lab peer and after its
+   hang-up, not running, and from 2.0.0-beta.2 with Run in Background on and off), and with a call on hold, waiting
+   through Resume and the current call's end until the held one ended; the Flatpak in the GNOME VM, a bundle installed
+   over the running one's (with the window and its conversation, in the background, and during a call with another on
+   hold, waiting through the current call's end until the held one was hung up, its status back to Online); the Mac on the test VM with Sparkle and Dev builds, with the window and in the
    background, and with a call on hold, waiting the same way. Homebrew's quit and open on the Mac is unchecked
    (ROADMAP.md, "On the macOS test VM").
 

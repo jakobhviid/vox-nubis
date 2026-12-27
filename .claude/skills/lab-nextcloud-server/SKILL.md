@@ -205,7 +205,9 @@ and forwards it unchanged to every subscriber, and sends REMB, starting low and 
 
 **Make a conversation of your own for a call test:** `browser-peer.sh [--hpb] room` prints the token of a new group
 conversation of alice's with bob and carol. A call adds system messages ("You started a call") to the history, and
-the seeded conversations' histories are what the chat's contract tests assert. `up.sh` puts everything back.
+the seeded conversations' histories are what the chat's contract tests assert. `up.sh` puts everything back. A one-to-one made through the API
+(`POST room` with `roomType=1` and `invite`) has the other person only once a message is posted in it; before that,
+the other user's browser peer gets 404 for its signaling settings.
 
 ## Federation between two servers
 
