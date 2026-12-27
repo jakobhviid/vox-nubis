@@ -886,7 +886,13 @@ impl AccountDriver {
     /// Starts with the credential kept for `account`: connects, or [`AccountEvent::SignInNeeded`] when none is kept
     /// or the store cannot give it.
     pub fn start(&self, account: Account) {
-        self.state().connecting = true;
+        {
+            // Its key at once, before the cache is read: a conversation of this account named in a notification's
+            // action as the app starts finds this account, never the first.
+            let mut state = self.state();
+            state.connecting = true;
+            state.kept_account = Some(AccountKey::of(&account));
+        }
         let driver = self.clone();
         self.spawn(async move {
             driver.restore(&account).await;
@@ -1907,6 +1913,11 @@ impl AccountDriver {
 
     /// One of the signed-in account's conversations, by its key.
     pub fn key(&self, token: &str) -> Option<ConversationKey> {
+        // A token never holds a space: one that does is a conversation's id (`ConversationKey::id`) whose account is
+        // not here, and nothing is done in its name on this account's server.
+        if token.contains(' ') {
+            return None;
+        }
         self.account_key().map(|account| account.conversation(token))
     }
 

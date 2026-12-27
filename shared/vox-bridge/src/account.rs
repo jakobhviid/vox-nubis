@@ -1042,7 +1042,10 @@ impl Account {
         }
         match self.app.account(&key.account) {
             Some(account) => crate::app::Routed::There(account, key.token),
-            None => crate::app::Routed::Here(key.token),
+            // An account not made yet (a notification's action as the app starts): the whole id, which no
+            // conversation of this account is, so nothing goes to this account's server in its name
+            // (`AccountDriver::key`).
+            None => crate::app::Routed::Here(named),
         }
     }
 

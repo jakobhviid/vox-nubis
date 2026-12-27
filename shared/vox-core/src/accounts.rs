@@ -341,7 +341,9 @@ pub fn spoken_time(label: &str, time: &str) -> String {
     match (label.is_empty(), time.is_empty()) {
         (true, _) => time.to_string(),
         (false, true) => label.to_string(),
-        (false, false) => format!("{label}, {time}"),
+        // Translators: what a screen reader says of a conversation row's time with the account's label before it,
+        // with more than one account ("Work, 12:57"). {label} is the account's label, {time} the row's time.
+        (false, false) => fill(tr("{label}, {time}"), &[("label", &label), ("time", &time)]),
     }
 }
 

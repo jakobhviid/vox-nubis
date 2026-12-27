@@ -1856,7 +1856,9 @@ impl Ui {
                 parts.join(", ")
             }
             Row::Searching => searching(),
-            Row::SearchMessages(term) => format!("{}, {}", search_messages_title(term), vox_core::palette::opens_a_list()),
+            // Translators: what a screen reader says of Go To's last row, which opens the messages found for what was
+            // typed in a list of their own. {term} is the text typed.
+            Row::SearchMessages(term) => fill(tr("Search messages for “{term}”, opens a list"), &[("term", term)]),
             Row::Message(found) => {
                 let (conversation, label) = self.found_conversation(&found.token);
                 let name = conversation.map(|conversation| conversation.display_name.clone()).unwrap_or_default();

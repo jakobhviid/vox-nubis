@@ -1789,7 +1789,7 @@ msgstr ""
 #. a toast after choosing a message found that the window cannot load; Talk's web app opens on it.
 #: linux/vox-nubis/src/conversation.rs:3738
 #: linux/vox-nubis/src/conversation.rs:3799
-#: linux/vox-nubis/src/palette.rs:2059
+#: linux/vox-nubis/src/palette.rs:2061
 msgid "That message is older than those loaded: it opens in the browser"
 msgstr ""
 
@@ -2437,7 +2437,7 @@ msgstr ""
 #. The title of a conversation's own window, before its conversation's name shows.
 #. A conversation without a name, in the question before leaving it.
 #: linux/vox-nubis/src/details.rs:1747
-#: linux/vox-nubis/src/palette.rs:2084
+#: linux/vox-nubis/src/palette.rs:2086
 #: shared/vox-bridge/src/palette.rs:365
 #: mac/VoxNubis/App/VoxNubisApp.swift:41
 #: mac/VoxNubis/Views/MainWindow.swift:517
@@ -2630,7 +2630,7 @@ msgstr "Copia link"
 
 #. shown when Go To's Copy Link has put the conversation's link on the clipboard.
 #: linux/vox-nubis/src/details.rs:2039
-#: linux/vox-nubis/src/palette.rs:2262
+#: linux/vox-nubis/src/palette.rs:2264
 #: linux/vox-nubis/src/window.rs:3968
 msgid "Link copied"
 msgstr ""
@@ -3420,50 +3420,55 @@ msgstr ""
 msgid "Archived"
 msgstr ""
 
+#. what a screen reader says of Go To's last row, which opens the messages found for what was typed in a list of their own. {term} is the text typed.
+#: linux/vox-nubis/src/palette.rs:1861
+msgid "Search messages for “{term}”, opens a list"
+msgstr ""
+
 #. the heading of Go To's list of the conversations both are in. {name} is the other person's.
 #. a Go To command on an open one-to-one: the conversations both are in. {name} is the other person's.
-#: linux/vox-nubis/src/palette.rs:1966
+#: linux/vox-nubis/src/palette.rs:1968
 #: shared/vox-bridge/src/palette.rs:1158
 #: shared/vox-core/src/palette/commands.rs:207
 msgid "Conversations with {name}"
 msgstr ""
 
 #. a row at the end of Go To's list while the server is asked for people.
-#: linux/vox-nubis/src/palette.rs:2013
+#: linux/vox-nubis/src/palette.rs:2015
 #: shared/vox-bridge/src/palette.rs:318
 msgid "Searching the server…"
 msgstr ""
 
 #. Go To's last row, which searches the messages for what was typed. {term} is the text typed.
-#: linux/vox-nubis/src/palette.rs:2023
+#: linux/vox-nubis/src/palette.rs:2025
 #: shared/vox-bridge/src/palette.rs:376
 msgid "Search messages for “{term}”"
 msgstr ""
 
 #. on a message found by Go To's message mode, after its author and time: it is a thread's.
 #. above a message that is a reply in a thread without a title.
-#: linux/vox-nubis/src/palette.rs:2031
+#: linux/vox-nubis/src/palette.rs:2033
 #: shared/vox-bridge/src/palette.rs:652
 #: shared/vox-core/src/threads.rs:197
 msgid "In a thread"
 msgstr ""
 
 #. the kind of a row in Go To, shown beside it: someone to write to.
-#: linux/vox-nubis/src/palette.rs:2081
+#: linux/vox-nubis/src/palette.rs:2083
 #: shared/vox-bridge/src/palette.rs:362
 msgid "Person"
 msgstr ""
 
 #. the kind of a row in Go To, shown beside it.
 #. a modifier key's name, as a screen reader says a shortcut on the Mac (Command-K).
-#: linux/vox-nubis/src/palette.rs:2086
+#: linux/vox-nubis/src/palette.rs:2088
 #: shared/vox-bridge/src/palette.rs:301
 #: shared/vox-bridge/src/palette.rs:367
 msgid "Command"
 msgstr ""
 
 #. the kind of a row in Go To, shown beside it: a row in Preferences.
-#: linux/vox-nubis/src/palette.rs:2088
+#: linux/vox-nubis/src/palette.rs:2090
 #: shared/vox-bridge/src/palette.rs:369
 msgid "Setting"
 msgstr ""
@@ -5200,28 +5205,33 @@ msgstr ""
 msgid "{label} · {time}"
 msgstr ""
 
+#. what a screen reader says of a conversation row's time with the account's label before it, with more than one account ("Work, 12:57"). {label} is the account's label, {time} the row's time.
+#: shared/vox-core/src/accounts.rs:346
+msgid "{label}, {time}"
+msgstr ""
+
 #. a notification's title with the account's label after it, with more than one account. {title} is the title (a person's or a conversation's name), {label} the account's label ("Work").
-#: shared/vox-core/src/accounts.rs:356
+#: shared/vox-core/src/accounts.rs:358
 msgid "{title} · {label}"
 msgstr ""
 
 #. the placeholder of the field a message is typed in: {name} is the conversation's name
-#: shared/vox-core/src/accounts.rs:364
+#: shared/vox-core/src/accounts.rs:366
 msgid "Message {name}"
 msgstr ""
 
 #. the placeholder of the field a message is typed in, with more than one account: {name} is the conversation's name, {label} the account's label ("Message Design review as Work").
-#: shared/vox-core/src/accounts.rs:368
+#: shared/vox-core/src/accounts.rs:370
 msgid "Message {name} as {label}"
 msgstr ""
 
 #. what a screen reader says for an account's label shown alone. {label} is the label ("Work").
-#: shared/vox-core/src/accounts.rs:375
+#: shared/vox-core/src/accounts.rs:377
 msgid "{label} account"
 msgstr ""
 
 #. the choice of account a new conversation is started as. {label} is the account's label ("Work").
-#: shared/vox-core/src/accounts.rs:395
+#: shared/vox-core/src/accounts.rs:397
 msgid "As: {label}"
 msgstr ""
 
@@ -5857,7 +5867,7 @@ msgstr ""
 msgid "In the call"
 msgstr ""
 
-#: shared/vox-core/src/driver.rs:1772
+#: shared/vox-core/src/driver.rs:1778
 msgid "The message is gone from the conversation"
 msgstr ""
 

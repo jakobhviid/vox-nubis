@@ -145,12 +145,24 @@ fn write_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         private_folder(parent)?;
     }
-    let temporary = path.with_extension("partial");
+    // A name of this write's own: two writes of one file at once (from two threads) never share a half-written file.
+    static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let write = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let temporary = path.with_extension(format!("partial-{}-{write}", std::process::id()));
     let _ = std::fs::remove_file(&temporary);
     let mut file = private_file(&temporary)?;
-    file.write_all(bytes)?;
-    std::fs::rename(temporary, path)
+    if let Err(error) = file.write_all(bytes).and_then(|_| file.sync_all()) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error);
+    }
+    std::fs::rename(&temporary, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&temporary);
+    })
 }
+
+/// Held while the accounts' list is read, changed and written again, so two changes at once (the Mac's bridge
+/// saves from its runtime and from the main thread) never drop one another's account.
+static ACCOUNTS_FILE: Mutex<()> = Mutex::new(());
 
 /// Makes a folder and those above it, private to their owner (0700), for a file that holds the account's state.
 #[cfg(unix)]
@@ -230,6 +242,7 @@ impl AccountFiles {
     /// Keeps `account`: in place of the one kept with its key (a certificate trusted, its name changed), or after the
     /// others. The first account is kept in `account.json` too, so 2.x, gone back to, still finds it.
     pub fn save_account(&self, account: &Account) -> std::io::Result<()> {
+        let _held = locked(&ACCOUNTS_FILE);
         let mut accounts = self.accounts();
         match accounts.iter_mut().find(|kept| kept.key() == account.key()) {
             Some(kept) => *kept = account.clone(),
@@ -324,11 +337,17 @@ impl AccountFiles {
             }
             locked(&database.accounts).remove(key);
         }
-        let others: Vec<Account> = self.accounts().into_iter().filter(|kept| kept.key() != key).collect();
+        let others = {
+            let _held = locked(&ACCOUNTS_FILE);
+            let others: Vec<Account> = self.accounts().into_iter().filter(|kept| kept.key() != key).collect();
+            if !others.is_empty() {
+                self.keep_accounts(&others)?;
+            }
+            others
+        };
         if others.is_empty() {
             return self.forget_everything(keep);
         }
-        self.keep_accounts(&others)?;
         for folder in [self.paths.account_data(key), self.paths.account_cache(key)] {
             match std::fs::remove_dir_all(&folder) {
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
@@ -836,6 +855,28 @@ mod tests {
             std::fs::write(&path, unreadable).unwrap();
             assert!(files.cached_timeline(&key, "abc").is_empty(), "{unreadable}");
         }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn accounts_saved_at_once_from_several_threads_are_all_kept() {
+        let root = folder();
+        let files = AccountFiles::new(Paths::under(&root));
+        let saving: Vec<_> = (0..8)
+            .map(|index| {
+                let files = files.clone();
+                std::thread::spawn(move || {
+                    let account = Account { server: format!("https://cloud{index}.example.com/"), login_name: "ann".into(), user_id: "ann".into(), ..Default::default() };
+                    files.save_account(&account).unwrap();
+                })
+            })
+            .collect();
+        for thread in saving {
+            thread.join().unwrap();
+        }
+        assert_eq!(files.accounts().len(), 8);
+        let left: Vec<String> = std::fs::read_dir(root.join("config")).unwrap().filter_map(|entry| entry.ok()?.file_name().into_string().ok()).filter(|name| name.contains("partial")).collect();
+        assert!(left.is_empty(), "{left:?}");
         let _ = std::fs::remove_dir_all(root);
     }
 
