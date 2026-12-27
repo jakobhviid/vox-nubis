@@ -143,6 +143,9 @@ final class CallModel {
         active || parked != nil || onHold
     }
 
+    /// The conversation of the call on hold beside the current one, for Quit's question; none while nothing is held.
+    var heldName: String? { parked?.plan.name }
+
     private var session: CallSession? {
         didSet { holder.set(session) }
     }

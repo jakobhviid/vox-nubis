@@ -665,7 +665,7 @@ msgstr "Rummene slettes sammen med deres beskeder."
 #: linux/vox-nubis/src/window.rs:4288
 #: shared/vox-core/src/mcp/act.rs:414
 #: mac/Share/ShareSheet.swift:73
-#: mac/VoxNubis/App/VoxNubisApp.swift:178
+#: mac/VoxNubis/App/VoxNubisApp.swift:193
 #: mac/VoxNubis/Views/AccountFoot.swift:203
 #: mac/VoxNubis/Views/BreakoutRooms.swift:56
 #: mac/VoxNubis/Views/BreakoutRooms.swift:62
@@ -863,7 +863,7 @@ msgstr "Næste side (Page Down)"
 #. the subtitle of a call's window while it joins. With more than one account, whose call it is, after its name.
 #. The green toolbar button while joining a call.
 #: linux/vox-nubis/src/call_window.rs:571
-#: mac/VoxNubis/App/CallModel.swift:676
+#: mac/VoxNubis/App/CallModel.swift:679
 #: mac/VoxNubis/Views/CallBar.swift:126
 #: mac/VoxNubis/Views/CallWindow.swift:261
 msgid "Joining"
@@ -928,13 +928,13 @@ msgstr "Kompakt visning"
 
 #. The call window's subtitle before one has joined the call.
 #: linux/vox-nubis/src/call_window.rs:676
-#: mac/VoxNubis/App/CallModel.swift:675
+#: mac/VoxNubis/App/CallModel.swift:678
 msgid "Not Joined Yet"
 msgstr "Ikke med endnu"
 
 #. The call window's subtitle when the call could not be joined.
 #: linux/vox-nubis/src/call_window.rs:807
-#: mac/VoxNubis/App/CallModel.swift:677
+#: mac/VoxNubis/App/CallModel.swift:680
 msgid "Could not join"
 msgstr "Kunne ikke deltage"
 
@@ -982,8 +982,8 @@ msgstr "Del skærm"
 #: shared/vox-core/src/call_basics.rs:352
 #: shared/vox-core/src/labels.rs:63
 #: shared/vox-core/src/reactions.rs:59
-#: mac/VoxNubis/App/CallModel.swift:818
-#: mac/VoxNubis/App/CallModel.swift:1016
+#: mac/VoxNubis/App/CallModel.swift:821
+#: mac/VoxNubis/App/CallModel.swift:1019
 #: mac/VoxNubis/Views/CallWindow.swift:999
 #: mac/VoxNubis/Views/CallWindow.swift:1003
 #: mac/VoxNubis/Views/ThreadPane.swift:482
@@ -1171,7 +1171,7 @@ msgstr "Slå lyden fra eller til i opkaldet"
 #. a toast in a call when one speaks while muted.
 #. The notice in the call window when one speaks while muted.
 #: linux/vox-nubis/src/call_window.rs:2523
-#: mac/VoxNubis/App/CallModel.swift:614
+#: mac/VoxNubis/App/CallModel.swift:617
 #: mac/VoxNubis/Views/CallWindow.swift:504
 msgid "You are muted"
 msgstr "Din lyd er slået fra"
@@ -1185,7 +1185,7 @@ msgstr "Genopretter forbindelse…"
 
 #. The call window's subtitle while the call connects again.
 #: linux/vox-nubis/src/call_window.rs:2696
-#: mac/VoxNubis/App/CallModel.swift:680
+#: mac/VoxNubis/App/CallModel.swift:683
 msgid "Reconnecting"
 msgstr "Genopretter forbindelse"
 
@@ -1204,7 +1204,7 @@ msgstr "En moderator har slået din lyd fra"
 #. the subtitle of a call's window after the call ended.
 #. The call window's subtitle once the call ended.
 #: linux/vox-nubis/src/call_window.rs:2827
-#: mac/VoxNubis/App/CallModel.swift:678
+#: mac/VoxNubis/App/CallModel.swift:681
 msgid "Ended"
 msgstr "Afsluttet"
 
@@ -1214,7 +1214,7 @@ msgstr "Afsluttet"
 #: linux/vox-nubis/src/call_window.rs:2998
 #: linux/vox-nubis/src/conversation.rs:3736
 #: linux/vox-nubis/src/viewer.rs:247
-#: mac/VoxNubis/App/CallModel.swift:876
+#: mac/VoxNubis/App/CallModel.swift:879
 #: mac/VoxNubis/App/Find.swift:51
 msgid "{position} of {count}"
 msgstr "{position} af {count}"
@@ -1236,7 +1236,7 @@ msgstr "Gæst"
 
 #. The call window's subtitle while nobody else is in the call.
 #: linux/vox-nubis/src/call_window.rs:3506
-#: mac/VoxNubis/App/CallModel.swift:681
+#: mac/VoxNubis/App/CallModel.swift:684
 msgid "Waiting for Others"
 msgstr "Venter på andre"
 
@@ -1244,7 +1244,7 @@ msgstr "Venter på andre"
 #. The call window's subtitle while the call connects.
 #: linux/vox-nubis/src/call_window.rs:3506
 #: linux/vox-nubis/src/window.rs:681
-#: mac/VoxNubis/App/CallModel.swift:682
+#: mac/VoxNubis/App/CallModel.swift:685
 msgid "Connecting"
 msgstr "Opretter forbindelse"
 
@@ -4268,7 +4268,7 @@ msgstr "Luk vindue"
 #: linux/vox-nubis/src/shortcuts.rs:48
 #: linux/vox-nubis/src/window.rs:1826
 #: linux/vox-nubis/src/window.rs:4249
-#: mac/VoxNubis/App/VoxNubisApp.swift:177
+#: mac/VoxNubis/App/VoxNubisApp.swift:192
 msgid "Quit"
 msgstr "Afslut"
 
@@ -8153,31 +8153,31 @@ msgid "Time of Day"
 msgstr "Tid på døgnet"
 
 #. What VoiceOver says when one's own microphone is turned on in a call.
-#: mac/VoxNubis/App/CallModel.swift:487
+#: mac/VoxNubis/App/CallModel.swift:490
 msgid "Unmuted"
 msgstr "Lyd slået til"
 
 #. The call window's subtitle: how long the call has run (12:34) and how many are in it, oneself included.
-#: mac/VoxNubis/App/CallModel.swift:687
+#: mac/VoxNubis/App/CallModel.swift:690
 msgid "{length} · {count} person"
 msgid_plural "{length} · {count} people"
 msgstr[0] "{length} · {count} person"
 msgstr[1] "{length} · {count} personer"
 
 #. In the call window, when the camera is not allowed: where macOS allows it, as its System Settings names the places.
-#: mac/VoxNubis/App/CallModel.swift:706
+#: mac/VoxNubis/App/CallModel.swift:709
 msgid "The camera is not allowed: System Settings, Privacy & Security, Camera"
 msgstr "Kameraet er ikke tilladt: Systemindstillinger, Anonymitet & sikkerhed, Kamera"
 
 #. In the call window, when the camera was asked for and the Mac has none.
 #. Settings, Audio and Video, where the camera's preview would be.
-#: mac/VoxNubis/App/CallModel.swift:733
+#: mac/VoxNubis/App/CallModel.swift:736
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:66
 msgid "No camera connected"
 msgstr "Intet kamera tilsluttet"
 
 #. In the call window, when the camera stopped by itself.
-#: mac/VoxNubis/App/CallModel.swift:734
+#: mac/VoxNubis/App/CallModel.swift:737
 msgid "The camera stopped: it may have been unplugged or taken by another app"
 msgstr "Kameraet stoppede: det kan være taget ud eller i brug i en anden app"
 
@@ -8591,23 +8591,38 @@ msgctxt "window"
 msgid "Call"
 msgstr "Opkald"
 
-#. The question when one quits the app during a call.
-#: mac/VoxNubis/App/VoxNubisApp.swift:174
-msgid "Leave the call and quit?"
-msgstr "Forlad opkaldet og afslut?"
+#. Below the question when one quits during a call with another call on hold. {name} is the current call's conversation, {held} the held call's.
+#: mac/VoxNubis/App/VoxNubisApp.swift:161
+msgid "Quitting Vox Nubis leaves the call in {name} and the call on hold in {held}."
+msgstr "Når Vox Nubis afsluttes, forlader du opkaldet i {name} og det parkerede opkald i {held}."
+
+#. Below the question when one quits during a call whose conversation has no name yet, with another call on hold. {held} is the held call's conversation.
+#: mac/VoxNubis/App/VoxNubisApp.swift:163
+msgid "Quitting Vox Nubis leaves the call and the call on hold in {held}."
+msgstr "Når Vox Nubis afsluttes, forlader du opkaldet og det parkerede opkald i {held}."
 
 #. Below the question when one quits during a call. {name} is the conversation's name.
-#: mac/VoxNubis/App/VoxNubisApp.swift:175
+#: mac/VoxNubis/App/VoxNubisApp.swift:165
 msgid "Quitting Vox Nubis leaves the call in {name}."
 msgstr "Når Vox Nubis afsluttes, forlader du opkaldet i {name}."
 
 #. Below the question when one quits during a call whose conversation has no name yet.
-#: mac/VoxNubis/App/VoxNubisApp.swift:176
+#: mac/VoxNubis/App/VoxNubisApp.swift:167
 msgid "Quitting Vox Nubis leaves the call."
 msgstr "Når Vox Nubis afsluttes, forlader du opkaldet."
 
+#. The question when one quits the app during a call.
+#: mac/VoxNubis/App/VoxNubisApp.swift:189
+msgid "Leave the call and quit?"
+msgstr "Forlad opkaldet og afslut?"
+
+#. The question when one quits the app during a call with another call on hold.
+#: mac/VoxNubis/App/VoxNubisApp.swift:190
+msgid "Leave both calls and quit?"
+msgstr "Forlad begge opkald og afslut?"
+
 #. The checkbox in a question that stops the app from asking it again.
-#: mac/VoxNubis/App/VoxNubisApp.swift:180
+#: mac/VoxNubis/App/VoxNubisApp.swift:195
 msgid "Don't ask again"
 msgstr "Spørg ikke igen"
 

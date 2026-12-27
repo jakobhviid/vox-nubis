@@ -1148,8 +1148,10 @@ With one account nothing of this shows.
   on another Space or covered (its occlusion), and a window shown without the focus a minute after it lost it
   (`vox_core::attention`).
 - **⌘Q quits,** as it means on the Mac: no more messages or calls until the app opens again (the maintainer's
-  decision). **During a call, or with one on hold, it asks first:** an alert, "Leave the call and quit?", with Quit
-  (the default, so Return confirms), Cancel, and "Don't ask again". The menu bar item's Quit asks the same way.
+  decision). **During a call, or with one on hold, it asks first:** an alert, "Leave the call and quit?" ("Leave
+  both calls and quit?" with one on hold), with Quit (the default, so Return confirms), Cancel, and "Don't ask
+  again"; below it the calls it leaves, the current one and the one on hold ("Quitting Vox Nubis leaves the call in Design review and the call on hold in Standup.", one
+  sentence for translation). The menu bar item's Quit asks the same way.
   Nothing else asks: unsent messages wait in the outbox and go at the next launch.
 - **Stay in the Dock without a Window** (Settings, General; on): off, the app becomes a menu bar app while no window
   is open (`NSApp.setActivationPolicy(.accessory)`), and comes back to the Dock with a window, as Verso does. It can

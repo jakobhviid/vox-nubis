@@ -152,8 +152,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// ⌘Q and the menu bar item's Quit quit at once, after the open conversations told their places and wrote their
     /// caches (two seconds at most): no more messages or calls until the app opens again. During a call they ask first,
-    /// "Leave the call and quit?", with Quit the default, Cancel and "Don't ask again" (`Background.quitAsksFirst`);
+    /// "Leave the call and quit?" ("Leave both calls and quit?" with a call on hold), with Quit the default, Cancel and "Don't ask again" (`Background.quitAsksFirst`);
     /// quitting leaves the call, telling the server, before the app ends.
+    /// Below Quit's question: the call it leaves, and the call on hold beside it, both left too.
+    static func quitWords(current: String?, held: String?) -> String {
+        switch (current, held) {
+        case let (current?, held?):
+            return tr("Quitting Vox Nubis leaves the call in {name} and the call on hold in {held}.", ["name": current, "held": held], comment: "Below the question when one quits during a call with another call on hold. {name} is the current call's conversation, {held} the held call's.")
+        case let (nil, held?):
+            return tr("Quitting Vox Nubis leaves the call and the call on hold in {held}.", ["held": held], comment: "Below the question when one quits during a call whose conversation has no name yet, with another call on hold. {held} is the held call's conversation.")
+        case let (current?, nil):
+            return tr("Quitting Vox Nubis leaves the call in {name}.", ["name": current], comment: "Below the question when one quits during a call. {name} is the conversation's name.")
+        case (nil, nil):
+            return tr("Quitting Vox Nubis leaves the call.", comment: "Below the question when one quits during a call whose conversation has no name yet.")
+        }
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
             UpdateRestart.quitting()
@@ -171,9 +185,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             if Background.shared.quitAsksFirst {
                 let alert = NSAlert()
-                alert.messageText = tr("Leave the call and quit?", comment: "The question when one quits the app during a call.")
-                alert.informativeText = CallModel.shared.plan.map { tr("Quitting Vox Nubis leaves the call in {name}.", ["name": $0.name], comment: "Below the question when one quits during a call. {name} is the conversation's name.") }
-                    ?? tr("Quitting Vox Nubis leaves the call.", comment: "Below the question when one quits during a call whose conversation has no name yet.")
+                alert.messageText = CallModel.shared.heldName == nil
+                    ? tr("Leave the call and quit?", comment: "The question when one quits the app during a call.")
+                    : tr("Leave both calls and quit?", comment: "The question when one quits the app during a call with another call on hold.")
+                alert.informativeText = Self.quitWords(current: CallModel.shared.plan?.name, held: CallModel.shared.heldName)
                 alert.addButton(withTitle: tr("Quit", comment: "The button that quits the app, in the question asked during a call."))
                 alert.addButton(withTitle: tr("Cancel", comment: "The button that closes a question without doing anything."))
                 alert.showsSuppressionButton = true
