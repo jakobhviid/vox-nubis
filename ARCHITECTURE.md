@@ -224,7 +224,9 @@ trusted fingerprint per host. What is accepted, and why, is SECURITY.md's "Certi
   `tls::presented_certificate` reads a server's certificate without trusting it: the handshake stops once the
   certificate is read.
 - **Kept with the account.** `Account::trusted_certificates` (in `account.json` on Linux) is what the account's
-  client trusts. Sign-in takes the certificates trusted so far (`begin_sign_in`), stops with the refused one, and
+  client trusts. With more than one account, a certificate refused on one account's connection (its server, Client
+  Push, the HPB of a call on it) is asked about and trusted for that account alone (Linux's `certificates::refused`
+  takes the refusing account's session). Sign-in takes the certificates trusted so far (`begin_sign_in`), stops with the refused one, and
   starts again once it is trusted; the account it makes keeps them.
 - **Where the HPB or Client Push runs on another host** with a certificate the system does not trust, the window
   asks about it too, with what the host is used for (`certificates::refused_elsewhere`). Client Push: the update

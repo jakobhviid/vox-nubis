@@ -2654,14 +2654,16 @@ impl Window {
                     }
                 }, move |this| this.toast(&fill(tr("Not connected: the certificate of {host} is not trusted"), &[("host", &host)])));
             }
-            AccountEvent::ListCertificateUntrusted(certificate) => crate::certificates::refused_while_signed_in(self, &certificate),
+            AccountEvent::ListCertificateUntrusted(certificate) => crate::certificates::refused_while_signed_in(self, driver, &certificate),
             // A push server on another host whose certificate the system does not trust: asked about as the server's
             // is, and connected at once once trusted (ARCHITECTURE.md, "Certificates").
             AccountEvent::PushCertificateUntrusted(certificate) => {
                 let asked = driver.clone();
-                // Translators: what a server is used for, in the dialog about its untrusted certificate: Nextcloud's
-                // Client Push, by its name.
-                crate::certificates::refused_elsewhere(self, &certificate, tr("Client Push (updates as they happen)"), None, move |_| asked.connect_push_again());
+                if let Some(session) = driver.session() {
+                    // Translators: what a server is used for, in the dialog about its untrusted certificate:
+                    // Nextcloud's Client Push, by its name.
+                    crate::certificates::refused_elsewhere(self, session, &certificate, tr("Client Push (updates as they happen)"), None, move |_| asked.connect_push_again());
+                }
             }
             AccountEvent::Banner(_) => self.show_connection(),
             AccountEvent::ListUpdated { removed, call_over } => self.list_updated(driver, &removed, call_over),

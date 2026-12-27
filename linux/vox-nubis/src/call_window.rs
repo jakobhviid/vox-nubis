@@ -727,6 +727,8 @@ impl CallWindow {
             ..Default::default()
         };
         let decoder_plan = this.video.decoder_plan();
+        // The call's account, which a certificate refused is asked about and trusted for.
+        let asked_session = session.clone();
         // A Nextcloud session of the call's own (talk-api, `Client::fresh_session`); a clone shares it, to leave with.
         let client = session.client.fresh_session();
         let leave_client = client.clone();
@@ -813,7 +815,7 @@ impl CallWindow {
                         let token = this.token.clone();
                         // Translators: what a server is used for, in the dialog about its untrusted certificate:
                         // Nextcloud's signaling server for calls, by its name.
-                        crate::certificates::refused_elsewhere(&parent, &certificate, tr("The High Performance Backend (calls)"), Some(this.window.upcast_ref()), move |window| {
+                        crate::certificates::refused_elsewhere(&parent, asked_session.clone(), &certificate, tr("The High Performance Backend (calls)"), Some(this.window.upcast_ref()), move |window| {
                             window.join_call(&token, video, call_basics::Entry::Move);
                         });
                     }

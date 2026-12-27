@@ -2,7 +2,7 @@
 //! dialog that shows one and asks, the certificate of a signed-in server that changed, the certificate of the push
 //! server or the High Performance Backend where they run on another host, and the trusted ones in Preferences.
 
-use crate::window::Window;
+use crate::window::{Session, Window};
 use adw::prelude::*;
 use gtk::glib;
 use std::cell::RefCell;
@@ -121,26 +121,30 @@ fn date(seconds: i64) -> String {
     glib::DateTime::from_unix_local(seconds).ok().and_then(|date| date.format(tr("%e %B %Y")).ok()).map(|text| text.trim().to_string()).unwrap_or_else(|| tr("an unknown date").into())
 }
 
-/// A request of the signed-in account was refused for the server's certificate: it changed, or the system stopped
-/// trusting it. Asks once; trusted, it applies to every connection at once and is kept with the account.
-pub fn refused_while_signed_in(window: &Rc<Window>, certificate: &PresentedCertificate) {
-    refused(window, certificate, None, None, |window| window.refresh());
+/// A request of a signed-in account (`driver`'s) was refused for its server's certificate: it changed, or the system
+/// stopped trusting it. Asks once; trusted, it applies to every connection of that account at once and is kept with
+/// it, and its list is fetched again.
+pub fn refused_while_signed_in(window: &Rc<Window>, driver: &vox_core::driver::AccountDriver, certificate: &PresentedCertificate) {
+    let Some(session) = driver.session() else { return };
+    let driver = driver.clone();
+    refused(window, session, certificate, None, None, move |_| driver.refresh());
 }
 
-/// The push server or the High Performance Backend, on another host than the server, presented a certificate the
-/// system does not trust (`used_for` says which, in the dialog). Asked as the server's is: once, and trusted, kept
-/// with the account; `then` runs once it is trusted (connect again). The dialog shows over `over` where the refusal
-/// came to another window (a call's), else over the main window.
-pub fn refused_elsewhere(window: &Rc<Window>, certificate: &PresentedCertificate, used_for: &str, over: Option<&gtk::Widget>, then: impl FnOnce(&Rc<Window>) + 'static) {
-    refused(window, certificate, Some(used_for), over, then);
+/// The push server or the High Performance Backend of the account `session` is, on another host than its server,
+/// presented a certificate the system does not trust (`used_for` says which, in the dialog). Asked as the server's
+/// is: once, and trusted, for that account and kept with it; `then` runs once it is trusted (connect again). The
+/// dialog shows over `over` where the refusal came to another window (a call's), else over the main window.
+pub fn refused_elsewhere(window: &Rc<Window>, session: Session, certificate: &PresentedCertificate, used_for: &str, over: Option<&gtk::Widget>, then: impl FnOnce(&Rc<Window>) + 'static) {
+    refused(window, session, certificate, Some(used_for), over, then);
 }
 
-fn refused(window: &Rc<Window>, certificate: &PresentedCertificate, used_for: Option<&str>, over: Option<&gtk::Widget>, then: impl FnOnce(&Rc<Window>) + 'static) {
+/// Asks about a certificate one of `session`'s connections refused, and trusts it for that account alone: each
+/// account trusts its own (Preferences lists them by account).
+fn refused(window: &Rc<Window>, session: Session, certificate: &PresentedCertificate, used_for: Option<&str>, over: Option<&gtk::Widget>, then: impl FnOnce(&Rc<Window>) + 'static) {
     let key = (certificate.host.clone(), certificate.sha256.clone());
     if DECLINED.with(|declined| declined.borrow().contains(&key)) {
         return;
     }
-    let Some(session) = window.session() else { return };
     let trusted = certificate.to_trusted();
     let declined = match used_for {
         // Translators: a toast after one did not trust a server's certificate. {host} is the server's name.

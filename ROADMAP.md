@@ -229,9 +229,6 @@ s list poll stays with Client Push too.
     within its few seconds.
   - *Untried in the lab:* Spotlight's items of a second account (no Spotlight search was run on the test VM), and
     Trusted Certificates per account (the lab has no HTTPS).
-  - *A certificate refused on another account* (its server, Client Push or the HPB on another host) is asked about,
-    and trusted, on the first account's session (Linux's `certificates::refused`); Preferences lists and removes
-    each account's own.
 - **Left open by round 6** (call waiting and Hold; docs/store.md, "Made in round 6"):
   - *The held conversation's call bar and header* offer Join, which resumes the held call (D58), rather than saying
     "On hold" with Resume.
