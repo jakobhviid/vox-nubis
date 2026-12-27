@@ -360,6 +360,7 @@ fn kind_label(id: &str, kind: Kind) -> String {
     match (Target::parse(id), kind) {
         // Translators: the kind of a row in Go To, shown beside it: someone to write to.
         (Some(Target::Person { .. }), _) => tr("Person"),
+        (Some(Target::Call { .. }), _) => vox_core::palette::call_kind(),
         // Translators: the kind of a row in Go To, shown beside it.
         (_, Kind::Place) => tr("Conversation"),
         // Translators: the kind of a row in Go To, shown beside it.
@@ -1246,6 +1247,13 @@ mod tests {
         assert_eq!(marks(title, &[0..2, 6..9]), [MarkRange { start: 0, length: 2 }, MarkRange { start: 7, length: 3 }]);
         assert_eq!(byte_marks("café budget", &[6..12]), [MarkRange { start: 5, length: 6 }]);
         assert!(byte_marks("abc", &[2..9]).is_empty(), "a range past the text is dropped");
+    }
+
+    #[test]
+    fn a_call_row_says_its_kind() {
+        assert_eq!(kind_label(&vox_core::palette::call_id("a", "tok", false), Kind::Command), "Call");
+        assert_eq!(kind_label(&vox_core::palette::call_id("a", "tok", true), Kind::Command), "Call");
+        assert_eq!(kind_label("cmd:mute", Kind::Command), "Command");
     }
 
     #[test]

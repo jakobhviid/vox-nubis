@@ -193,6 +193,9 @@ final class GoToModel {
     @ObservationIgnored private var with: (heading: PaletteRow, name: String, rows: [PaletteRow], waiting: Bool)?
     /// Message mode came from the main list, whose text this was: Escape goes back to it.
     @ObservationIgnored private var fromMain: String?
+    /// Whether the card opened straight at one of its lists (a menu's Conversations with or Messages from), which is
+    /// then its top: Escape closes it.
+    @ObservationIgnored private var openedAtList = false
     /// Said to VoiceOver now and then (results added, a mode changing); the card announces it.
     private(set) var announcement: (text: String, serial: Int) = ("", 0)
     /// Asks the field to take the focus.
@@ -247,6 +250,7 @@ final class GoToModel {
         aside = nil
         with = nil
         fromMain = nil
+        openedAtList = false
         self.filter = filter
         self.mode = mode
         if !showing { focusBefore = NSApp.keyWindow?.firstResponder }
@@ -489,6 +493,7 @@ final class GoToModel {
     func openList(_ name: String) {
         open(mode: .main, text: "")
         inPlace(name)
+        openedAtList = true
     }
 
     /// One of Go To's rows chosen in the sidebar's field (a person, a command, "Search messages for"): what the card
@@ -589,6 +594,7 @@ final class GoToModel {
         aside = nil
         with = nil
         fromMain = nil
+        openedAtList = false
         filter = .everywhere
         mode = .main
         refresh()
@@ -597,6 +603,10 @@ final class GoToModel {
     /// Escape: from the conversations with someone back to the results, from message mode back to the main list it
     /// came from, with the text it had; at the top, the card closes.
     func escape() {
+        if openedAtList {
+            close(givingFocusBack: true)
+            return
+        }
         if leaveAside() { return }
         if mode == .messages, let back = fromMain {
             fromMain = nil
@@ -612,7 +622,7 @@ final class GoToModel {
     /// Backspace in an empty field: back from the conversations with someone; in message mode the filter goes first,
     /// then message mode.
     func backspaceAtStart() -> Bool {
-        if aside != nil, text.isEmpty { return leaveAside() }
+        if aside != nil, text.isEmpty { return openedAtList || leaveAside() }
         guard mode == .messages else { return false }
         if filter != .everywhere {
             filter = .everywhere

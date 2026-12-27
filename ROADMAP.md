@@ -29,6 +29,11 @@ extension's pictures. Left from these:
   hold: ..." bar with Resume, and a held call through the one call manager across accounts (D54 to D58), each through
   the gate, the Mac's checks and the lab rows on GNOME and the Mac's test VM, one account, through the HPB. Left:
   "Left open by round 6" below; Move Here is not built (below, under its item). Then round 7, the release pass.
+- **Go To's rules (branch `goto-rules` in slot a, not pushed), done, waiting for review:** Enter the only key on a
+  row, the best match's calls, the open conversation's lists with "›", Forward as a token field and the pickers'
+  highlight, on both apps, through the gate, the Mac's checks and the lab rows on GNOME and the Mac's test VM. Left:
+  the two matters of taste under "Waiting for the maintainer"; VoiceOver and Orca not heard on the new rows ("opens a
+  list", the call rows, Forward's highlight); Linux's shortcuts dialog shows Backspace as "BackSpace".
 - **Round 5b:** left from it, "Left open by round 5b" and "Left open by the accounts UI round" below, and the GNOME
   row of Conversations with (To check, "In the GNOME VM"). The Talk servers' federation is off; the lab users sb-ann,
   sb-ben and sb-cat (nc-1) and sb-ann (release-1) stay, passwords in `~/scratch/round-5b/creds.env` (0600).

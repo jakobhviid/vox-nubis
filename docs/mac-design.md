@@ -321,8 +321,8 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   initials) has its calls as two rows right below it, "Call Anna Berg" and "Video Call Anna Berg" (or "Join Call in
   …" and "Join with Video"), where a call can start. Rows that open a list in the card's place end in "›" (VoiceOver
   hears "opens a list"): Search Messages, Search Messages Here, and on a one-to-one Conversations with Anna and
-  Messages from Anna, also in the Conversation menu under Search Messages; Open in New Window stays a command and a
-  menu item. A person with no one-to-one
+  Messages from Anna, also in the Conversation menu under Search Messages, where the card opens at that list, its
+  top, so Escape closes it; Open in New Window stays a command and a menu item. A person with no one-to-one
   opens an empty composer for them in the main window ("Your first message starts a conversation with …"); the
   conversation is made with the first message, as on Linux. **⇧⌘K** opens it in message mode (the timeline's selected
   text as the term): the messages the app holds first, then the server's, a page at a time as the selection nears the
