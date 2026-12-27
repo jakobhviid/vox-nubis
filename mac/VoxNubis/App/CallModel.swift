@@ -405,6 +405,12 @@ final class CallModel {
         tearDown()
     }
 
+    /// Quitting, or an update's restart: the other accounts' statuses that In a Call on Every Account is putting back
+    /// after a call just left, waited for a few seconds at most, so they do not stay "In a call".
+    func statusesSettled() async {
+        await account.statusesSettledForQuit()
+    }
+
     /// End Call for Everyone…, asked about first: a moderator ends it for all (the bridge asks Talk), and is out of it here
     /// at once.
     /// End Call for Everyone… from the Call menu or the Leave button's menu: the call's window asks first.

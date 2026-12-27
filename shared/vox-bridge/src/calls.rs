@@ -1793,6 +1793,18 @@ impl Account {
         .await;
     }
 
+    /// Quitting, or an update's restart, with no call left: In a Call on Every Account's status writes still going
+    /// (a call's put-back asked for just before) waited for, 3 seconds at most, so the other accounts do not stay "In
+    /// a call" (`AppStore::statuses_settled`).
+    pub async fn statuses_settled_for_quit(&self) {
+        let app = self.driver.app();
+        let _ = cancellable(None, async move {
+            let _ = tokio::time::timeout(Duration::from_secs(3), app.statuses_settled()).await;
+            Ok(())
+        })
+        .await;
+    }
+
     /// What the conversation's call buttons and call bar show. `can_start`: the account may start a call here (the
     /// conversation's `Here.call`).
     pub fn call_buttons(&self, token: String, can_start: bool) -> CallButtons {

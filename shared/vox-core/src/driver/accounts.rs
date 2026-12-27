@@ -471,6 +471,29 @@ async fn in_a_call_every_account_shows_it_and_gets_its_earlier_status_back_unles
 }
 
 #[tokio::test]
+async fn a_quit_right_after_the_call_waits_for_the_earlier_status_to_be_back() {
+    let (work_server, _, _) = serve_status("online").await;
+    let (home_server, home, _) = serve_status("away").await;
+    let app = AppStore::new();
+    let work = signed_in(&app, &work_server, "ann", &[]);
+    let home_driver = signed_in(&app, &home_server, "annie", &[]);
+    let call = work.account_key().unwrap().conversation("t");
+    app.statuses_settled().await;
+    app.clone().call_began(call.clone()).await;
+    assert_eq!(home.lock().unwrap().0, "busy");
+    // The leave hands the put-back to a task of its own, as the driver does; a quit (or an update's restart) right
+    // after it finds the put-back counted before the task has had a turn, and waits for it.
+    let put_back = tokio::spawn(app.clone().call_ended(call.clone()));
+    app.statuses_settled().await;
+    assert_eq!(home.lock().unwrap().clone(), ("away".to_owned(), None, None));
+    put_back.await.unwrap();
+    app.statuses_settled().await;
+    for driver in [work, home_driver] {
+        driver.sign_out();
+    }
+}
+
+#[tokio::test]
 async fn a_federated_pair_is_one_row_counted_once_and_read_on_both_copies() {
     // Work hosts "Federated review"; home has its federated copy, as the lab's two servers list it.
     let work_list = vec![conversation("host1", "Federated review", 30, 2), conversation("w", "Budget", 10, 0)];

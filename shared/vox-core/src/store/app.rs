@@ -66,6 +66,36 @@ pub struct AppStore {
     focus: Mutex<Option<Vec<AccountKey>>>,
     /// The federated pairs' messages alerted, by the pair's origin and the message's id ([`AppStore::first_alert`]).
     told: Mutex<std::collections::HashSet<(String, i64)>>,
+    /// In a Call on Every Account's status writes still going, which a quit waits for ([`AppStore::statuses_settled`]).
+    in_call_writes: Arc<Writes>,
+}
+
+/// Writes still going, counted from the moment they are asked for, not from their first turn: a quit right after a
+/// call's leave has asked for its put-back finds it counted ([`AppStore::statuses_settled`]).
+#[derive(Default)]
+struct Writes {
+    going: Mutex<usize>,
+    settled: tokio::sync::Notify,
+}
+
+/// One write of [`Writes`], counted while it lives.
+struct Writing(Arc<Writes>);
+
+impl Writes {
+    fn start(self: &Arc<Self>) -> Writing {
+        *locked(&self.going) += 1;
+        Writing(self.clone())
+    }
+}
+
+impl Drop for Writing {
+    fn drop(&mut self) {
+        let mut going = locked(&self.0.going);
+        *going -= 1;
+        if *going == 0 {
+            self.0.settled.notify_waiters();
+        }
+    }
 }
 
 /// How many pairs' messages [`AppStore::first_alert`] keeps before it starts again.
@@ -223,19 +253,39 @@ impl AppStore {
     }
 
     /// This client's call in `key` is up: with the setting on, the other accounts show "In a call" (`store::in_call`).
-    pub async fn call_began(self: Arc<Self>, key: ConversationKey) {
-        if self.in_call_off.load(std::sync::atomic::Ordering::Relaxed) {
-            return;
+    /// Counted for [`AppStore::statuses_settled`] from this call on.
+    pub fn call_began(self: Arc<Self>, key: ConversationKey) -> impl std::future::Future<Output = ()> + Send + 'static {
+        let writing = (!self.in_call_off.load(std::sync::atomic::Ordering::Relaxed)).then(|| self.in_call_writes.start());
+        async move {
+            let Some(_writing) = writing else { return };
+            let app = self.clone();
+            super::in_call::began(app, &self.in_call, key).await;
         }
-        let app = self.clone();
-        super::in_call::began(app, &self.in_call, key).await;
     }
 
     /// This client left its call in `key`: the accounts it showed in a call get their earlier status back, where
-    /// nothing changed it meanwhile.
-    pub async fn call_ended(self: Arc<Self>, key: ConversationKey) {
-        let app = self.clone();
-        super::in_call::ended(app, &self.in_call, key).await;
+    /// nothing changed it meanwhile. Counted for [`AppStore::statuses_settled`] from this call on.
+    pub fn call_ended(self: Arc<Self>, key: ConversationKey) -> impl std::future::Future<Output = ()> + Send + 'static {
+        let writing = self.in_call_writes.start();
+        async move {
+            let _writing = writing;
+            let app = self.clone();
+            super::in_call::ended(app, &self.in_call, key).await;
+        }
+    }
+
+    /// Waits until In a Call on Every Account's status writes are done: a quit, or an update's restart, just after the
+    /// last call's leave would otherwise cut the put-back short and leave the other accounts "In a call" (SPEC.md,
+    /// "More than one account"). At once where none is going; the platform bounds the wait.
+    pub async fn statuses_settled(&self) {
+        loop {
+            let mut settled = std::pin::pin!(self.in_call_writes.settled.notified());
+            settled.as_mut().enable();
+            if *locked(&self.in_call_writes.going) == 0 {
+                return;
+            }
+            settled.await;
+        }
     }
 
     /// Every signed-in account's values of Talk's settings for all (`unified::TalkValues`), in the order they joined;

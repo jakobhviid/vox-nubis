@@ -3822,6 +3822,11 @@ app's to keep.
   within two minutes and clears, and starts as a login does (`Background.startQuietly`). The cask's `uninstall quit:`
   makes Homebrew's upgrade (`--greedy`) quit the app with a quit Apple Event and open it again (`open -b`); a quit
   Apple Event with no reason and no window shown leaves the same mark, so it comes back in the background too.
+- **Both, the call's afterwards:** a restart that waited for a call comes a moment after the last call ends, while
+  In a Call on Every Account is still putting the other accounts' statuses back (a status read and two writes per
+  account). The quit waits for those writes (`AppStore::statuses_settled`, within `QUIT_DEADLINE` on Linux and 3 s
+  on the Mac), counted from the moment the leave asks for them rather than from their task's first turn; cut short,
+  the other accounts would show "In a call" until the person changed their status.
 
 ### Releases
 

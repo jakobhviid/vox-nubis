@@ -159,9 +159,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UpdateRestart.quitting()
             guard CallModel.shared.active else {
                 // Each conversation's place told before the windows go, and its cache written with the messages
-                // around it, so it opens there at the next launch.
+                // around it, so it opens there at the next launch. A call left just before (an update's restart
+                // follows the last call's end) still puts the other accounts' statuses back.
                 Task { @MainActor in
+                    async let statuses: Void = CallModel.shared.statusesSettled()
                     await TimelineModel.quitting()
+                    await statuses
                     NSApp.reply(toApplicationShouldTerminate: true)
                 }
                 return .terminateLater
@@ -185,6 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in
                 async let conversations: Void = TimelineModel.quitting()
                 await CallModel.shared.hangUpForQuit()
+                await CallModel.shared.statusesSettled()
                 await conversations
                 NSApp.reply(toApplicationShouldTerminate: true)
             }

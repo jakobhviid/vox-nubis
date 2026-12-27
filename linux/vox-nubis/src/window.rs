@@ -386,9 +386,9 @@ impl Window {
                     view.close();
                     view.left()
                 });
-                if leave.is_none() && leaving.is_empty() && view_left.is_none() && chat_left.is_none() {
-                    return;
-                }
+                // In a Call on Every Account's put-back of a call left just before (an update's restart follows
+                // the last call's end) goes too, rather than leave the other accounts "In a call".
+                let app = this.driver().app();
                 tasks::runtime().block_on(async move {
                     // Each leave runs on its own task, so waiting for one after another takes as long as the
                     // slowest.
@@ -396,6 +396,7 @@ impl Window {
                         if let Some(leave) = leave {
                             leave.await;
                         }
+                        app.statuses_settled().await;
                         for call in &leaving {
                             call.ended().await;
                         }

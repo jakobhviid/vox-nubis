@@ -1168,7 +1168,8 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   default, `inCallForAll`): while this client is in a call on one account, every other account that takes part in the
   status for all and shows online or away shows "In a call" too, as Talk shows the call's own account (busy, with
   Talk's message "In a call"), so work contacts read "busy" during a private call and nothing more. After the call,
-  and on quitting during one, each gets its earlier status and message back, but only if it still shows "In a call":
+  and on quitting during one, each gets its earlier status and message back (a quit or an update's restart just
+  after the last call waits for that, a few seconds at most), but only if it still shows "In a call":
   a status changed meanwhile, here or elsewhere, stays. Busy, Do Not Disturb and Invisible are left as they are. A
   status the person chose comes back as chosen; one Nextcloud set from activity (away while idle) comes back as
   online, which the next heartbeat moves as before, since a status set through Nextcloud's status API is a chosen
