@@ -1046,7 +1046,8 @@ other way round; a message sent from each side of each. What pairs the two copie
   account's key compared with the `federated_users` id, scheme dropped, which `store::identities` does.
 - **What differs:** the proxy's `lastMessage` has no `id` (nor `token`) on either version, the host's has, so
   `talk_api` reads a last message without them as id 0 and an empty token rather than leave the conversation out of
-  the list (a Mark as Read from the list reads such a copy to its newest, below); Talk 25
+  the list (a Mark as Read from the list reads such a copy to its newest, below, and an open copy's row follows its
+  timeline by the last message's time rather than its id, `conversations::follow_timeline`); Talk 25
   lists `federation-v1`, `federation-v2` and `federated-shared-items` as Talk 24 does, and its `features-local` names
   what a proxy does not have (favourites, archiving, sensitive, important, tags, read status and others), which
   `ConversationCapabilities` already narrows. Talk 25 keeps a read marker on a proxy's copy (`chat-read-marker` is

@@ -188,10 +188,13 @@ pub fn unarchives_after_writing(conversation: &Conversation) -> bool {
 
 /// The open conversation's row follows its timeline: given the newest message the timeline shows, the conversation
 /// with it as the last message when it is newer than the list's (a message, a pin's notice) or the same one changed
-/// (edited, deleted), and its activity at least that message's time. None when the list has it already.
+/// (edited, deleted), and its activity at least that message's time. None when the list has it already. A proxy's
+/// copy of a federated conversation lists its last message without an id (0): compared by time then, so a message
+/// that came after the timeline's newest is not covered by it (nor its id taken for Mark as Read).
 pub fn follow_timeline(conversation: &Conversation, newest: &Message) -> Option<Conversation> {
     let same = |last: &Message| last.message == newest.message && last.message_type == newest.message_type && last.last_edit_timestamp == newest.last_edit_timestamp;
     match &conversation.last_message {
+        Some(last) if last.id == 0 && (last.timestamp > newest.timestamp || (last.timestamp == newest.timestamp && same(last))) => None,
         Some(last) if last.id > newest.id || (last.id == newest.id && same(last)) => None,
         _ => {
             let mut followed = conversation.clone();
@@ -732,6 +735,13 @@ mod tests {
         let mut edited = message(6, "Carol unpinned it", "message_unpinned");
         edited.last_edit_timestamp = Some(70);
         assert!(follow_timeline(&followed, &edited).is_some());
+        // A proxy's copy lists its last message without an id: a newer one by time stays the list's.
+        let mut proxy = conversation.clone();
+        proxy.last_message = Some(message(0, "After the timeline's", ""));
+        proxy.last_message.as_mut().unwrap().timestamp = 80;
+        assert!(follow_timeline(&proxy, &message(7, "The timeline's newest", "")).is_none(), "the list's is newer");
+        let older = follow_timeline(&proxy, &message(9, "Newer in the timeline", "")).expect("the timeline's is newer");
+        assert_eq!(older.last_message.map(|last| last.id), Some(9));
     }
 
     #[test]
