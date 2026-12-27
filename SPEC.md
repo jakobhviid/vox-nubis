@@ -638,7 +638,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   the window menu (Alt+Space) (`toldAlwaysOnTop`). In Compact View Orca hears the line as it changes.
 - **The global mute key:** while a call runs, the GlobalShortcuts portal is asked for one shortcut, "Mute or unmute
   the call", with no key proposed; GNOME 48 and later ask which key in their own dialog and remember it. Pressed in
-  any app, it mutes or unmutes. Without the portal, or refused, there is none, silently.
+  any app, it mutes or unmutes. Without the portal, or refused, there is none, silently. The dialog cancelled, calls
+  do not ask again (`muteKeyDeclined`) until Preferences, Calls' Global Mute Key (Choose…) asks: the dialog at once
+  where no key is chosen, binding the running call's key; outside a call, a toast then names the key ("The global
+  mute key is …"), and says "This desktop offers no global keys" without the portal.
 - **Breakout rooms** (the conversation menu's Breakout Rooms, for moderators): without rooms, how many (1 to 20)
   and how they are filled (Automatic: spread evenly at random; Manual: the moderator places each person; Free: each
   picks one), then Create Rooms. With rooms: Open Rooms or Close Rooms; the rooms asking for help, each with Dismiss

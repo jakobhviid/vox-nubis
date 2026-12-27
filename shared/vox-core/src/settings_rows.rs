@@ -187,6 +187,7 @@ setting_ids! {
     EchoCancellation = "echo-cancellation",
     NoiseSuppression = "noise-suppression",
     PushToTalk = "push-to-talk",
+    GlobalMuteKey = "global-mute-key",
     Microphone = "microphone",
     Speakers = "speakers",
     Camera = "camera",
@@ -541,6 +542,21 @@ pub const ROWS: &[SettingRow] = &[
         shown: Shown::Always,
     },
     SettingRow {
+        id: SettingId::GlobalMuteKey,
+        page: Page::Calls,
+        // Translators: a row in Preferences, Calls: the key, chosen in the desktop's own dialog, that mutes and unmutes
+        // a call from any app.
+        title: to_translate("Global Mute Key"),
+        plasma_title: None,
+        mac_title: None,
+        group: None,
+        // Translators: words that find Global Mute Key in Go To, comma separated, as for Sign Out….
+        keywords: Some(crate::to_translate_in!("keywords", "hotkey, keyboard shortcut")),
+        // The Mac has no global key: its mini window keeps the call in reach.
+        platforms: LINUX,
+        shown: Shown::Always,
+    },
+    SettingRow {
         id: SettingId::Microphone,
         page: Page::Calls,
         title: to_translate("Microphone"),
@@ -848,7 +864,7 @@ mod tests {
             let row = SettingRow::of(own);
             assert!(row.is_on(Platform::Mac) && !row.is_on(Platform::Linux), "{own:?} is the Mac's alone");
         }
-        for linux in [SettingId::RunInBackground, SettingId::CheckSpelling, SettingId::MessageSound, SettingId::EchoCancellation, SettingId::PushToTalk] {
+        for linux in [SettingId::RunInBackground, SettingId::CheckSpelling, SettingId::MessageSound, SettingId::EchoCancellation, SettingId::PushToTalk, SettingId::GlobalMuteKey] {
             assert!(!SettingRow::of(linux).is_on(Platform::Mac), "{linux:?} is Linux's alone");
         }
     }

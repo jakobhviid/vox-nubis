@@ -522,8 +522,9 @@ video, the Dock's bounce while ringing and the menu bar item's ring and call row
 6. GNOME lets no app float a window or keep it on top, so Linux keeps the call in reach with the call window itself:
    its Compact View (one tile, 384 by 216, controls on hover, by itself while sharing), Mute, Show Call and Leave Call
    in the top bar icon's menu, and a global mute key through the GlobalShortcuts portal (DESIGN.md, "The call
-   window"); closing the call window still leaves the call. The Mac keeps the call in its mini window, a floating
-   panel (`docs/mac-design.md`, "The mini window"); showing it while the call window is minimised, hidden, covered or
+   window"; the desktop's question cancelled is kept until Preferences, Calls asks again); closing the call window
+   still leaves the call. The Mac keeps the call in its mini window, a floating panel (`docs/mac-design.md`, "The
+   mini window"); showing it while the call window is minimised, hidden, covered or
    on another Space, checked on the test VM but for another Space and full screen. Both choose the picture and say the
    state by `vox_core::mini_call`. Plasma's floating window (layer shell or `xx-pip`) is for later (ROADMAP.md).
    Quitting leaves the call on both; the Mac asks first (`docs/mac-design.md`, "Where the Mac differs", 3).

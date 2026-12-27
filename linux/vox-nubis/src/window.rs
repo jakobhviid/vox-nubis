@@ -1169,6 +1169,52 @@ impl Window {
         }
     }
 
+    /// Preferences, Calls' Global Mute Key: a cancel kept from an earlier call is forgotten, and the desktop is asked
+    /// now (its own dialog, where no key is chosen yet). During a call, the call binds it; outside one it is let go
+    /// once chosen, and a toast says the key the desktop tells.
+    pub fn choose_mute_key(self: &Rc<Self>) {
+        let mut settings = self.store.settings();
+        if settings.mute_key_declined {
+            settings.mute_key_declined = false;
+            let _ = self.store.save_settings(&settings);
+        }
+        let call = self.call.borrow().clone();
+        if let Some(call) = call {
+            call.bind_mute_shortcut();
+            return;
+        }
+        // Translators: what the system's keyboard shortcut dialog says the app's global key does.
+        let description = tr("Mute or unmute the call").to_string();
+        tasks::run(
+            vox_linux::shortcuts::choose_mute(description),
+            glib::clone!(
+                #[weak(rename_to = this)]
+                self,
+                move |chosen| match chosen {
+                    // Translators: a toast after Preferences' Global Mute Key: {key} is the key as the desktop words it.
+                    Ok(Some(key)) => {
+                        let toast = adw::Toast::new(&fill(tr("The global mute key is {key}"), &[("key", &key_words(&key))]));
+                        toast.set_use_markup(false);
+                        this.add_toast(toast);
+                    }
+                    Ok(None) => {}
+                    Err(vox_linux::shortcuts::ShortcutError::Declined) => {
+                        log::info!("no global mute key: its question was cancelled, kept until Preferences asks again");
+                        let mut settings = this.store.settings();
+                        settings.mute_key_declined = true;
+                        let _ = this.store.save_settings(&settings);
+                    }
+                    Err(error) => {
+                        log::warn!("no global mute key: {error}");
+                        // Translators: a toast after Preferences' Global Mute Key, where the desktop has no global keys
+                        // (no GlobalShortcuts portal) or refused.
+                        this.toast(tr("This desktop offers no global keys"));
+                    }
+                }
+            ),
+        );
+    }
+
     /// Mutes or unmutes this client's call (the top bar icon's Mute and Unmute, the global mute key).
     pub fn toggle_call_mute(&self) {
         let window = self.call.borrow().clone();
@@ -4469,6 +4515,16 @@ fn missed_call_id(token: &str) -> String {
 const POINTER_REST: Duration = Duration::from_secs(4);
 
 /// A notification's id on the desktop, from its account and the server's id: two servers may give one id.
+/// The desktop's words for a key ("Press <Control>F9" from GNOME) as a person reads one ("Ctrl+F9"): its last word
+/// shown as GTK labels an accelerator, where it is one; the words as they are otherwise.
+fn key_words(trigger: &str) -> String {
+    let last = trigger.rsplit(' ').next().unwrap_or(trigger);
+    match gtk::accelerator_parse(last) {
+        Some((key, modifiers)) => gtk::accelerator_get_label(key, modifiers).to_string(),
+        None => trigger.to_string(),
+    }
+}
+
 fn notification_id(account: &str, id: i64) -> String {
     format!("notification-{account}-{id}")
 }

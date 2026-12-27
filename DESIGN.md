@@ -982,7 +982,9 @@ others. In Compact View Orca hears the line when it changes ("Muted", "Microphon
 **The global mute key**: while a call runs, the app asks the GlobalShortcuts portal for one shortcut, "Mute or unmute
 the call", with no key of its own: GNOME (48 and later) asks once in its own "Add Keyboard Shortcuts" dialog which
 key to use, and remembers it. The key mutes and unmutes from any app. Without the portal, or when it is refused,
-there is no global key and nothing says so; the top bar icon's Mute item does the same.
+there is no global key and nothing says so; the top bar icon's Mute item does the same. The dialog cancelled is an
+answer: the next calls do not ask again (GNOME would, at each bind), until Preferences, Calls' Global Mute Key, with
+its Choose… button, asks.
 
 The layout: while nobody else is in the call, the stage shows the conversation's picture, large, its name and
 "Waiting for others to join", and one's own tile sits small in the lower right corner, lifted by a shadow; with one

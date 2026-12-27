@@ -266,10 +266,6 @@ s list poll stays with Client Push too.
     "On hold" with Resume.
   - *Untried on GNOME:* a third call while one is held (End & Join and Dismiss alone), and a hold across two
     accounts; both were seen on the Mac and have Rust tests (`store::calls`, `driver::accounts`).
-  - *The Mac's Quit with a current and a held call* names only the current call in its alert ("leaves the call in
-    Hold B"), though both are left.
-  - *Linux, GNOME's Add Keyboard Shortcuts* (the global mute key) asked for at each call's start once cancelled,
-    Hold & Join's call too.
   - *The account's own status after a hang-up with a call held* showed Online on both apps until the next join: the
     "In a call" status is Talk's, which follows the last leave.
   - *A held tile:* Linux keeps the last frame of a held call's video, the Mac shows the person's letter.

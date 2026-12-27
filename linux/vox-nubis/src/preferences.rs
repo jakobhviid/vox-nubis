@@ -1042,8 +1042,9 @@ fn choose_ringtone(window: &Rc<Window>, parent: Option<gtk::Window>, done: Rc<dy
     ));
 }
 
-/// Calls: echo cancellation, noise suppression and push to talk, the microphone, speakers and camera (the same choice
-/// as the call window's menus and the sheet before joining), and where the strip of people goes.
+/// Calls: echo cancellation, noise suppression, push to talk and the global mute key, the microphone, speakers and
+/// camera (the same choice as the call window's menus and the sheet before joining), and where the strip of people
+/// goes.
 fn calls_page(window: &Rc<Window>) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
     let settings = window.store.settings();
@@ -1068,6 +1069,20 @@ fn calls_page(window: &Rc<Window>) -> adw::PreferencesPage {
     microphone.add(&noise);
     // Push to talk: Space, as in Talk's web client. Off, Space presses the focused button, as anywhere in GNOME.
     microphone.add(&setting_switch(window, SettingId::PushToTalk, to_translate("Hold Space in the call's window to talk while muted"), settings.push_to_talk, |settings, on| settings.push_to_talk = on));
+    // The global mute key's question, asked now: the desktop's own dialog where no key is chosen, also after a cancel
+    // that calls keep (`Window::choose_mute_key`).
+    // Translators: under Global Mute Key in Preferences, Calls.
+    let mute_key = searchable(adw::ActionRow::builder().subtitle(tr("Mutes and unmutes a call from any app. The desktop asks which key.")).build(), SettingId::GlobalMuteKey);
+    // Translators: the button beside Global Mute Key in Preferences, Calls: opens the desktop's dialog for the key.
+    let choose = gtk::Button::builder().label(tr("Choose…")).valign(gtk::Align::Center).build();
+    choose.connect_clicked(glib::clone!(
+        #[weak]
+        window,
+        move |_| window.choose_mute_key()
+    ));
+    mute_key.add_suffix(&choose);
+    mute_key.set_activatable_widget(Some(&choose));
+    microphone.add(&mute_key);
     page.add(&microphone);
 
     let devices = adw::PreferencesGroup::builder().title(tr("Devices")).build();

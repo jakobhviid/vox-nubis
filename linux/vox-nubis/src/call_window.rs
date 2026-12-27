@@ -2476,9 +2476,15 @@ impl CallWindow {
     }
 
     /// Binds the global mute key while the call runs, where the desktop has the GlobalShortcuts portal; without it,
-    /// the call has its own keys only, and the log says why.
-    fn bind_mute_shortcut(self: &Rc<Self>) {
+    /// the call has its own keys only, and the log says why. The desktop's question for the key, cancelled once, is
+    /// not asked at each call: the cancel is kept (`Settings::mute_key_declined`) until Preferences, Calls' Global
+    /// Mute Key asks again.
+    pub fn bind_mute_shortcut(self: &Rc<Self>) {
         if self.mute_shortcut.borrow().is_some() {
+            return;
+        }
+        if self.parent.upgrade().is_some_and(|parent| parent.store.settings().mute_key_declined) {
+            log::info!("no global mute key: its question was cancelled, and Preferences asks again");
             return;
         }
         let (pressed, presses) = async_channel::unbounded::<()>();
@@ -2508,6 +2514,14 @@ impl CallWindow {
                         ));
                     }
                     Ok(_) => {}
+                    Err(vox_linux::shortcuts::ShortcutError::Declined) => {
+                        log::info!("no global mute key: its question was cancelled, kept until Preferences asks again");
+                        if let Some(parent) = this.parent.upgrade() {
+                            let mut settings = parent.store.settings();
+                            settings.mute_key_declined = true;
+                            let _ = parent.store.save_settings(&settings);
+                        }
+                    }
                     Err(error) => log::warn!("no global mute key: {error}"),
                 }
             ),
