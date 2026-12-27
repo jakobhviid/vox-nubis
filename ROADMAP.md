@@ -33,8 +33,8 @@ under way:
   accounts with labels and messages both ways. **Next:** publish it to beta (`ci/release.sh publish 202612270303
   beta`, waiting for the maintainer), then the beta's checks: Sparkle from 2.1.0 to it on the test VM and `brew
   upgrade` of the beta cask on GNOME; stable with `docs/releases/3.0.0.md`.
-- **Left of rounds 5b and 6:** "Left open by round 5b", "Left open by the accounts UI round" and "Left open by round
-  6" below; Move Here is not built (below, under its item).
+- **Left of rounds 5b and 6:** "Left open by the accounts UI round" and "Left open by round 6" below (round 5b's are
+  done, after 3.0.0); Move Here is not built (below, under its item).
 - **Left of Go To's rules:** the two matters of taste under "Waiting for the maintainer"; VoiceOver and Orca not
   heard on the new rows ("opens a list", the call rows, Forward's highlight); Linux's shortcuts dialog's key names
   (libadwaita's, under "Waiting for the maintainer").
@@ -223,20 +223,20 @@ s list poll stays with Client Push too.
     and the bell and the rename field are where it is changed back.
 - **Left open by the accounts UI round** (`docs/store.md`, 9, "As built in the accounts UI round"; SPEC.md, "More
   than one account"):
-  - *One account's still:* the account menu's picture (D25).
-  - *In a Call on Every Account after a crash:* the earlier statuses are kept in memory (D34), so a crash or a kill
-    during a call leaves the other accounts busy with "In a call" until the person changes it; quitting puts them back
-    within its few seconds.
+  - *One account's still:* the account menu's picture (D25), as decided: the menu speaks for the status for all.
+  - *In a Call on Every Account after a crash:* waiting for the maintainer (below, "Waiting for the maintainer").
   - *Untried in the lab:* Spotlight's items of a second account (no Spotlight search was run on the test VM), and
     Trusted Certificates per account (the lab has no HTTPS).
 - **Left open by round 6** (call waiting and Hold; docs/store.md, "Made in round 6"):
   - *The held conversation's call bar and header* offer Join, which resumes the held call (D58), rather than saying
-    "On hold" with Resume.
+    "On hold" with Resume. Left for the next calls round: it is a call state of its own (`calls::Buttons`) through
+    the core, the bridge's enum and both apps' call bars and headers, and wants a held call in the lab on both apps
+    to check, which the leftovers after 3.0.0 did not run.
   - *Untried on GNOME:* a third call while one is held (End & Join and Dismiss alone), and a hold across two
     accounts; both were seen on the Mac and have Rust tests (`store::calls`, `driver::accounts`).
   - *The account's own status after a hang-up with a call held* showed Online on both apps until the next join: the
     "In a call" status is Talk's, which follows the last leave.
-  - *A held tile:* Linux keeps the last frame of a held call's video, the Mac shows the person's letter.
+  - *A held tile:* waiting for the maintainer (below).
 - **The rest of the plan, below, is the agreed scope the design follows.**
 
 Why: many of the bugs fixed in the
@@ -681,6 +681,13 @@ Built, not yet seen where it matters.
 
 ### On the macOS test VM
 
+- **The leftovers after 3.0.0, on the Mac** (built and through `mac/check.py`, not driven on the test VM): Mark as
+  Read on the row of an invited server's copy (a federated pair's proxy chosen in Read and Write As); the mention
+  list in a pair's conversation not offering one's other account; a row dragged among another account's rows in
+  Manual (the note at the list's top, and a drop at the end of its own account's rows moving it); a message dragged
+  onto another account's row (the note in the conversation); a status for all failing on one account ("On Work:
+  …", one server stopped).
+
 - The Mac design round of 2026-12-25 (the favourites' whole-tile selection, the title's pill, New Conversation over
   the conversation, no sidebar button), not yet seen: dragging the divider to bring back a hidden sidebar; New
   Conversation while writing to a person (`PersonComposer`); the white unread mark on a chosen favourite; Increase
@@ -970,6 +977,17 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
   the test VM; the panel is ordered front with `orderFrontRegardless`, which may unhide the app).
 
 ## Waiting for the maintainer
+
+- **In a Call on Every Account after a crash or a kill:** the earlier statuses are kept in memory (D34, option (a)),
+  so a crash during a call leaves the other accounts busy with "In a call" until the person changes it (quitting puts
+  them back within its few seconds). Choices: (a) as now; (b) D34's (c), the earlier statuses kept on disk while a
+  call is on, and at the next start each account still showing busy with Talk's "In a call" message given its
+  earlier status back, as the call's end does. Recommended: (b), as the rule "only if nothing changed it meanwhile"
+  holds across a start too (the server's status says it), and a person whose app crashed mid-call cannot know their
+  other accounts still say busy. Not built after 3.0.0, as it changes a decision of the design's.
+- **A held call's tile:** Linux keeps the last frame of a held call's video, the Mac shows the person's letter.
+  Recommended: the letter on both, as a frozen frame reads as a call that hung, and the letter is what a camera
+  turned off shows; a small change in Linux's call window.
 
 - **A row's account label at the sidebar's default width** (the Mac, with more than one account): the time and its
   dot are always whole, and the label takes the room the name leaves, cut at its end to as little as its first
