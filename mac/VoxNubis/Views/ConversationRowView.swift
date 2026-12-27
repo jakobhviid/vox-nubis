@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import VoxCore
 
@@ -55,9 +56,22 @@ struct ConversationRowView: View {
                         AccountPill(text: row.accountLabel, colour: colour, selected: selected)
                         Text(time).font(.system(size: Self.timeSize)).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
                     } else if !row.accountLabel.isEmpty {
-                        // Cut at its start where the row is narrow, so the time stays whole.
-                        Text(accountLabelAnd(label: row.accountLabel, line: time)).font(.system(size: Self.timeSize)).foregroundStyle(.secondary)
-                            .lineLimit(1).truncationMode(.head)
+                        // The time and the dot stay whole; the label takes the room the name leaves before the
+                        // spacer takes any, cut at its end (a label is told apart by its start).
+                        HStack(spacing: 0) {
+                            ForEach(Array(Self.labelPieces(label: row.accountLabel, time: time).enumerated()), id: \.offset) { _, piece in
+                                if piece.isLabel {
+                                    // Never narrower than its first letter and "…": a Text squeezed below its ellipsis
+                                    // shows a sliver of a letter.
+                                    Text(piece.text).lineLimit(1).truncationMode(.tail)
+                                        .frame(minWidth: Self.labelMinimum(piece.text), alignment: .trailing)
+                                } else {
+                                    Text(piece.text).lineLimit(1).fixedSize()
+                                }
+                            }
+                        }
+                        .font(.system(size: Self.timeSize)).foregroundStyle(.secondary)
+                        .layoutPriority(0.5)
                     } else {
                         Text(time).font(.system(size: Self.timeSize)).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
                     }
@@ -80,6 +94,22 @@ struct ConversationRowView: View {
             + (row.notifications == .off ? ". " + tr("Notifications off", comment: "What VoiceOver says at the end of a conversation's row when its notifications are off.") : "")
             + (showArchived ? ". " + tr("Archived", comment: "What VoiceOver says at the end of an archived conversation's row.") : "")
             + (row.waiting ? ". " + Self.waitingWords : ""))
+    }
+
+    /// The label and the time as the row shows them, in pieces: the translated "{label} · {time}" cut around the label,
+    /// so the label alone can be cut and the time and the dot stay whole, in the translation's order.
+    static func labelPieces(label: String, time: String) -> [(text: String, isLabel: Bool)] {
+        let whole = accountLabelAnd(label: label, line: time)
+        guard let range = whole.range(of: label) else { return [(whole, false)] }
+        return [(String(whole[..<range.lowerBound]), false), (label, true), (String(whole[range.upperBound...]), false)]
+            .filter { !$0.0.isEmpty }
+    }
+
+    /// The narrowest a row's label goes: whole where it is that short, else its first letter and "…".
+    static func labelMinimum(_ label: String) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: timeSize)
+        func width(_ text: String) -> CGFloat { ceil((text as NSString).size(withAttributes: [.font: font]).width) + 1 }
+        return min(width(label), width(String(label.prefix(1)) + "…"))
     }
 
     /// The waiting look's tooltip and what VoiceOver says of it, Linux's words (`vox_core::conversations::waiting_words`).

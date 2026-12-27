@@ -36,8 +36,8 @@ under way:
 - **Left of rounds 5b and 6:** "Left open by round 5b", "Left open by the accounts UI round" and "Left open by round
   6" below; Move Here is not built (below, under its item).
 - **Left of Go To's rules:** the two matters of taste under "Waiting for the maintainer"; VoiceOver and Orca not
-  heard on the new rows ("opens a list", the call rows, Forward's highlight); Linux's shortcuts dialog shows
-  Backspace as "BackSpace".
+  heard on the new rows ("opens a list", the call rows, Forward's highlight); Linux's shortcuts dialog's key names
+  (libadwaita's, under "Waiting for the maintainer").
 - **The lab, as the review's fixes left it:** the Talk servers' federation is off; "Federated review" (host
   `jougsmda` on nc-1, proxy `zq3cja4g` on release-1) is the pair; the lab users sb-ann, sb-ben and sb-cat (nc-1) and
   sb-ann (release-1) stay, passwords in `~/scratch/round-5b/creds.env` (0600).
@@ -445,9 +445,6 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### The sidebar, the details and Go To
 
-- (Mac) **A row's account label is cut to "…" at the sidebar's default width,** before the time; the header, the
-  composer's placeholder and the favourites still name the account. A narrower label (or the label over the time's
-  line) wants a look with three accounts.
 - (both) **Go To against its rules** (docs/palette.md, "The rules every list on the engine follows"): built on both
   apps, the GNOME and Mac rows of the audit on screen are "In flight, to resume". The matters of taste it found are
   under "Waiting for the maintainer".
@@ -1007,6 +1004,18 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
   the test VM; the panel is ordered front with `orderFrontRegardless`, which may unhide the app).
 
 ## Waiting for the maintainer
+
+- **A row's account label at the sidebar's default width** (the Mac, with more than one account): the time and its
+  dot are always whole, and the label takes the room the name leaves, cut at its end to as little as its first
+  letter ("Acme…", "A…"; three accounts at 290 points show "Home" whole beside short names, "Ac…" beside long ones).
+  Choices beyond that: (a) a larger minimum, four letters, which cuts the names to "L…" at 220 points; (b) the
+  label whole or not at all (`ViewThatFits`), so a cut one never shows; (c) the label on the preview's line; (d)
+  shorter labels, a person's to choose. Recommended: (b), since a label's first letters often do not tell accounts
+  apart ("p3…" for two), and the header, the composer's placeholder and the favourites name the account whole.
+- **File the libadwaita issue on its shortcut labels:** `AdwShortcutLabel` (Linux's shortcuts dialog) words a key
+  by its keysym name (`gdk_keyval_name` through the "keyboard label" context), so English shows "BackSpace",
+  "Page_Up" and "Page_Down" where GTK's own accelerator labels say "Backspace" and "Page Up". The app cannot change
+  it short of translating gtk40's domain for English.
 
 - **Go To's rules, matters of taste** (docs/palette.md, section 2), not built:
   - *Linux's New Group Without People* (New Conversation, before anything is typed) ends in GNOME's go-next, as a

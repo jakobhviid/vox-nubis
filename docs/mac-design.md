@@ -1110,8 +1110,10 @@ UI round:
   account has, and the colour as a pop-up of the system's colours with a swatch each; and Status for This Account
   (Same as Other Accounts, Away, Busy, Do Not Disturb, Invisible). An account the server signed out shows "Sign in to
   Acme Cloud again" with Sign In….
-- **The label** goes before a row's time in the secondary colour ("Acme Cloud · 8:02", cut at its start in a narrow
-  sidebar so the time stays whole), or as a small capsule in its colour at 16% with the colour's text; under a
+- **The label** goes before a row's time in the secondary colour ("Acme Cloud · 8:02"): the time and the dot stay
+  whole, and the label takes what room the name leaves, cut at its end ("Acme…", at the least "A…"), as a label is
+  told apart by its start; the name is not cut for more of it (ROADMAP.md, "Waiting for the maintainer", has the
+  choices for a label cut short); or as a small capsule in its colour at 16% with the colour's text; under a
   favourite's name; first in the toolbar title's line ("Acme Cloud · In a call"); at the end of the composer's
   placeholder ("Message Alice as Acme Cloud"); after the call window's title; and after a notification's sender or
   group name ("Alice · Acme Cloud"), as a communication notification shows no subtitle. VoiceOver says it with the
