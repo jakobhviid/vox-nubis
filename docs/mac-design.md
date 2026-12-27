@@ -1420,7 +1420,11 @@ as FaceTime's is: a call's pictures read best on dark (`call-grid.png`, `call-sp
   the title bar, "On hold: Design review" with a pause sign and Resume (a small prominent button), on the window's
   material, as Linux's banner. Resume swaps the two calls in the same window. When the current call ends, the held
   one comes back to the window, still on hold, its bar saying "On Hold" with Resume; its microphone, camera and
-  speakers stay let go until then.
+  speakers stay let go until then. **The held call's conversation** says so: its call bar has a green pause sign,
+  "Your call here is on hold. You are muted and hear nothing of it." and a green Resume in Join's place; the
+  toolbar's call button is a green Resume (`play.fill`), the camera button dimmed; the Call menu's first item is
+  Resume; the toolbar's line says "On hold"; the row's mark is a green `pause.fill` in the handset's place
+  (`pause.circle.fill` on a tile).
 - **"You are muted"** shows as a small bubble over the controls when the microphone hears speech while muted, as
   Teams and FaceTime say it, with Unmute in it; once per stretch of speech.
 - **Raised hands are numbered** in the order they were raised, on the tile and in People, so the moderator takes

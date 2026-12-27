@@ -2968,7 +2968,17 @@ impl AccountDriver {
     /// up and none is held, goes on hold (still connected; its window mutes it), and the call in `token` starts beside
     /// it, its ring answered as [`AccountDriver::start_call`]'s is. Otherwise as `start_call`, End & Answer.
     pub fn answer_holding(&self, token: &str, before_joining: bool) -> HoldStart {
-        self.answering(token, |manager, key| manager.answer_holding(key, before_joining))
+        let answered = self.answering(token, |manager, key| manager.answer_holding(key, before_joining));
+        if answered.held.is_some() {
+            self.hold_changed();
+        }
+        answered
+    }
+
+    /// The call on hold changed (held, resumed, over): the rows that mark it are drawn again, as for a change of the
+    /// list (`AppStore::watch_list`). After the call manager's lock is let go, as the watchers may read it.
+    fn hold_changed(&self) {
+        self.inner.app.wake_watchers();
     }
 
     fn answering(&self, token: &str, start: impl FnOnce(&mut CallManager, &ConversationKey) -> HoldStart) -> HoldStart {
@@ -2993,6 +3003,7 @@ impl AccountDriver {
         let swap = self.app_calls().resume()?;
         let app = self.app();
         self.spawn(app.call_began(swap.resumed.0.clone()));
+        self.hold_changed();
         Some(swap)
     }
 
@@ -3004,7 +3015,11 @@ impl AccountDriver {
     /// The call on hold of `generation` is over (hung up from its window, or ended by the others): nothing is held.
     /// Whether it was the held call. Its leave goes as any call's ([`AccountDriver::leaving`]).
     pub fn held_over(&self, generation: Generation) -> bool {
-        self.app_calls().held_over(generation)
+        let over = self.app_calls().held_over(generation);
+        if over {
+            self.hold_changed();
+        }
+        over
     }
 
     /// How a call ringing in `token` shows now: as a ring, or as call waiting with what it offers.
@@ -3055,7 +3070,7 @@ impl AccountDriver {
     pub fn calls<Answer>(&self, with: impl FnOnce(&mut AccountCalls) -> Answer) -> Answer {
         let account = self.account_key().unwrap_or_else(|| AccountKey::from_kept(""));
         let mut manager = self.app_calls();
-        with(&mut AccountCalls::new(manager.controls(), account))
+        with(&mut manager.account_calls(account))
     }
 
     /// The server took the join of the call of `generation` and the call is up: lists that leave from now on know

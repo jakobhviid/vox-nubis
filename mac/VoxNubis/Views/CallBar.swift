@@ -7,7 +7,9 @@ import VoxCore
 /// offer Join. The count is the call's participants (`Account.callCount`), asked when the bar shows and again with
 /// the list's changes at most every ten seconds, never counting the account nor a session this client left behind;
 /// where that session is all the call holds, the bar hides. Where the account is in the call on another device, the
-/// bar says so ("You're in this call on another device") and Join is Join Here, as the core words them.
+/// bar says so ("You're in this call on another device") and Join is Join Here, as the core words them. Over the
+/// conversation whose call this client holds (`.onHold`, the core's call manager), the bar says so instead, with
+/// Resume in Join's place and nothing counted.
 struct CallBar: View {
     let row: ConversationRow
     @State private var words: String?
@@ -22,7 +24,25 @@ struct CallBar: View {
         let buttons = AppModel.shared.account.account.callButtons(token: row.token, canStart: row.here.call.usable)
         let _ = calls.stage
         Group {
-            if buttons == .join && !onlyLeftBehind {
+            if buttons == .onHold {
+                HStack(spacing: 10) {
+                    Image(systemName: "pause.fill").foregroundStyle(.green)
+                    Text(callOnHoldBarWords())
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button(callResumeLabel()) { calls.resume() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.green)
+                        .help(tr("Take the call back", comment: "The tooltip of the call bar's Resume button, over a conversation whose call is on hold."))
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .glassEffect(.regular, in: .rect(cornerRadius: 12))
+                .padding(.horizontal, 12)
+                .padding(.top, 6)
+                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+            } else if buttons == .join && !onlyLeftBehind {
                 HStack(spacing: 10) {
                     Image(systemName: "phone.fill").foregroundStyle(.green)
                     // Two lines in a narrow window rather than cut short: "You're in this call on another device, with
@@ -57,7 +77,7 @@ struct CallBar: View {
                 .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
         }
-        .animation(.easeOut(duration: 0.2), value: buttons == .join)
+        .animation(.easeOut(duration: 0.2), value: buttons == .join || buttons == .onHold)
         .task(id: "\(row.token):\(generation):\(buttons == .join)") {
             guard buttons == .join else {
                 words = nil
@@ -89,7 +109,29 @@ struct CallButton: View {
     private var calls: CallModel { CallModel.shared }
 
     var body: some View {
-        if video, let token, calls.token == token, calls.active {
+        let _ = calls.stage
+        let _ = calls.holdLine
+        let held = token.map { AppModel.shared.account.account.callButtons(token: $0, canStart: call.usable) } == .onHold
+        if held, let token {
+            // This client's call here is on hold (the core's state): joining it is Resume (docs/store.md, D58), so the
+            // call button says so, and the camera waits for it.
+            if video {
+                Button(title, systemImage: symbol) {}
+                    .help(title)
+                    .disabled(true)
+            } else {
+                Button {
+                    calls.begin(token, entry: .start)
+                } label: {
+                    Label(callResumeLabel(), systemImage: "play.fill")
+                        .labelStyle(.titleAndIcon)
+                        .foregroundStyle(.white)
+                }
+                .tint(.green)
+                .buttonStyle(.borderedProminent)
+                .help(tr("Resume Call (On Hold)", comment: "The tooltip of the header's call button while one's own call in this conversation is on hold: it takes the call back."))
+            }
+        } else if video, let token, calls.token == token, calls.active {
             Button(calls.cameraOn ? tr("Turn Camera Off", comment: "The conversation's toolbar button during a call.") : tr("Turn Camera On", comment: "The conversation's toolbar button during a call."), systemImage: calls.cameraOn ? "video.fill" : "video.slash") {
                 Task { await calls.setCamera(!calls.cameraOn) }
             }

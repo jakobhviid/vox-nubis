@@ -157,16 +157,25 @@ pub fn changes_conversation(system_message: &str) -> bool {
 }
 
 /// The open conversation's subtitle: `line` (the other person's presence in a one-to-one, "4 people · 1 online" in a
-/// group), led by "In a call" while this client is in the conversation's call (in a one-to-one the call says it all),
-/// and by a quiet "Archived" while the conversation is archived (SPEC.md, "Archived conversations").
-pub fn header_subtitle(in_call: bool, archived: bool, one_to_one: bool, line: &str) -> String {
-    let line = match (in_call, one_to_one || line.is_empty()) {
-        (false, _) => line.to_string(),
+/// group), led by "In a call" while this client is in the conversation's call or on its way in, or "On hold" while
+/// its call there is on hold (`own`, the call buttons' state; in a one-to-one the call says it all), and by a quiet
+/// "Archived" while the conversation is archived (SPEC.md, "Archived conversations").
+pub fn header_subtitle(own: crate::calls::Buttons, archived: bool, one_to_one: bool, line: &str) -> String {
+    use crate::calls::Buttons;
+    let alone = one_to_one || line.is_empty();
+    let line = match own {
         // Translators: the open conversation's subtitle while one is in its call.
-        (true, true) => tr("In a call").to_string(),
+        Buttons::Joining | Buttons::InCall if alone => tr("In a call").to_string(),
         // Translators: the open conversation's subtitle while one is in its call. {line} is the rest of the subtitle
         // ("4 people · 1 online").
-        (true, false) => fill(tr("In a call · {line}"), &[("line", &line)]),
+        Buttons::Joining | Buttons::InCall => fill(tr("In a call · {line}"), &[("line", &line)]),
+        // Translators: the open conversation's subtitle while one's own call in it is on hold (call waiting's Hold &
+        // Answer).
+        Buttons::OnHold if alone => tr("On hold").to_string(),
+        // Translators: the open conversation's subtitle while one's own call in it is on hold. {line} is the rest of
+        // the subtitle ("4 people · 1 online").
+        Buttons::OnHold => fill(tr("On hold · {line}"), &[("line", &line)]),
+        Buttons::Start { .. } | Buttons::Join => line.to_string(),
     };
     match (archived, line.is_empty()) {
         (false, _) => line,
@@ -268,7 +277,7 @@ pub fn unread_words(count: u32, mentioned: bool) -> String {
 /// check the notes. 4 unread messages, mentioned. A call is on". `time` and `preview` as the row shows them;
 /// `presence`, the dot on a one-to-one's picture, said in words after the name. The preview is said as
 /// [`spoken_preview`] has it, so a long one does not hold back the count.
-pub fn row_label(name: &str, presence: Option<crate::statuses::Colour>, time: &str, preview: &str, unread: u32, mentioned: bool, has_call: bool) -> String {
+pub fn row_label(name: &str, presence: Option<crate::statuses::Colour>, time: &str, preview: &str, unread: u32, mentioned: bool, call: crate::calls::CallMark) -> String {
     let mut label = name.to_string();
     if let Some(presence) = presence {
         label.push_str(&format!(", {}", presence.words()));
@@ -283,9 +292,8 @@ pub fn row_label(name: &str, presence: Option<crate::statuses::Colour>, time: &s
     if unread > 0 {
         crate::labels::add_sentence(&mut label, &unread_words(unread, mentioned));
     }
-    if has_call {
-        // Translators: what a screen reader says at the end of a conversation's row while it has a call.
-        crate::labels::add_sentence(&mut label, tr("A call is on"));
+    if let Some(words) = call.words() {
+        crate::labels::add_sentence(&mut label, words);
     }
     label
 }
@@ -532,6 +540,7 @@ fn by_name(left: &Conversation, right: &Conversation) -> std::cmp::Ordering {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::calls::{Buttons, CallMark};
 
     #[test]
     fn a_call_starting_or_ending_or_a_setting_changed_fetches_the_conversation() {
@@ -587,18 +596,19 @@ mod tests {
     fn rows_and_badges_read_as_words() {
         assert_eq!(unread_words(1, false), "1 unread message");
         assert_eq!(unread_words(4, true), "4 unread messages, mentioned");
-        assert_eq!(row_label("Carol", None, "08:56", "can you check", 4, false, false), "Carol, 08:56: can you check. 4 unread messages");
-        assert_eq!(row_label("Design", None, "", "", 0, false, true), "Design. A call is on");
-        assert_eq!(row_label("Carol", None, "08:56", "can you check them?", 1, false, true), "Carol, 08:56: can you check them? 1 unread message. A call is on", "a question mark is not followed by a full stop");
-        assert_eq!(row_label("Carol", None, "", "Done. ", 1, false, false), "Carol: Done. 1 unread message");
+        assert_eq!(row_label("Carol", None, "08:56", "can you check", 4, false, CallMark::None), "Carol, 08:56: can you check. 4 unread messages");
+        assert_eq!(row_label("Design", None, "", "", 0, false, CallMark::On), "Design. A call is on");
+        assert_eq!(row_label("Design", None, "", "", 0, false, CallMark::OnHold), "Design. Your call is on hold", "one's own call there on hold");
+        assert_eq!(row_label("Carol", None, "08:56", "can you check them?", 1, false, CallMark::On), "Carol, 08:56: can you check them? 1 unread message. A call is on", "a question mark is not followed by a full stop");
+        assert_eq!(row_label("Carol", None, "", "Done. ", 1, false, CallMark::None), "Carol: Done. 1 unread message");
         let away = Some(crate::statuses::Colour::Away);
-        assert_eq!(row_label("Carol", away, "08:56", "can you check", 0, false, false), "Carol, Away, 08:56: can you check", "the dot in words");
+        assert_eq!(row_label("Carol", away, "08:56", "can you check", 0, false, CallMark::None), "Carol, Away, 08:56: can you check", "the dot in words");
     }
 
     #[test]
     fn a_rows_label_says_a_long_preview_cut_and_no_doubled_stop() {
-        assert_eq!(row_label("Carol", None, "08:56", "Leon: can you check them.", 3, false, false), "Carol, 08:56: Leon: can you check them. 3 unread messages", "one stop before the count");
-        assert_eq!(row_label("Carol", None, "08:56", "Leon: can you check them.", 0, false, false), "Carol, 08:56: Leon: can you check them", "no stop for the screen reader's pause to double");
+        assert_eq!(row_label("Carol", None, "08:56", "Leon: can you check them.", 3, false, CallMark::None), "Carol, 08:56: Leon: can you check them. 3 unread messages", "one stop before the count");
+        assert_eq!(row_label("Carol", None, "08:56", "Leon: can you check them.", 0, false, CallMark::None), "Carol, 08:56: Leon: can you check them", "no stop for the screen reader's pause to double");
         assert_eq!(spoken_preview("Wait..."), "Wait...", "an ellipsis stays");
         assert_eq!(spoken_preview("Really?"), "Really?");
         assert_eq!(spoken_preview(""), "");
@@ -606,7 +616,7 @@ mod tests {
         let spoken = spoken_preview(&long);
         assert_eq!(spoken, "Leon: I went through the release notes and the open items, and I think we should…", "cut at the end of a word");
         assert!(spoken.chars().count() <= SPOKEN_PREVIEW_CHARS + 1);
-        assert_eq!(row_label("Release planning", None, "12:48", &long, 3, true, false), format!("Release planning, 12:48: {spoken} 3 unread messages, mentioned"), "the count comes soon after the name");
+        assert_eq!(row_label("Release planning", None, "12:48", &long, 3, true, CallMark::None), format!("Release planning, 12:48: {spoken} 3 unread messages, mentioned"), "the count comes soon after the name");
         let word = "x".repeat(200);
         assert_eq!(spoken_preview(&format!("see {word}")).chars().count(), SPOKEN_PREVIEW_CHARS + 1, "a long word is cut inside it rather than leaving only \"see\"");
         let unspaced = "会議は木曜日に移します".repeat(10);
@@ -696,13 +706,17 @@ mod tests {
         let call = with(message("bob", "Bob", "Call with {user1} ended", "call_ended"), 2);
         assert_eq!(last_message_preview(&call, &crate::store::identities::Own::user("alice")), "Call with Alice ended");
         assert!(last_message_is_call(&call));
-        assert_eq!(header_subtitle(false, false, true, "Away"), "Away");
-        assert_eq!(header_subtitle(true, false, true, "Away"), "In a call");
-        assert_eq!(header_subtitle(true, false, false, "4 people · 1 online"), "In a call · 4 people · 1 online");
-        assert_eq!(header_subtitle(true, false, false, ""), "In a call");
-        assert_eq!(header_subtitle(false, true, true, "Away"), "Archived · Away");
-        assert_eq!(header_subtitle(true, true, false, "4 people"), "Archived · In a call · 4 people");
-        assert_eq!(header_subtitle(false, true, false, ""), "Archived");
+        assert_eq!(header_subtitle(Buttons::Join, false, true, "Away"), "Away");
+        assert_eq!(header_subtitle(Buttons::InCall, false, true, "Away"), "In a call");
+        assert_eq!(header_subtitle(Buttons::Joining, false, false, "4 people · 1 online"), "In a call · 4 people · 1 online");
+        assert_eq!(header_subtitle(Buttons::InCall, false, false, ""), "In a call");
+        assert_eq!(header_subtitle(Buttons::Start { enabled: true }, true, true, "Away"), "Archived · Away");
+        assert_eq!(header_subtitle(Buttons::InCall, true, false, "4 people"), "Archived · In a call · 4 people");
+        assert_eq!(header_subtitle(Buttons::Join, true, false, ""), "Archived");
+        // One's own call there on hold: said as the call is, in its place.
+        assert_eq!(header_subtitle(Buttons::OnHold, false, true, "Away"), "On hold");
+        assert_eq!(header_subtitle(Buttons::OnHold, false, false, "4 people"), "On hold · 4 people");
+        assert_eq!(header_subtitle(Buttons::OnHold, true, false, ""), "Archived · On hold");
         assert!(!last_message_is_call(&with(message("bob", "Bob", "Hi", ""), 2)));
         assert_eq!(last_message_preview(&with(message("bob", "Bob", "{user1} joined", "user_added"), 2), &crate::store::identities::Own::user("alice")), "Alice joined");
         let mut markdown = message("bob", "Bob", "## ⚙️ Manage settings\n\n* **Edit** the [info](https://x.example)", "");

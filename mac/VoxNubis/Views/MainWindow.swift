@@ -349,7 +349,11 @@ struct ConversationTitle: View {
     static func line(_ row: ConversationRow) -> String {
         var parts: [String] = []
         if !row.accountLabel.isEmpty { parts.append(row.accountLabel) }
-        if row.hasCall { parts.append(tr("A call is on", comment: "Under the conversation's name in its toolbar, while its call runs.")) }
+        if row.callOnHold {
+            parts.append(tr("On hold", comment: "Under the conversation's name in its toolbar, while one's own call in it is on hold (call waiting's Hold & Answer)."))
+        } else if row.hasCall {
+            parts.append(tr("A call is on", comment: "Under the conversation's name in its toolbar, while its call runs."))
+        }
         if row.kind == .oneToOne {
             if let message = row.statusMessage { parts.append(message) } else if let status = row.otherStatus { parts.append(status.words) }
         }

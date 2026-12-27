@@ -493,8 +493,10 @@ DESIGN.md, "The GNOME interface", has the look; this is the behaviour.
   sends no video (paused). Its window hides, and the new call's window shows a bar "On hold: Design review" with
   Resume, which swaps the two calls: the held one comes back with the microphone and camera as the person had them,
   and the other goes on hold. One call is held at most; a third call during both rings with End & Answer and Decline.
-  Joining the held call's conversation (its header's Join) is Resume. When the current call ends or is hung up, the
-  held call stays on hold and its window comes back, its bar saying On Hold with Resume; closing a held call's window
+  The held call's conversation says so: its call bar "Your call here is on hold. You are muted and hear nothing of
+  it." with Resume, its header's call button Resume and its subtitle "On hold", its row's call mark a pause sign
+  ("Your call is on hold" to a screen reader); any other way of joining it is Resume too. When the current call ends
+  or is hung up, the held call stays on hold and its window comes back, its bar saying On Hold with Resume; closing a held call's window
   or the others ending it leaves it, as any call. The camera runs only while it is on; with no camera the window says "No camera"
   and sends none. In a Flatpak the Camera portal asks for the camera the first time it turns on (GNOME asks once);
   refused, the window says "The camera is not allowed for Vox Nubis: Settings, Apps" and the call goes on without

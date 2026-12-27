@@ -545,7 +545,12 @@ of the core's rules; the account's driver runs it.
   the HPB each receiving connection is paused (`selectStream` with `video` false, where the HPB has `update-sdp`),
   not unsubscribed (docs/store.md, D54), so Resume asks again what the app last asked, in one message per connection.
   The apps let go of the held call's microphone, speakers and camera (D57) and hide its window; the held call stays
-  held when the current one ends (D56). The call's end by the list reads the account's request clock: a list that left after the join
+  held when the current one ends (D56). The held call's conversation is a call state of its own,
+  `calls::Buttons::OnHold` (`CallManager::buttons`, and `AccountCalls::buttons` for an account's views; the bridge's
+  `CallButtons::OnHold`), and its row's mark `calls::CallMark::OnHold` (`CallManager::call_mark`; the Mac's row
+  `call_on_hold`), so neither app works out from its own call windows whether a conversation's call is the held one
+  (D63). A change of the held call wakes the list's watchers (`AccountDriver::hold_changed`), so the Mac's rows follow;
+  Linux draws the rows it changed (`Window::show_held_rows`). The call's end by the list reads the account's request clock: a list that left after the join
   (`AccountDriver::call_joined`) and shows no call ends it. Lock order: a driver's state, then the app store's.
 - **What may be done, per conversation** (`allowed::ConversationCapabilities`): `Here` and the palette's context
   take the capabilities that apply in that conversation (`Session::capabilities`, `AppStore::here` and

@@ -110,6 +110,8 @@ pub enum CallButtons {
     Joining,
     /// This client is in the call.
     InCall,
+    /// This client's call here is on hold: the bar says so, with Resume (`vox_core::calls::on_hold_bar_text`).
+    OnHold,
 }
 
 impl From<Buttons> for CallButtons {
@@ -119,6 +121,7 @@ impl From<Buttons> for CallButtons {
             Buttons::Join => CallButtons::Join,
             Buttons::Joining => CallButtons::Joining,
             Buttons::InCall => CallButtons::InCall,
+            Buttons::OnHold => CallButtons::OnHold,
         }
     }
 }
@@ -1400,6 +1403,13 @@ pub fn share_zoom_most() -> f64 {
 #[uniffi::export]
 pub fn call_reactions_at_once() -> u32 {
     call_basics::REACTIONS_AT_ONCE as u32
+}
+
+/// The call bar's words over the conversation whose call this client holds, beside Resume
+/// (`vox_core::calls::on_hold_bar_text`).
+#[uniffi::export]
+pub fn call_on_hold_bar_words() -> String {
+    core_calls::on_hold_bar_text().to_string()
 }
 
 /// The call bar's words for a call one is not in, with the count once known.

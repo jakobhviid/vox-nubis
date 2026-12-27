@@ -10,6 +10,9 @@
 //! session from a leave the server did not confirm, and where that session is all the call holds, the bar hides: Join
 //! would be into a call of nobody else. The leave itself is told again at each refresh, and at once when the network
 //! comes back (the list is fetched then), so the server's count follows soon after.
+//!
+//! Over the conversation whose call this client holds (`Buttons::OnHold`, the call manager's), the bar says so instead,
+//! with Resume (`Window::resume_call`) in Join's place and nothing counted.
 
 use crate::tasks;
 use crate::window::Window;
@@ -27,8 +30,11 @@ const COUNT_EVERY: Duration = Duration::from_secs(10);
 
 pub struct CallBar {
     revealer: gtk::Revealer,
+    icon: gtk::Image,
     label: gtk::Label,
     join: adw::SplitButton,
+    /// Resume, in Join's place while this conversation's call is on hold.
+    resume: gtk::Button,
     window: Weak<Window>,
     client: Client,
     token: String,
@@ -61,15 +67,19 @@ impl CallBar {
         // Translators: in the menu beside Join on the bar of a call one is not in.
     menu.append(Some(tr("Join with Video")), Some("call-bar.join-video"));
         let join = adw::SplitButton::builder().label(vox_core::calls::call_bar_join(false)).menu_model(&menu).dropdown_tooltip(tr("More Ways to Join")).action_name("call-bar.join").valign(gtk::Align::Center).css_classes(["suggested-action"]).build();
+        let resume = gtk::Button::builder().label(vox_core::calls::resume_label()).valign(gtk::Align::Center).css_classes(["suggested-action"]).visible(false).build();
         let bar = gtk::Box::builder().spacing(10).css_classes(["call-bar"]).build();
         bar.append(&icon);
         bar.append(&label);
         bar.append(&join);
+        bar.append(&resume);
         let revealer = gtk::Revealer::builder().child(&bar).transition_type(gtk::RevealerTransitionType::SlideDown).reveal_child(false).build();
         let this = Rc::new(CallBar {
             revealer,
+            icon,
             label,
             join,
+            resume,
             window: Rc::downgrade(window),
             client,
             token: token.to_string(),
@@ -93,6 +103,15 @@ impl CallBar {
             ));
             actions.add_action(&action);
         }
+        this.resume.connect_clicked(glib::clone!(
+            #[weak]
+            this,
+            move |_| {
+                if let Some(window) = this.window.upgrade() {
+                    window.resume_call();
+                }
+            }
+        ));
         this.revealer.insert_action_group("call-bar", Some(&actions));
         this.show_count();
         this
@@ -102,10 +121,14 @@ impl CallBar {
         &self.revealer
     }
 
-    /// Follows the header's call buttons: shown while they offer Join.
+    /// Follows the header's call buttons: shown while they offer Join, counting, or while they say On Hold.
     pub fn update(self: &Rc<Self>, buttons: Buttons) {
+        let held = buttons == Buttons::OnHold;
+        self.join.set_visible(!held);
+        self.resume.set_visible(held);
+        self.icon.set_icon_name(Some(if held { "media-playback-pause-symbolic" } else { "call-start-symbolic" }));
         let shown = buttons == Buttons::Join;
-        self.revealer.set_reveal_child(shown && !self.only_left_behind.get());
+        self.revealer.set_reveal_child(held || (shown && !self.only_left_behind.get()));
         if !shown {
             self.asked.set(self.asked.get() + 1);
             self.counted.set(None);
@@ -113,6 +136,9 @@ impl CallBar {
             self.elsewhere.set(false);
             self.only_left_behind.set(false);
             self.show_count();
+            if held {
+                self.label.set_label(vox_core::calls::on_hold_bar_text());
+            }
             return;
         }
         if self.counted.get().is_some_and(|asked| asked.elapsed() < COUNT_EVERY) {

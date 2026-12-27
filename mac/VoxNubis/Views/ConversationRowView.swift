@@ -43,7 +43,10 @@ struct ConversationRowView: View {
                         Image(systemName: "archivebox").font(.caption2).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 4)
-                    if row.hasCall {
+                    if row.callOnHold {
+                        // This client's call there is on hold (the core's call manager).
+                        Image(systemName: "pause.fill").font(.caption2).foregroundStyle(selected ? Color.primary : Color.green)
+                    } else if row.hasCall {
                         Image(systemName: "phone.fill").font(.caption2).foregroundStyle(selected ? Color.primary : Color.green)
                     }
                     if row.waiting {

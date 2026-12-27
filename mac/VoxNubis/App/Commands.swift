@@ -542,9 +542,14 @@ struct CallCommands: Commands {
             let buttons = token.map { AppModel.shared.account.account.callButtons(token: $0, canStart: window?.row?.here.call.usable == true) }
             let joining = buttons == .join
             let usable = buttons == .join || buttons == .start(enabled: true)
-            Button(MenuCommand.title(joining ? "join-call" : "start-call")) { if let token { calls.begin(token, entry: .start) } }
-                .menuKey("start-call")
-                .disabled(!usable || calls.active)
+            if buttons == .onHold {
+                // The open conversation's call is on hold: Resume in Start's place (joining it is Resume, D58).
+                Button(callResumeLabel()) { calls.resume() }
+            } else {
+                Button(MenuCommand.title(joining ? "join-call" : "start-call")) { if let token { calls.begin(token, entry: .start) } }
+                    .menuKey("start-call")
+                    .disabled(!usable || calls.active)
+            }
             Button(MenuCommand.title(joining ? "join-with-video" : "start-video-call")) { if let token { calls.begin(token, entry: .start, video: true) } }
                 .menuKey("start-video-call")
                 .disabled(!usable || calls.active)

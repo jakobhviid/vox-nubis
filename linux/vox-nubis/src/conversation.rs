@@ -3422,8 +3422,9 @@ impl ConversationView {
     /// "In a call" first while this client is in the conversation's call, and "Archived" before all while it is archived.
     /// The description is the details panel's.
     fn show_subtitle(&self) {
-        let in_call = self.window.upgrade().is_some_and(|window| window.in_call(&self.token));
         let conversation = self.conversation();
+        // The call buttons' state, this client's own call first (current or on hold).
+        let own = self.window.upgrade().map_or(Buttons::Start { enabled: false }, |window| window.call_buttons(&self.token, conversation.has_call, conversation.can_start_call));
         let one_to_one = conversation.kind == ConversationType::OneToOne;
         let line = if one_to_one {
             vox_core::user_status::presence_line(
@@ -3440,7 +3441,7 @@ impl ConversationView {
             String::new()
         };
         // With more than one account, whose conversation it is, before the line.
-        let subtitle = vox_core::conversations::header_subtitle(in_call, conversation.is_archived, one_to_one, &line);
+        let subtitle = vox_core::conversations::header_subtitle(own, conversation.is_archived, one_to_one, &line);
         self.title.set_subtitle(&vox_core::accounts::label_and_time(&self.account_label(), &subtitle));
     }
 
@@ -3508,9 +3509,9 @@ impl ConversationView {
         let (label, enabled) = match buttons {
             Buttons::Start { enabled } => (tr("Start Video Call"), enabled),
             Buttons::Join => (tr("Join Call with Video"), true),
-            Buttons::Joining | Buttons::InCall => (tr("Start Video Call"), false),
+            Buttons::Joining | Buttons::InCall | Buttons::OnHold => (tr("Start Video Call"), false),
         };
-        let shown = calls && self.header_narrow.get() && !matches!(buttons, Buttons::Joining | Buttons::InCall);
+        let shown = calls && self.header_narrow.get() && !matches!(buttons, Buttons::Joining | Buttons::InCall | Buttons::OnHold);
         if let Some(action) = self.video_action.get() {
             action.set_enabled(shown && enabled);
         }
@@ -3596,15 +3597,17 @@ impl ConversationView {
         let in_call = matches!(own, Buttons::Joining | Buttons::InCall);
         // What the person may do here (`vox_core::allowed`): no call buttons where they can never be in a call (a
         // read-only conversation, the join permission taken), disabled with why while it is only for now (the lobby).
-        // Their own call shows whatever the conversation says now.
+        // Their own call, current or on hold, shows whatever the conversation says now.
+        let ours = in_call || own == Buttons::OnHold;
         let call = self.here().call;
-        let buttons = match (in_call, call) {
+        let buttons = match (ours, call) {
             (true, _) | (false, Offer::Yes) => own,
             (false, _) => Buttons::Start { enabled: false },
         };
         let (audio, video) = (&self.call_button, &self.video_button);
-        let shown = in_call || call.shown();
+        let shown = ours || call.shown();
         audio.set_visible(shown);
+        audio.set_icon_name(if buttons == Buttons::OnHold { "media-playback-start-symbolic" } else { "call-start-symbolic" });
         match buttons {
             Buttons::Start { enabled } => {
                 audio.remove_css_class("suggested-action");
@@ -3628,9 +3631,17 @@ impl ConversationView {
                 audio.set_tooltip_text(Some(if buttons == Buttons::Joining { tr("Show Call (Joining)") } else { tr("Show Call") }));
                 audio.set_sensitive(true);
             }
+            // Joining the held call's conversation is Resume (docs/store.md, D58): the button says it.
+            Buttons::OnHold => {
+                audio.add_css_class("suggested-action");
+                // Translators: the tooltip of the header's call button while one's own call in this conversation is
+                // on hold: it takes the call back.
+                audio.set_tooltip_text(Some(tr("Resume Call (On Hold)")));
+                audio.set_sensitive(true);
+            }
         }
         self.show_subtitle();
-        video.set_visible(shown && !in_call);
+        video.set_visible(shown && !ours);
         self.leave_button.set_visible(in_call);
         self.update_video_menu(buttons, shown);
         self.call_bar.update(buttons);

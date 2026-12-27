@@ -228,10 +228,6 @@ s list poll stays with Client Push too.
   - *Untried in the lab:* Spotlight's items of a second account (no Spotlight search was run on the test VM), and
     Trusted Certificates per account (the lab has no HTTPS).
 - **Left open by round 6** (call waiting and Hold; docs/store.md, "Made in round 6"):
-  - *The held conversation's call bar and header* offer Join, which resumes the held call (D58), rather than saying
-    "On hold" with Resume. Left for the next calls round: it is a call state of its own (`calls::Buttons`) through
-    the core, the bridge's enum and both apps' call bars and headers, and wants a held call in the lab on both apps
-    to check, which the leftovers after 3.0.0 did not run.
   - *Untried on GNOME:* a third call while one is held (End & Join and Dismiss alone), and a hold across two
     accounts; both were seen on the Mac and have Rust tests (`store::calls`, `driver::accounts`).
   - *The account's own status after a hang-up with a call held* showed Online on both apps until the next join: the

@@ -17,7 +17,7 @@
 //! Above the accounts, in the app's store ([`crate::store::app::AppStore`]), the [`CallManager`]: this client's call
 //! (one at a time, [`CallControls`]) and its leaves, how a ring shows during a call (call waiting) and Hold.
 
-use crate::calls::{announce, Announcement, CallControls, Generation, Held, Phase, Start};
+use crate::calls::{announce, AccountCalls, Announcement, CallControls, Generation, Held, Phase, Start};
 use crate::ringing::{listed_start, ring_decision, Quiet};
 use crate::sounds::RING_SECONDS;
 use std::collections::HashMap;
@@ -540,6 +540,28 @@ impl CallManager {
     /// The call on hold: its conversation and generation.
     pub fn held(&self) -> Option<(ConversationKey, Generation)> {
         self.held.as_ref().map(named)
+    }
+
+    /// What `key`'s call buttons and call bar show: On Hold where this client's call on hold is, else what the
+    /// controls say ([`CallControls::buttons`]: this client's current call, then the list's `has_call` and
+    /// `can_start`). Joining a held call's conversation by any path is Resume (docs/store.md, D58); this is what the
+    /// buttons say of it.
+    pub fn buttons(&self, key: &ConversationKey, has_call: bool, can_start: bool) -> crate::calls::Buttons {
+        if self.held.as_ref().is_some_and(|held| held.key() == key) {
+            return crate::calls::Buttons::OnHold;
+        }
+        self.controls.buttons(key, has_call, can_start)
+    }
+
+    /// How `key`'s row marks its call, from the list's `has_call` and this client's call on hold.
+    pub fn call_mark(&self, key: &ConversationKey, has_call: bool) -> crate::calls::CallMark {
+        crate::calls::CallMark::of(has_call, self.held.as_ref().is_some_and(|held| held.key() == key))
+    }
+
+    /// The controls as `account`'s views ask them ([`AccountCalls`]), with the call on hold.
+    pub fn account_calls(&mut self, account: AccountKey) -> AccountCalls<'_> {
+        let held = self.held.as_ref().map(|held| held.key().clone());
+        AccountCalls::new(&mut self.controls, account, held)
     }
 
     /// How a call ringing in `key` shows: as call waiting while this client is in another conversation's call (on
@@ -1192,6 +1214,45 @@ mod tests {
     }
 
     #[test]
+    fn a_held_calls_conversation_says_on_hold_with_resume() {
+        use crate::calls::{Buttons, CallMark};
+        let mut manager = CallManager::default();
+        let first = in_call(&mut manager, &work("a"));
+        assert_eq!(manager.buttons(&work("a"), true, true), Buttons::InCall);
+        assert_eq!(manager.call_mark(&work("a"), true), CallMark::On);
+        // Hold & Answer: a is held, b is the call. a's buttons say On Hold, not Join, though others are in its call.
+        let answered = manager.answer_holding(&home("b"), false);
+        let Start::Begin { generation: second, .. } = answered.start else { panic!("a new call") };
+        assert_eq!(answered.held, Some((work("a"), first)));
+        assert_eq!(manager.buttons(&work("a"), true, true), Buttons::OnHold);
+        assert_eq!(manager.buttons(&work("a"), false, false), Buttons::OnHold, "whatever the list last said");
+        assert_eq!(manager.call_mark(&work("a"), false), CallMark::OnHold);
+        assert_eq!(manager.buttons(&home("b"), true, true), Buttons::Joining);
+        // The same token on the other account is another conversation: not on hold.
+        assert_eq!(manager.buttons(&home("a"), true, true), Buttons::Join);
+        assert_eq!(manager.call_mark(&home("a"), true), CallMark::On);
+        // Each account's views see it the same way (`AccountDriver::calls`).
+        assert_eq!(manager.account_calls(work("a").account).buttons("a", true, true), Buttons::OnHold);
+        assert!(manager.account_calls(work("a").account).holds("a"));
+        assert_eq!(manager.account_calls(home("a").account).buttons("a", true, true), Buttons::Join);
+        assert!(!manager.account_calls(home("a").account).holds("a"));
+        // b comes up, then Resume swaps: a is the call again, b on hold.
+        assert!(manager.controls().joined(second, crate::store::Clock::START));
+        assert!(manager.resume().is_some());
+        assert_eq!(manager.buttons(&work("a"), true, true), Buttons::InCall);
+        assert_eq!(manager.buttons(&home("b"), true, true), Buttons::OnHold);
+        // a hung up: b stays held (D56), On Hold with no call current.
+        manager.controls().hang_up(first);
+        assert!(manager.current_call().is_none());
+        assert_eq!(manager.buttons(&home("b"), true, true), Buttons::OnHold);
+        assert_eq!(manager.buttons(&work("a"), true, true), Buttons::Join, "others are still in a's call");
+        // The held call over: its conversation's buttons follow the list again.
+        assert!(manager.held_over(second));
+        assert_eq!(manager.buttons(&home("b"), true, true), Buttons::Join);
+        assert_eq!(manager.call_mark(&home("b"), false), CallMark::None);
+    }
+
+    #[test]
     fn the_call_manager_keys_by_conversation_across_accounts() {
         let mut manager = CallManager::default();
         // One token on two servers is two conversations: the same token on the other account rings as waiting.
@@ -1202,10 +1263,10 @@ mod tests {
         assert_eq!(manager.controls().buttons(&home("t"), true, true), crate::calls::Buttons::Join);
         // Each account sees the call from its side: work's views have it, home's see a call on elsewhere.
         let mut controls = manager.controls().clone();
-        let at_work = crate::calls::AccountCalls::new(&mut controls, work("t").account);
+        let at_work = crate::calls::AccountCalls::new(&mut controls, work("t").account, None);
         assert_eq!(at_work.current().map(|(token, generation, _)| (token.to_string(), generation)), Some(("t".to_string(), first)));
         let mut controls = manager.controls().clone();
-        let at_home = crate::calls::AccountCalls::new(&mut controls, home("t").account);
+        let at_home = crate::calls::AccountCalls::new(&mut controls, home("t").account, None);
         assert!(at_home.current().is_none() && at_home.busy() && !at_home.in_call("t"));
         // One call at a time across accounts: answering at home ends work's (End & Answer).
         let Start::Begin { replaces: Some((replaced, ended, Phase::InCall)), generation: second } = manager.answer_ending(&home("t"), false) else { panic!("work's call replaced") };

@@ -155,6 +155,8 @@ pub struct Window {
     call: RefCell<Option<Rc<crate::call_window::CallWindow>>>,
     /// The call on hold (call waiting's Hold & Answer), its window hidden while another call is current.
     held: RefCell<Option<Rc<crate::call_window::CallWindow>>>,
+    /// The row last drawn with the call on hold's mark, by its id (`show_held_rows`).
+    held_row: RefCell<Option<String>>,
     /// Moves calls when breakout rooms open and close, read off the list (`crate::breakout_rooms::follow`).
     pub breakout: RefCell<vox_core::breakout::Follower>,
     /// The conversation that was open when the window was closed into the background: its view closes with the
@@ -238,6 +240,7 @@ impl Window {
             sign_in_status: RefCell::new(None),
             call: RefCell::new(None),
             held: RefCell::new(None),
+            held_row: RefCell::new(None),
             breakout: RefCell::new(Default::default()),
             suspended: RefCell::new(None),
             reopen: RefCell::new(Some(settings.open_conversation.clone()).filter(|token| !token.is_empty())),
@@ -1115,7 +1118,8 @@ impl Window {
 
     /// The call windows' lines for the call on hold: "On hold: …" with Resume in the current call's window; with no
     /// call current, the held call's own window back in front, saying it is on hold, so it is not left unseen.
-    fn show_hold_lines(&self) {
+    fn show_hold_lines(self: &Rc<Self>) {
+        self.show_held_rows();
         let held = self.held.borrow().clone();
         let current = self.call.borrow().clone();
         if let Some(current) = &current {
@@ -1125,6 +1129,18 @@ impl Window {
             held.show_hold_line(current.is_none().then(|| vox_core::calls::on_hold_subtitle().to_string()));
             if current.is_none() {
                 held.present();
+            }
+        }
+    }
+
+    /// The rows of the conversation whose call is on hold, and of the one that was, drawn again: their call marks
+    /// follow the call manager's held call (`CallManager::call_mark`).
+    fn show_held_rows(self: &Rc<Self>) {
+        let now = self.app.calls().held().map(|(key, _)| key.id());
+        let before = self.held_row.replace(now.clone());
+        if before != now {
+            for id in [before, now].into_iter().flatten() {
+                self.refresh_row(&id);
             }
         }
     }
@@ -2532,14 +2548,20 @@ impl Window {
         self.state.borrow().open.as_ref().map(|(key, _)| key.clone())
     }
 
-    /// A conversation's row shows it again: its draft changed, or it was opened or closed.
+    /// A conversation's row (and its tile, where it has one) shows it again: its draft changed, it was opened or
+    /// closed, or its call went on hold or came back.
     pub fn refresh_row(self: &Rc<Self>, named: &str) {
         let Some(key) = self.key_of(named) else { return };
         let Some(driver) = self.entry(&key.account).map(|entry| entry.driver) else { return };
-        let (Some(conversation), Some(row)) = (driver.conversation(&key.token), self.rows.borrow().get(&key.id()).cloned()) else { return };
+        let Some(conversation) = driver.conversation(&key.token) else { return };
         let own = self.own_of(&driver);
-        let archived_shown = self.state.borrow().show == Show::Archived;
         let waiting = driver.waiting_for_server().contains(&key.token);
+        let tile = self.tiles.borrow().get(&key.id()).cloned();
+        if let Some(tile) = tile {
+            tile.show(self, &key, &driver.list(), &conversation, &own, waiting);
+        }
+        let Some(row) = self.rows.borrow().get(&key.id()).cloned() else { return };
+        let archived_shown = self.state.borrow().show == Show::Archived;
         row.show(self, &key, &driver.list(), &conversation, &own, Marks { archived: conversation.is_archived && !archived_shown, waiting });
     }
 
@@ -4576,7 +4598,8 @@ struct RowFace {
     time: String,
     /// The last message is a call's start, end or miss, marked with an icon before the preview.
     call_event: bool,
-    has_call: bool,
+    /// The call mark: a call is on, or this client's call there is on hold (the call manager's).
+    call: vox_core::calls::CallMark,
     favorite: bool,
     /// Archived, marked with an icon where a search shows it among the rest.
     archived: bool,
@@ -4590,6 +4613,14 @@ struct RowFace {
     notifications_off: bool,
     /// A change made here waits for the server to be reached again: a clock before the time (the waiting look).
     waiting: bool,
+}
+
+/// A row's or tile's call mark: a handset while a call is on, a pause while this client's call there is on hold.
+fn show_call_mark(mark: &gtk::Image, call: vox_core::calls::CallMark) {
+    use vox_core::calls::CallMark;
+    mark.set_visible(call != CallMark::None);
+    mark.set_icon_name(Some(if call == CallMark::OnHold { "media-playback-pause-symbolic" } else { "call-start-symbolic" }));
+    mark.set_tooltip_text(call.words());
 }
 
 /// The marks a row shows beside its conversation: archived (where the list is not the archive) and waiting (a lobby).
@@ -4633,8 +4664,9 @@ impl ConversationRow {
         // The name takes the room it needs and no more, so the bell stays beside it; the spacer after them takes the rest.
         let name = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).build();
         let muted = gtk::Image::builder().icon_name("notifications-disabled-symbolic").pixel_size(12).tooltip_text(vox_core::conversations::notifications_off_words()).css_classes(["dim-label"]).visible(false).build();
-        // Translators: tooltips of the marks on a conversation's row: a call, a favourite, archived.
-        let call = gtk::Image::builder().icon_name("call-start-symbolic").tooltip_text(tr("A call is on")).css_classes(["accent"]).visible(false).build();
+        // The call's tooltip is its mark's words (`show_call_mark`).
+        let call = gtk::Image::builder().icon_name("call-start-symbolic").css_classes(["accent"]).visible(false).build();
+        // Translators: tooltips of the marks on a conversation's row: a favourite, archived.
         let star = gtk::Image::builder().icon_name("starred-symbolic").pixel_size(12).tooltip_text(tr("Favorite")).css_classes(["dim-label"]).visible(false).build();
         let archived = gtk::Image::builder().icon_name("folder-symbolic").pixel_size(12).tooltip_text(tr("Archived")).css_classes(["dim-label"]).visible(false).build();
         let waiting = waiting_mark();
@@ -4703,7 +4735,7 @@ impl ConversationRow {
             self.preview.remove_css_class("unread-preview");
         }
         self.muted.set_visible(face.notifications_off);
-        self.call.set_visible(face.has_call);
+        show_call_mark(&self.call, face.call);
         self.star.set_visible(face.favorite);
         self.archived.set_visible(face.archived);
         self.waiting.set_visible(face.waiting);
@@ -4734,7 +4766,7 @@ impl RowFace {
             preview: vox_core::conversations::RowPreview::new(conversation, own, window.row_draft(key).as_ref()),
             time: util::short_time(conversation.last_activity),
             call_event: vox_core::conversations::last_message_is_call(conversation),
-            has_call: conversation.has_call,
+            call: window.app.calls().call_mark(key, conversation.has_call),
             favorite: conversation.is_favorite,
             archived: archived_mark,
             unread: unread.messages,
@@ -4751,7 +4783,7 @@ impl RowFace {
         let face = self;
         let presence = vox_core::statuses::dot(face.status.as_deref());
         let time = vox_core::accounts::spoken_time(&face.account.text, &face.time);
-        let mut label = vox_core::conversations::row_label(&face.name, presence, &time, &face.preview.spoken(), face.unread, face.mentioned, face.has_call);
+        let mut label = vox_core::conversations::row_label(&face.name, presence, &time, &face.preview.spoken(), face.unread, face.mentioned, face.call);
         if face.notifications_off {
             vox_core::labels::add_sentence(&mut label, vox_core::conversations::notifications_off_words());
         }
@@ -4807,7 +4839,7 @@ impl FavoriteTile {
         picture.set_halign(gtk::Align::Center);
         let badge = gtk::Label::builder().css_classes(["unread-badge"]).halign(gtk::Align::End).valign(gtk::Align::Start).can_target(false).visible(false).build();
         picture.add_overlay(&badge);
-        let call = gtk::Image::builder().icon_name("call-start-symbolic").pixel_size(12).tooltip_text(tr("A call is on")).css_classes(["accent"]).visible(false).build();
+        let call = gtk::Image::builder().icon_name("call-start-symbolic").pixel_size(12).css_classes(["accent"]).visible(false).build();
         // As narrow as the tile is: the name ellipsizes rather than widen it.
         let name = gtk::Label::builder().ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(1).hexpand(true).css_classes(["caption"]).build();
         let waiting = waiting_mark();
@@ -4850,7 +4882,7 @@ impl FavoriteTile {
         // `.caption` sets the weight back to regular, so unread swaps it for `.caption-heading`.
         let unread = face.unread > 0;
         self.name.set_css_classes(if unread { &["caption-heading"] } else { &["caption"] });
-        self.call.set_visible(face.has_call);
+        show_call_mark(&self.call, face.call);
         self.waiting.set_visible(face.waiting);
         util::show_capsule(&self.badge, face.capsule.as_ref(), face.unread, face.mentioned);
         util::show_status(&self.status_dot, face.status.as_deref());

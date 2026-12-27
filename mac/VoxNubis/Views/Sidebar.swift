@@ -345,8 +345,8 @@ struct FavoritesGrid: View {
             ConversationPicture(row: row, size: size, dotShare: Self.dotShare)
                 .modifier(UnreadOnPicture(row: row, scale: scale, selected: emphasized))
                 .overlay(alignment: .topTrailing) {
-                    if row.hasCall {
-                        Image(systemName: "phone.circle.fill").font(.system(size: 16 * scale)).symbolRenderingMode(.palette)
+                    if row.hasCall || row.callOnHold {
+                        Image(systemName: row.callOnHold ? "pause.circle.fill" : "phone.circle.fill").font(.system(size: 16 * scale)).symbolRenderingMode(.palette)
                             .foregroundStyle(.white, .green)
                     }
                 }

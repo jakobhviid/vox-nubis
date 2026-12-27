@@ -83,6 +83,53 @@ pub enum Buttons {
     Joining,
     /// This client is in the call: show it, or leave.
     InCall,
+    /// This client's call here is on hold (call waiting's Hold & Answer, docs/store.md D56): Resume, which takes it
+    /// back and holds the current call in its place, if one is up. The call manager's state
+    /// ([`crate::store::calls::CallManager::buttons`]); [`CallControls`] alone never says it.
+    OnHold,
+}
+
+/// A conversation's call as its row in the list marks it, and a screen reader says it at the end of the row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallMark {
+    /// No call.
+    None,
+    /// A call is on: others are in it, or this client is.
+    On,
+    /// This client's call there is on hold.
+    OnHold,
+}
+
+impl CallMark {
+    /// The mark for a conversation the list says has a call or not (`has_call`), where this client's call is on hold
+    /// or not (`held`). A held call marks its row whatever the list last said: the call is this client's.
+    pub fn of(has_call: bool, held: bool) -> Self {
+        match (held, has_call) {
+            (true, _) => CallMark::OnHold,
+            (false, true) => CallMark::On,
+            (false, false) => CallMark::None,
+        }
+    }
+
+    /// The mark's tooltip, and what a screen reader says at the end of the row; none without a call.
+    pub fn words(self) -> Option<&'static str> {
+        match self {
+            CallMark::None => None,
+            // Translators: what a screen reader says at the end of a conversation's row while it has a call, and the
+            // tooltip of the row's call mark.
+            CallMark::On => Some(tr("A call is on")),
+            // Translators: what a screen reader says at the end of a conversation's row while one's own call there is
+            // on hold (call waiting's Hold & Answer), and the tooltip of the row's mark.
+            CallMark::OnHold => Some(tr("Your call is on hold")),
+        }
+    }
+}
+
+/// The call bar's words over the conversation whose call this client holds, beside Resume.
+pub fn on_hold_bar_text() -> &'static str {
+    // Translators: the bar at the top of a conversation whose call one has put on hold (call waiting's Hold &
+    // Answer): one is muted there and hears nothing of it, until Resume, the button beside it.
+    tr("Your call here is on hold. You are muted and hear nothing of it.")
 }
 
 /// What the conversation list says about unconfirmed leaves.
@@ -389,11 +436,14 @@ impl CallControls {
 pub struct AccountCalls<'a> {
     controls: &'a mut CallControls,
     account: AccountKey,
+    /// The call on hold, on any account (the call manager's): its conversation's buttons say On Hold.
+    held: Option<ConversationKey>,
 }
 
 impl<'a> AccountCalls<'a> {
-    pub fn new(controls: &'a mut CallControls, account: AccountKey) -> Self {
-        Self { controls, account }
+    /// The controls seen from `account`, with the call manager's call on hold (`held`), if any.
+    pub fn new(controls: &'a mut CallControls, account: AccountKey, held: Option<ConversationKey>) -> Self {
+        Self { controls, account, held }
     }
 
     fn key(&self, token: &str) -> ConversationKey {
@@ -466,8 +516,19 @@ impl<'a> AccountCalls<'a> {
         self.controls.in_call(&self.key(token))
     }
 
+    /// [`crate::store::calls::CallManager::buttons`] for this account's conversation `token`: On Hold where the call
+    /// on hold is there, else the controls' own.
     pub fn buttons(&self, token: &str, has_call: bool, can_start: bool) -> Buttons {
-        self.controls.buttons(&self.key(token), has_call, can_start)
+        let key = self.key(token);
+        if self.held.as_ref() == Some(&key) {
+            return Buttons::OnHold;
+        }
+        self.controls.buttons(&key, has_call, can_start)
+    }
+
+    /// Whether the call on hold is in this account's conversation `token`.
+    pub fn holds(&self, token: &str) -> bool {
+        self.held.as_ref() == Some(&self.key(token))
     }
 }
 

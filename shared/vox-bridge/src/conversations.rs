@@ -177,6 +177,9 @@ pub struct ConversationRow {
     pub badge_accent: bool,
     /// A call is on: a small green handset by the time.
     pub has_call: bool,
+    /// This client's call there is on hold (the call manager's, `vox_core::calls::CallMark`): a pause mark in the
+    /// handset's place, and "Your call is on hold" for VoiceOver.
+    pub call_on_hold: bool,
     pub favorite: bool,
     pub archived: bool,
     /// Marked sensitive: no preview, and never shown to an AI agent (`vox_core::mcp::views`), its row covered in a
@@ -254,6 +257,7 @@ impl ConversationRow {
             capsule: capsule.as_ref().map(|capsule| capsule.text.clone()).unwrap_or_default(),
             badge_accent: capsule.is_some_and(|capsule| capsule.accent),
             has_call: conversation.has_call,
+            call_on_hold: false,
             favorite: conversation.is_favorite,
             archived: conversation.is_archived,
             sensitive: conversation.is_sensitive,
@@ -352,7 +356,8 @@ impl From<Status> for StatusType {
 #[uniffi::export]
 pub fn row_label(row: ConversationRow, time: String) -> String {
     let preview = RowPreview { draft: row.draft, text: row.preview.clone() };
-    core_conversations::row_label(&row.name, row.presence.map(Into::into), &time, &preview.spoken(), row.unread, row.mentioned, row.has_call)
+    let call = vox_core::calls::CallMark::of(row.has_call, row.call_on_hold);
+    core_conversations::row_label(&row.name, row.presence.map(Into::into), &time, &preview.spoken(), row.unread, row.mentioned, call)
 }
 
 /// An unread capsule's text for a count: "7", "99+" above 99, "@" for a mention (`vox_core::sidebar::capsule_text`),
@@ -441,11 +446,13 @@ pub fn pointer_rest_millis() -> u64 {
 fn make_rows(app: &crate::app::VoxApp, rows: ListRows<Row>) -> ListRows<KeyedRow> {
     let labels = app.labels();
     let mut made: std::collections::HashMap<vox_core::store::AccountKey, RowMaker> = std::collections::HashMap::new();
+    let held = app.store.calls().held().map(|(key, _)| key);
     rows.map(|row| {
         let maker = made.entry(row.key.account.clone()).or_insert_with(|| RowMaker::of(app, &row.key.account));
         let mut row_made = maker.make(&row);
         row_made.token = app.named(&row.key);
         row_made.account = row.key.account.to_string();
+        row_made.call_on_hold = held.as_ref() == Some(&row.key);
         if let Some(label) = labels.iter().find(|label| label.key == row_made.account) {
             row_made.account_label = label.text.clone();
             row_made.account_colour = label.colour.clone();
@@ -1098,6 +1105,8 @@ mod tests {
         assert_eq!(row.presence, None, "a group has no dot");
         assert_eq!(row.notifications, Notifications::MentionsOnly, "a group's default is mentions");
         assert_eq!(row_label(row.clone(), "12:48".into()), "Release planning, 12:48: Leon: can you check. 3 unread messages, mentioned. A call is on");
+        let held = ConversationRow { call_on_hold: true, ..row.clone() };
+        assert_eq!(row_label(held, "12:48".into()), "Release planning, 12:48: Leon: can you check. 3 unread messages, mentioned. Your call is on hold");
 
         let draft = vox_core::drafts::Draft { text: "see you".into(), ..Default::default() };
         let one = conversation(serde_json::json!({"type": 1, "name": "bob", "status": "dnd", "statusMessage": "Away today", "unreadMessages": 1}));

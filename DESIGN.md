@@ -1037,7 +1037,12 @@ Decline, End & Answer and Hold & Answer (Dismiss, End & Join and Hold & Join for
 while the call one is in is up and none is held; the dialog is titled Call Waiting, with the same three in the same
 places (Hold & Answer the suggested one where Answer is, End & Answer where Answer with Video is). A call on hold
 hides its window; the current call's window has an `AdwBanner` under its header, "On hold: Design review" with the
-button Resume. With no other call, the held call's own window comes back with the banner "On Hold" and Resume.
+button Resume. With no other call, the held call's own window comes back with the banner "On Hold" and Resume. The
+held call's conversation has the call bar with `media-playback-pause-symbolic`, "Your call here is on hold. You are
+muted and hear nothing of it." and a suggested Resume in Join's place; its header's call button is
+`media-playback-start-symbolic`, suggested, "Resume Call (On Hold)", with no video button; its subtitle leads with "On
+hold"; its row's and tile's call mark is `media-playback-pause-symbolic` in the accent colour, "Your call is on
+hold".
 
 **An incoming call** rings as an urgent notification (the notification portal), which GNOME shows as a banner even
 on Do Not Disturb: "Bob is calling" in a one-to-one, with Decline, Answer with Video and Answer; "Call in Design
