@@ -769,6 +769,34 @@ async fn an_intent_waiting_for_the_server_past_the_limit_is_dropped_with_its_wor
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_intent_out_of_reach_again_after_its_limit_ran_is_dropped_at_once() {
+    let replay = Replay::new(&["a"]).await;
+    replay.run(&Step::List).await;
+    replay.world.lock().unwrap().unreachable = true;
+    let favourite = Action::SetFavorite { conversation: replay.key("a"), favorite: true };
+    let driver = replay.driver.clone();
+    let outcome = tokio::spawn(async move { driver.act_and_wait(Origin::Person(crate::store::Gesture::Click), favourite).await });
+    replay.quiet().await;
+    // It first found the server out of reach longer ago than the limit, and its timer ran while it went again (the
+    // server answered a list in between); now it finds the server out of reach once more.
+    let intent = {
+        let mut state = replay.driver.state();
+        let queued = state.intents.entries().iter().find(|queued| matches!(queued.intent.action, Action::SetFavorite { .. })).expect("queued");
+        let intent = queued.intent.clone();
+        state.intents.offline_since(intent.id, Instant::now() - crate::store::intents::OFFLINE_LIMIT * 2);
+        let sent = state.list.tick();
+        state.intents.sent(intent.id, sent);
+        intent
+    };
+    replay.driver.wait_for_server(&intent, talk_api::Error::Status { what: "favouriting", status: 503, message: None });
+    let failed = tokio::time::timeout(Duration::from_secs(5), outcome).await.expect("answered").expect("ran").unwrap_err();
+    assert_eq!(crate::failure::Kind::of(&failed), crate::failure::Kind::Maintenance, "dropped with its last failure's words (a 503)");
+    assert!(!replay.driver.conversation("a").unwrap().is_favorite, "the server's value shows again");
+    assert!(replay.driver.waiting_for_server().is_empty());
+    replay.driver.sign_out();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn what_waits_for_the_answer_fails_at_once_offline() {
     let replay = Replay::new(&["a"]).await;
     replay.run(&Step::List).await;

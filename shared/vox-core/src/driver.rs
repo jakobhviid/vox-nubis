@@ -2273,9 +2273,9 @@ impl AccountDriver {
 
     /// The intent's request found the server out of reach: it waits, its fields still shown, until the server
     /// answers again ([`AccountDriver::resume_intents`]), and is dropped with `error`'s words if that takes longer
-    /// than `OFFLINE_LIMIT` (D5).
+    /// than `OFFLINE_LIMIT` (D5), counted from the first time it found the server out of reach.
     fn wait_for_server(&self, intent: &Intent, error: talk_api::Error) {
-        let first = {
+        let (first, since) = {
             let mut state = self.state();
             let first = state.intents.get(intent.id).is_some_and(|queued| queued.offline_since.is_none());
             if !state.intents.wait_for_server(intent.id, Instant::now()) {
@@ -2283,7 +2283,7 @@ impl AccountDriver {
             }
             state.offline = true;
             state.offline_errors.insert(intent.id, error);
-            first
+            (first, state.intents.get(intent.id).and_then(|queued| queued.offline_since))
         };
         log::info!("{} waits for the server", intent.action.what());
         // Its row takes the waiting look (`AccountDriver::waiting_for_server`).
@@ -2296,6 +2296,10 @@ impl AccountDriver {
                     driver.expire_offline_at(Instant::now());
                 }
             });
+        } else if since.is_some_and(|since| since.elapsed() >= crate::store::intents::OFFLINE_LIMIT) {
+            // Its timer ran while it was on its way again: the limit counts from the first time it found the server
+            // out of reach, so it has waited long enough.
+            self.expire_offline_at(Instant::now());
         }
     }
 

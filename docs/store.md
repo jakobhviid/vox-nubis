@@ -467,8 +467,8 @@ where it lives (the store's queue and its table on disk, section 6) and that oth
 **Offline.** While the server cannot be reached:
 - Sends wait in the queue, on disk, as today.
 - State intents show at once as pending (the row moves, the star lights) with the waiting look the pending message
-  has, wait in memory, and go when the connection is back. One that has waited longer than a limit (10 minutes is the
-  proposal), or whose run ends, is dropped with a notice ("Not archived: the server could not be reached"), its
+  has, wait in memory, and go when the connection is back. One that has waited longer than 10 minutes since it first found
+  the server out of reach (a try in between included), or whose run ends, is dropped with a notice ("Not archived: the server could not be reached"), its
   pending fields with it. Decision D5: today state intents fail at once offline.
 - Answer-first intents fail at once offline, as today, with the core's words.
 

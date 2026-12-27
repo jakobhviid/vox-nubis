@@ -772,6 +772,14 @@ impl<W> Queue<W> {
         self.entries.iter().find(|queued| queued.intent.id == intent)
     }
 
+    /// The intent found the server out of reach first at `since` (a test's clock, earlier than its own).
+    #[cfg(test)]
+    pub fn offline_since(&mut self, intent: IntentId, since: Instant) {
+        if let Some(queued) = self.entries.iter_mut().find(|queued| queued.intent.id == intent) {
+            queued.offline_since = Some(since);
+        }
+    }
+
     /// The next intent to send in `lane`: the oldest waiting, unless one there is on its way. In a messages lane a
     /// failed message waits for the person and blocks nothing, and an edit, a deletion or a reaction goes beside a
     /// file on its way; no message overtakes another.
