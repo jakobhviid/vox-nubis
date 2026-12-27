@@ -785,6 +785,12 @@ Built, not yet seen where it matters.
 
 ### In the GNOME VM
 
+- **The leftovers after 3.0.0, on Linux, not yet seen:** Read and Write As appearing in the menu of a conversation
+  that becomes a pair while it is open; one's other account's label on its messages before that account connects; a
+  message dragged onto another account's row (the toast); Preferences, Account marking an account that needs signing
+  in again, with its Sign In… button; a status or a setting for all failing on one account ("On Work: …", one server
+  stopped). Seen: a proxy copy's Mark as Read, the mention list, the quiet copy's notification label and the Manual
+  order toast.
 - An account signed out by its server signed in again from the account menu's Sign In to … Again… through Login
   Flow in a browser (the VM had none: the menu was seen opening Add an Account with the server filled in), and the
   first account signed out while a second is signed in.
