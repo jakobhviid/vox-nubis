@@ -995,7 +995,11 @@ What the store holds for it, so stage 1 does not paint it into a corner:
     other account, a federated actor there, is never among them, and comparing with the account's user is the whole
     rule.
   - *The choice in the apps* (D49): Read and Write As in the conversation's menu (Linux's header menu; the Mac's
-    Conversation menu, `VoxApp::read_as_choices` and `read_as`), choosing a copy opening it in place.
+    Conversation menu, `VoxApp::read_as_choices` and `read_as`), choosing a copy opening it in place. Linux's section
+    follows the store as the view does (`ConversationView::show_read_as`, with each account's list), so a pair formed
+    while the conversation is open offers the choice at once; the Mac's menu works the choices out as it is drawn. As
+    the labels change (an account connected), Linux draws one's other accounts' messages again (`ConversationView::relabel`), so a
+    timeline opened from the cache before that account connected shows its label, not its name.
   - *Tests:* `store::pairs` (the probe's fields, a choice, a filter, a third server's conversation, the scheme and
     case), `identities` (a cloud id with a scheme), and against two fake servers
     `a_federated_pair_is_one_row_counted_once_and_read_on_both_copies` and

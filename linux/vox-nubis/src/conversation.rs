@@ -276,6 +276,10 @@ pub struct ConversationView {
     header_narrow: std::cell::Cell<bool>,
     video_menu: gio::Menu,
     video_action: std::cell::OnceCell<gio::SimpleAction>,
+    /// The conversation's menu, whose last section is Read and Write As while the conversation is a federated pair's
+    /// (`show_read_as`), and the copies drawn there (each one's id and account name).
+    conversation_menu: std::cell::OnceCell<gio::Menu>,
+    read_as_drawn: RefCell<Vec<(String, String)>>,
     /// Add's File… and Poll…, hidden where the person may not send files or make polls (`vox_core::allowed`).
     add_actions: std::cell::OnceCell<(gio::SimpleAction, gio::SimpleAction, gio::SimpleAction)>,
     /// The composer's voice message recorder (`crate::recorder`).
@@ -444,6 +448,8 @@ impl ConversationView {
             header_narrow: std::cell::Cell::new(false),
             video_menu: gio::Menu::new(),
             video_action: std::cell::OnceCell::new(),
+            conversation_menu: std::cell::OnceCell::new(),
+            read_as_drawn: RefCell::new(Vec::new()),
             add_actions: std::cell::OnceCell::new(),
             recorder: std::cell::OnceCell::new(),
             paste_image: std::cell::OnceCell::new(),
@@ -1516,20 +1522,8 @@ impl ConversationView {
             }
             menu.append_section(None, &section);
         }
-        // A federated pair (`store::pairs`): which of one's accounts the conversation is read and written as.
-        if let (Some(window), Some(key)) = (self.window.upgrade(), self.account.key(&self.token)) {
-            if let Some(pair) = window.app.pairs().of_copy(&key) {
-                let section = gio::Menu::new();
-                for copy in &pair.copies {
-                    let item = gio::MenuItem::new(Some(&window.account_name(&copy.account)), None);
-                    item.set_action_and_target_value(Some("conversation.read-as"), Some(&copy.id().to_variant()));
-                    section.append_item(&item);
-                }
-                // Translators: the heading of the conversation menu's choice of account, where two of one's accounts
-                // take part in the conversation: the one chosen shows it and sends as itself.
-                menu.append_section(Some(tr("Read and Write As")), &section);
-            }
-        }
+        let _ = self.conversation_menu.set(menu.clone());
+        self.show_read_as();
         let menu_button = gtk::MenuButton::builder().icon_name("view-more-symbolic").menu_model(&menu).tooltip_text(tr("Conversation Menu")).build();
         header.pack_end(&menu_button);
         header.pack_end(&details_button);
@@ -3332,6 +3326,37 @@ impl ConversationView {
             self.account.want_participants(&self.token, false);
         }
         self.update_call_buttons();
+        self.show_read_as();
+    }
+
+    /// Read and Write As, the conversation menu's last section, while the conversation is a federated pair's
+    /// (`store::pairs`): which of one's accounts it is read and written as. It follows the store, so a pair formed
+    /// while the conversation is open (an invitation accepted meanwhile), one undone, or an account's label changed
+    /// shows at once.
+    fn show_read_as(&self) {
+        let Some(menu) = self.conversation_menu.get() else { return };
+        let copies: Vec<(String, String)> = match (self.window.upgrade(), self.account.key(&self.token)) {
+            (Some(window), Some(key)) => window.app.pairs().of_copy(&key).map(|pair| pair.copies.iter().map(|copy| (copy.id(), window.account_name(&copy.account))).collect()).unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        if *self.read_as_drawn.borrow() == copies {
+            return;
+        }
+        if !self.read_as_drawn.borrow().is_empty() && menu.n_items() > 0 {
+            menu.remove(menu.n_items() - 1);
+        }
+        if !copies.is_empty() {
+            let section = gio::Menu::new();
+            for (id, name) in &copies {
+                let item = gio::MenuItem::new(Some(name), None);
+                item.set_action_and_target_value(Some("conversation.read-as"), Some(&id.to_variant()));
+                section.append_item(&item);
+            }
+            // Translators: the heading of the conversation menu's choice of account, where two of one's accounts
+            // take part in the conversation: the one chosen shows it and sends as itself.
+            menu.append_section(Some(tr("Read and Write As")), &section);
+        }
+        *self.read_as_drawn.borrow_mut() = copies;
     }
 
     /// The composer while the account can write here; else a dim line in its place that says why (read-only, the
@@ -3446,6 +3471,20 @@ impl ConversationView {
     /// The account's driver: the store the details panel draws the participants from.
     pub fn account(&self) -> &vox_core::driver::AccountDriver {
         &self.account
+    }
+
+    /// The accounts' labels changed (an account connected, so its server's name is known, or its settings changed):
+    /// the messages of one's other accounts are drawn again with the label they were sent as, in place of the
+    /// account's name drawn while that account was not connected yet (a timeline opened from the cache at a start).
+    pub fn relabel(self: &Rc<Self>) {
+        let own = self.own();
+        let from_other = self.state.borrow().items.iter().any(|item| match item {
+            Item::Message(message) | Item::ThreadReply(message) => own.other_account(message).is_some(),
+            _ => false,
+        });
+        if from_other {
+            self.redraw_times();
+        }
     }
 
     /// Every time shown drawn again, in the desktop's clock format as it is now.

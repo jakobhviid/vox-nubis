@@ -2461,6 +2461,10 @@ impl Window {
         self.render_list();
         if let Some(view) = self.open_view() {
             view.follow_store();
+            view.relabel();
+        }
+        if let Some(chat) = self.call_chat() {
+            chat.relabel();
         }
         self.show_accounts_menu();
     }

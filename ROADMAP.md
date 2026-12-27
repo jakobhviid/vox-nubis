@@ -242,11 +242,7 @@ s list poll stays with Client Push too.
   - *Forwarding stays in one account* (Talk forwards within a server): the dialog lists the message's account's
     conversations, and a message dragged onto another account's row is not taken.
 - **Left open by round 5b** (`docs/store.md`, 9, "As built in round 5b"):
-  - *Linux's Read and Write As* is in the conversation menu as the view opens: a pair formed while it is open (an
-    invitation accepted meanwhile) shows the choice once the conversation is opened again.
   - *A quiet copy's notification* shows its own account's label, though it opens the shown copy.
-  - *Linux, the other identity's label on a message drawn before its account connected* (the timeline opened from
-    the cache at a start): the account's name shows in place of its label until the row is drawn again.
   - *A conversation open as a Focus starts* stays open in its window, though its account is hidden, as with the
     filter chosen by hand.
 - **Left open by round 6** (call waiting and Hold; docs/store.md, "Made in round 6"):
