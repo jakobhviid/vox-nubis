@@ -746,7 +746,8 @@ at the trailing side, the three aligned on the field's first line. Not SwiftUI's
   it (HIG, "Drag and drop"). A link or text goes into the composer; text dropped in the field lands where it is
   dropped (the text view's own). A file card dragged from the timeline is not taken back. Dropped on the Dock icon,
   files open Send To, a card of conversations in Go To's look ("What the Mac adds").
-- **Paste:** text pastes as text, without its styles; files copied in Finder and a picture on the clipboard (a
+- **Paste:** text copied in any app pastes as text, without its styles, at the selection (⌘V, Edit > Paste; the field
+  inserts it itself, as AppKit's plain-text paste inserts nothing in this text view); files copied in Finder and a picture on the clipboard (a
   screenshot with ⌃⇧⌘4, an image copied in Safari) wait as thumbnails in a shelf inside the field until Return sends
   them (the files first, then the text) or Escape drops them, as on Linux, as a picture pasted by mistake would
   otherwise go at once. A pasted picture is written to the app's container and deleted once sent.

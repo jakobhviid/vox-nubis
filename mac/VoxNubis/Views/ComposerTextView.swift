@@ -329,11 +329,24 @@ final class ComposerTextView: NSTextView {
             return
         }
         if composer?.paste(from: pasteboard) == true { return }
-        pasteAsPlainText(sender)
+        pastePlainText(from: pasteboard)
+    }
+
+    override func pasteAsPlainText(_ sender: Any?) {
+        pastePlainText(from: .general)
     }
 
     override func pasteAsRichText(_ sender: Any?) {
         paste(sender)
+    }
+
+    /// The pasteboard's text at the selection, in the field's own font, as one change the person can undo. The field's
+    /// own rather than AppKit's `pasteAsPlainText`, which inserts nothing in this view, from text copied in another app
+    /// with or without its styles.
+    private func pastePlainText(from pasteboard: NSPasteboard) {
+        guard let text = pasteboard.string(forType: .string), !text.isEmpty else { return }
+        replace(selectedRange(), with: NSAttributedString(string: text, attributes: ComposerText.typingAttributes))
+        scrollRangeToVisible(selectedRange())
     }
 
     /// Files and pictures too, or Paste is dimmed when the pasteboard holds only those; `paste` shelves them.

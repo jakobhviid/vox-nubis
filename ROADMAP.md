@@ -383,11 +383,6 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### Chat and the timeline
 
-- (Mac) **Plain text copied in another app does not paste into the composer** (⌘V and Edit, Paste), while it pastes
-  into the search field and text copied in the composer pastes; Edit's Copy and Cut show dim with text selected
-  there, though ⌘C works. Seen on the macOS test VM with the 3.0.0 build; `ComposerTextView.paste(_:)` and
-  `ComposerModel`'s paste are as in 2.1.0, so 2.1.0 likely has it. To check on real Mac hardware first (synthetic
-  input on the VM), then fix the `pasteAsPlainText` path.
 - (both) **A first-frame picture for a video** where the server makes no preview; and Open With… and a drag out of a
   large video still fetch it whole (trimmed at the next start to the core's limits).
 - (Linux) **The "New Messages" line's placement:** opening with unread messages puts it at the view's top in some runs;
@@ -717,6 +712,8 @@ Built, not yet seen where it matters.
 - The design's unverified points: CallKit's absence for native Mac apps in practice, a panel over full-screen apps, the
   screen picker without the Screen Recording permission, what `INFocusStatusCenter` reports and whether it asks, the
   Dock badge with System Settings' Badges switch, context menus' icons on macOS 27.
+- Text copied in another app (TextEdit, Safari) pasted into the composer with a real ⌘V (the VM's was synthetic,
+  through System Events and cliclick), and Edit's Copy and Cut with text selected there.
 - "Describe an Emoji" in the Character Viewer (the VM, without Apple Intelligence, shows "Search").
 - Handoff continued on another device: Safari on an iPhone or iPad opening the conversation's link, and Vox Nubis on a
   second Mac opening it (the test VM has no Bluetooth and no Apple account, so it makes the activity current and
