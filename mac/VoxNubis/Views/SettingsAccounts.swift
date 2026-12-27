@@ -356,6 +356,9 @@ struct AddAccountSheet: View {
             }
         }
         .onChange(of: account.phase) { _, phase in if phase == .signedIn { done() } }
+        // Signing in again to an account already here (its Sign In…): its phase stays signed in, so the sheet goes as
+        // the account no longer needs signing in.
+        .onChange(of: account.needsSignIn) { needed, needs in if needed && !needs { done() } }
     }
 
     private var waiting: Bool {
