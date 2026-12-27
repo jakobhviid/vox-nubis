@@ -98,6 +98,9 @@ pub struct AccountList {
     /// Conversations fetched alone or answered by a write, with the reading their request left at (an answer's: as it
     /// was applied): kept against lists that left before.
     held: HashMap<String, (Clock, Conversation)>,
+    /// The reading the last list that carried each conversation left at, or a full list without it: a conversation
+    /// fetched alone by a request that left before is older than what the list said.
+    listed: HashMap<String, Clock>,
     /// Conversations left or deleted here, with the clock read as the leave was answered.
     gone_here: HashMap<String, Clock>,
     /// The intents' pending fields, by conversation.
@@ -209,6 +212,9 @@ impl AccountList {
         let tokens: Vec<String> = fetched.conversations.iter().map(|conversation| conversation.token.clone()).collect();
         let markers: HashMap<String, i64> = tokens.iter().filter_map(|token| Some((token.clone(), self.server.get(token)?.last_read_message))).collect();
         let mut changes = self.server.apply(fetched, request.since, request.now);
+        for token in tokens.iter().chain(&changes.removed) {
+            self.listed.insert(token.clone(), sent);
+        }
         // Snapshots newer than this list stay; older ones are the list's now.
         self.held.retain(|_, (at, _)| *at >= sent);
         for (_, conversation) in self.held.values() {
@@ -251,9 +257,13 @@ impl AccountList {
     }
 
     /// A conversation fetched alone by a request that left at `sent`: `Some`, the server's snapshot, unless one
-    /// newer is held; `None`, it is gone (the server answered 404: deleted, or the account removed). True when what
-    /// shows changed.
+    /// newer is held; `None`, it is gone (the server answered 404: deleted, or the account removed). Either is older
+    /// than a list that left after it and carried the conversation (or, full, left it out), and changes nothing. True
+    /// when what shows changed.
     pub fn fetched_alone(&mut self, token: &str, sent: Clock, conversation: Option<Conversation>) -> bool {
+        if self.listed.get(token).is_some_and(|listed| *listed > sent) {
+            return false;
+        }
         match conversation {
             Some(conversation) => self.take_snapshot(conversation, sent),
             None => {
@@ -769,6 +779,29 @@ mod tests {
         let sent = list.tick();
         assert!(list.fetched_alone("a", sent, None));
         assert!(list.get("a").is_none());
+    }
+
+    #[test]
+    fn a_conversation_fetched_alone_is_older_than_a_list_that_left_after_it() {
+        // The interleaving test's seed 739: a conversation fetched alone, answered after a list that left later.
+        let mut list = listed(vec![conversation("a", 1, 5), conversation("b", 0, 5)]);
+        let room = list.tick();
+        // The server answered the fetch, then "a" was read on another device and "b" deleted, and a full list that
+        // left after the fetch says so before the fetch's answer comes.
+        let mut read = conversation("a", 0, 5);
+        read.last_read_message = 5;
+        let request = list.request(400).unwrap();
+        assert_eq!(request.since, None, "a full list");
+        list.back();
+        list.answered(request, full(vec![read]));
+        assert!(!list.fetched_alone("a", room, Some(conversation("a", 1, 5))), "the older snapshot changes nothing");
+        assert_eq!((list.get("a").unwrap().unread_messages, list.get("a").unwrap().last_read_message), (0, 5));
+        assert!(!list.fetched_alone("b", room, Some(conversation("b", 0, 5))));
+        assert!(list.get("b").is_none(), "a full list that left after the fetch keeps it gone");
+        // A fetch that left after the list is the server's word.
+        let later = list.tick();
+        assert!(list.fetched_alone("a", later, Some(conversation("a", 2, 7))));
+        assert_eq!(list.get("a").unwrap().unread_messages, 2);
     }
 
     #[test]

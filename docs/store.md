@@ -542,7 +542,8 @@ while one is on its way asks for another after it, as `AccountList::request` doe
 
 A conversation's fetch records the clock like any fetch, replaces only that conversation, and does not move the
 list's cursor or remove anything. A 404 for it (not a 401, not a failure) removes the conversation: deleted, or the
-account removed from it. This shortens ROADMAP.md's "A conversation deleted elsewhere ... waits for the full list"
+account removed from it. Its answer, a 404 too, changes nothing where a list that left after it carried the
+conversation (or, a full list, left it out): the list has spoken for it since (`AccountList::fetched_alone`). This shortens ROADMAP.md's "A conversation deleted elsewhere ... waits for the full list"
 wherever something marks it stale.
 
 ### 4.2 What each event marks

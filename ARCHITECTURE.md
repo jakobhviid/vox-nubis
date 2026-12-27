@@ -358,7 +358,9 @@ of the core's rules; the account's driver runs it.
 - **The request clock** (`store::clock::Clock`) is how two answers about one thing are told apart, as Talk gives a
   conversation no version and the list no ETag. It ticks as each request leaves, and each answer is taken with the
   reading its request left at. The list's request counter is this clock (`AccountList`'s `Request::sent`), and a
-  conversation fetched alone and an intent's request tick it too (`AccountList::tick`).
+  conversation fetched alone and an intent's request tick it too (`AccountList::tick`). A conversation fetched alone
+  is older than a list that left after it and carried the conversation (or, full, left it out): its answer changes
+  nothing.
 - **Pending fields** (`store::pending`): a field an intent changed shows the intent's value over the server's. A
   server value replaces it only when the fetch that brought it left after the intent finished (its answer applied,
   a reading of the clock, not a tick); one fetched earlier, or while the intent waited or was on its way, is kept
