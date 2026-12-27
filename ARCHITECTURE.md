@@ -505,8 +505,12 @@ of the core's rules; the account's driver runs it.
 - **In a call on every account** (`store::in_call`, the setting In a Call on Every Account, on by default): as this
   client's call is up (`AccountDriver::call_joined`) the other accounts the status for all reaches, each showing online
   or away, are set busy with Talk's own predefined message `call` ("In a call"), what Talk sets on the call's own
-  account, which is left to Talk; each one's earlier status (its kind and its message, predefined or the person's
-  words with their emoji and clearing time) is kept in memory. As the call is left (`AccountDriver::leaving`, and on
+  account, which is left to Talk; each one's earlier status (its kind, whether the person chose it, and its message,
+  predefined or the person's words with their emoji and clearing time) is kept in memory. Nextcloud's status API
+  (`PUT user_status/status`) can only set a status as the person's choice (`statusIsUserDefined`), and Nextcloud keeps
+  a chosen away, busy, do not disturb or invisible against later activity (`StatusService::PERSISTENT_STATUSES`, which
+  its live-status listener skips), so an away the heartbeat had set is put back as online, which activity then moves
+  (`Earlier::put_back_as`); a chosen one as it was. As the call is left (`AccountDriver::leaving`, and on
   quitting) each gets it back, but only while it still shows busy with `call`: anything else was set meanwhile, here
   or elsewhere, and is not fought. A status chosen to say more (busy, do not disturb, invisible), a lasting status of
   the account's own and a server without statuses take no part. The writes are intents (`Action::SetWholeStatus`) of

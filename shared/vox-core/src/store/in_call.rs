@@ -44,16 +44,26 @@ impl KeptMessage {
     }
 }
 
-/// An account's status before the call: its kind and its message.
+/// An account's status before the call: its kind, whether the person chose it (`statusIsUserDefined`) rather than
+/// the heartbeat's activity, and its message.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Earlier {
     pub status: StatusType,
+    pub user_defined: bool,
     pub message: KeptMessage,
 }
 
 impl Earlier {
     pub fn of(status: &OwnStatus) -> Self {
-        Self { status: status.status, message: KeptMessage::of(status) }
+        Self { status: status.status, user_defined: status.status_is_user_defined, message: KeptMessage::of(status) }
+    }
+
+    /// The status put back after the call. Nextcloud's status API sets a status as the person's choice, and a chosen
+    /// away is kept against later heartbeats (`StatusService::PERSISTENT_STATUSES`), so an away the heartbeat had set
+    /// (idle) would stay all day: a status the person chose comes back as it was; one the heartbeat set comes back as
+    /// online, which Nextcloud keeps no longer than its activity says (the next heartbeat sets away while idle).
+    pub fn put_back_as(&self) -> StatusType {
+        if self.user_defined { self.status } else { StatusType::Online }
     }
 }
 
@@ -151,7 +161,7 @@ async fn put_back(app: &AppStore, changed: Vec<(AccountKey, Earlier)>) {
             log::info!("in a call on every account: an account's status changed during the call, and stays");
             continue;
         }
-        let action = Action::SetWholeStatus { account, status: earlier.status, message: earlier.message };
+        let action = Action::SetWholeStatus { account, status: earlier.put_back_as(), message: earlier.message };
         if let Err(error) = driver.act_and_wait(origin(), action).await {
             log::warn!("in a call on every account: an account's earlier status could not be put back: {error}");
         }
@@ -185,9 +195,19 @@ mod tests {
     }
 
     #[test]
+    fn an_away_the_heartbeat_set_comes_back_as_online_and_a_chosen_one_as_chosen() {
+        let idle = status(r#"{"userId":"ann","status":"away","statusIsUserDefined":false}"#);
+        assert_eq!(Earlier::of(&idle).put_back_as(), StatusType::Online);
+        let chosen = status(r#"{"userId":"ann","status":"away","statusIsUserDefined":true}"#);
+        assert_eq!(Earlier::of(&chosen).put_back_as(), StatusType::Away);
+        let online = status(r#"{"userId":"ann","status":"online","statusIsUserDefined":false}"#);
+        assert_eq!(Earlier::of(&online).put_back_as(), StatusType::Online);
+    }
+
+    #[test]
     fn the_earlier_message_is_kept_whole() {
         let custom = status(r#"{"userId":"ann","status":"away","message":"Back at 3","icon":"🍕","clearAt":1797553264,"messageIsPredefined":false}"#);
-        assert_eq!(Earlier::of(&custom), Earlier { status: StatusType::Away, message: KeptMessage::Custom { icon: Some("🍕".into()), text: "Back at 3".into(), clear_at: Some(1797553264) } });
+        assert_eq!(Earlier::of(&custom), Earlier { status: StatusType::Away, user_defined: false, message: KeptMessage::Custom { icon: Some("🍕".into()), text: "Back at 3".into(), clear_at: Some(1797553264) } });
         let predefined = status(r#"{"userId":"ann","status":"online","messageId":"remote-work","message":"Working remotely","messageIsPredefined":true}"#);
         assert_eq!(KeptMessage::of(&predefined), KeptMessage::Predefined { id: "remote-work".into(), clear_at: None });
         assert_eq!(KeptMessage::of(&status(r#"{"userId":"ann","status":"online","message":null}"#)), KeptMessage::None);

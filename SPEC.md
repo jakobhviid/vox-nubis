@@ -1166,7 +1166,10 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   status for all and shows online or away shows "In a call" too, as Talk shows the call's own account (busy, with
   Talk's message "In a call"), so work contacts read "busy" during a private call and nothing more. After the call,
   and on quitting during one, each gets its earlier status and message back, but only if it still shows "In a call":
-  a status changed meanwhile, here or elsewhere, stays. Busy, Do Not Disturb and Invisible are left as they are.
+  a status changed meanwhile, here or elsewhere, stays. Busy, Do Not Disturb and Invisible are left as they are. A
+  status the person chose comes back as chosen; one Nextcloud set from activity (away while idle) comes back as
+  online, which the next heartbeat moves as before, since a status set through Nextcloud's status API is a chosen
+  one, and a chosen away is kept against activity all day.
 - **Settings unified** (`vox_core::unified`): the app's own settings are one file already; Talk's settings kept on
   each server (Share Read Status, Share When You Are Typing, Unarchive on New Messages) show one value for all, the
   app's: the one last set in Vox Nubis (`settings.json`, `talk`), else the first account's. Changed in Preferences or
