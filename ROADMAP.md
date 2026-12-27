@@ -5,7 +5,7 @@ comments. What is built is described in SPEC.md, ARCHITECTURE.md, DESIGN.md and 
 and checked is in git's history. An item goes from here once it is done.
 
 How it is organized:
-- **Candidates for the next release:** the items below judged the best to take next, named, not repeated.
+- **The next release:** what it takes, as items below named, not repeated.
 - **Left open by 3.0.0:** what the store's stages and more than one account left, by stage.
 - **To build,** by area. Each item starts with where it applies: (both), (Linux), (Mac) or (lab).
 - **To check,** by what the check needs (a VM, real hardware, a screen reader, a person): built, not yet seen there.
@@ -22,10 +22,10 @@ calls, 13 what the Mac adds, 14 accessibility, 15 the release, 16 videos, 17 the
 unread. 3.0.0 was the store (`docs/store.md`; ARCHITECTURE.md, "The store") and more than one account (SPEC.md, "More
 than one account"). What is left of a step is below under its area.
 
-## Candidates for the next release
+## The next release
 
-The latest release is 3.0.0 (stable). Judged by what a person using the app gains, the size and the risk; each is an
-item below, under the area named:
+The latest release is 3.0.0 (stable). The next release takes every item named here, chosen for what a person using
+the app gains, the size and the risk; each is an item below, under the area named:
 - **Small and seen by people:** the Mac's account foot with the kept picture before connecting (Left open by 3.0.0,
   the threads stage); a pending reply drawn with its quote, and the thread pane showing its own pending reply (sends
   as intents); Mark Unread from Here waiting offline as Mark Read does (stage 3); Linux's details panel keeping its
@@ -40,7 +40,7 @@ item below, under the area named:
 - **Housekeeping:** the credential file's old single entry (M6, Accounts and sign-in); `SHA256SUMS` with the disk
   image (Packaging); the two `eprintln!` lines to the `log` facade (AI agents); the website's screenshots from 3.0.0
   (Packaging); Linux's dates in the texts' language (Translations).
-- **A nod from the maintainer first, then small:** a held call's tile as the letter on Linux, the account label whole
+- **Built as the maintainer chooses, then small:** a held call's tile as the letter on Linux, the account label whole
   or not at all on the Mac, the emphasis keys toggling, captions on files (Waiting for the maintainer).
 - **Lab checks to take along:** build 3.0.0 with two accounts on two servers, and an archived conversation coming back
   at once (In the GNOME VM; On the macOS test VM); the leftovers after 3.0.0 on both apps.
