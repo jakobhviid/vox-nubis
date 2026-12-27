@@ -47,7 +47,12 @@ struct ShareSheet: View {
                             ShareKindIcon(kind: row.conversation.kind, name: row.conversation.name,
                                           picture: model.picture(row.ref, version: row.conversation.picture, dark: colorScheme == .dark))
                             Text(row.conversation.name).lineLimit(1)
+                            if let account = model.targets?.accountName(row.ref) {
+                                Spacer(minLength: 8)
+                                Text(account).lineLimit(1).foregroundStyle(.secondary)
+                            }
                         }
+                        .accessibilityElement(children: .combine)
                         .tag(row.ref)
                     }
                 }

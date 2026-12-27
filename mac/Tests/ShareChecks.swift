@@ -63,6 +63,9 @@ struct ShareChecks {
         expect(targets.matching("design").map(\.ref.account), ["ann@a", "ann@b"], "the same token on two accounts, both found")
         expect(targets.matching("renee").map(\.conversation.token), ["t2"], "accents ignored")
         expect(targets.matching("review design").count, 1, "every word")
+        expect(targets.accountName(ConversationRef(account: "ann@b", token: "t1")), "Ann at B", "the account's name beside a row")
+        expect(ShareTargets(accounts: [targets.accounts[0]]).accountName(ConversationRef(account: "ann@a", token: "t1")), nil,
+               "no account's name with one account")
         let decoded = try! JSONDecoder().decode(ShareTargets.self, from: try! JSONEncoder().encode(targets))
         expect(decoded, targets, "the list read back")
 

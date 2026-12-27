@@ -127,6 +127,13 @@ struct ShareTargets: Codable, Equatable, Sendable {
         accounts.flatMap { account in account.conversations.map { (ConversationRef(account: account.account, token: $0.token), $0) } }
     }
 
+    /// The account's name beside a row, so two accounts' conversations of one name can be told apart (SPEC.md, "More
+    /// than one account"); none with one account.
+    func accountName(_ ref: ConversationRef) -> String? {
+        guard accounts.count > 1 else { return nil }
+        return accounts.first { $0.account == ref.account }?.name
+    }
+
     /// Those whose name holds every word typed, whatever their case and accents, in the same order.
     func matching(_ typed: String) -> [(ref: ConversationRef, conversation: Conversation)] {
         let words = typed.split(whereSeparator: \.isWhitespace).map(String.init)
