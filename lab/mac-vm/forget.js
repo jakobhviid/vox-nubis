@@ -1,8 +1,9 @@
 // Leaves a Vox Nubis app on the macOS test VM as if it had never run, through its own Settings, as a person would:
-// Open at Login turned off (Settings, General) and the account signed out (Settings, Accounts, − and Sign Out), which
-// revokes its app password and forgets its Keychain item. For an app that takes no launch arguments (a release: vm.sh
-// reset uses `-loginItem off` and `-forgetKeychain YES` with a Dev build); the data-protection Keychain is the app's
-// alone, so nothing outside it can clear its item (the mac-test-vm skill).
+// Open at Login turned off (Settings, General), every account but the last removed (Settings, Accounts, − and Remove)
+// and the last signed out (− and Sign Out), which revokes each app password and forgets each Keychain item. For an
+// app that takes no launch arguments (a release: vm.sh reset uses `-loginItem off` and `-forgetKeychain YES` with a
+// Dev build); the data-protection Keychain is the app's alone, so nothing outside it can clear its items (the
+// mac-test-vm skill).
 //
 //   osascript -l JavaScript forget.js <app path> <process name>
 function run(argv) {
@@ -68,6 +69,40 @@ function run(argv) {
   }
 
   find(settings(), labelled('AXButton', 'Accounts')).click();
+  // With more than one account, − is Remove Account… and asks "Remove …?" with Remove: each account but the last goes
+  // that way (its app password revoked, its Keychain item forgotten), and the last is signed out.
+  const rows = () => {
+    let count = 0;
+    (function walk(root, depth) {
+      if (depth > 25) return;
+      let children = [];
+      try { children = root.uiElements(); } catch (error) {}
+      for (const child of children) {
+        if (read(child, 'role') === 'AXRow') count++;
+        walk(child, depth + 1);
+      }
+    })(settings(), 0);
+    return count;
+  };
+  let removed = 0;
+  for (let round = 0; round < 10; round++) {
+    const remove = until(5, () => find(settings(), labelled('AXButton', 'Remove Account')) || find(settings(), labelled('AXButton', 'Sign Out')));
+    if (!remove) throw new Error('no Remove Account or Sign Out button in Settings, Accounts');
+    if (!labelled('AXButton', 'Remove Account')(remove)) break;
+    if (!read(remove, 'enabled')) throw new Error('Remove Account is dimmed in Settings, Accounts');
+    const before = rows();
+    remove.click();
+    const answer = until(5, () => {
+      const sheet = find(settings(), element => read(element, 'role') === 'AXSheet');
+      return sheet && find(sheet, labelled('AXButton', 'Remove'));
+    });
+    if (!answer) throw new Error('the Remove question did not come');
+    answer.click();
+    if (!until(20, () => rows() < before)) throw new Error('an account was not removed in 20 s');
+    removed++;
+  }
+  if (removed > 0) said.push(`${removed} account${removed === 1 ? '' : 's'} removed: app passwords revoked and Keychain items forgotten`);
+
   const minus = until(5, () => find(settings(), labelled('AXButton', 'Sign Out')));
   if (!minus) throw new Error('no Sign Out button in Settings, Accounts');
   if (read(minus, 'enabled')) {

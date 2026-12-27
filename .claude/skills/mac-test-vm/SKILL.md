@@ -108,8 +108,9 @@ stays registered after its app is deleted, and the data-protection Keychain outl
 cannot reach it, and Verso's items share its file, so it is never deleted whole: each app undoes both itself before
 `reset` deletes it. Vox Nubis Dev is started with `-loginItem off`, then with `-forgetKeychain YES`, which deletes its
 own Keychain items and quits. A release takes no launch arguments, so `lab/mac-vm/forget.js` goes through its Settings
-as a person would: General's Open at Login turned off, and Accounts' Sign Out (−, then Sign Out), which revokes its
-app password on the server and forgets its Keychain item (about 10 s). `reset` prints what each app did.
+as a person would: General's Open at Login turned off, then in Accounts each account but the last removed (−, then
+Remove) and the last signed out (−, then Sign Out), which revokes each app password on the server and forgets each
+Keychain item (about 10 s an account). `reset` prints what each app did.
 
 ## Notifications
 
@@ -282,10 +283,6 @@ Seen on macOS 27.2.1:
   how the app looks, keep a few that show the result in `/tmp/vox-mac-shots/` (named in order, `01-...png`) and list
   them in the report, so they can be looked at before the work is merged. Not every screenshot, and not for rounds
   that change no look.
-- **`vm.sh reset` with two accounts:** `lab/mac-vm/forget.js` stops at "no Sign Out button in Settings, Accounts"
-  when more than one account is signed in, and the app's Keychain items stay. Remove the other accounts in the app
-  first (Settings, Accounts, Remove Account…), or delete the `dev.hviid.VoxNubis` Keychain items by hand
-  (`security delete-generic-password`), until `forget.js` handles several accounts.
 
 ## Record
 
