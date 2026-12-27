@@ -417,6 +417,16 @@ the leave finished; one made here is present the same way. This is today's `gone
 `change`, `sent`, `answered` (with the answer's value where it carries the field), `failed` and `fetched`. A fetch
 older than the server's value already held does not replace it either.
 
+**Tested in every order** (`store::interleaving`): seeded schedules of the person's changes to two conversations
+(the six settings and Mark as Read), a server that takes, refuses or loses them, another device changing the same
+conversations, and lists and conversations fetched alone answering in any order, through the calls the account's
+driver makes. After every step a pending field is gone exactly when its own answer carried it, it failed, or a
+snapshot that left after it finished came in, and what shows is the pending value or the server's snapshot; once
+every intent is answered and a list that left after the last is in, nothing is pending and every field is the
+server's, as it still is once every answer on its way is in; a refusal, or an intent dropped after waiting for the
+server, is told once, and nothing else is. A thousand seeds run with the tests; `VOX_INTERLEAVE_SEEDS` runs more,
+`VOX_INTERLEAVE_SEED` replays one.
+
 **Why per field.** Holding a whole conversation (today's `hold_change`) keeps an old unread count, last message and
 call state along with the one field changed (F2), and needs every overlay re-applied after it. Per field, the server's
 snapshot keeps moving under the pending field.

@@ -42,6 +42,8 @@ pub mod feed;
 pub mod identities;
 pub mod in_call;
 pub mod intents;
+#[cfg(test)]
+mod interleaving;
 pub mod keys;
 pub mod notifications;
 pub mod open;
