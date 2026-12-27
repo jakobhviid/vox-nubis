@@ -965,8 +965,11 @@ What the store holds for it, so stage 1 does not paint it into a corner:
     (D46). `AppStore::rows`, `summary` and `shown_list` (Go To, the desktop's search, Spotlight) leave the quiet
     copies out.
   - *Alerts* (D47): a message alerts once, the first copy to tell it posting (`AppStore::first_alert`, by the origin
-    and the message's id); a quiet copy's alert opens the shown copy (`AppStore::opens`). Rings and missed calls
-    come from the shown copy alone (`AccountDriver::ringing`, `take_calls`).
+    and the message's id); a quiet copy's alert opens the shown copy (`AppStore::opens`) and carries the shown copy's
+    label (Linux's `post_notifications`; the Mac's by the conversation it opens, named so in the bridge). Why the shown
+    copy's: which copy tells first is a race between two servers, so its own label would change from one message to the
+    next, while the row, the header and what opens all say the shown copy's account. Rings and missed calls come from
+    the shown copy alone (`AccountDriver::ringing`, `take_calls`).
   - *Reading* (D48): a `MarkRead` of a copy queues one on each other copy behind it, of the consequence
     `ReadPairedCopy` (`AccountDriver::read_other_copies`), where its server has `chat-read-marker`; a read of that
     rule is not read back. Mark as Read from the list (a row, a notification, an agent) on a proxy's copy, whose last

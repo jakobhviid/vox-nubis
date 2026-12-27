@@ -2931,9 +2931,11 @@ impl Window {
         let Some(app) = self.window.application() else { return };
         let Some(account) = driver.account_key() else { return };
         // With more than one account, each notification says whose it is: GNOME's notifications have no subtitle,
-        // so the label goes after the title.
-        let label = self.label_of(&account).text;
+        // so the label goes after the title. A federated pair's quiet copy's says the copy shown, which it opens
+        // (`AppStore::opens`), as the row does, whichever copy's server told first.
         for posted in &posting.posted {
+            let shown_account = posted.token.as_ref().map_or_else(|| account.clone(), |token| self.app.opens(&account.conversation(token.clone())).account);
+            let label = self.label_of(&shown_account).text;
             let shown = gio::Notification::new(&vox_core::accounts::titled(&posted.alert.title, &label));
             // No body is left unset: GLib 2.90 logs a failed assertion for None (seen on Fedora Kinoite 45).
             if let Some(body) = posted.alert.body.as_deref() {
