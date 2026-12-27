@@ -145,7 +145,7 @@ pub enum Action {
     /// The account's own tags on the conversation: exactly these.
     SetTags { conversation: ConversationKey, tag_ids: Vec<String> },
     /// The read marker up to a message: from a row, a notification, or what the timeline shows (`Gesture::Seen`,
-    /// `store::read`).
+    /// `store::read`). `up_to` is [`NEWEST`] where the list names no id to read to ([`Action::mark_read_from_list`]).
     MarkRead { conversation: ConversationKey, up_to: i64 },
     /// Mark Unread from Here on `message`: the read marker back to `to`, the message held before it.
     MarkUnreadFrom { conversation: ConversationKey, message: i64, to: i64 },
@@ -393,7 +393,24 @@ impl AttendeeField {
     }
 }
 
+/// A read to the newest message, whose id the list does not name: a proxy's copy of a federated conversation has a
+/// `lastMessage` without one. Sent without `lastReadMessage` (Talk's `chat-read-last`, which every server with
+/// federation has), and the marker the server took is the answer's.
+pub const NEWEST: i64 = i64::MAX;
+
 impl Action {
+    /// Mark as Read from a row, a notification or an agent: up to the list's last message, or [`NEWEST`] on a
+    /// proxy's copy, which names no id for it. None where there is nothing to read.
+    pub fn mark_read_from_list(conversation: ConversationKey, listed: &Conversation) -> Option<Action> {
+        let last = listed.last_message.as_ref().map(|message| message.id).filter(|id| *id > 0);
+        let up_to = match last {
+            Some(id) => id,
+            None if listed.remote_server.is_some() && listed.last_message.is_some() => NEWEST,
+            None => return None,
+        };
+        Some(Action::MarkRead { conversation, up_to })
+    }
+
     /// The conversation it is on; none for a conversation not made yet.
     pub fn conversation(&self) -> Option<&ConversationKey> {
         match self {

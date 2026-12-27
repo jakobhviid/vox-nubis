@@ -177,6 +177,12 @@ async fn read_markers_and_mentions() {
     let last_shown = conversation.last_message.as_ref().map(|message| message.id).expect("a last message");
     assert_eq!(conversation.last_read_message, last_shown);
     assert!(last_shown <= newest);
+    // Read to the newest without naming it (what a proxy's copy is read with): the answer names the marker.
+    let alice = client("alice");
+    let message = SendMessage { message: "Read to the newest".into(), reference_id: Some(reference()), ..Default::default() };
+    let sent = alice.send_message(&IntentTicket::person(), &token, &message).await.unwrap().id;
+    let after = bob.mark_read_to_newest(&IntentTicket::person(), &token).await.unwrap().expect("the conversation, with federation-v1");
+    assert_eq!((after.last_read_message, after.unread_messages), (sent, 0));
     let suggestions = bob.mention_suggestions(&token, "car", 10).await.unwrap();
     let carol = suggestions.iter().find(|suggestion| suggestion.id == env("NC_CAROL_USER")).expect("carol is suggested");
     assert_eq!(carol.mention_text(), format!("@{}", env("NC_CAROL_USER")));

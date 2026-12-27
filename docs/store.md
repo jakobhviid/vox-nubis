@@ -969,7 +969,12 @@ What the store holds for it, so stage 1 does not paint it into a corner:
     come from the shown copy alone (`AccountDriver::ringing`, `take_calls`).
   - *Reading* (D48): a `MarkRead` of a copy queues one on each other copy behind it, of the consequence
     `ReadPairedCopy` (`AccountDriver::read_other_copies`), where its server has `chat-read-marker`; a read of that
-    rule is not read back.
+    rule is not read back. Mark as Read from the list (a row, a notification, an agent) on a proxy's copy, whose last
+    message names no id, is a read to the newest (`intents::NEWEST`, `Action::mark_read_from_list`): `POST
+    chat/{token}/read` without `lastReadMessage` (`chat-read-last`, which every server with federation has), which the
+    proxy's server passes to the host; the answer's `lastReadMessage` (the host's id) is the marker the read state
+    takes, and the host's copy is read up to the last message it names. Why not the timeline's newest: the row's menu
+    works without the conversation open, and the server knows its newest better than a cache.
   - *Sensitive once*: a pair is sensitive where any copy is, by its own flag (the
     server's, or an intent's on its way). `AppStore::sync_paired_sensitive` works out the copies to mark
     (`Pairs::sensitive_by_pair`) after any account's list changed and as an account joins or leaves, and each
@@ -1026,7 +1031,7 @@ other way round; a message sent from each side of each. What pairs the two copie
   account's key compared with the `federated_users` id, scheme dropped, which `store::identities` does.
 - **What differs:** the proxy's `lastMessage` has no `id` (nor `token`) on either version, the host's has, so
   `talk_api` reads a last message without them as id 0 and an empty token rather than leave the conversation out of
-  the list (and a Mark as Read from the list, which marks up to that id, does nothing on such a copy); Talk 25
+  the list (a Mark as Read from the list reads such a copy to its newest, below); Talk 25
   lists `federation-v1`, `federation-v2` and `federated-shared-items` as Talk 24 does, and its `features-local` names
   what a proxy does not have (favourites, archiving, sensitive, important, tags, read status and others), which
   `ConversationCapabilities` already narrows. Talk 25 keeps a read marker on a proxy's copy (`chat-read-marker` is

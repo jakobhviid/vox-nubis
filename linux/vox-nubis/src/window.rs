@@ -2140,10 +2140,11 @@ impl Window {
     /// Mark as Read from a row's menu: the row shows it read at once, and the conversation's notifications go; the
     /// server's answer then has the last word.
     pub fn mark_read_here(self: &Rc<Self>, token: &str) {
-        // A proxy's copy of a federated conversation does not name its last message's id (0): nothing to mark up to.
-        let Some(up_to) = self.driver_for(token).conversation(ConversationKey::token_of(token)).and_then(|conversation| conversation.last_message.as_ref().map(|message| message.id)).filter(|id| *id > 0) else { return };
+        // Up to the last message, or to the newest on a proxy's copy, which names no id for it.
+        let (Some(listed), Some(key)) = (self.driver_for(token).conversation(ConversationKey::token_of(token)), self.key_of(token)) else { return };
+        let Some(action) = StoreAction::mark_read_from_list(key, &listed) else { return };
         // Its notifications: the store takes them off the desktop itself (`AccountEvent::Withdraw`).
-        self.intend(token, Gesture::Menu, |conversation| StoreAction::MarkRead { conversation, up_to });
+        self.driver_for(token).act(Origin::Person(Gesture::Menu), action);
     }
 
     /// Mark as Unread, from a row's menu or the header's: the count is the server's answer.

@@ -163,6 +163,16 @@ impl Client {
         Ok(serde_json::from_value(answer.data).ok())
     }
 
+    /// Moves the read marker to the newest message, whatever its id (capability `chat-read-last`): for a proxy's copy
+    /// of a federated conversation, whose `lastMessage` names no id. A proxy's server passes it to the host, and the
+    /// answer's `lastReadMessage` is the host's id of the message read to.
+    pub async fn mark_read_to_newest(&self, ticket: &IntentTicket, token: &str) -> Result<Option<Conversation>> {
+        self.ticketed(ticket);
+        let request = self.request(reqwest::Method::POST, &format!("{BASE}/chat/{token}/read"))?;
+        let answer = ocs::send::<serde_json::Value>(request, "marking read").await?;
+        Ok(serde_json::from_value(answer.data).ok())
+    }
+
     /// Marks the conversation unread from its last message (capability `chat-unread`).
     pub async fn mark_unread(&self, ticket: &IntentTicket, token: &str) -> Result<Option<Conversation>> {
         self.ticketed(ticket);

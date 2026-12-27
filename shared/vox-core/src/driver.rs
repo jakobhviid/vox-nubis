@@ -359,6 +359,7 @@ async fn send_for_conversation(client: &Client, intent: &Intent, ticket: IntentT
         Action::SetNotificationLevel { conversation, level } => client.set_notification_level(&ticket, &conversation.token, *level).await.map(Some),
         Action::SetCallNotifications { conversation, on } => client.set_call_notifications(&ticket, &conversation.token, *on).await.map(Some),
         Action::SetTags { conversation, tag_ids } => client.assign_tags(&ticket, &conversation.token, tag_ids).await.map(Some),
+        Action::MarkRead { conversation, up_to: crate::store::intents::NEWEST } => client.mark_read_to_newest(&ticket, &conversation.token).await,
         Action::MarkRead { conversation, up_to } => client.mark_read(&ticket, &conversation.token, *up_to).await,
         Action::MoveReadMarker { conversation, to } | Action::MarkUnreadFrom { conversation, to, .. } => client.mark_read(&ticket, &conversation.token, *to).await,
         Action::MarkUnread { conversation } => client.mark_unread(&ticket, &conversation.token).await,
@@ -2081,9 +2082,14 @@ impl AccountDriver {
         let app = self.inner.app.clone();
         for other in app.pairs().others(conversation) {
             let Some(driver) = app.account(&other.account) else { continue };
-            let behind = driver.conversation(&other.token).is_some_and(|copy| copy.last_read_message < *up_to);
-            if behind && driver.keeps_read_marker() {
-                driver.act(Origin::Consequence { of: Some(intent.id), rule: ConsequenceRule::ReadPairedCopy }, Action::MarkRead { conversation: other, up_to: *up_to });
+            let Some(copy) = driver.conversation(&other.token) else { continue };
+            // A read to the newest (from a proxy's copy) reads the host's copy up to its last message, which it names.
+            let up_to = match copy.last_message.as_ref().map(|message| message.id).filter(|id| *id > 0) {
+                Some(last) if *up_to == crate::store::intents::NEWEST => last,
+                _ => *up_to,
+            };
+            if copy.last_read_message < up_to && driver.keeps_read_marker() {
+                driver.act(Origin::Consequence { of: Some(intent.id), rule: ConsequenceRule::ReadPairedCopy }, Action::MarkRead { conversation: other, up_to });
             }
         }
     }
@@ -2183,7 +2189,16 @@ impl AccountDriver {
                     match &intent.action {
                         Action::MarkRead { conversation, up_to } => {
                             let token = conversation.token.clone();
-                            state.list.read_state(&token, |reads| reads.answered(&token, *up_to));
+                            // A read to the newest learns the id it read to from the answer (or, without one, from
+                            // the conversation fetched alone).
+                            let marker = if *up_to == crate::store::intents::NEWEST { answer.as_ref().map(|answered| answered.last_read_message) } else { Some(*up_to) };
+                            match (marker, &key) {
+                                (Some(marker), _) => {
+                                    state.list.read_state(&token, |reads| reads.answered(&token, marker));
+                                }
+                                (None, Some(key)) => mark_stale(state, key.clone()),
+                                (None, None) => {}
+                            }
                             read_changed = Some(token);
                         }
                         Action::MarkUnreadFrom { conversation, to, .. } | Action::MoveReadMarker { conversation, to } => {

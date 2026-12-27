@@ -535,11 +535,10 @@ async fn mark_read(request: &Request, arguments: &Value, driver: &AccountDriver)
     let read = arguments.get("read").and_then(Value::as_bool).unwrap_or(true);
     let key = driver.key(&conversation.token).ok_or("No account is signed in.")?;
     let action = if read {
-        let newest = conversation.last_message.as_ref().map(|message| message.id).filter(|id| *id > 0).unwrap_or(conversation.last_read_message);
-        if newest <= 0 {
-            return Err("The conversation has no messages to mark read.".to_owned());
-        }
-        Action::MarkRead { conversation: key, up_to: newest }
+        // Up to the last message, or to the newest on a proxy's copy, which names no id for it.
+        let listed = Action::mark_read_from_list(key.clone(), &conversation);
+        let marker = (conversation.last_read_message > 0).then_some(Action::MarkRead { conversation: key, up_to: conversation.last_read_message });
+        listed.or(marker).ok_or_else(|| "The conversation has no messages to mark read.".to_owned())?
     } else {
         Action::MarkUnread { conversation: key }
     };

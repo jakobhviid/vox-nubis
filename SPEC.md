@@ -1210,7 +1210,8 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   once. The other copy is kept quietly: no row, no count, no ring. A message alerts once, whichever account's server
   tells it first (each tells its own: the host its user's notification level, an invited server the mentions of its
   own user), and its notification opens the copy shown. Reading one copy reads the others as far, where their server
-  keeps a read marker (Talk with `chat-read-marker`). It is sensitive where either copy is (marked on either
+  keeps a read marker (Talk with `chat-read-marker`); Mark as Read on the row of an invited server's copy, whose list
+  names no id for its last message, reads it to its newest. It is sensitive where either copy is (marked on either
   account, here or elsewhere): its row, its notifications, the search and AI agents treat it so whichever copy shows,
   and marking it sensitive, or not, marks every copy on its own server. AI agents are given the copy shown alone: a
   quiet copy is not listed, read, found or written to. Messages from one's other account are one's own, on the trailing

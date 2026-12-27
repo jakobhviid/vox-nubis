@@ -31,13 +31,38 @@ async fn serve(listed: Vec<serde_json::Value>, refuses_status: bool) -> (String,
             let (noted, listed) = (kept.clone(), listed.clone());
             tokio::spawn(async move {
                 let mut request = [0u8; 8192];
-                let read = socket.read(&mut request).await.unwrap_or(0);
+                let mut read = socket.read(&mut request).await.unwrap_or(0);
+                // The body, where one is announced, may come after the head.
+                let length = |bytes: &[u8]| {
+                    let text = String::from_utf8_lossy(bytes).to_lowercase();
+                    let announced = text.lines().find_map(|line| line.strip_prefix("content-length:").and_then(|value| value.trim().parse::<usize>().ok()));
+                    text.find("\r\n\r\n").map(|end| (end + 4, announced.unwrap_or(0)))
+                };
+                while let Some((start, announced)) = length(&request[..read]) {
+                    if read >= start + announced || read == request.len() {
+                        break;
+                    }
+                    match socket.read(&mut request[read..]).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(more) => read += more,
+                    }
+                }
                 let head = String::from_utf8_lossy(&request[..read]).to_string();
+                let body = head.split_once("\r\n\r\n").map(|(_, body)| body.to_owned()).unwrap_or_default();
                 let line = head.lines().next().unwrap_or_default().split(' ').take(2).collect::<Vec<_>>().join(" ");
                 let line = line.split('?').next().unwrap_or_default().to_owned();
-                noted.lock().unwrap().push(line.clone());
+                // A read notes what it was asked to read to: a marker, or nothing (to the newest).
+                noted.lock().unwrap().push(if line.ends_with("/read") { format!("{line} {body}") } else { line.clone() });
                 let room = "/ocs/v2.php/apps/spreed/api/v4/room";
-                let (code, data) = if line == format!("GET {room}") {
+                let chat = "/ocs/v2.php/apps/spreed/api/v1/chat";
+                let read_to_newest = line.starts_with("POST") && line.ends_with("/read") && !body.contains("lastReadMessage");
+                let (code, data) = if let Some(token) = line.strip_prefix(&format!("POST {chat}/")).and_then(|path| path.strip_suffix("/read")).filter(|_| read_to_newest) {
+                    // Read to the newest: the answer names the marker, the host's id of its newest message.
+                    let mut found = listed.iter().find(|conversation| conversation["token"] == token).cloned().unwrap_or(json!(null));
+                    found["lastReadMessage"] = json!(NEWEST_ON_THE_HOST);
+                    found["unreadMessages"] = json!(0);
+                    (200, found)
+                } else if line == format!("GET {room}") {
                     (200, json!(listed))
                 } else if let Some(token) = line.strip_prefix(&format!("GET {room}/")) {
                     (200, listed.iter().find(|conversation| conversation["token"] == token).cloned().unwrap_or(json!(null)))
@@ -67,6 +92,9 @@ async fn serve(listed: Vec<serde_json::Value>, refuses_status: bool) -> (String,
     });
     (address, noted)
 }
+
+/// The newest message's id in a pair's conversation, as its host names it on both copies.
+const NEWEST_ON_THE_HOST: i64 = 2750;
 
 fn conversation(token: &str, name: &str, activity: i64, unread: u32) -> serde_json::Value {
     json!({ "id": 1, "token": token, "type": 2, "displayName": name, "participantType": 3, "lastActivity": activity, "unreadMessages": unread, "notificationLevel": 1 })
@@ -550,6 +578,40 @@ async fn a_federated_pair_is_one_row_counted_once_and_read_on_both_copies() {
     other.act(Origin::Person(Gesture::Click), Action::MarkRead { conversation: other.key("proxy2").unwrap(), up_to: 2741 });
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(read(&at_plain, "host1"), 0);
+}
+
+#[tokio::test]
+async fn mark_as_read_on_a_proxys_copy_reads_to_the_newest_and_the_host_up_to_its_last() {
+    // Home's copy is a proxy's: its last message names no id. Work's, the host's, names it.
+    let mut host = conversation("host1", "Federated review", 30, 2);
+    host["lastMessage"] = json!({ "id": NEWEST_ON_THE_HOST, "token": "host1", "actorType": "users", "actorId": "cat", "actorDisplayName": "Cat", "timestamp": 30, "messageType": "comment", "systemMessage": "", "message": "Row check", "messageParameters": [] });
+    let work_list = vec![host];
+    let (work_server, at_work) = serve(work_list.clone(), false).await;
+    let mut proxy = conversation("proxy1", "Federated review", 30, 2);
+    proxy["remoteServer"] = json!(work_server.trim_end_matches('/'));
+    proxy["remoteToken"] = json!("host1");
+    proxy["lastMessage"] = json!({ "actorType": "federated_users", "actorId": "cat@work", "actorDisplayName": "Cat", "timestamp": 30, "messageType": "comment", "systemMessage": "", "message": "Row check", "messageParameters": [] });
+    let home_list = vec![proxy];
+    let (home_server, at_home) = serve(home_list.clone(), false).await;
+    let app = AppStore::new();
+    let features = ["archived-conversations-v2", "chat-read-marker", "chat-read-last"];
+    let _work = signed_in_having(&app, &work_server, "ann", &work_list, &features);
+    let home = signed_in_having(&app, &home_server, "annie", &home_list, &features);
+    let copy = home.key("proxy1").unwrap();
+    // The row's Mark as Read on the proxy's copy: to the newest, as no id is named.
+    let action = Action::mark_read_from_list(copy.clone(), &home.conversation("proxy1").unwrap()).expect("something to read");
+    assert_eq!(action, Action::MarkRead { conversation: copy.clone(), up_to: crate::store::intents::NEWEST });
+    home.act(Origin::Person(Gesture::Menu), action);
+    let reads = |noted: &Arc<StdMutex<Vec<String>>>, token: &str| noted.lock().unwrap().iter().filter(|line| line.starts_with("POST") && line.contains(&format!("/chat/{token}/read"))).cloned().collect::<Vec<_>>();
+    until(|| reads(&at_home, "proxy1").len() == 1 && reads(&at_work, "host1").len() == 1).await;
+    assert!(!reads(&at_home, "proxy1")[0].contains("lastReadMessage"), "to the newest, naming no marker");
+    assert!(reads(&at_work, "host1")[0].contains(&format!("\"lastReadMessage\":{NEWEST_ON_THE_HOST}")), "the host's copy up to the last message it names");
+    // The proxy's copy shows read, its marker the one the answer named.
+    until(|| home.conversation("proxy1").is_some_and(|listed| listed.last_read_message == NEWEST_ON_THE_HOST)).await;
+    assert_eq!(home.conversation("proxy1").unwrap().unread_messages, 0);
+    // A conversation with no message at all has nothing to read.
+    let empty: talk_api::conversations::Conversation = serde_json::from_value(conversation("e", "Empty", 1, 0)).unwrap();
+    assert_eq!(Action::mark_read_from_list(copy, &empty), None);
 }
 
 #[tokio::test]
