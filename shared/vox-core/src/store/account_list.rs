@@ -25,13 +25,15 @@
 //!   the desktop (docs/store.md, 4.5), and the read state follows it ([`Reads::rose`]).
 //! - The open conversation's row follows its timeline's newest message (Talk keeps some out of the list's last
 //!   message, an unpin's notice), until the list has something newer.
+//! - A federated pair's copy shows sensitive where another copy is (`store::pairs`, [`AccountList::set_paired_sensitive`]):
+//!   one conversation, sensitive once. Its own flag stays the server's ([`AccountList::own_sensitive`]).
 
 use super::clock::Clock;
 use super::intents::{AttendeeField, FieldValue, Intent};
 use super::pending::Attendee;
 use super::read::Reads;
 use crate::conversations::{follow_timeline, ConversationList, ListChanges};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use talk_api::chat::Message;
 use talk_api::conversations::{Conversation, ConversationList as Fetched};
@@ -106,6 +108,8 @@ pub struct AccountList {
     rises: Vec<(String, i64)>,
     followed: HashMap<String, Message>,
     open: Option<String>,
+    /// Copies of a federated pair that show sensitive because another copy is (`AppStore`'s rule, docs/store.md 9).
+    paired_sensitive: HashSet<String>,
 }
 
 impl AccountList {
@@ -366,6 +370,31 @@ impl AccountList {
         self.work_out(token);
     }
 
+    /// The copies of federated pairs that show sensitive because another copy of their pair is (`AppStore`, which
+    /// works them out over every account). True when what shows changed.
+    pub fn set_paired_sensitive(&mut self, tokens: HashSet<String>) -> bool {
+        if tokens == self.paired_sensitive {
+            return false;
+        }
+        let touched: Vec<String> = tokens.symmetric_difference(&self.paired_sensitive).cloned().collect();
+        self.paired_sensitive = tokens;
+        let mut changed = false;
+        for token in touched {
+            changed |= self.work_out(&token);
+        }
+        changed
+    }
+
+    /// Whether conversation `token` is sensitive by its own flag (the server's, or an intent's on its way), not by
+    /// its pair's.
+    pub fn own_sensitive(&self, token: &str) -> bool {
+        if self.paired_sensitive.contains(token) {
+            self.worked_out_own(token).is_some_and(|conversation| conversation.is_sensitive)
+        } else {
+            self.shown.get(token).is_some_and(|conversation| conversation.is_sensitive)
+        }
+    }
+
     /// Whether an intent's field is pending on the conversation.
     pub fn pending(&self, token: &str) -> Option<&Attendee> {
         self.pending.get(token)
@@ -427,8 +456,17 @@ impl AccountList {
 
     // Working out what shows.
 
-    /// The conversation as it shows: the server's snapshot with everything done here over it.
+    /// The conversation as it shows: [`AccountList::worked_out_own`], sensitive where its pair is.
     fn worked_out(&self, token: &str) -> Option<Conversation> {
+        let mut conversation = self.worked_out_own(token)?;
+        if self.paired_sensitive.contains(token) {
+            conversation.is_sensitive = true;
+        }
+        Some(conversation)
+    }
+
+    /// The conversation as its own account has it: the server's snapshot with everything done here over it.
+    fn worked_out_own(&self, token: &str) -> Option<Conversation> {
         let mut conversation = self.server.get(token)?.clone();
         if let Some(followed) = self.followed.get(token).and_then(|newest| follow_timeline(&conversation, newest)) {
             conversation = followed;

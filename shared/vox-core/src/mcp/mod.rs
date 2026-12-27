@@ -432,8 +432,15 @@ pub fn account_for(driver: &AccountDriver, arguments: &serde_json::Value) -> Res
     }
     let token = arguments.get("token").and_then(serde_json::Value::as_str).filter(|token| !token.is_empty());
     Ok(token
-        .and_then(|token| drivers.into_iter().map(|(_, found)| found).find(|found| found.list().get(token).is_some_and(|conversation| !conversation.is_sensitive)))
+        .and_then(|token| drivers.into_iter().map(|(_, found)| found).find(|found| agents_list(found).get(token).is_some_and(|conversation| !conversation.is_sensitive)))
         .unwrap_or_else(|| driver.clone()))
+}
+
+/// Account `driver`'s conversations as agents are given them: as every account's list shows them
+/// (`AppStore::shown_list`), a federated pair's quiet copy left out (its shown copy speaks for it), and a pair
+/// sensitive where any copy is.
+pub fn agents_list(driver: &AccountDriver) -> std::sync::Arc<crate::conversations::ConversationList> {
+    driver.account_key().and_then(|key| driver.app().shown_list(&key)).unwrap_or_else(|| driver.list())
 }
 
 /// A tool's data with the account it is from (`account`, its key) beside it, as every answer about one account says.

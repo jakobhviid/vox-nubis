@@ -9,6 +9,8 @@ use talk_api::conversations::{Conversation, ConversationType};
 
 use crate::conversations::ConversationList;
 use crate::settings::Settings;
+use crate::store::app::AppStore;
+use crate::store::{AccountKey, ConversationKey};
 use crate::sidebar::row_unread;
 
 /// A conversation's kind, in the agent's words.
@@ -70,6 +72,47 @@ pub fn is_sensitive(list: &ConversationList, token: Option<&str>) -> bool {
 /// The tokens of the sensitive conversations, which the log leaves out.
 pub fn sensitive_tokens(list: &ConversationList) -> Vec<String> {
     list.all().filter(|conversation| conversation.is_sensitive).map(|conversation| conversation.token.clone()).collect()
+}
+
+/// How the window's tools name a conversation (`list_conversations`, `open_conversation`, `get_state`): the first
+/// account's by its token, another account's by its id (`ConversationKey::id`: its token, a space, its account), as
+/// the Mac's window names them. `first` is the first account.
+pub fn window_name(first: Option<&AccountKey>, key: &ConversationKey) -> String {
+    if first == Some(&key.account) {
+        key.token.clone()
+    } else {
+        key.id()
+    }
+}
+
+/// Every account's conversations as the window's tools name them ([`window_name`]), in one list for [`conversations`],
+/// [`state`], [`openable`] and [`is_sensitive`]: the first account's as its list has them, each other account's under
+/// its id, its unread count as its row counts it (its breakout rooms' within). Sensitive as the lists show it: by a
+/// conversation's own flag or its federated pair's.
+pub fn window_list(app: &AppStore, first: Option<&AccountKey>) -> ConversationList {
+    let mut merged = ConversationList::default();
+    for (key, driver) in app.drivers() {
+        let list = driver.list();
+        for conversation in list.all() {
+            let mut named = conversation.clone();
+            if first != Some(&key) {
+                let unread = row_unread(&list, conversation);
+                (named.unread_messages, named.unread_mention) = (unread.messages, unread.mentioned);
+                named.token = key.conversation(&conversation.token).id();
+            }
+            merged.upsert(named);
+        }
+    }
+    merged
+}
+
+/// The tokens of every account's sensitive conversations (by their own flag or their pair's), which the log leaves
+/// out: as the server knows them, without their accounts.
+pub fn every_sensitive_token(app: &AppStore) -> Vec<String> {
+    let mut tokens: Vec<String> = app.drivers().into_iter().flat_map(|(_, driver)| sensitive_tokens(&driver.list())).collect();
+    tokens.sort();
+    tokens.dedup();
+    tokens
 }
 
 /// The conversation an agent asked to open, or why not: a sensitive one is answered as one not listed, so an agent

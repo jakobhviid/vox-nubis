@@ -1626,8 +1626,11 @@ impl Window {
     }
 
     /// What AI agents are told the window shows (`crate::mcp`, `vox_core::mcp::views`): the conversation open, the
-    /// rows the sidebar lists in their order, its filter and order, and the panels open beside the conversation.
+    /// rows the sidebar lists in their order (each named as `views::window_name` names it: the first account's by its
+    /// token, another's by its id), its filter and order, and the panels open beside the conversation.
     pub fn agents_shown(&self) -> AgentsShown {
+        let first = self.driver().account_key();
+        let named = |key: &ConversationKey| vox_core::mcp::views::window_name(first.as_ref(), key);
         let state = self.state.borrow();
         let mut panels = Vec::new();
         if let Some(details) = state.open.as_ref().and_then(|(_, view)| view.details()) {
@@ -1640,8 +1643,8 @@ impl Window {
             }
         }
         AgentsShown {
-            open: state.open.as_ref().map(|(key, _)| key.token.clone()),
-            rows: state.filter_shown.iter().map(|key| key.token.clone()).collect(),
+            open: state.open.as_ref().map(|(key, _)| named(key)),
+            rows: state.filter_shown.iter().map(named).collect(),
             filter: state.show.key().to_owned(),
             order: self.sort_order().key().to_owned(),
             panels,
@@ -1656,9 +1659,9 @@ impl Window {
     }
 
     /// The sensitive conversations' rows and favourites' tiles on show, which a picture of the window covers.
+    /// Rows and tiles are keyed by their conversation's id (`ConversationKey::id`), on every account.
     pub fn sensitive_widgets(&self) -> Vec<gtk::Widget> {
-        let list = self.driver().list();
-        let sensitive = |token: &str| list.get(token).is_some_and(|conversation| conversation.is_sensitive);
+        let sensitive = |named: &str| self.is_sensitive(named);
         let rows = self.rows.borrow();
         let tiles = self.tiles.borrow();
         rows.iter()
@@ -1667,6 +1670,13 @@ impl Window {
             .chain(tiles.iter().filter(|(token, _)| sensitive(token)).map(|(_, tile)| tile.child.clone().upcast::<gtk::Widget>()))
             .filter(|widget| widget.is_drawable())
             .collect()
+    }
+
+    /// Whether the conversation `named` (its id, or a bare token as [`Window::key_of`] takes it) is sensitive, on
+    /// whichever account it is, by its own flag or its federated pair's: its row is covered in a picture, and no
+    /// picture of the window is taken while it is open or in the call.
+    pub fn is_sensitive(&self, named: &str) -> bool {
+        self.key_of(named).is_some_and(|key| self.app.is_sensitive(&key))
     }
 
     /// Opens a conversation fetched on its own on `driver`'s account (a breakout room the list has not brought yet, one

@@ -121,14 +121,17 @@ impl AppStore {
             accounts.push((key.clone(), driver));
         }
         locked(&self.identities).signed_in(key, user_id);
+        self.sync_paired_sensitive();
         self.wake_watchers();
     }
 
-    /// Account `key` signed out: it leaves the map, and its actors are no longer one's own.
+    /// Account `key` signed out: it leaves the map, and its actors are no longer one's own. Its driver's state may
+    /// be held: it is out of the map before the others' pairs are worked out again.
     pub(crate) fn leave(&self, key: &AccountKey) {
         locked(&self.accounts).retain(|(kept, _)| kept != key);
         locked(&self.identities).signed_out(key);
         locked(&self.status_overrides).remove(key);
+        self.sync_paired_sensitive();
         self.wake_watchers();
     }
 
@@ -330,6 +333,30 @@ impl AppStore {
             return self.account(key).map(|driver| driver.list().all().map(|conversation| conversation.token.clone()).collect()).unwrap_or_default();
         }
         self.quiet_copies().into_iter().filter(|copy| &copy.account == key).map(|copy| copy.token).collect()
+    }
+
+    /// Works out which copies of federated pairs show sensitive because another copy is (`Pairs::sensitive_by_pair`)
+    /// and tells each account's list: one conversation, sensitive once, for its row, an agent, a banner and the
+    /// search alike. After any account's list changed, and as an account joins or leaves; never with a driver's
+    /// state held, as it reads every account's list.
+    pub(crate) fn sync_paired_sensitive(&self) {
+        let drivers = self.drivers();
+        let lists: Vec<(AccountKey, Arc<crate::conversations::ConversationList>)> = drivers.iter().map(|(key, driver)| (key.clone(), driver.list())).collect();
+        let pairs = self.pairs_of(&lists);
+        let marked = if pairs.is_empty() {
+            std::collections::HashSet::new()
+        } else {
+            pairs.sensitive_by_pair(|copy| drivers.iter().find(|(key, _)| *key == copy.account).is_some_and(|(_, driver)| driver.own_sensitive(&copy.token)))
+        };
+        for (key, driver) in &drivers {
+            driver.set_paired_sensitive(marked.iter().filter(|copy| &copy.account == key).map(|copy| copy.token.clone()).collect());
+        }
+    }
+
+    /// Whether conversation `key` is sensitive as its row shows it: by its own flag, or by its pair's
+    /// ([`AppStore::sync_paired_sensitive`]). What a picture of the window covers and an agent is never shown.
+    pub fn is_sensitive(&self, key: &ConversationKey) -> bool {
+        self.conversation(key).is_some_and(|conversation| conversation.is_sensitive)
     }
 
     /// Account `key`'s list as what lists every account shows it (Go To, the desktop's search, Spotlight, an agent's

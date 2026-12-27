@@ -494,7 +494,10 @@ of the core's rules; the account's driver runs it.
   their notifications and rings are not told (`AccountDriver::tell`, `ringing`, `take_calls`). They stay in their
   account's store, fetched as any conversation, so choosing one shows it at once. A read of one copy reads the others
   as far (`AccountDriver::read_other_copies`, the consequence `ReadPairedCopy`): message ids are the host's on every
-  copy, so the marker is the same id. Messages from one's other identity are one's own (`Own::other_account`, cloud
+  copy, so the marker is the same id. A pair is sensitive where any copy is, and marking one copy marks the others
+  (`AccountDriver::mark_other_copies`, the consequence `SensitivePairedCopy`; each list shows a copy sensitive by its
+  pair's rule too, `AppStore::sync_paired_sensitive`), so a quiet copy never tells an agent, a banner or the search
+  what the shown copy hides. Messages from one's other identity are one's own (`Own::other_account`, cloud
   ids compared without their scheme, as an invitation over HTTP keeps one), drawn on the trailing side with the
   label of the account they were sent as. **Not chosen:** keeping both rows with a link between them, which counts
   and notifies each message twice; and telling a pair's alerts once by the message's id across copies, which would
@@ -601,6 +604,7 @@ event never causes a write.
 | The other accounts shown in a call while this client is in one, and each one's earlier status put back after where nothing changed it | `consequence(InCallForAll)` | The person's call, with the setting In a Call on Every Account on (SPEC.md, "More than one account") |
 | An account the person added given the app's values of Talk's settings where its own differ, once it connects | `consequence(AppValuesForAddedAccount)` | Part of the person's adding it, said in a notice with Undo (SPEC.md, "More than one account") |
 | A federated conversation's other copies read as far as the copy the person read (two of one's accounts in it) | `consequence(ReadPairedCopy)` | One conversation is read once (SPEC.md, "More than one account") |
+| A federated conversation's other copies marked sensitive, or not, as the person marked one copy | `consequence(SensitivePairedCopy)` | One conversation is sensitive once (SPEC.md, "More than one account"; docs/store.md, 9) |
 | A leave the server has not confirmed, told again | `protocol(LeaveAgain)` | The same leave, until Talk confirms it |
 | Unarchive on New Messages given at connect | `protocol(UnarchiveDefault)` | Decided with the maintainer (the review's B2); told once, with the way to the setting |
 | An AI agent's message, reaction, read marker, status and status message | `Agent(n)`, with its intent's number | Allowed by the person's switch, Allow Acting for You; each message (but to Note to self) and status message confirmed by the person in the app first, Do Not Disturb confirmed first or allowed the agent for good ("Vox Nubis for AI agents", Act) |

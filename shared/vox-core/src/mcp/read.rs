@@ -128,8 +128,18 @@ pub async fn answer(request: &Request, tool: &str, arguments: &Value, driver: &A
     if super::first_state(driver).await.is_none() {
         return request.text("No account is signed in, or it cannot reach its server now.", true);
     }
-    let named = arguments.get("account").and_then(Value::as_str).is_some_and(|account| !account.is_empty());
+    let mut named = arguments.get("account").and_then(Value::as_str).is_some_and(|account| !account.is_empty());
     let has = |name: &str| arguments.get(name).is_some_and(|value| !value.is_null() && value.as_str() != Some(""));
+    // The conversation open, named as the window's tools name it (`views::window_name`): another account's by its
+    // id, read on that account where no token or account is given.
+    let open_key = open.and_then(crate::store::ConversationKey::from_id);
+    let mut arguments = arguments.clone();
+    if let (Some(key), false, false, true) = (&open_key, named, has("token"), arguments.is_object()) {
+        arguments["account"] = json!(key.account.as_str());
+        named = true;
+    }
+    let open = open_key.as_ref().map(|key| key.token.as_str()).or(open);
+    let arguments = &arguments;
     let outcome = match tool {
         // Every account's, each item saying whose; a federated pair's quiet copies left out, as the list shows them.
         "list_all_conversations" if !named => {
@@ -143,7 +153,9 @@ pub async fn answer(request: &Request, tool: &str, arguments: &Value, driver: &A
             Ok(chosen) => match chosen.session() {
                 Some(session) => {
                     let key = chosen.account_key().map(|key| key.to_string()).unwrap_or_default();
-                    let list = chosen.list();
+                    // As every account's list shows it: a federated pair's quiet copy is not listed, nor found, as
+                    // its pair's shown copy is, once.
+                    let list = super::agents_list(&chosen);
                     // The conversation open, where it is this account's.
                     let open = open.filter(|token| list.get(token).is_some());
                     run(tool, arguments, &session, &list, &key, open, room).await.map(|(value, count)| (super::with_account(value, &key), count))
@@ -165,9 +177,11 @@ pub async fn answer(request: &Request, tool: &str, arguments: &Value, driver: &A
 /// `search_messages` on every account's server, a page each within the call's room: each hit with its account, and
 /// where an account has more, its cursor with its account (`more`) to ask that account's next page with.
 async fn search_every_account(arguments: &Value, driver: &AccountDriver, room: usize) -> Answer {
-    let accounts = driver.app().drivers();
+    let app = driver.app();
+    let accounts = app.drivers();
     let mut hits = Vec::new();
     let mut more = Vec::new();
+    let mut failed = Vec::new();
     let mut read = 0;
     let mut term = Value::Null;
     for (key, account) in &accounts {
@@ -176,7 +190,17 @@ async fn search_every_account(arguments: &Value, driver: &AccountDriver, room: u
         if left == 0 {
             break;
         }
-        let (found, count) = search_messages(arguments, &session, &account.list(), key.as_str(), left).await?;
+        // A federated pair's quiet copy left out, as the list leaves it: its messages are found once, in the copy shown.
+        let list = super::agents_list(account);
+        // One account's server failing (offline, say) leaves the others' hits, and says which failed.
+        let (found, count) = match search_messages(arguments, &session, &list, key.as_str(), left).await {
+            Ok(found) => found,
+            Err(refusal) if accounts.len() > 1 => {
+                failed.push(json!({ "account": key.as_str(), "error": refusal }));
+                continue;
+            }
+            Err(refusal) => return Err(refusal),
+        };
         read += count;
         term = found["term"].clone();
         if let Some(Value::Array(found)) = found.get("hits") {
@@ -186,7 +210,14 @@ async fn search_every_account(arguments: &Value, driver: &AccountDriver, room: u
             more.push(json!({ "account": key.as_str(), "cursor": cursor }));
         }
     }
-    Ok((json!({ "term": term, "hits": hits, "more": more }), read))
+    if !failed.is_empty() && hits.is_empty() && more.is_empty() && failed.len() == accounts.iter().filter(|(_, account)| account.session().is_some()).count() {
+        return Err(failed.iter().filter_map(|failure| failure["error"].as_str()).collect::<Vec<_>>().join(" "));
+    }
+    let mut answer = json!({ "term": term, "hits": hits, "more": more });
+    if !failed.is_empty() {
+        answer["failed"] = Value::Array(failed);
+    }
+    Ok((answer, read))
 }
 
 /// A tool's data and how many items it read, or why it could not.

@@ -41,6 +41,13 @@ async fn serve(listed: Vec<serde_json::Value>, refuses_status: bool) -> (String,
                     (200, json!(listed))
                 } else if let Some(token) = line.strip_prefix(&format!("GET {room}/")) {
                     (200, listed.iter().find(|conversation| conversation["token"] == token).cloned().unwrap_or(json!(null)))
+                } else if let Some((token, on)) = line.strip_suffix("/sensitive").and_then(|line| {
+                    let (method, path) = line.split_once(' ')?;
+                    Some((path.strip_prefix(&format!("{room}/"))?.to_owned(), method == "POST"))
+                }) {
+                    let mut found = listed.iter().find(|conversation| conversation["token"] == token.as_str()).cloned().unwrap_or(json!(null));
+                    found["isSensitive"] = json!(on);
+                    (200, found)
                 } else if line.ends_with("/user_status/status") {
                     if refuses_status {
                         (500, json!(null))
@@ -520,6 +527,43 @@ async fn a_federated_pair_is_one_row_counted_once_and_read_on_both_copies() {
     other.act(Origin::Person(Gesture::Click), Action::MarkRead { conversation: other.key("proxy2").unwrap(), up_to: 2741 });
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(read(&at_plain, "host1"), 0);
+}
+
+#[tokio::test]
+async fn a_federated_pair_is_sensitive_where_either_copy_is_and_marked_on_both() {
+    // Home's copy was marked sensitive (before the pair was one, or on another client); work's, which shows, was not.
+    let work_list = vec![conversation("host1", "Federated review", 30, 2), conversation("w", "Budget", 10, 0)];
+    let (work_server, at_work) = serve(work_list.clone(), false).await;
+    let mut proxy = conversation("proxy1", "Federated review", 30, 2);
+    proxy["remoteServer"] = json!(work_server.trim_end_matches('/'));
+    proxy["remoteToken"] = json!("host1");
+    proxy["isSensitive"] = json!(true);
+    let home_list = vec![proxy];
+    let (home_server, at_home) = serve(home_list.clone(), false).await;
+    let app = AppStore::new();
+    let work = signed_in(&app, &work_server, "ann", &work_list);
+    let home = signed_in(&app, &home_server, "annie", &home_list);
+    let (host, copy) = (work.account_key().unwrap().conversation("host1"), home.account_key().unwrap().conversation("proxy1"));
+    // The shown copy shows sensitive: its row, an agent's list, a picture, a banner, the search.
+    assert!(app.is_sensitive(&host) && app.is_sensitive(&copy));
+    assert!(work.conversation("host1").unwrap().is_sensitive && !work.own_sensitive("host1"), "its own flag stays the server's");
+    assert!(!app.is_sensitive(&work.account_key().unwrap().conversation("w")));
+    let shown = app.shown_list(&host.account).unwrap();
+    assert!(shown.get("host1").unwrap().is_sensitive);
+    // The person turns it off on the copy that shows: both copies' servers are told, and neither shows sensitive.
+    work.act(Origin::Person(Gesture::Click), Action::SetSensitive { conversation: host.clone(), sensitive: false });
+    let told = |noted: &Arc<StdMutex<Vec<String>>>, line: String| noted.lock().unwrap().contains(&line);
+    let room = "/ocs/v2.php/apps/spreed/api/v4/room";
+    until(|| told(&at_home, format!("DELETE {room}/proxy1/sensitive"))).await;
+    until(|| !app.is_sensitive(&host) && !app.is_sensitive(&copy)).await;
+    assert!(!told(&at_work, format!("DELETE {room}/proxy1/sensitive")), "each copy on its own server");
+    // Marked again on one copy: both are.
+    home.act(Origin::Person(Gesture::Click), Action::SetSensitive { conversation: copy.clone(), sensitive: true });
+    until(|| told(&at_work, format!("POST {room}/host1/sensitive"))).await;
+    until(|| work.own_sensitive("host1") && app.is_sensitive(&host)).await;
+    for driver in [work, home] {
+        driver.sign_out();
+    }
 }
 
 #[tokio::test]

@@ -153,6 +153,20 @@ impl Pairs {
         quiet
     }
 
+    /// The copies that show sensitive because another copy of their pair is sensitive by its own flag (`own`): a
+    /// pair is sensitive where any copy is, so a quiet copy never tells an agent, a banner or the search what its
+    /// shown copy hides, and choosing the other copy keeps it hidden.
+    pub fn sensitive_by_pair(&self, own: impl Fn(&ConversationKey) -> bool) -> HashSet<ConversationKey> {
+        let mut marked = HashSet::new();
+        for pair in &self.pairs {
+            let flags: Vec<bool> = pair.copies.iter().map(&own).collect();
+            if flags.iter().any(|sensitive| *sensitive) {
+                marked.extend(pair.copies.iter().zip(flags).filter(|(_, sensitive)| !sensitive).map(|(copy, _)| copy.clone()));
+            }
+        }
+        marked
+    }
+
     /// [`Pairs::quiet`] of account `account` alone, by token.
     pub fn quiet_tokens(&self, account: &AccountKey, kept: impl Fn(&AccountKey) -> bool) -> HashSet<String> {
         self.quiet(kept).into_iter().filter(|key| &key.account == account).map(|key| key.token).collect()
@@ -245,6 +259,21 @@ mod tests {
         // One account listing a token twice is not a pair with itself.
         let twice = list(vec![conversation("w1", third), conversation("w2", third)]);
         assert!(Pairs::of(&[(work(), &twice), (home(), &list(Vec::new()))], &HashMap::new()).is_empty());
+    }
+
+    #[test]
+    fn a_pair_is_sensitive_where_any_copy_is() {
+        let at_work = list(vec![conversation("jougsmda", None), conversation("alone", None)]);
+        let at_home = list(vec![conversation("6hmmsh99", Some(("http://ind-vox-nc-1.incus:8280", "jougsmda")))]);
+        let pairs = Pairs::of(&[(work(), &at_work), (home(), &at_home)], &HashMap::new());
+        let (host, proxy) = (work().conversation("jougsmda"), home().conversation("6hmmsh99"));
+        assert!(pairs.sensitive_by_pair(|_| false).is_empty());
+        // Marked on the quiet copy alone (before the pair was one, or elsewhere): the shown copy shows it too.
+        assert_eq!(pairs.sensitive_by_pair(|copy| *copy == proxy), HashSet::from([host.clone()]));
+        assert_eq!(pairs.sensitive_by_pair(|copy| *copy == host), HashSet::from([proxy.clone()]));
+        // Both marked: nothing more to mark; a conversation in no pair is its own.
+        assert!(pairs.sensitive_by_pair(|copy| *copy != work().conversation("alone")).is_empty());
+        assert!(!pairs.sensitive_by_pair(|copy| *copy == proxy).contains(&work().conversation("alone")));
     }
 
     #[test]

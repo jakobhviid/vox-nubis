@@ -646,7 +646,18 @@ impl AccountDriver {
                 // The session signed in now, whichever sign-in asked: signed out, nothing is kept.
                 let Some(key) = state.session.as_ref().map(|session| session.account.key()) else { return };
                 let state = &mut *state;
-                let changed: Vec<Conversation> = state.list.server_conversations().filter(|conversation| state.kept.get(&conversation.token) != Some(*conversation)).cloned().collect();
+                // Kept sensitive where it shows so (an intent on its way, or its federated pair's), so the offline
+                // search leaves its messages out at once.
+                let changed: Vec<Conversation> = state
+                    .list
+                    .server_conversations()
+                    .map(|conversation| {
+                        let mut kept = conversation.clone();
+                        kept.is_sensitive |= state.list.get(&conversation.token).is_some_and(|shown| shown.is_sensitive);
+                        kept
+                    })
+                    .filter(|conversation| state.kept.get(&conversation.token) != Some(conversation))
+                    .collect();
                 let gone: Vec<String> = state.kept.keys().filter(|token| state.list.server(token).is_none()).cloned().collect();
                 for conversation in &changed {
                     state.kept.insert(conversation.token.clone(), conversation.clone());
@@ -798,6 +809,7 @@ impl AccountDriver {
             self.inner.platform.event(event);
         }
         if list_changed {
+            self.inner.app.sync_paired_sensitive();
             self.wake_watchers();
             self.keep_list_soon();
             self.follow_open_views();
@@ -828,6 +840,21 @@ impl AccountDriver {
 
     pub fn conversation(&self, token: &str) -> Option<Conversation> {
         self.state().list.get(token).cloned()
+    }
+
+    /// Whether conversation `token` is sensitive by its own flag, not by its federated pair's
+    /// (`AccountList::own_sensitive`).
+    pub fn own_sensitive(&self, token: &str) -> bool {
+        self.state().list.own_sensitive(token)
+    }
+
+    /// The copies of federated pairs this account's list shows sensitive because another copy is
+    /// (`AppStore::sync_paired_sensitive`); the platform hears where a row changed.
+    pub(crate) fn set_paired_sensitive(&self, tokens: std::collections::HashSet<String>) {
+        let changed = self.state().list.set_paired_sensitive(tokens);
+        if changed {
+            self.list_touched();
+        }
     }
 
     /// The account's summary (`store::summary`): the Dock's and the top bar's count, the newest conversation counted,
@@ -1993,7 +2020,25 @@ impl AccountDriver {
         }
         self.run_lane(intent.action.lane());
         self.read_other_copies(&intent);
+        self.mark_other_copies(&intent);
         intent.id
+    }
+
+    /// Marking a federated pair's copy sensitive, or not, marks its other copies so too, where their own flag
+    /// differs (`store::pairs`): one conversation, sensitive once, whichever copy the person reads and writes as
+    /// later. With no lock held, as [`AccountDriver::read_other_copies`].
+    fn mark_other_copies(&self, intent: &Intent) {
+        let Action::SetSensitive { conversation, sensitive } = &intent.action else { return };
+        if matches!(intent.origin, Origin::Consequence { rule: ConsequenceRule::SensitivePairedCopy, .. }) {
+            return;
+        }
+        let app = self.inner.app.clone();
+        for other in app.pairs().others(conversation) {
+            let Some(driver) = app.account(&other.account) else { continue };
+            if driver.own_sensitive(&other.token) != *sensitive {
+                driver.act(Origin::Consequence { of: Some(intent.id), rule: ConsequenceRule::SensitivePairedCopy }, Action::SetSensitive { conversation: other, sensitive: *sensitive });
+            }
+        }
     }
 
     /// A read of a federated pair's copy reads its other copies too (`store::pairs`), as far as each has not read

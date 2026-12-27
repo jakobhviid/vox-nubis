@@ -293,17 +293,18 @@ async fn run(request: &Request, tool: &str, arguments: &Value) -> String {
             // Right after a start, the account's first state rather than "signed out" while it loads.
             let driver = window.driver().clone();
             let _ = tasks::runtime().spawn(async move { mcp::first_state(&driver).await.is_some() }).await;
-            request.data(&views::with_accounts(views::state(&shown(&window), &window.driver().list(), product::VERSION), &window.app.accounts()), true)
+            let list = views::window_list(&window.app, window.driver().account_key().as_ref());
+            request.data(&views::with_accounts(views::state(&shown(&window), &list, product::VERSION), &window.app.accounts()), true)
         }
         "list_conversations" => {
-            let list = window.driver().list();
+            let list = views::window_list(&window.app, window.driver().account_key().as_ref());
             let shown = window.agents_shown();
             let offset = arguments.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
             let limit = arguments.get("limit").and_then(Value::as_u64).unwrap_or(100) as usize;
             request.data(&views::conversations(&list, &shown.rows, shown.open.as_deref(), offset, limit), true)
         }
         "open_conversation" => {
-            let list = window.driver().list();
+            let list = views::window_list(&window.app, window.driver().account_key().as_ref());
             let token = arguments.get("token").and_then(Value::as_str).unwrap_or_default();
             let conversation = match views::openable(&list, token) {
                 Ok(conversation) => conversation.clone(),
@@ -347,7 +348,7 @@ async fn run(request: &Request, tool: &str, arguments: &Value) -> String {
         },
         "get_log" => {
             let lines = arguments.get("lines").and_then(Value::as_u64).unwrap_or(100) as usize;
-            request.text(&mcp::log::text(&mcp::log::kept(), lines, &views::sensitive_tokens(&window.driver().list())), false)
+            request.text(&mcp::log::text(&mcp::log::kept(), lines, &views::every_sensitive_token(&window.app)), false)
         }
         "screenshot" => screenshot(request, &window, arguments.get("window").and_then(Value::as_str).unwrap_or("main")).await,
         other => request.text(&format!("Vox Nubis on Linux has no tool {other}."), true),
@@ -413,7 +414,8 @@ fn shown(window: &Rc<Window>) -> views::Shown {
     if let Some(preferences) = crate::preferences::open_window() {
         windows.push(views::WindowShown { kind: "settings".into(), width: preferences.width(), height: preferences.height(), focused: preferences.is_active(), conversation: None });
     }
-    let call = window.open_calls().into_iter().next();
+    let first = window.driver().account_key();
+    let call = window.app.calls().current_call().map(|key| views::window_name(first.as_ref(), &key));
     if let Some(call_window) = call.as_deref().and_then(|token| window.call_window_in_front().map(|shown| (token, shown))) {
         windows.push(views::WindowShown { kind: "call".into(), width: call_window.1.width(), height: call_window.1.height(), focused: call_window.1.is_active(), conversation: Some(call_window.0.to_owned()) });
     }
@@ -433,12 +435,12 @@ fn shown(window: &Rc<Window>) -> views::Shown {
 /// A picture of the main window or Preferences, the sensitive conversations' rows covered; none while one is open or
 /// in the call, whose messages or name it would show.
 async fn screenshot(request: &Request, window: &Rc<Window>, which: &str) -> String {
-    let list = window.driver().list();
     let (shown, covered): (gtk::Widget, Vec<gtk::Widget>) = match which {
         "main" => {
-            let open = window.agents_shown().open;
-            let call = window.open_calls().into_iter().next();
-            if views::is_sensitive(&list, open.as_deref()) || views::is_sensitive(&list, call.as_deref()) {
+            // The conversation open and the call, on whichever account each is.
+            let open = window.open_key();
+            let call = window.app.calls().current_call();
+            if open.iter().chain(call.iter()).any(|key| window.app.is_sensitive(key)) {
                 return request.text("A sensitive conversation is open or in the call: no picture of the main window is taken while it is.", true);
             }
             if !window.window.is_visible() {

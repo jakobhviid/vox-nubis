@@ -245,7 +245,7 @@ fn whole(arguments: &Value, name: &str) -> Result<Option<i64>, String> {
 /// The conversation `token` an agent may write to: never a sensitive one, answered as a token not listed.
 fn writable(driver: &AccountDriver, arguments: &Value) -> Result<Conversation, String> {
     let token = arguments.get("token").and_then(Value::as_str).filter(|token| !token.is_empty()).ok_or("token is the conversation's, from list_all_conversations.")?;
-    let list = driver.list();
+    let list = super::agents_list(driver);
     super::views::openable(&list, token).cloned()
 }
 
@@ -269,7 +269,7 @@ pub async fn prepare(request: &Request, tool: &str, arguments: &Value, driver: &
         return refuse("That account cannot reach its server now.");
     };
     let outcome = match tool {
-        "send_message" => send_message(request, arguments, driver, &session).await,
+        "send_message" => send_message(request, arguments, driver, &session, settings).await,
         "react" => react(request, arguments, driver).await,
         "mark_read" => mark_read(request, arguments, driver).await,
         "set_status" => set_status(request, arguments, driver, &session, settings).await,
@@ -278,7 +278,15 @@ pub async fn prepare(request: &Request, tool: &str, arguments: &Value, driver: &
     outcome.unwrap_or_else(|words| refuse(&words))
 }
 
-async fn send_message(request: &Request, arguments: &Value, driver: &AccountDriver, session: &Session) -> Result<Prepared, String> {
+/// The label of account `driver` as the rows show it (`accounts::labels` over the accounts signed in, by the person's
+/// `settings`): empty with one account signed in.
+fn account_label(driver: &AccountDriver, settings: &Settings) -> String {
+    let Some(key) = driver.account_key() else { return String::new() };
+    let accounts: Vec<crate::account::Account> = driver.app().drivers().into_iter().filter_map(|(_, account)| account.session().map(|session| session.account)).collect();
+    crate::accounts::labels(&accounts, &settings.accounts).text(&key)
+}
+
+async fn send_message(request: &Request, arguments: &Value, driver: &AccountDriver, session: &Session, settings: &Settings) -> Result<Prepared, String> {
     let conversation = writable(driver, arguments)?;
     let text = arguments.get("text").and_then(Value::as_str).unwrap_or_default().trim().to_owned();
     if text.is_empty() {
@@ -321,6 +329,16 @@ async fn send_message(request: &Request, arguments: &Value, driver: &AccountDriv
     // Translators: the heading of the dialog that asks before an AI agent's message is sent. {agent} is the agent's
     // name (Claude Code), {conversation} the conversation's.
     let heading = fill(tr("{agent} wants to send to {conversation}"), &[("agent", &name), ("conversation", &conversation.display_name)]);
+    // With more than one account signed in, the account it goes as: a federated pair's copies share a title.
+    let label = account_label(driver, settings);
+    let heading = if label.is_empty() {
+        heading
+    } else {
+        // Translators: the heading of the dialog that asks before an AI agent's message is sent, with more than one
+        // account signed in. {agent} is the agent's name (Claude Code), {conversation} the conversation's, {account}
+        // the label of the account it is sent as ("Work").
+        fill(tr("{agent} wants to send to {conversation} as {account}"), &[("agent", &name), ("conversation", &conversation.display_name), ("account", &label)])
+    };
     let body = match context {
         Some(context) => format!("{context}\n\n{text}"),
         None => text.clone(),
@@ -1213,7 +1231,28 @@ mod tests {
         let (request, arguments) = call("react", json!({ "token": "design", "message": 12, "emoji": "👍", "account": "nobody@nowhere" }));
         let Prepared::Answered(refused) = prepare(&request, "react", &arguments, &work, &Settings::default()).await else { panic!() };
         assert!(words(&refused).contains("No account nobody@nowhere"), "{refused}");
-        work.sign_out();
+        // The window's tools see both accounts: the first's by token, the other's by its id, each sensitive one hidden.
+        let first = work.account_key();
+        let window = super::super::views::window_list(&work.app(), first.as_ref());
+        let home_design = format!("design {home_key}");
+        let rows = super::super::views::conversations(&window, &["design".into(), home_design.clone(), "hr".into(), format!("hr {home_key}")], Some(&home_design), 0, 10);
+        assert_eq!((rows["total"].as_u64(), rows["hidden"].as_u64()), (Some(2), Some(2)), "{rows}");
+        assert_eq!(rows["conversations"][1]["token"], home_design.as_str());
+        assert_eq!(rows["conversations"][1]["open"], true);
+        assert!(super::super::views::is_sensitive(&window, Some(&format!("hr {home_key}"))));
+        assert_eq!(super::super::views::every_sensitive_token(&work.app()), ["hr"]);
+        // A message's confirmation names the account it goes as, by its label, with more than one signed in.
+        let mut settings = Settings::default();
+        settings.accounts.insert(home_key.clone(), crate::accounts::AccountSettings { label: Some("Home".into()), ..Default::default() });
+        let (request, arguments) = call("send_message", json!({ "token": "design", "text": "Hi", "account": home_key }));
+        let Prepared::Confirm(asked) = prepare(&request, "send_message", &arguments, &work, &settings).await else { panic!("asked") };
+        assert_eq!(asked.heading, "Claude Code wants to send to Design review as Home");
+        answered(asked.id, Answer::Declined).await;
         home.sign_out();
+        let (request, arguments) = call("send_message", json!({ "token": "design", "text": "Hi" }));
+        let Prepared::Confirm(asked) = prepare(&request, "send_message", &arguments, &work, &settings).await else { panic!("asked") };
+        assert_eq!(asked.heading, "Claude Code wants to send to Design review", "one account signed in: no label");
+        answered(asked.id, Answer::Declined).await;
+        work.sign_out();
     }
 }

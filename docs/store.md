@@ -970,13 +970,25 @@ What the store holds for it, so stage 1 does not paint it into a corner:
   - *Reading* (D48): a `MarkRead` of a copy queues one on each other copy behind it, of the consequence
     `ReadPairedCopy` (`AccountDriver::read_other_copies`), where its server has `chat-read-marker`; a read of that
     rule is not read back.
+  - *Sensitive once*: a pair is sensitive where any copy is, by its own flag (the
+    server's, or an intent's on its way). `AppStore::sync_paired_sensitive` works out the copies to mark
+    (`Pairs::sensitive_by_pair`) after any account's list changed and as an account joins or leaves, and each
+    account's list shows them sensitive (`AccountList::set_paired_sensitive`, a layer of what shows; the copy's own
+    flag stays `AccountList::own_sensitive`): its row, the agents' tools, a picture's covers, banners and the
+    offline search (which keeps the flag as it shows) all read one flag. Marking a copy sensitive, or not, marks its
+    other copies so where theirs differ, of the consequence `SensitivePairedCopy`
+    (`AccountDriver::mark_other_copies`), as the person acted on the conversation; a copy's server that refuses it
+    leaves the copy marked by the pair's rule all the same. Read and Write As the other copy therefore keeps the
+    conversation sensitive. Why both rather than one: the person's act should reach every server, so other clients
+    agree, and a copy marked before the pair was one (or elsewhere) must not leak before anyone acts.
   - *One's other identity* (D50): `Own` compares cloud ids without their scheme, and `Own::other_account` names the
     account a federated actor is, whose label the apps draw with the message.
   - *The choice in the apps* (D49): Read and Write As in the conversation's menu (Linux's header menu; the Mac's
     Conversation menu, `VoxApp::read_as_choices` and `read_as`), choosing a copy opening it in place.
   - *Tests:* `store::pairs` (the probe's fields, a choice, a filter, a third server's conversation, the scheme and
     case), `identities` (a cloud id with a scheme), and against two fake servers
-    `a_federated_pair_is_one_row_counted_once_and_read_on_both_copies` (`driver/accounts.rs`).
+    `a_federated_pair_is_one_row_counted_once_and_read_on_both_copies` and
+    `a_federated_pair_is_sensitive_where_either_copy_is_and_marked_on_both` (`driver/accounts.rs`).
   - *Go To with every account* (D26, D43): on the Mac, `Palette::server_people` asks every account's server at
     once, `messages` reads every account's offline index and `more_messages` pages each account's server
     (`Paging::pages`), each result named as Swift knows it (`Palette::named`); a row carries its account

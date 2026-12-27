@@ -45,6 +45,9 @@ pub enum ConsequenceRule {
     /// A federated conversation one reads on one account read on one's other accounts' copies of it too (SPEC.md,
     /// "More than one account"): one conversation, read once.
     ReadPairedCopy,
+    /// A federated conversation the person marks sensitive, or not, on one account marked so on one's other accounts'
+    /// copies of it too (SPEC.md, "More than one account"): one conversation, sensitive once.
+    SensitivePairedCopy,
 }
 
 /// The protocol's writes: presence and sessions, not state the person changes.

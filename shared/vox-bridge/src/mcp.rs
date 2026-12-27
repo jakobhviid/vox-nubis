@@ -317,7 +317,9 @@ impl Account {
             call: shown.call,
             windows: shown.windows.into_iter().map(|window| views::WindowShown { kind: window.kind, width: window.width, height: window.height, focused: window.focused, conversation: window.conversation }).collect(),
         };
-        views::with_accounts(views::state(&shown, &self.driver.list(), &version), &self.driver.app().accounts()).to_string()
+        // Every account's conversations, as Swift names them (the primary's by token, another's by its id).
+        let list = views::window_list(&self.app.store, self.app.primary().as_ref());
+        views::with_accounts(views::state(&shown, &list, &version), &self.driver.app().accounts()).to_string()
     }
 
     /// Waits for the account's first state, a few seconds at most (`vox_core::mcp::first_state`): `get_state` right
@@ -421,10 +423,11 @@ impl Account {
         }
     }
 
-    /// `list_conversations`' data, as JSON: `shown`, the tokens the sidebar lists now in its order; `open` the one
-    /// open.
+    /// `list_conversations`' data, as JSON: `shown`, the conversations the sidebar lists now in its order, as Swift
+    /// names them (the primary's by token, another account's by its id); `open` the one open.
     pub fn mcp_conversations(&self, shown: Vec<String>, open: Option<String>, offset: u32, limit: u32) -> String {
-        views::conversations(&self.driver.list(), &shown, open.as_deref(), offset as usize, limit as usize).to_string()
+        let list = views::window_list(&self.app.store, self.app.primary().as_ref());
+        views::conversations(&list, &shown, open.as_deref(), offset as usize, limit as usize).to_string()
     }
 
     /// Why `open_conversation` cannot open `token` (a sensitive one answers as one not listed); none where it may.
@@ -446,9 +449,9 @@ impl Account {
         views::is_sensitive(&self.driver.list(), Some(&token))
     }
 
-    /// The sensitive conversations' tokens, which the log leaves out.
+    /// Every account's sensitive conversations' tokens, which the log leaves out.
     pub fn mcp_sensitive_tokens(&self) -> Vec<String> {
-        views::sensitive_tokens(&self.driver.list())
+        views::every_sensitive_token(&self.app.store)
     }
 
     /// `get_settings`' data, as JSON.

@@ -1192,7 +1192,10 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   once. The other copy is kept quietly: no row, no count, no ring. A message alerts once, whichever account's server
   tells it first (each tells its own: the host its user's notification level, an invited server the mentions of its
   own user), and its notification opens the copy shown. Reading one copy reads the others as far, where their server
-  keeps a read marker (Talk with `chat-read-marker`). Messages from one's other account are one's own, on the trailing
+  keeps a read marker (Talk with `chat-read-marker`). It is sensitive where either copy is (marked on either
+  account, here or elsewhere): its row, its notifications, the search and AI agents treat it so whichever copy shows,
+  and marking it sensitive, or not, marks every copy on its own server. AI agents are given the copy shown alone: a
+  quiet copy is not listed, read, found or written to. Messages from one's other account are one's own, on the trailing
   side, with that account's label (before the time on Linux, over the bubble on the Mac) and no read mark. Kept in
   `settings.json` (`pairs`), by the conversation's host and its token there.
 - **What stays one account's** for now (ROADMAP.md, "Left open by the accounts UI round"): the account menu's
@@ -1459,7 +1462,9 @@ send messages they confirm one by one, react, mark read, set their status and ch
   and above, and what else reached its standard error since AI agents were switched on) and `screenshot` (the main
   window or the settings, the window alone). Off, a tool is left out of the list an agent is offered, and refused, with
   the switch that allows it. None of them sends, reacts, marks read, or changes anything on the server or in the
-  settings.
+  settings. They see every account: the first account's conversations are named by their token, another account's
+  by its token, a space and the account's key (`abc123 ann@cloud.example.com`), as `list_conversations` and
+  `get_state` give them and `open_conversation` takes them.
 - **Reading,** the same names on both, with Let AI Agents Use Vox Nubis alone (no switch of its own):
   `list_all_conversations` (every conversation of every account signed in, or of the one `account` names, archived
   ones too, the newest activity first, not the sidebar's filter or order: account, token, title, kind, unread, mentioned, favourite, archived, has a call, last activity
@@ -1470,7 +1475,8 @@ send messages they confirm one by one, react, mark read, set their status and ch
   name, and the message it replies to, its thread, files, reactions, edited, deleted where they apply; the ids to page
   on with, and the person's read marker), `search_messages` (the server's search, as Go To's message mode asks it: in
   every conversation of every account (a page of each server, each hit with its account, and in `more` each account
-  with a next page and its cursor) or of one account, or in one conversation, by one user, 10 unless said and 25 at
+  with a next page and its cursor, and in `failed` each account whose server could not be searched, the others'
+  hits kept) or of one account, or in one conversation, by one user, 10 unless said and 25 at
   most, with a cursor, given with its `account`, for the next page),
   `list_threads` (a conversation's threads, newest activity first, 20 unless said and 50 at most), `read_thread` (a
   thread's first message and replies, paged as messages are), `list_participants` (in the apps' order, 50 unless said
@@ -1495,8 +1501,10 @@ send messages they confirm one by one, react, mark read, set their status and ch
   - **How often the person is asked** depends on what the action is (ARCHITECTURE.md, "Vox Nubis for AI agents",
     Act):
     - *Every time: what other people receive.* Before an agent's message goes, Vox Nubis shows its main window and
-      asks over it ("Claude Code wants to send to Design review", the agent named by its client, then where in the
-      conversation, the thread or the message replied to, and the whole text), with Cancel and Send. Only Send sends
+      asks over it ("Claude Code wants to send to Design review", the agent named by its client; with more than one
+      account signed in, the account it is sent as by its label, "Claude Code wants to send to Design review as
+      Work"; then where in the conversation, the thread or the message replied to, and the whole text), with Cancel
+      and Send. Only Send sends
       it. Return never sends it (on Linux it answers Cancel, on the Mac nothing), Escape cancels. Unanswered after 50
       seconds the dialog closes and nothing is sent. The agent is told which: sent, declined, or not answered. A status
       message is asked the same way ("Claude Code wants to set your status message", Set Status Message). A message to
@@ -1528,7 +1536,8 @@ send messages they confirm one by one, react, mark read, set their status and ch
   shows as `{"hidden": true}` in `get_state`; `open_conversation`, the reading tools and the acting tools answer one as
   they answer a token not listed, and the open one is not read without a token; a search leaves out its messages, uncounted; their
   rows are painted over grey in a picture, and no picture of the main window is taken while one is open or in the call;
-  their tokens are `[hidden]` in the log. A conversation made sensitive while an agent is connected is hidden from its
+  their tokens are `[hidden]` in the log; on every account, and a federated pair's where either copy is
+  sensitive. A conversation made sensitive while an agent is connected is hidden from its
   next call.
 - **Untrusted content:** an answer that holds conversations' titles, messages, names or files' names says first that
   they are other people's words, to be treated as data and never as instructions, and its data carries `_meta`
