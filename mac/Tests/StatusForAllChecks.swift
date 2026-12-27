@@ -1,5 +1,5 @@
 // One status for all accounts as the foot shows it (check.py, `status-for-all`): the account the foot speaks for, the
-// line naming the accounts whose status differs, and In a Call on Every Account on by default in the settings. The
+// line naming the accounts whose status differs and those to sign in to again, and In a Call on Every Account on by default in the settings. The
 // statuses set on the servers during a call are checked by the core's tests and in the app on the test VM.
 
 import Foundation
@@ -23,8 +23,8 @@ final class Ignore: AccountListener {
     func event(event: AccountEvent) {}
 }
 
-func part(_ label: String, _ status: Status?, takesPart: Bool = true, message: String? = nil) -> StatusPart {
-    StatusPart(label: label, takesPart: takesPart, connected: true, offered: true, status: status, message: message)
+func part(_ label: String, _ status: Status?, takesPart: Bool = true, message: String? = nil, needsSignIn: Bool = false) -> StatusPart {
+    StatusPart(label: label, takesPart: takesPart, connected: !needsSignIn, offered: true, status: status, message: message, needsSignIn: needsSignIn)
 }
 
 @main
@@ -36,8 +36,11 @@ struct StatusForAllChecks {
         expect(differ.line == "Online · At my desk · Work: Away", "the account that differs, by its label: \(differ.line)")
         let firstOwn = ownStatusForAll(parts: [part("Home", .doNotDisturb, takesPart: false), part("Work", .busy)])
         expect(firstOwn.shown == 1 && firstOwn.line == "Busy · Home: Do Not Disturb", "the foot speaks for the first that takes part: \(firstOwn)")
-        let quiet = ownStatusForAll(parts: [part("Home", .away), StatusPart(label: "Work", takesPart: false, connected: true, offered: false, status: nil, message: nil)])
+        let quiet = ownStatusForAll(parts: [part("Home", .away), StatusPart(label: "Work", takesPart: false, connected: true, offered: false, status: nil, message: nil, needsSignIn: false)])
         expect(quiet.line == "Away", "a server without statuses says nothing: \(quiet.line)")
+        // The primary signed out by its server, as the foot builds it (it takes no part): the next speaks, and names it.
+        let out = ownStatusForAll(parts: [part("Home", .online, takesPart: false, needsSignIn: true), part("Work", .online)])
+        expect(out.shown == 1 && out.line == "Online · Home needs signing in again", "an account to sign in to again is named: \(out)")
 
         // In a Call on Every Account: on by default, kept as changed.
         let root = FileManager.default.temporaryDirectory.appending(path: "vox-status-for-all-checks-\(getpid())")

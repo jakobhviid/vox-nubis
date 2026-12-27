@@ -311,6 +311,8 @@ pub struct StatusPart {
     pub offered: bool,
     pub status: Option<Status>,
     pub message: Option<String>,
+    /// The server no longer takes its sign-in: it is named as needing signing in again, and takes no part.
+    pub needs_sign_in: bool,
 }
 
 /// The foot with more than one account: which account it speaks for (`shown`, an index into the parts: its status is
@@ -329,7 +331,11 @@ pub fn own_status_for_all(parts: Vec<StatusPart>) -> StatusForAll {
         .map(|part| vox_core::statuses::Part {
             label: part.label,
             takes_part: part.takes_part,
-            own: vox_core::statuses::Own::new(part.connected, part.offered, part.status.map(StatusType::from), part.message.as_deref()),
+            own: if part.needs_sign_in {
+                vox_core::statuses::Own::SignInNeeded
+            } else {
+                vox_core::statuses::Own::new(part.connected, part.offered, part.status.map(StatusType::from), part.message.as_deref())
+            },
         })
         .collect();
     StatusForAll { shown: vox_core::statuses::shown(&parts) as u32, line: vox_core::statuses::line_for_all(&parts) }

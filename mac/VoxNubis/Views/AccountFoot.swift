@@ -54,7 +54,8 @@ struct AccountFoot: View {
     }
 
     /// The core's line: "Connecting…" before the first connection, "No status yet" until the server tells one, never
-    /// Online before it is known; with more than one account, the accounts that differ after it.
+    /// Online before it is known; with more than one account, the accounts that differ after it, and those the server
+    /// signed out ("Online · Home needs signing in again", the primary's name above it too).
     private var statusLine: String { forAll.line }
 
     /// The account the foot speaks for, and its line (`ownStatusForAll` with more than one account).
@@ -67,8 +68,9 @@ struct AccountFoot: View {
         let parts = accounts.map { each in
             let key = each.details?.key ?? each.keptKey ?? ""
             let keepsItsOwn = !key.isEmpty && model.app.accountSettings(key: key).status != nil
-            return StatusPart(label: model.label(forKey: key)?.text ?? each.details?.displayName ?? "", takesPart: each.statusesOffered && !keepsItsOwn,
-                              connected: each.connected, offered: each.statusesOffered, status: each.status, message: each.statusMessage)
+            return StatusPart(label: model.label(forKey: key)?.text ?? each.details?.displayName ?? "", takesPart: each.statusesOffered && !keepsItsOwn && !each.needsSignIn,
+                              connected: each.connected, offered: each.statusesOffered, status: each.status, message: each.statusMessage,
+                              needsSignIn: each.needsSignIn)
         }
         let found = ownStatusForAll(parts: parts)
         return (accounts[min(Int(found.shown), accounts.count - 1)], found.line)

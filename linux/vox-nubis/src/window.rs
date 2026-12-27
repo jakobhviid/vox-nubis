@@ -766,6 +766,19 @@ impl Window {
             }
         ));
         app.add_action(&account_settings);
+        // Signing in again to an account the server signed out, by its key: the sign-in page with its server.
+        let sign_in_again = gio::SimpleAction::new("sign-in-again", Some(glib::VariantTy::STRING));
+        sign_in_again.connect_activate(glib::clone!(
+            #[weak(rename_to = this)]
+            self,
+            move |_, parameter| {
+                let Some(key) = parameter.and_then(|value| value.get::<String>()) else { return };
+                if let Some(account) = this.store.files().accounts().into_iter().find(|account| account.key() == key) {
+                    this.add_account(Some(&account.server));
+                }
+            }
+        ));
+        app.add_action(&sign_in_again);
         let sign_out = gio::SimpleAction::new("sign-out", None);
         sign_out.connect_activate(glib::clone!(
             #[weak(rename_to = this)]
@@ -1907,6 +1920,7 @@ impl Window {
         let settings = self.store.settings();
         let parts: Vec<Part> = {
             let told = self.statuses.borrow();
+            let needs = self.needs_sign_in.borrow();
             self.entries()
                 .iter()
                 .filter_map(|entry| {
@@ -1915,8 +1929,10 @@ impl Window {
                     let session = entry.driver.session();
                     let label = labels.of(&key).text;
                     let label = if label.is_empty() { session.as_ref().map(|session| session.account.display_name.clone()).unwrap_or_default() } else { label };
-                    let takes_part = offered && settings.account(key.as_str()).status_override().is_none();
-                    Some(Part { label, takes_part, own: Own::new(session.is_some(), offered, status, message.as_deref()) })
+                    // An account the server signed out is named as needing signing in again, and takes no part.
+                    let own = if needs.contains(&key) { Own::SignInNeeded } else { Own::new(session.is_some(), offered, status, message.as_deref()) };
+                    let takes_part = offered && settings.account(key.as_str()).status_override().is_none() && own != Own::SignInNeeded;
+                    Some(Part { label, takes_part, own })
                 })
                 .collect()
         };
@@ -2519,11 +2535,16 @@ impl Window {
             AccountEvent::SignInNeeded | AccountEvent::SignedOutByServer => {
                 if let Some(key) = driver.account_key().filter(|key| !self.needs_sign_in.borrow().contains(key)) {
                     self.needs_sign_in.borrow_mut().push(key);
+                    // The account menu and the foot's line name it until it is signed in again.
+                    self.show_accounts_menu();
+                    self.show_status_for_all();
                 }
             }
             AccountEvent::Connected => {
-                if let Some(key) = driver.account_key() {
+                if let Some(key) = driver.account_key().filter(|key| self.needs_sign_in.borrow().contains(key)) {
                     self.needs_sign_in.borrow_mut().retain(|kept| *kept != key);
+                    self.show_accounts_menu();
+                    self.show_status_for_all();
                 }
             }
             _ => {}
@@ -4192,8 +4213,9 @@ impl Window {
         self.store.accounts().into_iter().find(|account| account.key() == key.as_str()).map(|account| account.display_name).unwrap_or_else(|| key.to_string())
     }
 
-    /// The account menu's accounts: each by its name and label, opening its settings, then Add Account…; Sign Out…
-    /// while there is one account (with more, each is removed from its settings).
+    /// The account menu's accounts: each by its name and label, opening its settings, with Sign In to Work Again… under
+    /// one the server signed out, then Add Account…; Sign Out… while there is one account (with more, each is removed
+    /// from its settings).
     fn show_accounts_menu(&self) {
         self.accounts_section.remove_all();
         let accounts = self.store.accounts();
@@ -4208,6 +4230,13 @@ impl Window {
                 // server's address, {label} the account's label.
                 let words = if label.is_empty() { fill(tr("{name} on {server}"), &[("name", &account.display_name), ("server", &host)]) } else { fill(tr("{label}: {name} on {server}"), &[("label", &label), ("name", &account.display_name), ("server", &host)]) };
                 self.accounts_section.append_item(&crate::menus::item(&words, "app.account-settings", Some(&key.as_str().to_variant())));
+                // An account the server signed out: marked by the way back, under it, as its toast offers.
+                if self.needs_sign_in.borrow().contains(&key) {
+                    let label = if label.is_empty() { account.display_name.clone() } else { label };
+                    // Translators: an item in the account menu, under an account the server signed out: signs in to
+                    // it again. {label} is the account's label ("Work").
+                    self.accounts_section.append_item(&crate::menus::item(&fill(tr("Sign In to {label} Again…"), &[("label", &label)]), "app.sign-in-again", Some(&key.as_str().to_variant())));
+                }
             }
         }
         // Translators: the item that signs in to one more account beside those signed in.

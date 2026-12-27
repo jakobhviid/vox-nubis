@@ -1121,8 +1121,9 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   answer at a start, which is not tried again into Nextcloud's brute-force throttle; while running, the requests
   already on their way are refused too, two or three, and an open conversation's signaling sends nothing more, not
   even its leave), or whose app password is not
-  kept, leaves the list with a note to sign in to it again (Linux: a toast with Sign In; the Mac: Settings, Accounts,
-  with Sign In…); the others go on, even where it is the first: while another account is signed in, the main window stays,
+  kept, leaves the list with a note to sign in to it again (Linux: a toast with Sign In, and Sign In to Work Again…
+  under it in the account menu; the Mac: Settings, Accounts, with Sign In…, its header saying "Needs signing in
+  again"), and the line at the sidebar's foot names it ("Online · Work needs signing in again"); the others go on, even where it is the first: while another account is signed in, the main window stays,
   on Linux the next account takes the first's place at the sidebar's foot for this run (the order kept is not
   changed), and the Mac's Spotlight items and share inbox of the other accounts stay. Only the last account signed
   out shows the sign-in page.
@@ -1164,7 +1165,7 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   server has statuses off; a status set elsewhere (Talk's web client, a phone) is not fought, and the next one set
   here goes to all again. The account menu at the sidebar's foot speaks for the status for all: its dot and its mark
   are the first account's that takes part, and the line beneath the name adds each account whose status differs, by
-  its label ("Online · Work: Away"). The picture and the name are the first account's. The status message stays on
+  its label ("Online · Work: Away"), and each that needs signing in again, which takes no part. The picture and the name are the first account's. The status message stays on
   the account it is set on.
 - **In a Call on Every Account** (Preferences, Account, Status on Linux; Settings, Accounts on the Mac; on by
   default, `inCallForAll`): while this client is in a call on one account, every other account that takes part in the

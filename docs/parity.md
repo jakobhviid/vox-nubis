@@ -733,7 +733,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Where the app password is kept | Built (keyring) | Built (Keychain) | on purpose |
 | Sign Out revokes the app password | Built | Built | |
 | Signed out by the server | Built | Built | |
-| One account signed out by its server, or without its credential, the first too: the others go on | Built | Built | on purpose: a toast with Sign In on GNOME, where the next account takes the sidebar's foot; Settings, Accounts, Sign In… on the Mac, whose primary stays at the foot |
+| One account signed out by its server, or without its credential, the first too: the others go on | Built | Built | on purpose: a toast with Sign In and the account menu's Sign In to Work Again… on GNOME, where the next account takes the sidebar's foot; Settings, Accounts, Sign In… on the Mac, whose primary stays at the foot; the foot's line names it on both ("Online · Work needs signing in again") |
 | Status | Built | Built [3] | |
 | Status message | Built | Built [2] | |
 | Presence heartbeat | Built | Built | |

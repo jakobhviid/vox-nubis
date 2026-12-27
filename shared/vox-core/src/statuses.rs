@@ -195,6 +195,8 @@ pub fn own_dot(status: Option<StatusType>) -> Option<Colour> {
 pub enum Own {
     /// Not connected yet since the app started.
     Connecting,
+    /// The server no longer takes the account's sign-in (or its credential is gone): it needs signing in again.
+    SignInNeeded,
     /// Connected; the server has not told a status (not yet, or the account never set one).
     NotKnown,
     /// Connected to a server that has no statuses (its user_status app is off).
@@ -215,11 +217,15 @@ impl Own {
         }
     }
 
-    /// The line beneath one's name: "Away", "Away · In a meeting", "Connecting…" or "No status yet".
+    /// The line beneath one's name: "Away", "Away · In a meeting", "Connecting…", "No status yet" or "Needs signing in
+    /// again".
     pub fn line(&self) -> String {
         match self {
             // Translators: beneath one's name at the sidebar's foot, before the app has connected.
             Own::Connecting => tr("Connecting…").to_string(),
+            // Translators: beneath one's name at the sidebar's foot, and under the account's name in the Mac's Settings,
+            // Accounts, when the server no longer takes its sign-in.
+            Own::SignInNeeded => tr("Needs signing in again").to_string(),
             // Translators: beneath one's name at the sidebar's foot, while the server has told no status.
             Own::NotKnown => tr("No status yet").to_string(),
             // Translators: beneath one's name at the sidebar's foot, where the server has no statuses (its status
@@ -260,21 +266,40 @@ pub struct Part {
 }
 
 /// Which account the foot speaks for with more than one account: the first that takes the status for all, else the
-/// first. Its status is the menu's mark and the dot; with one account, that account.
+/// first. Its status is the menu's mark and the dot; with one account, that account. An account that needs signing
+/// in again takes no part.
 pub fn shown(parts: &[Part]) -> usize {
-    parts.iter().position(|part| part.takes_part).unwrap_or(0)
+    parts.iter().position(|part| part.takes_part && part.own != Own::SignInNeeded).unwrap_or(0)
 }
 
 /// The line beneath one's name with more than one account: the shown account's ("Online", "Away · In a meeting"),
 /// then each other account whose status is another, by its label ("Online · Work: Away"), as a status set elsewhere
-/// or an account's own lasting status leaves it. With one account, its line.
+/// or an account's own lasting status leaves it, and each that needs signing in again ("Online · Work needs signing in
+/// again"). With one account, its line.
 pub fn line_for_all(parts: &[Part]) -> String {
-    let Some(first) = parts.get(shown(parts)) else { return Own::Connecting.line() };
+    let shown_index = shown(parts);
+    let Some(first) = parts.get(shown_index) else { return Own::Connecting.line() };
     let mut line = first.own.line();
-    let Own::Known { status: shown_status, .. } = &first.own else { return line };
-    for part in parts {
+    let shown_status = match &first.own {
+        Own::Known { status, .. } => Some(*status),
+        _ => None,
+    };
+    for (index, part) in parts.iter().enumerate() {
+        if index == shown_index {
+            continue;
+        }
+        if part.own == Own::SignInNeeded {
+            // Translators: beneath one's name at the sidebar's foot, after the status, for another account the server
+            // signed out: {label} is the account's label ("Work").
+            let other = fill(tr("{label} needs signing in again"), &[("label", &part.label)]);
+            // Translators: beneath one's name at the sidebar's foot: {status} is the status ("Away"), {message} the
+            // status message.
+            line = fill(tr("{status} · {message}"), &[("status", &line), ("message", &other)]);
+            continue;
+        }
+        let Some(shown_status) = shown_status else { continue };
         if let Own::Known { status, .. } = &part.own {
-            if status != shown_status {
+            if *status != shown_status {
                 // Translators: beneath one's name at the sidebar's foot, after the status, for another account whose
                 // status differs: {label} is the account's label ("Work"), {status} its status ("Away").
                 let other = fill(tr("{label}: {status}"), &[("label", &part.label), ("status", &words(*status))]);
@@ -309,6 +334,24 @@ mod tests {
         assert_eq!(line_for_all(&quiet), "Away");
         // One account: its own line.
         assert_eq!(line_for_all(&[part("", true, Own::NotKnown)]), "No status yet");
+    }
+
+    #[test]
+    fn an_account_that_needs_signing_in_again_is_named_and_takes_no_part() {
+        let part = |label: &str, takes_part: bool, own: Own| Part { label: label.into(), takes_part, own };
+        let known = |status| Own::Known { status, message: None };
+        // The first signed out by its server: the foot speaks for the next, and names the first.
+        let first_out = [part("Home", true, Own::SignInNeeded), part("Work", true, known(StatusType::Online))];
+        assert_eq!((shown(&first_out), line_for_all(&first_out).as_str()), (1, "Online · Home needs signing in again"));
+        // Named whatever the shown account's state, after the accounts whose status differs.
+        let still = [part("Home", true, Own::Connecting), part("Work", true, Own::SignInNeeded)];
+        assert_eq!(line_for_all(&still), "Connecting… · Work needs signing in again");
+        let differ = [part("Home", true, known(StatusType::Online)), part("Work", true, Own::SignInNeeded), part("Lab", false, known(StatusType::Away))];
+        assert_eq!(line_for_all(&differ), "Online · Work needs signing in again · Lab: Away");
+        // Every account out: the first's own line.
+        let all_out = [part("Home", true, Own::SignInNeeded), part("Work", true, Own::SignInNeeded)];
+        assert_eq!((shown(&all_out), line_for_all(&all_out).as_str()), (0, "Needs signing in again · Work needs signing in again"));
+        assert_eq!((Own::SignInNeeded.dot(), Own::SignInNeeded.key()), (None, None));
     }
 
     #[test]

@@ -358,7 +358,10 @@ A source list (`List` with `.sidebar` style), as Mail's and Messages' sidebars a
   the app menu and the menu bar item, so this is a shortcut. Sign Out is in Settings, Accounts, only. The menu opens
   upward from the foot. Set Status Message… is a sheet with the message, Clear Message, Cancel and Set. The status
   is a dot on the picture and the core's words beneath the name, "Connecting…" or "No status yet" until the server
-  tells it, and "No statuses on this server" where its user_status app is off, the status items dimmed there. Every presence dot (the foot, rows, the
+  tells it, and "No statuses on this server" where its user_status app is off, the status items dimmed there; with
+  more than one account, an account the server signed out is named after the status ("Online · Home needs signing in
+  again", the primary too, whose name and picture stay at the foot), and Settings, Accounts' header under its name
+  says "Needs signing in again". Every presence dot (the foot, rows, the
   favourites, the toolbar's picture, Participants, Add People, New Conversation, Go To) is drawn in the core's palette,
   the same as Linux's (`status_look`: green online, yellow away, red busy, red with a white bar do not disturb, grey
   for one's own invisible), the picture cut away around it as its ring.

@@ -232,9 +232,8 @@ s list poll stays with Client Push too.
 - **Left open by the accounts UI round** (`docs/store.md`, 9, "As built in the accounts UI round"; SPEC.md, "More
   than one account"):
   - *One account's still:* the account menu's picture (D25).
-  - *An account that needs signing in again* is not marked in Linux's account menu (the toast's Sign In is the way
-    back), and on the Mac a primary signed out while others are signed in says so only in Settings, Accounts, where
-    its header and the sidebar's foot still say "Connecting…" under its name.
+  - *An account that needs signing in again* is named at the foot and in Linux's account menu, but Linux's
+    Preferences, Account list does not mark it.
   - *In a Call on Every Account after a crash:* the earlier statuses are kept in memory (D34), so a crash or a kill
     during a call leaves the other accounts busy with "In a call" until the person changes it; quitting puts them back
     within its few seconds.
@@ -815,6 +814,9 @@ Built, not yet seen where it matters.
 
 ### In the GNOME VM
 
+- An account signed out by its server signed in again from the account menu's Sign In to … Again… through Login
+  Flow in a browser (the VM had none: the menu was seen opening Add an Account with the server filled in), and the
+  first account signed out while a second is signed in.
 - Go To's Conversations with someone with two accounts: a person or a one-to-one of the second account lists that
   account's conversations with them (the core and the window are built and tested; the lab row was the Mac's).
 - AI agents: `vox-nubis --mcp` starting Vox Nubis when it is not running (checked on the Mac only; in the VM the

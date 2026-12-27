@@ -146,7 +146,8 @@ struct AccountsSettings: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(details.displayName).font(.title2.bold())
-                        Text(account.connected ? tr("Connected", comment: "Settings, Accounts: the account's state, connected to its server.") : tr("Connecting…", comment: "Settings, Accounts: the account's state, while it connects.")).foregroundStyle(.secondary)
+                        Text(account.needsSignIn ? tr("Needs signing in again", comment: "beneath one's name at the sidebar's foot, and under the account's name in the Mac's Settings, Accounts, when the server no longer takes its sign-in.")
+                             : account.connected ? tr("Connected", comment: "Settings, Accounts: the account's state, connected to its server.") : tr("Connecting…", comment: "Settings, Accounts: the account's state, while it connects.")).foregroundStyle(.secondary)
                     }
                 }
                 .padding(.vertical, 2)
