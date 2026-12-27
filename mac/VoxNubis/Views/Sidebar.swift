@@ -721,6 +721,11 @@ enum RowDropper {
     /// A message or file from another conversation, forwarded here; said in the conversation it came from.
     private static func passOn(_ moved: TimelineTable.Passed, to token: String) {
         guard moved.token != token, let source = TimelineModel.find(moved.token), let conversation = source.conversation else { return }
+        // Talk forwards within one server: another account's conversation does not take it, and says why.
+        if AppModel.shared.accountKey(ofNamed: moved.token) != AppModel.shared.accountKey(ofNamed: token) {
+            source.notice = forwardingStaysInAccountWords()
+            return
+        }
         Task {
             do {
                 let outcome = try await conversation.passOn(id: moved.message, file: moved.file, target: token)

@@ -3480,8 +3480,7 @@ impl Window {
             let Ok(bytes) = stream.read_bytes_future(1 << 20, glib::Priority::DEFAULT).await else { return DragAction::empty() };
             let text = String::from_utf8_lossy(&bytes).to_string();
             if mime == CONVERSATION_MIME {
-                self.move_conversation(&text, Some(token));
-                return DragAction::MOVE;
+                return if self.move_conversation(&text, Some(token)) { DragAction::MOVE } else { DragAction::empty() };
             }
             return if self.pass_on(&text, token) { DragAction::COPY } else { DragAction::empty() };
         }
@@ -3501,7 +3500,11 @@ impl Window {
         let Some(passed) = crate::message::Passed::parse(passed) else { return false };
         // From the open conversation's timeline, so to a conversation of its account: Talk forwards within one server.
         let (Some(target), Some(source)) = (self.key_of(token), self.open_key()) else { return false };
-        if target.account != source.account || passed.source_conversation() == target.token {
+        if target.account != source.account {
+            self.toast(vox_core::accounts::forwarding_stays_in_account());
+            return false;
+        }
+        if passed.source_conversation() == target.token {
             return false;
         }
         let (author, forwarded) = match passed {
@@ -3558,14 +3561,15 @@ impl Window {
     }
 
     /// A row dragged onto another (Manual): within its own account's order; onto another account's row it stays,
-    /// as each account keeps its own order (docs/store.md, D18).
-    fn move_conversation(self: &Rc<Self>, moved: &str, before: Option<&str>) {
-        let Some(moved) = self.key_of(moved) else { return };
+    /// as each account keeps its own order (docs/store.md, D18), and a toast says why. Whether it moved.
+    fn move_conversation(self: &Rc<Self>, moved: &str, before: Option<&str>) -> bool {
+        let Some(moved) = self.key_of(moved) else { return false };
         let before = before.and_then(|before| self.key_of(before));
         if before.as_ref().is_some_and(|before| before.account != moved.account) {
-            return;
+            self.toast(vox_core::accounts::order_stays_in_account());
+            return false;
         }
-        let Some(entry) = self.entry(&moved.account) else { return };
+        let Some(entry) = self.entry(&moved.account) else { return false };
         let key = moved.account.to_string();
         let shown: Vec<String> = entry.driver.list().ordered_by(SortOrder::Manual, &self.manual_order_of(&key)).iter().map(|conversation| conversation.token.clone()).collect();
         let order = vox_core::conversations::move_in_order(&shown, &moved.token, before.as_ref().map(|before| before.token.as_str()));
@@ -3573,6 +3577,7 @@ impl Window {
             log::warn!("the manual order was not kept: {error}");
         }
         self.render_list();
+        true
     }
 
     /// Chooses the conversation list's order. Choosing Manual starts from the order shown, so nothing jumps.

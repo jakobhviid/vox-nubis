@@ -374,6 +374,15 @@ final class ConversationList {
     /// A row dragged within its section, from `offsets` to before the row at `destination` (or to the section's end).
     func move(in section: [ConversationRow], from offsets: IndexSet, to destination: Int) {
         guard reorderable, let moved = offsets.first.map({ section[$0].token }) else { return }
+        // Each account keeps its own order (D18): a row dropped among another account's stays where it was, and the
+        // note at the list's top says why. Next to a row of its own account (the end of its account's rows too), it
+        // moves.
+        let account = AppModel.shared.accountKey(ofNamed: moved)
+        let neighbours = [destination - 1, destination].filter { section.indices.contains($0) }.map { section[$0].token }.filter { $0 != moved }
+        if !neighbours.isEmpty, !neighbours.contains(where: { AppModel.shared.accountKey(ofNamed: $0) == account }) {
+            failure = orderStaysInAccountWords()
+            return
+        }
         let shown = (sections.favorites + sections.conversations).map(\.token)
         // Before the row now at the destination, or before the next section's first (the end of the list for the last).
         let before = destination < section.count ? section[destination].token : nextToken(after: section)

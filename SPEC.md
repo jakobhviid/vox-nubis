@@ -840,7 +840,9 @@ Backspace in the empty field takes it back, and with nothing typed Enter is Forw
 the note goes first as its own message, then the files and the quote, to each conversation in turn
 (`forward::send_each`). Where it went is said once: one conversation by name ("Forwarded to Design"), more as a
 count ("Forwarded to 2 conversations"), and each that failed with why; on Linux in one toast, on the Mac in the
-conversation. A drag onto a row forwards to that conversation alone, with no note. A file its owner shared without
+conversation. A drag onto a row forwards to that conversation alone, with no note; onto another account's row it is
+not taken, as Talk forwards within one server, and it is said why (a toast on Linux, in passing in the conversation
+on the Mac). Forward… lists the message's account's conversations alone. A file its owner shared without
 letting it be shared on (Talk gives each file's permissions; a voice message sent through Talk's attachments comes to
 the others read only) is not sent: the rest goes, and it is said so ("Talk recording.mp3 was not shared: its owner
 does not let it be shared."), on its own when nothing else was to go, rather than the server's refusal read as "you
@@ -1148,7 +1150,9 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   (All Accounts, or one) narrows it, and the unread count in the top bar (the Mac: on the Dock) follows what is shown;
   notifications come from every account, as the filter is a view of the list. The share extension (the Mac) lists
   every signed-in account's conversations. The choice is kept (`accountFilter`).
-  Manual order is each account's own.
+  Manual order is each account's own: a conversation dragged among another account's stays where it was, and it is
+  said why (a toast on Linux, a note at the list's top on the Mac); next to its own account's rows, at their end too
+  on the Mac, it moves.
 - **A Focus filter (the Mac):** in System Settings, Focus, a Focus's Focus Filters offer Vox Nubis Accounts, with the
   accounts to show (each by its label and server; none chosen, every account). While that Focus is on, the list shows
   those accounts' conversations, the Dock's count is theirs, and only they post banners, ring and post missed calls;

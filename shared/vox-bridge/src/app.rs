@@ -341,6 +341,18 @@ pub fn composer_placeholder(name: String, label: String) -> String {
     core_accounts::composer_placeholder(&name, &label)
 }
 
+/// Said where a conversation is dragged among another account's in Manual order (`vox_core::accounts`).
+#[uniffi::export]
+pub fn order_stays_in_account_words() -> String {
+    core_accounts::order_stays_in_account().to_string()
+}
+
+/// Said where a message or a file is dragged onto another account's conversation (`vox_core::accounts`).
+#[uniffi::export]
+pub fn forwarding_stays_in_account_words() -> String {
+    core_accounts::forwarding_stays_in_account().to_string()
+}
+
 /// New Conversation's choice of account: "As: Work".
 #[uniffi::export]
 pub fn account_as(label: String, name: String) -> String {

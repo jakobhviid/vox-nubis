@@ -232,10 +232,6 @@ s list poll stays with Client Push too.
   - *A certificate refused on another account* (its server, Client Push or the HPB on another host) is asked about,
     and trusted, on the first account's session (Linux's `certificates::refused`); Preferences lists and removes
     each account's own.
-  - *Manual order across accounts:* each account keeps its own (D18); a row dragged onto another account's row
-    stays where it was, with nothing said.
-  - *Forwarding stays in one account* (Talk forwards within a server): the dialog lists the message's account's
-    conversations, and a message dragged onto another account's row is not taken.
 - **Left open by round 6** (call waiting and Hold; docs/store.md, "Made in round 6"):
   - *The held conversation's call bar and header* offer Join, which resumes the held call (D58), rather than saying
     "On hold" with Resume.

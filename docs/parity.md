@@ -35,8 +35,8 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 5 | 14 |
 
-Of the 338 rows, 200 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-15 are **not yet** (a step brings it), 120 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
+Of the 338 rows, 199 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+15 are **not yet** (a step brings it), 121 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 2 gap rows make the 2 items below.
 
 ### The gaps, with a recommendation
@@ -268,7 +268,9 @@ The rows behind each are marked **gap** in the tables below.
    as a drop on its composer does (files sent, a link or text put in the message field). The Mac drags a message
    from the room beside its bubble, a file by its card, a voice message by its length; dragging on the waveform
    moves the playing place instead. Linux drags a voice message by its player, a file by its card, the message from
-   elsewhere on its bubble, and a bubble that is only a file as that file.
+   elsewhere on its bubble, and a bubble that is only a file as that file. A message dropped on another account's
+   row is not taken, and both say why (Linux in a toast, the Mac in passing in the conversation it came from), as
+   Talk forwards within one server (docs/store.md, D62).
 8. Both record from the composer's microphone button (2.1): a click records until Stop, a press held past 0.4 s
    records until let go; the level and the time show, then it is played back, sent or deleted (Escape, the bin).
    The rules are the core's (`vox_core::voice_recording`: 1 s to 10 min, the file's name, the words, refused during
@@ -286,7 +288,7 @@ The rows behind each are marked **gap** in the tables below.
 | Feature | Linux | Mac | Why they differ |
 |---|---|---|---|
 | The list: favourites, sections | Built (a grid by default, rows as an option) [11] | Built (a grid) [11] | on purpose |
-| Sort orders, Manual by dragging | Built | Built | |
+| Sort orders, Manual by dragging (each account's own; among another account's rows it stays, and is said why, D61) | Built | Built | on purpose (Linux drops onto a row, before it; the Mac between rows, so the end of an account's rows too) |
 | The list at a start without the server, from the cache [17] | Built | Built | |
 | Rows hold still under the pointer | Built | Built | |
 | Presence dots | Built | Built [10] | |

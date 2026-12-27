@@ -411,6 +411,22 @@ pub fn failed_on(accounts: &str, failure: &str) -> String {
     fill(tr("On {accounts}: {failure}"), &[("accounts", &accounts), ("failure", &failure)])
 }
 
+/// Said where a conversation is dragged, in Manual order, among another account's: each account keeps its own order
+/// (docs/store.md, D18), so it stays where it was.
+pub fn order_stays_in_account() -> &'static str {
+    // Translators: a toast, where a conversation is dragged among another account's in the list's Manual order, which
+    // leaves it where it was.
+    tr("Each account keeps its own order: move a conversation among its own account's")
+}
+
+/// Said where a message or a file is dragged onto another account's conversation: Talk forwards within one server, so
+/// it is not taken.
+pub fn forwarding_stays_in_account() -> &'static str {
+    // Translators: a toast, where a message or a file is dragged onto a conversation of another of one's accounts,
+    // which does not take it.
+    tr("Messages are forwarded within one account: drop it on a conversation of the same account")
+}
+
 /// The sheet's "As" choice: "As: Work"; the account's name where its label is empty.
 pub fn as_account(label: &str, name: &str) -> String {
     let shown = if label.is_empty() { name } else { label };
