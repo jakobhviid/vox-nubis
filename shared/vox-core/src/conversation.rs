@@ -1293,9 +1293,15 @@ async fn typing_signaling(client: Client, token: String, stop: Stop, shared: Arc
         return typing_over_hpb(client, token, settings, stop, shared, commands).await;
     }
     while stop.open() {
-        let Ok(joined) = client.join_conversation(&CHAT_SIGNALING, &token, false).await else {
-            stop.unless_closed(tokio::time::sleep(Duration::from_secs(30))).await;
-            continue;
+        let joined = match client.join_conversation(&CHAT_SIGNALING, &token, false).await {
+            Ok(joined) => joined,
+            // The app password refused: nothing more goes with it, not even the leave, as each refused request counts
+            // in Nextcloud's brute-force throttle; the account's driver signs it out.
+            Err(error) if error.status() == Some(401) => return,
+            Err(_) => {
+                stop.unless_closed(tokio::time::sleep(Duration::from_secs(30))).await;
+                continue;
+            }
         };
         lock(&shared.signaling).own = Some(joined.session_id.clone());
         shared.state_changed.notify_one();
@@ -1322,6 +1328,10 @@ async fn typing_signaling(client: Client, token: String, stop: Stop, shared: Arc
                     }
                 }
                 Err(error) if matches!(error.status(), Some(404) | Some(409)) => break,
+                Err(error) if error.status() == Some(401) => {
+                    lock(&shared.signaling).own = None;
+                    return;
+                }
                 Err(_) => {
                     stop.unless_closed(tokio::time::sleep(Duration::from_secs(3))).await;
                 }
@@ -1437,5 +1447,71 @@ async fn session_state(client: Client, token: String, alive: Arc<AtomicBool>, cl
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// A server that refuses the app password once the chat's signaling has joined, as after it was revoked: the
+    /// signaling settings and the join are answered, every later request is refused (401). Each request's method and
+    /// path, noted.
+    async fn refusing_after_the_join() -> (String, Arc<Mutex<Vec<String>>>) {
+        let noted = Arc::new(Mutex::new(Vec::new()));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/", listener.local_addr().unwrap());
+        let kept = noted.clone();
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let noted = kept.clone();
+                tokio::spawn(async move {
+                    let mut request = [0u8; 8192];
+                    let read = socket.read(&mut request).await.unwrap_or(0);
+                    let head = String::from_utf8_lossy(&request[..read]).to_string();
+                    let line = head.lines().next().unwrap_or_default().split(' ').take(2).collect::<Vec<_>>().join(" ");
+                    let line = line.split('?').next().unwrap_or_default().to_owned();
+                    lock(&noted).push(line.clone());
+                    let (code, data) = if line.ends_with("/signaling/settings") {
+                        (200, json!({ "signalingMode": "internal", "server": "", "userId": "ann" }))
+                    } else if line == "POST /ocs/v2.php/apps/spreed/api/v4/room/t/participants/active" {
+                        (200, json!({ "id": 1, "token": "t", "type": 2, "displayName": "T", "participantType": 3, "lastActivity": 1, "unreadMessages": 0, "notificationLevel": 1, "sessionId": "s1" }))
+                    } else {
+                        (401, json!(null))
+                    };
+                    let body = json!({ "ocs": { "meta": { "status": if code == 200 { "ok" } else { "failure" }, "statuscode": code }, "data": data } }).to_string();
+                    let answer = format!("HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                    let _ = socket.write_all(answer.as_bytes()).await;
+                });
+            }
+        });
+        (address, noted)
+    }
+
+    #[tokio::test]
+    async fn a_refused_app_password_ends_the_chat_signaling_with_nothing_more_sent() {
+        let (server, noted) = refusing_after_the_join().await;
+        let client = Client::new(&server, "test").unwrap().signed_in(talk_api::Credentials { login_name: "ann".into(), app_password: "revoked".into() });
+        let (signaling_on, _left) = tokio::sync::watch::channel(());
+        let stop = Stop { alive: Arc::new(AtomicBool::new(true)), closing: Arc::new(tokio::sync::Notify::new()), _signaling_on: signaling_on };
+        let shared = Arc::new(Shared {
+            signaling: Mutex::new(Signaling { own: None, sessions: Vec::new(), hpb: None, attention: crate::attention::Attention::new(true, true, Instant::now()) }),
+            typing: Mutex::new(Typing::new()),
+            state_changed: tokio::sync::Notify::new(),
+            chat_wait: Mutex::new(ChatWait::new(true)),
+            wake: tokio::sync::Notify::new(),
+        });
+        let (commands, _work) = tokio::sync::mpsc::unbounded_channel();
+        // Each refused request counts in Nextcloud's brute-force throttle: no poll again after 3 s, and no leave.
+        tokio::time::timeout(Duration::from_secs(5), typing_signaling(client, "t".into(), stop, shared.clone(), commands))
+            .await
+            .expect("the signaling ends at the refusal");
+        assert_eq!(
+            lock(&noted).clone(),
+            ["GET /ocs/v2.php/apps/spreed/api/v3/signaling/settings", "POST /ocs/v2.php/apps/spreed/api/v4/room/t/participants/active", "GET /ocs/v2.php/apps/spreed/api/v3/signaling/t"]
+        );
+        assert!(lock(&shared.signaling).own.is_none());
     }
 }

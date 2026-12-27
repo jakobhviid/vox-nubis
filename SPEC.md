@@ -1118,7 +1118,9 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   its app password is revoked on the server and deleted here, its files (its database, drafts, unsent messages) are
   deleted, and its conversations leave the list. The other accounts stay. Removing the last account is signing out.
   An account the server signs out (its app password revoked elsewhere, found while running or by the server's first
-  answer at a start, which is not tried again into Nextcloud's brute-force throttle), or whose app password is not
+  answer at a start, which is not tried again into Nextcloud's brute-force throttle; while running, the requests
+  already on their way are refused too, two or three, and an open conversation's signaling sends nothing more, not
+  even its leave), or whose app password is not
   kept, leaves the list with a note to sign in to it again (Linux: a toast with Sign In; the Mac: Settings, Accounts,
   with Sign In…); the others go on, even where it is the first: while another account is signed in, the main window stays,
   on Linux the next account takes the first's place at the sidebar's foot for this run (the order kept is not
