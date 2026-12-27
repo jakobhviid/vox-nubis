@@ -24,13 +24,15 @@ unread. What is left of a step is below under its area.
 
 2.1.0 is out as stable. 3.0's seven rounds are merged up to round 6 and Go To's rules; round 7, the release pass, is
 under way:
-- **The adversarial review is done** and its fixes are on develop. **The lab checks before the beta are done,** in
-  branch `checks-3.0` (slot a, not pushed), with the fixes they found, each through the gate and the Mac's build and
-  checks: the review's fixes on the Mac (the primary signed out by its server, while running and at a start; Add
-  Account for an account already there; the confirmation "as release-1"; Quit and Sparkle's restart with a call on
-  hold), a held call through Linux's update restart, the share sheet with two accounts, and round 6's Mac rows. Left
-  of the review: below, under its items (M6, M9).
-- **Next:** merge `checks-3.0`, then a build (`ci/release.sh build`) and its beta, with the beta's checks.
+- **The adversarial review is done,** and its fixes and the lab checks before the beta (the review's fixes on the
+  Mac, a held call through both apps' update restarts, the share sheet with two accounts, round 6's Mac rows) are on
+  develop. Left of the review: below, under its items (M6, M9).
+- **The build 3.0.0-202612270303** (318c6df, `--version 3.0.0`) is made and checked: the gate, the disk image
+  notarized and accepted by Gatekeeper, the packaging matrix on its files (Fedora 44, Ubuntu 26.04 and Arch
+  installed and started, Ubuntu 24.04 refused with its reason, the Flatpak there), and both apps signed in to two
+  accounts with labels and messages both ways. **Next:** publish it to beta (`ci/release.sh publish 202612270303
+  beta`, waiting for the maintainer), then the beta's checks: Sparkle from 2.1.0 to it on the test VM and `brew
+  upgrade` of the beta cask on GNOME; stable with `docs/releases/3.0.0.md`.
 - **Left of rounds 5b and 6:** "Left open by round 5b", "Left open by the accounts UI round" and "Left open by round
   6" below; Move Here is not built (below, under its item).
 - **Left of Go To's rules:** the two matters of taste under "Waiting for the maintainer"; VoiceOver and Orca not
@@ -381,6 +383,11 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### Chat and the timeline
 
+- (Mac) **Plain text copied in another app does not paste into the composer** (⌘V and Edit, Paste), while it pastes
+  into the search field and text copied in the composer pastes; Edit's Copy and Cut show dim with text selected
+  there, though ⌘C works. Seen on the macOS test VM with the 3.0.0 build; `ComposerTextView.paste(_:)` and
+  `ComposerModel`'s paste are as in 2.1.0, so 2.1.0 likely has it. To check on real Mac hardware first (synthetic
+  input on the VM), then fix the `pasteAsPlainText` path.
 - (both) **A first-frame picture for a video** where the server makes no preview; and Open With… and a drag out of a
   large video still fetch it whole (trimmed at the next start to the core's limits).
 - (Linux) **The "New Messages" line's placement:** opening with unread messages puts it at the view's top in some runs;
@@ -443,6 +450,9 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### The sidebar, the details and Go To
 
+- (Mac) **A row's account label is cut to "…" at the sidebar's default width,** before the time; the header, the
+  composer's placeholder and the favourites still name the account. A narrower label (or the label over the time's
+  line) wants a look with three accounts.
 - (both) **Go To against its rules** (docs/palette.md, "The rules every list on the engine follows"): built on both
   apps, the GNOME and Mac rows of the audit on screen are "In flight, to resume". The matters of taste it found are
   under "Waiting for the maintainer".

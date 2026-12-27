@@ -282,6 +282,10 @@ Seen on macOS 27.2.1:
   how the app looks, keep a few that show the result in `/tmp/vox-mac-shots/` (named in order, `01-...png`) and list
   them in the report, so they can be looked at before the work is merged. Not every screenshot, and not for rounds
   that change no look.
+- **`vm.sh reset` with two accounts:** `lab/mac-vm/forget.js` stops at "no Sign Out button in Settings, Accounts"
+  when more than one account is signed in, and the app's Keychain items stay. Remove the other accounts in the app
+  first (Settings, Accounts, Remove Account…), or delete the `dev.hviid.VoxNubis` Keychain items by hand
+  (`security delete-generic-password`), until `forget.js` handles several accounts.
 
 ## Record
 
