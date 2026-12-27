@@ -416,7 +416,7 @@ pub fn failed_on(accounts: &str, failure: &str) -> String {
 pub fn order_stays_in_account() -> &'static str {
     // Translators: a toast, where a conversation is dragged among another account's in the list's Manual order, which
     // leaves it where it was.
-    tr("Each account keeps its own order: move a conversation among its own account's")
+    tr("A conversation moves only among its own account's conversations")
 }
 
 /// Said where a message or a file is dragged onto another account's conversation: Talk forwards within one server, so
