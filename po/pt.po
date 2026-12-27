@@ -862,7 +862,7 @@ msgstr ""
 #. the subtitle of a call's window while it joins. With more than one account, whose call it is, after its name.
 #. The green toolbar button while joining a call.
 #: linux/vox-nubis/src/call_window.rs:571
-#: mac/VoxNubis/App/CallModel.swift:664
+#: mac/VoxNubis/App/CallModel.swift:670
 #: mac/VoxNubis/Views/CallBar.swift:126
 #: mac/VoxNubis/Views/CallWindow.swift:261
 msgid "Joining"
@@ -927,13 +927,13 @@ msgstr ""
 
 #. The call window's subtitle before one has joined the call.
 #: linux/vox-nubis/src/call_window.rs:676
-#: mac/VoxNubis/App/CallModel.swift:663
+#: mac/VoxNubis/App/CallModel.swift:669
 msgid "Not Joined Yet"
 msgstr ""
 
 #. The call window's subtitle when the call could not be joined.
 #: linux/vox-nubis/src/call_window.rs:807
-#: mac/VoxNubis/App/CallModel.swift:665
+#: mac/VoxNubis/App/CallModel.swift:671
 msgid "Could not join"
 msgstr ""
 
@@ -981,8 +981,8 @@ msgstr ""
 #: shared/vox-core/src/call_basics.rs:352
 #: shared/vox-core/src/labels.rs:63
 #: shared/vox-core/src/reactions.rs:59
-#: mac/VoxNubis/App/CallModel.swift:806
-#: mac/VoxNubis/App/CallModel.swift:1004
+#: mac/VoxNubis/App/CallModel.swift:812
+#: mac/VoxNubis/App/CallModel.swift:1010
 #: mac/VoxNubis/Views/CallWindow.swift:999
 #: mac/VoxNubis/Views/CallWindow.swift:1003
 #: mac/VoxNubis/Views/ThreadPane.swift:482
@@ -1170,7 +1170,7 @@ msgstr ""
 #. a toast in a call when one speaks while muted.
 #. The notice in the call window when one speaks while muted.
 #: linux/vox-nubis/src/call_window.rs:2523
-#: mac/VoxNubis/App/CallModel.swift:602
+#: mac/VoxNubis/App/CallModel.swift:608
 #: mac/VoxNubis/Views/CallWindow.swift:504
 msgid "You are muted"
 msgstr ""
@@ -1184,7 +1184,7 @@ msgstr ""
 
 #. The call window's subtitle while the call connects again.
 #: linux/vox-nubis/src/call_window.rs:2696
-#: mac/VoxNubis/App/CallModel.swift:668
+#: mac/VoxNubis/App/CallModel.swift:674
 msgid "Reconnecting"
 msgstr ""
 
@@ -1203,7 +1203,7 @@ msgstr ""
 #. the subtitle of a call's window after the call ended.
 #. The call window's subtitle once the call ended.
 #: linux/vox-nubis/src/call_window.rs:2827
-#: mac/VoxNubis/App/CallModel.swift:666
+#: mac/VoxNubis/App/CallModel.swift:672
 msgid "Ended"
 msgstr ""
 
@@ -1213,7 +1213,7 @@ msgstr ""
 #: linux/vox-nubis/src/call_window.rs:2998
 #: linux/vox-nubis/src/conversation.rs:3736
 #: linux/vox-nubis/src/viewer.rs:247
-#: mac/VoxNubis/App/CallModel.swift:864
+#: mac/VoxNubis/App/CallModel.swift:870
 #: mac/VoxNubis/App/Find.swift:51
 msgid "{position} of {count}"
 msgstr ""
@@ -1235,7 +1235,7 @@ msgstr ""
 
 #. The call window's subtitle while nobody else is in the call.
 #: linux/vox-nubis/src/call_window.rs:3506
-#: mac/VoxNubis/App/CallModel.swift:669
+#: mac/VoxNubis/App/CallModel.swift:675
 msgid "Waiting for Others"
 msgstr ""
 
@@ -1243,7 +1243,7 @@ msgstr ""
 #. The call window's subtitle while the call connects.
 #: linux/vox-nubis/src/call_window.rs:3506
 #: linux/vox-nubis/src/window.rs:676
-#: mac/VoxNubis/App/CallModel.swift:670
+#: mac/VoxNubis/App/CallModel.swift:676
 msgid "Connecting"
 msgstr ""
 
@@ -4727,7 +4727,7 @@ msgid "Join or hang up the current call first"
 msgstr ""
 
 #: linux/vox-nubis/src/window.rs:1259
-#: shared/vox-bridge/src/calls.rs:1729
+#: shared/vox-bridge/src/calls.rs:1736
 msgid "The call could not be ended for everyone. You left it; it goes on for the others."
 msgstr ""
 
@@ -4793,7 +4793,7 @@ msgstr "Atalhos de Teclado"
 
 #. {app} is Vox Nubis.
 #: linux/vox-nubis/src/window.rs:1863
-#: mac/VoxNubis/App/Updates.swift:240
+#: mac/VoxNubis/App/Updates.swift:244
 msgid "About {app}"
 msgstr ""
 
@@ -8124,31 +8124,31 @@ msgid "Time of Day"
 msgstr ""
 
 #. What VoiceOver says when one's own microphone is turned on in a call.
-#: mac/VoxNubis/App/CallModel.swift:475
+#: mac/VoxNubis/App/CallModel.swift:481
 msgid "Unmuted"
 msgstr ""
 
 #. The call window's subtitle: how long the call has run (12:34) and how many are in it, oneself included.
-#: mac/VoxNubis/App/CallModel.swift:675
+#: mac/VoxNubis/App/CallModel.swift:681
 msgid "{length} · {count} person"
 msgid_plural "{length} · {count} people"
 msgstr[0] ""
 msgstr[1] ""
 
 #. In the call window, when the camera is not allowed: where macOS allows it, as its System Settings names the places.
-#: mac/VoxNubis/App/CallModel.swift:694
+#: mac/VoxNubis/App/CallModel.swift:700
 msgid "The camera is not allowed: System Settings, Privacy & Security, Camera"
 msgstr ""
 
 #. In the call window, when the camera was asked for and the Mac has none.
 #. Settings, Audio and Video, where the camera's preview would be.
-#: mac/VoxNubis/App/CallModel.swift:721
+#: mac/VoxNubis/App/CallModel.swift:727
 #: mac/VoxNubis/Views/SettingsAudioVideo.swift:66
 msgid "No camera connected"
 msgstr ""
 
 #. In the call window, when the camera stopped by itself.
-#: mac/VoxNubis/App/CallModel.swift:722
+#: mac/VoxNubis/App/CallModel.swift:728
 msgid "The camera stopped: it may have been unplugged or taken by another app"
 msgstr ""
 
@@ -8548,7 +8548,7 @@ msgid "{date} at {time}"
 msgstr ""
 
 #. The app menu's item, as Sparkle and macOS apps name it.
-#: mac/VoxNubis/App/Updates.swift:246
+#: mac/VoxNubis/App/Updates.swift:250
 msgid "Check for Updates…"
 msgstr ""
 

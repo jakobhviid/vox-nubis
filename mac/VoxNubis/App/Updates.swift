@@ -150,7 +150,7 @@ enum UpdateRestart {
     /// Sparkle has an update ready to install (`version`, for the log): restart now, or after the call.
     static func ready(version: String, install: @escaping () -> Void) {
         self.install = install
-        guard let mode = rule.asked(inCall: CallModel.shared.active, windowShown: windowShown) else {
+        guard let mode = rule.asked(inCall: CallModel.shared.anyCall, windowShown: windowShown) else {
             Log.app.info("updates: \(version, privacy: .public) is ready; restarting after the call")
             return
         }
@@ -158,12 +158,16 @@ enum UpdateRestart {
         restart(mode)
     }
 
-    /// The call started, changed or ended (`CallModel.stage`): a restart that waited for it goes now, a moment after,
-    /// so the call's leave is sent first.
+    /// The call started, changed or ended (`CallModel.stage`): a restart that waited for it goes once no call is on,
+    /// on its way or on hold, a moment after, so the call's leave is sent first. Asked again then: Hold & Answer,
+    /// Resume and End & Answer pass through no call for an instant, which is not the call's end.
     static func callChanged() {
-        guard rule.isWaiting(), let mode = rule.callChanged(inCall: CallModel.shared.active, windowShown: windowShown) else { return }
-        Log.app.info("updates: the call ended; restarting for the update")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { restart(mode) }
+        guard rule.isWaiting(), !CallModel.shared.anyCall else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            guard let mode = rule.callChanged(inCall: CallModel.shared.anyCall, windowShown: windowShown) else { return }
+            Log.app.info("updates: the call ended; restarting for the update")
+            restart(mode)
+        }
     }
 
     private static var windowShown: Bool {

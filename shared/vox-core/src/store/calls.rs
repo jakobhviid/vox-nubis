@@ -530,6 +530,13 @@ impl CallManager {
         self.controls.current().filter(|(_, _, phase)| phase.is_active()).map(|(key, _, _)| key.clone())
     }
 
+    /// Whether this client has a call at all: one current, in any phase (before joining too), on any account, or one
+    /// on hold. What a restart for an update waits for (SPEC.md, "A new version installed": a call is never cut by an
+    /// update).
+    pub fn any_call(&self) -> bool {
+        self.controls.current().is_some() || self.held.is_some()
+    }
+
     /// The call on hold: its conversation and generation.
     pub fn held(&self) -> Option<(ConversationKey, Generation)> {
         self.held.as_ref().map(named)
@@ -1170,6 +1177,9 @@ mod tests {
         let swap = manager.resume().expect("resumed");
         assert_eq!((swap.resumed, swap.held), ((work("a"), first), Some((work("b"), second))));
         assert_eq!(manager.controls().current().map(|(key, generation, phase)| (key.clone(), generation, phase)), Some((work("a"), first, Phase::InCall)));
+        // The current call hung up with one held: still a call, which an update's restart waits for.
+        manager.controls().hang_up(first);
+        assert!(manager.current_call().is_none() && manager.held().is_some() && manager.any_call());
         // The held call ends: nothing is held, and a ring with no other call in the way rings.
         assert!(manager.held_over(second) && !manager.held_over(second));
         assert!(manager.resume().is_none());

@@ -980,21 +980,28 @@ fn wall_ms() -> i64 {
 /// Tells the server this client left the call, over the call's own session, within the core's deadline; kept until
 /// the server confirms, so an unconfirmed leave is told again at the next refresh (`AccountDriver::leaving`).
 fn leave_on_server(driver: &AccountDriver, listener: &Arc<dyn AccountListener>, running: &Running) {
+    // The leave goes on its own; only Quit waits for it.
+    drop(leave_on_server_for(driver, listener, running, IntentTicket::person()));
+}
+
+/// [`leave_on_server`] with the leave's ticket (the person's, or `LEAVE_ON_QUIT` at Quit): the task that sends it and
+/// takes its answer, which Quit waits for.
+fn leave_on_server_for(driver: &AccountDriver, listener: &Arc<dyn AccountListener>, running: &Running, ticket: IntentTicket) -> tokio::task::JoinHandle<()> {
     let (generation, token, call, client) = (running.generation, running.token.clone(), running.call.clone(), running.client.clone());
     driver.leaving(generation, &token, client.clone(), call.over_hpb());
     let session = call.nextcloud_session();
     driver.calls(|controls| controls.left_behind(generation, session));
     // The call's own leave is the one sent (Talk posts "left the call" for each); its answer confirms it.
-    let answer = call.leave_answered(&IntentTicket::person());
+    let answer = call.leave_answered(&ticket);
     let (driver, listener) = (driver.clone(), listener.clone());
     runtime().spawn(async move {
-        let outcome = AccountDriver::leave_through_call(&IntentTicket::person(), &client, &token, answer).await;
+        let outcome = AccountDriver::leave_through_call(&ticket, &client, &token, answer).await;
         drop(call);
         log::info!("call: the leave was answered, confirmed {}", outcome.is_ok());
         if let Some(notice) = driver.leave_answered(generation, outcome) {
             listener.event(AccountEvent::CallNotice { text: notice.to_string() });
         }
-    });
+    })
 }
 
 /// A running call, as Swift holds it: the audio's two edges and the controls.
@@ -1737,31 +1744,50 @@ impl Account {
     /// Quitting during a call: hung up, and Talk told once, by the call's own leave, waiting a few seconds at most for
     /// its answer and the rest of that leave (the HPB's session, the conversation).
     pub async fn hang_up_for_quit(&self) {
-        // A call on hold is left as any hung up call.
+        // A call on hold is left as any hung up call, its leave waited for within the same few seconds as the
+        // current call's: with no other call, the app could end before it went, leaving a muted ghost in the call.
+        let mut held_leave = None;
         if let Some((_, held)) = self.driver.held_call() {
-            self.hang_up(held);
+            if let Some(running) = self.calls.take_held(held) {
+                running.stop();
+                if self.driver.held_over(held) {
+                    held_leave = Some(leave_on_server_for(&self.driver, &self.listener, &running, vox_core::driver::LEAVE_ON_QUIT));
+                }
+            }
         }
+        let held_left = async move {
+            if let Some(leave) = held_leave {
+                let _ = leave.await;
+            }
+        };
+        // The current call, where Talk is to be told it left.
         let current = self.driver.calls(|controls| controls.current().map(|(_, generation, phase)| (generation, phase)));
-        let Some((generation, phase)) = current else { return };
-        self.driver.calls(|controls| controls.hang_up(generation));
-        let Some(running) = self.calls.take_any() else { return };
-        running.stop();
-        if !phase.tells_server() {
-            return;
+        let mut leaving = None;
+        if let Some((generation, phase)) = current {
+            self.driver.calls(|controls| controls.hang_up(generation));
+            if let Some(running) = self.calls.take_any() {
+                running.stop();
+                leaving = phase.tells_server().then_some(running);
+            }
         }
-        let answer = running.call.leave_answered(&vox_core::driver::LEAVE_ON_QUIT);
-        let (call, client, token) = (running.call.clone(), running.client.clone(), running.token.clone());
-        // The other accounts shown in the call get their earlier status back in the same few seconds.
-        let key = vox_core::store::AccountKey::from_kept(running.account_key.clone()).conversation(&token);
-        let statuses = Some(self.driver.app().call_ended(key));
+        let current_left = leaving.map(|running| {
+            let answer = running.call.leave_answered(&vox_core::driver::LEAVE_ON_QUIT);
+            let (call, client, token) = (running.call.clone(), running.client.clone(), running.token.clone());
+            // The other accounts shown in the call get their earlier status back in the same few seconds.
+            let key = vox_core::store::AccountKey::from_kept(running.account_key.clone()).conversation(&token);
+            let statuses = self.driver.app().call_ended(key);
+            async move {
+                let (left, _, _) = tokio::join!(AccountDriver::leave_through_call(&vox_core::driver::LEAVE_ON_QUIT, &client, &token, answer), call.ended(), statuses);
+                log::info!("call: left on quitting, confirmed {}", left.is_ok());
+            }
+        });
         let _ = cancellable(None, async move {
-            let statuses = async move {
-                if let Some(statuses) = statuses {
-                    statuses.await;
+            let current_left = async move {
+                if let Some(left) = current_left {
+                    left.await;
                 }
             };
-            let _ = tokio::time::timeout(Duration::from_secs(3), async { tokio::join!(AccountDriver::leave_through_call(&vox_core::driver::LEAVE_ON_QUIT, &client, &token, answer), call.ended(), statuses) }).await;
-            log::info!("call: left on quitting");
+            let _ = tokio::time::timeout(Duration::from_secs(3), async { tokio::join!(current_left, held_left) }).await;
             Ok(())
         })
         .await;

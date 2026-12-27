@@ -1070,8 +1070,9 @@ folders only they can open; on the Mac, in the app's container):
 
 An update replaces the app's files while it runs, and computers are seldom restarted now, so the running app restarts
 as the new version on its own (`vox_core::update_restart`; ARCHITECTURE.md, "Restarting for an update"):
-- At once where no call is going (the sheet before joining, joining or in it); during a call, as the call ends,
-  however it ends. A call is never cut by an update.
+- At once where no call is going (the sheet before joining, joining or in it, on any account, or a call on hold);
+  during a call, as the last call ends, however it ends: Hold & Answer, Resume and End & Answer swap calls, which
+  is no call's end. A call is never cut by an update.
 - Back as it was: with its window where its window was shown, the open conversation opened again as at any start; in
   the background, as a login starts it, where its window was hidden.
 - Not running, it is not started.

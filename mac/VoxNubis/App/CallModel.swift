@@ -137,6 +137,12 @@ final class CallModel {
         }
     }
 
+    /// A call is on, on its way, or on hold: what a restart for an update waits for (`UpdateRestart`), so a call on
+    /// hold is never cut by one (SPEC.md, "A new version installed").
+    var anyCall: Bool {
+        active || parked != nil || onHold
+    }
+
     private var session: CallSession? {
         didSet { holder.set(session) }
     }
@@ -391,8 +397,8 @@ final class CallModel {
 
     /// Quitting during a call: left, the server told directly, for a few seconds at most.
     func hangUpForQuit() async {
-        if let parked { account.hangUp(generation: parked.generation) }
-        guard token != nil else { return }
+        // The call on hold is left by the bridge in the same few seconds, its leave waited for too.
+        guard token != nil || parked != nil else { return }
         audio.attach(nil)
         audio.stop()
         await account.hangUpForQuit()

@@ -1417,10 +1417,10 @@ impl Window {
         crate::restart::call_changed(self);
     }
 
-    /// Whether this client is in a call, joining one or before joining: what a restart for an update waits for
-    /// (`crate::restart`).
+    /// Whether this client is in a call on any account, joining one or before joining, or holds one: what a restart
+    /// for an update waits for (`crate::restart`).
     pub fn in_any_call(&self) -> bool {
-        self.driver().calls(|controls| controls.current().is_some())
+        self.app.calls().any_call()
     }
 
     /// What a conversation's call buttons show.
