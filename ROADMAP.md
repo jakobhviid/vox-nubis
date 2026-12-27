@@ -46,7 +46,8 @@ the app gains, the size and the risk; each is an item below, under the area name
   category tried on Plasma (Notifications); the shortcuts dialog's key names checked (Accessibility).
 - **Also chosen:** a row's account label at a narrow width on the Mac cut no shorter than what tells accounts apart
   (the sidebar, the details and Go To); the videos AVKit does not play opening in Quick Look (Chat and the timeline).
-- **Still with the maintainer:** the default app icons (Waiting for the maintainer).
+- **The default app icons:** the cloud without the tile on Linux, Sky on the Mac (Packaging, releases and the
+  website).
 - **Lab checks to take along:** build 3.0.0 with two accounts on two servers, and an archived conversation coming back
   at once (In the GNOME VM; On the macOS test VM); the leftovers after 3.0.0 on both apps.
 
@@ -410,6 +411,12 @@ the app gains, the size and the risk; each is an item below, under the area name
 - (both) **Before Flathub or a package repository:** check Nextcloud's trademark guidelines for an app named "for
   Nextcloud Talk"; claim the crates' names (`talk-api` may be taken; `vox-nubis-*` names if so) and Flathub's
   `dev.hviid.VoxNubis`.
+- (both) **The default app icons** (the maintainer's): the official icon is the cloud with its seven bars. Linux's
+  default becomes the cloud without the tile, the same in the light and dark styles, as GNOME's own icons are shapes
+  of their own and do not turn with the style (the tile and the night versions stay choices; the Flatpak shows the
+  cloud). The Mac adds the tile its icons need, and as Messages has a colour tile, its default becomes Sky by day
+  and charcoal by night, Sky becoming the bundle's Icon Composer document so Finder matches (Grey the alternative).
+  DESIGN.md, "The icon", and `docs/mac-design.md`, "Settings", change with it.
 
 ### Core, the API and the lab
 
@@ -819,12 +826,7 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
 
 ## Waiting for the maintainer
 
-- **The default app icons:** Grey is the Mac's default by day, Sky the alternative; Linux shows the tile, by day and
-  by night as the style turns. Recommended: on the Mac, as Messages does, a colour fill by day (Sky, the pale sky,
-  rather than a saturated blue with a white cloud, which would read as Talk's own icon) and charcoal with the blue
-  cloud by night, Sky becoming the bundle's icon so Finder matches; on Linux, as GNOME's own apps do, one icon in
-  both styles, the cloud without the tile (GNOME's icons are shapes of their own, not plates), the tile and the night
-  versions kept as choices.
+Nothing at 3.0.0's end: each choice taken is in the next release.
 
 ## Parked on purpose
 
