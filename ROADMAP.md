@@ -24,15 +24,13 @@ unread. What is left of a step is below under its area.
 
 2.1.0 is out as stable. 3.0's seven rounds are merged up to round 6 and Go To's rules; round 7, the release pass, is
 under way:
-- **The adversarial review is done,** and its fixes are in branch `fix-3.0` (slot b, not pushed), each through the
-  gate and the Mac's build and checks: sensitive conversations covered and hidden on every account and both copies of
-  a federated pair, the agents' tools across accounts, an update's restart and Quit with a call on hold, one account
-  signed out by its server (at a start too) leaving the others, signing in again to an account already there, In a
-  Call on Every Account's put-back, the confirmation naming the account, and the minors. Seen on GNOME: the covered
-  rows and the refused picture on a second account, a pair marked and unmarked on both servers from the app, the
-  confirmation "as release-1", and the first account revoked while running and at a start. Left of the review:
-  below, under its items (M6, M9 and the Mac's rows).
-- **Next:** merge `fix-3.0`, then a build (`ci/release.sh build`) and its beta, with the beta's checks.
+- **The adversarial review is done** and its fixes are on develop. **The lab checks before the beta are done,** in
+  branch `checks-3.0` (slot a, not pushed), with the fixes they found, each through the gate and the Mac's build and
+  checks: the review's fixes on the Mac (the primary signed out by its server, while running and at a start; Add
+  Account for an account already there; the confirmation "as release-1"; Quit and Sparkle's restart with a call on
+  hold), a held call through Linux's update restart, the share sheet with two accounts, and round 6's Mac rows. Left
+  of the review: below, under its items (M6, M9).
+- **Next:** merge `checks-3.0`, then a build (`ci/release.sh build`) and its beta, with the beta's checks.
 - **Left of rounds 5b and 6:** "Left open by round 5b", "Left open by the accounts UI round" and "Left open by round
   6" below; Move Here is not built (below, under its item).
 - **Left of Go To's rules:** the two matters of taste under "Waiting for the maintainer"; VoiceOver and Orca not
@@ -41,9 +39,6 @@ under way:
 - **The lab, as the review's fixes left it:** the Talk servers' federation is off; "Federated review" (host
   `jougsmda` on nc-1, proxy `zq3cja4g` on release-1) is the pair; the lab users sb-ann, sb-ben and sb-cat (nc-1) and
   sb-ann (release-1) stay, passwords in `~/scratch/round-5b/creds.env` (0600).
-- (Mac) **The share sheet with two accounts:** the pictures beside the list per account (merged by hand when the
-  share's pictures were rebased on round 4) are not tried in the lab: two accounts signed in, both accounts'
-  pictures in the sheet, light and dark, and removing one account removes its folder.
 - (Lab) `lab/slot.sh start` linked `lab/mac-vm/.env.local` into slot a on 2026-12-26 (`link_env` links it where the
   main checkout has the file); if a slot cannot reach test VM 2, look at whether the main checkout's file is there.
 - (Lab) A release build (`ci/release.sh build`) needs 15 GB free in `target/release-tmp`; the host's disk was full on
@@ -236,7 +231,8 @@ s list poll stays with Client Push too.
   than one account"):
   - *One account's still:* the account menu's picture (D25).
   - *An account that needs signing in again* is not marked in Linux's account menu (the toast's Sign In is the way
-    back), and on the Mac a primary signed out while others are signed in says so only in Settings, Accounts.
+    back), and on the Mac a primary signed out while others are signed in says so only in Settings, Accounts, where
+    its header and the sidebar's foot still say "Connecting…" under its name.
   - *In a Call on Every Account after a crash:* the earlier statuses are kept in memory (D34), so a crash or a kill
     during a call leaves the other accounts busy with "In a call" until the person changes it; quitting puts them back
     within its few seconds.
@@ -267,11 +263,12 @@ s list poll stays with Client Push too.
 - **Left open by round 6** (call waiting and Hold; docs/store.md, "Made in round 6"):
   - *The held conversation's call bar and header* offer Join, which resumes the held call (D58), rather than saying
     "On hold" with Resume.
-  - *Untried in the lab:* a third call while one is held (End & Answer and Decline alone), and a hold across two
-    accounts; both have Rust tests (`store::calls`, `driver::accounts`). On the Mac, Quit with a current and a held
-    call, and with a held call alone (the bridge leaves both and waits up to 3 s for them, `hang_up_for_quit`).
-  - *A ring missed once on the Mac:* a call started again in the conversation just hung up (another call held, then
-    resumed) did not ring, though Talk made its call notification; the same steps rang twice after. To find.
+  - *Untried on GNOME:* a third call while one is held (End & Join and Dismiss alone), and a hold across two
+    accounts; both were seen on the Mac and have Rust tests (`store::calls`, `driver::accounts`).
+  - *The Mac's Quit with a current and a held call* names only the current call in its alert ("leaves the call in
+    Hold B"), though both are left.
+  - *Linux, GNOME's Add Keyboard Shortcuts* (the global mute key) asked for at each call's start once cancelled,
+    Hold & Join's call too.
   - *The account's own status after a hang-up with a call held* showed Online on both apps until the next join: the
     "In a call" status is Talk's, which follows the last leave.
   - *A held tile:* Linux keeps the last frame of a held call's video, the Mac shows the person's letter.
@@ -717,11 +714,6 @@ Built, not yet seen where it matters.
 
 ### On the macOS test VM
 
-- The 3.0 review's fixes on the Mac (built and through `mac/check.py`, seen on GNOME only): the primary signed out by
-  its server (while running and at a start) with another account signed in, the window, Spotlight's items and the
-  share inbox staying; Add Account with an account already there (one driver, `AppModel.added`); a call on hold
-  through an update's restart (Sparkle's restart waits, and Hold & Answer, Resume and End & Answer do not count as a
-  call's end); ⌘Q with a call on hold alone asking first; Act's confirmation "as Work" in the sheet.
 - The Mac design round of 2026-12-25 (the favourites' whole-tile selection, the title's pill, New Conversation over
   the conversation, no sidebar button), not yet seen: dragging the divider to bring back a hidden sidebar; New
   Conversation while writing to a person (`PersonComposer`); the white unread mark on a chosen favourite; Increase
@@ -729,9 +721,6 @@ Built, not yet seen where it matters.
   (at 190 the 56-point pictures touch); after ⌃⌘S hides and shows the sidebar, the search field sits about 8 points
   higher; with the sidebar hidden, the filter joins New Conversation at the leading edge. Threads and Details hidden with
   no conversation open (built and checked by `mac/check.py`, not yet looked at on the VM).
-- The restart for an update during a call (SPEC.md, "A new version installed"): Sparkle's update ready while a call
-  is going waits for its end (`UpdateRestart.callChanged`), then installs and relaunches. Checked on 2026-12-25
-  without a call only, with the window and in the background, with Dev builds from a local feed.
 - `brew upgrade --cask --greedy vox-nubis@beta` quitting a running Vox Nubis and opening it again (`uninstall quit:`),
   and leaving one that was not running closed: the test VM has no Homebrew, and the build Mac takes no installs.
 - Built in the core before 1.2.0 and shipped, not seen on the Mac: a breakout room's unread messages counted in its main
@@ -822,8 +811,6 @@ Built, not yet seen where it matters.
 
 ### In the GNOME VM
 
-- A call on hold through an update's restart (the release tarball's restart waits for `CallManager::any_call`; the
-  rule has Rust tests, `update_restart` and `store::calls`, and was not run with a held call in the lab).
 - Go To's Conversations with someone with two accounts: a person or a one-to-one of the second account lists that
   account's conversations with them (the core and the window are built and tested; the lab row was the Mac's).
 - AI agents: `vox-nubis --mcp` starting Vox Nubis when it is not running (checked on the Mac only; in the VM the
@@ -978,6 +965,10 @@ Built, not yet seen where it matters.
 ## Watch for
 
 Seen, not explained, not reproduced. Note the time when it shows and read the logs then.
+
+- **A ring missed once on the Mac:** a call started again in the conversation just hung up (another call held, then
+  resumed) did not ring, though Talk made its call notification. The same steps rang in five runs after, on one
+  account and across two.
 
 - **`driver_contract`'s `sending_does_not_take_the_server_away`** failed once against the lab (2026-12-25) and passed
   on the rerun.

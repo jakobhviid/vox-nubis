@@ -33,7 +33,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | N/A | 38 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 5 | 16 |
+| Of the built, unchecked | 5 | 14 |
 
 Of the 338 rows, 200 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 15 are **not yet** (a step brings it), 120 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
@@ -733,7 +733,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Where the app password is kept | Built (keyring) | Built (Keychain) | on purpose |
 | Sign Out revokes the app password | Built | Built | |
 | Signed out by the server | Built | Built | |
-| One account signed out by its server, or without its credential, the first too: the others go on | Built | Built (unchecked) | on purpose: a toast with Sign In on GNOME, where the next account takes the sidebar's foot; Settings, Accounts, Sign In… on the Mac, whose primary stays at the foot |
+| One account signed out by its server, or without its credential, the first too: the others go on | Built | Built | on purpose: a toast with Sign In on GNOME, where the next account takes the sidebar's foot; Settings, Accounts, Sign In… on the Mac, whose primary stays at the foot |
 | Status | Built | Built [3] | |
 | Status message | Built | Built [2] | |
 | Presence heartbeat | Built | Built | |
@@ -914,11 +914,12 @@ Both take what notifies from the core (`vox_core::notifications`).
 4. The running app restarts as the new version once an update is installed, at once or as the call ends, with its
    window or in the background as it ran (SPEC.md, "A new version installed"): on Linux asked by the Homebrew cask's
    postflight over D-Bus, on the Mac when Sparkle has an update ready, or by Homebrew's upgrade quitting and opening
-   it. The Flatpak restarts nothing, as Flatpak updates it. Checked on 2026-12-25: Linux in the GNOME VM through a
-   local tap (with the window, in the background, during a call with a lab peer and after its hang-up, not running,
-   and from 2.0.0-beta.2 with Run in Background on and off); the Mac on the test VM with Sparkle and Dev builds, with
-   the window and in the background, without a call. The Mac's wait for a call and Homebrew's quit and open there
-   are unchecked (ROADMAP.md, "On the macOS test VM").
+   it. The Flatpak restarts nothing, as Flatpak updates it. Checked: Linux in the GNOME VM through a local tap (with
+   the window, in the background, during a call with a lab peer and after its hang-up, not running, and from
+   2.0.0-beta.2 with Run in Background on and off), and with a call on hold, waiting through Resume and the current
+   call's end until the held one ended; the Mac on the test VM with Sparkle and Dev builds, with the window and in the
+   background, and with a call on hold, waiting the same way. Homebrew's quit and open on the Mac is unchecked
+   (ROADMAP.md, "On the macOS test VM").
 
 ## The desktop's own integration
 
@@ -960,8 +961,9 @@ Each platform's own; a row only one platform can have is N/A on the other.
    conversation. Linux's way is the search provider above, answering live. The Mac leaves sensitive conversations
    out of the index, where Linux shows their names without a preview (ARCHITECTURE.md, "The Mac's own integration").
 6. Share > Vox Nubis: the sheet's conversation, its message and files, handed to the app through the App Group and sent
-   without a window (SPEC.md, "The Mac's own integration"). GNOME has no share menu other apps offer apps in; Linux
-   takes a file or text dropped on its window or a row.
+   without a window (SPEC.md, "The Mac's own integration"); with more than one account, every account's
+   conversations, each with its account's label. GNOME has no share menu other apps offer apps in; Linux takes a file
+   or text dropped on its window or a row.
 
 ## AI agents (MCP)
 
@@ -979,7 +981,7 @@ holds the protocol, the tools' table and their answers, so both offer the same t
 | Titles, messages and names marked as untrusted content | Built | Built | |
 | Read: every conversation, a conversation's messages, search, threads, participants, shared items, without moving a read marker | Built | Built | |
 | Act: send, react, mark read and unread, set status, change some settings, each send and Do Not Disturb confirmed | Built [5] | Built [5] | on purpose |
-| Act's confirmation names the account a message goes as, with more than one signed in ("as Work") | Built | Built (unchecked) | |
+| Act's confirmation names the account a message goes as, with more than one signed in ("as Work") | Built | Built | |
 | Act's confirmation kinds: a message to others every time, Note to self never, Do Not Disturb once per agent (Allow Once, Always Allow, Don't Allow) | Built | Built | on purpose: a dialog on GNOME with the refusal as its default, a sheet on the Mac with Allow Once first, as macOS's prompts |
 | AI Agents: Allowed Without Asking, each allowance with Take Back | Built | Built | |
 | Add and Remove per client, the agents found with their state | Built [4] | Built [4] | |
