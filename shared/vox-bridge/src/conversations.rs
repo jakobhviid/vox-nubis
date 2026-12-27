@@ -904,7 +904,12 @@ impl Account {
     /// follows with the server's.
     pub async fn set_status(&self, status: Status) -> Result<(), BridgeError> {
         let app = self.driver.app();
-        cancellable(None, async move { Ok(app.set_status(Origin::Person(Gesture::Menu), status.into()).await.result()?) }).await
+        let outcome = cancellable(None, async move { Ok(app.set_status(Origin::Person(Gesture::Menu), status.into()).await) }).await?;
+        // The accounts it failed for are named, with more than one (Swift shows the reason as given).
+        match (outcome.say(vox_core::failure::Action::SetPresence, &self.labels()), outcome.failed.first()) {
+            (Some(reason), Some((_, error))) => Err(crate::BridgeError::Failed { kind: vox_core::failure::Kind::of(error).into(), reason }),
+            _ => Ok(()),
+        }
     }
 
     /// Set Status Message…'s sheet: the message and emoji as the server has them now (set elsewhere too), the

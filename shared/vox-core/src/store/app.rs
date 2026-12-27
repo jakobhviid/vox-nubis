@@ -128,6 +128,27 @@ impl FanOut {
             None => Ok(()),
         }
     }
+
+    /// What the person is told of it: nothing where it went everywhere; the first failure's sentence alone where it
+    /// was sent for one account or failed for every one, as it is true of all; else that sentence with the accounts it
+    /// failed for before it, by their labels (else their keys): "On Work: Cannot set your status: the server cannot
+    /// be reached."
+    pub fn say(&self, action: crate::failure::Action, labels: &crate::accounts::Labels) -> Option<String> {
+        let (_, error) = self.failed.first()?;
+        let sentence = crate::failure::say(action, error);
+        if self.sent.len() < 2 || self.failed.len() == self.sent.len() {
+            return Some(sentence);
+        }
+        let names: Vec<String> = self
+            .failed
+            .iter()
+            .map(|(key, _)| {
+                let label = labels.text(key);
+                if label.is_empty() { key.to_string() } else { label }
+            })
+            .collect();
+        Some(crate::accounts::failed_on(&crate::accounts::listed(&names), &sentence))
+    }
 }
 
 impl AppStore {

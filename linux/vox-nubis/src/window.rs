@@ -735,12 +735,13 @@ impl Window {
                 // The foot, the menu and the top bar icon show the server's status once it answers (put back where
                 // it refused).
                 let app = this.driver().app();
-                tasks::run(async move { app.set_status(Origin::Person(Gesture::Menu), status).await.result() }, glib::clone!(
+                tasks::run(async move { app.set_status(Origin::Person(Gesture::Menu), status).await }, glib::clone!(
                     #[weak]
                     this,
-                    move |result| {
-                        if let Err(error) = result {
-                            this.toast(&failure::say(Action::SetPresence, &error));
+                    move |outcome| {
+                        // The accounts it failed for are named, with more than one.
+                        if let Some(words) = outcome.say(Action::SetPresence, &this.labels()) {
+                            this.toast(&words);
                         }
                     }
                 ));

@@ -275,7 +275,8 @@ final class AccountModel {
                 try await account.setStatus(status: status)
                 Log.app.info("account: status set to \(String(describing: status), privacy: .public)")
             } catch {
-                list.failure = error.saying(.setPresence)
+                // The accounts it failed for are named, with more than one.
+                list.failure = error.sayingAsGiven(.setPresence)
                 Log.app.error("account: setting the status failed: \(error.localizedDescription, privacy: .public)")
             }
         }

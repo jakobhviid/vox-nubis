@@ -763,15 +763,16 @@ fn archived_group(window: &Rc<Window>) -> adw::PreferencesGroup {
                 let _ = window.store.save_settings(&settings);
                 let app = window.driver().app();
                 let shown = shown.clone();
-                crate::tasks::run(async move { app.set_talk_setting(person(), TalkSetting::Unarchive(choice), None).await.result() }, glib::clone!(
+                crate::tasks::run(async move { app.set_talk_setting(person(), TalkSetting::Unarchive(choice), None).await }, glib::clone!(
                     #[weak]
                     window,
                     #[weak]
                     row,
-                    move |result| {
+                    move |outcome| {
                         window.refresh_capabilities();
-                        if let Err(error) = result {
-                            toast(&window, &vox_core::failure::say(vox_core::failure::Action::ChangePreference, &error));
+                        // The accounts it failed for are named, with more than one.
+                        if let Some(words) = outcome.say(vox_core::failure::Action::ChangePreference, &window.labels()) {
+                            toast(&window, &words);
                             shown.set(before);
                             row.set_selected(Unarchive::ALL.iter().position(|known| *known == before).unwrap_or(0) as u32);
                         }
@@ -1389,16 +1390,17 @@ fn talk_privacy(window: &Rc<Window>) -> Option<adw::PreferencesGroup> {
                 let mut settings = window.store.settings();
                 settings.talk.remember(&setting(!shared));
                 let _ = window.store.save_settings(&settings);
-                crate::tasks::run(async move { app.set_talk_setting(person(), setting(!shared), None).await.result() }, glib::clone!(
+                crate::tasks::run(async move { app.set_talk_setting(person(), setting(!shared), None).await }, glib::clone!(
                     #[weak]
                     window,
                     #[weak]
                     row,
-                    move |result| {
+                    move |outcome| {
                         // The capabilities carry the setting: fetched again, so the app follows it.
                         window.refresh_capabilities();
-                        if let Err(error) = result {
-                            toast(&window, &vox_core::failure::say(vox_core::failure::Action::ChangePreference, &error));
+                        // The accounts it failed for are named, with more than one.
+                        if let Some(words) = outcome.say(vox_core::failure::Action::ChangePreference, &window.labels()) {
+                            toast(&window, &words);
                             row.set_active(!shared);
                         }
                     }

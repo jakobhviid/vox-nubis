@@ -1167,7 +1167,8 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
 - **One status for all:** the status set in Vox Nubis (the account menu, the Mac's app menu and Settings, Go To's
   commands, an agent's `set_status`) goes to every account but those keeping a status of their own and those whose
   server has statuses off; a status set elsewhere (Talk's web client, a phone) is not fought, and the next one set
-  here goes to all again. The account menu at the sidebar's foot speaks for the status for all: its dot and its mark
+  here goes to all again. Where it fails on some accounts and not others, the failure names them ("On Work: Cannot
+  set your status: …"); where it fails on all, it is said as with one account. The account menu at the sidebar's foot speaks for the status for all: its dot and its mark
   are the first account's that takes part, and the line beneath the name adds each account whose status differs, by
   its label ("Online · Work: Away"), and each that needs signing in again, which takes no part. The picture and the name are the first account's. The status message stays on
   the account it is set on.
@@ -1184,7 +1185,8 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
 - **Settings unified** (`vox_core::unified`): the app's own settings are one file already; Talk's settings kept on
   each server (Share Read Status, Share When You Are Typing, Unarchive on New Messages) show one value for all, the
   app's: the one last set in Vox Nubis (`settings.json`, `talk`), else the first account's. Changed in Preferences or
-  Settings, it goes to every account whose server has it, and becomes the app's value. A row shows where any
+  Settings, it goes to every account whose server has it, and becomes the app's value; a failure on some accounts
+  names them, as the status's does. A row shows where any
   account's server has the setting; where an account's own value was changed elsewhere, the row says so beneath
   ("Differs on Work"), and it is not changed back until the next change made here. Preferences and Settings fetch each
   account's capabilities again as they open, as a value changed elsewhere is not in those fetched before; the pages
@@ -1507,7 +1509,7 @@ send messages they confirm one by one, react, mark read, set their status and ch
   conversation the main window shows. **With more than one account** a conversation is on the account `account`
   names (its key, `user@server`, from `list_all_conversations` or `get_state`'s `accounts`), else the first account
   whose list holds the token; every answer about one conversation says its `account`, and the acting tools take
-  `account` the same way and name it in their answers; `set_status` says the accounts it went to. Reading moves no read marker, marks no notification read, joins nothing and
+  `account` the same way and name it in their answers; `set_status` says the accounts it went to, and those it failed on. Reading moves no read marker, marks no notification read, joins nothing and
   types nothing. All agents together read at most 30 times a minute and 1000 messages and other items in 10 minutes;
   past that a call is refused with when to try again, and a call reads at most what is left.
 - **Acting,** the same names on both, with Allow Acting for You (below Let AI Agents Use Vox Nubis), each on the

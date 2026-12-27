@@ -224,11 +224,18 @@ async fn the_status_for_all_reaches_both_and_names_the_one_that_failed() {
     assert_eq!(outcome.failed.iter().map(|(key, error)| (key.clone(), error.status())).collect::<Vec<_>>(), [(home.clone(), Some(500))], "home's server refused it");
     let status_writes = |noted: &Arc<StdMutex<Vec<String>>>| noted.lock().unwrap().iter().filter(|line| line.starts_with("PUT") && line.ends_with("/user_status/status")).count();
     assert_eq!((status_writes(&two.at_work), status_writes(&two.at_home)), (1, 1), "each in its own lane");
+    // The person is told the account it failed for (its key, as it has no label here).
+    let said = outcome.say(crate::failure::Action::SetPresence, &crate::accounts::Labels::default()).unwrap();
+    assert!(said.starts_with(&format!("On {home}: ")), "{said}");
+    assert!(said.ends_with(&crate::failure::say(crate::failure::Action::SetPresence, &outcome.failed[0].1)), "{said}");
     // A lasting override on work: the next status for all skips it.
     two.app.set_status_override(&work, Some(StatusType::Away));
     let outcome = two.app.set_status(Origin::Person(Gesture::Menu), StatusType::Online).await;
     assert_eq!(outcome.sent, std::slice::from_ref(&home));
     assert_eq!(status_writes(&two.at_work), 1, "work kept its own");
+    // Sent for one account alone, and failed: the sentence as with one account.
+    let said = outcome.say(crate::failure::Action::SetPresence, &crate::accounts::Labels::default()).unwrap();
+    assert_eq!(said, crate::failure::say(crate::failure::Action::SetPresence, &outcome.failed[0].1));
     two.work.sign_out();
     two.home.sign_out();
 }

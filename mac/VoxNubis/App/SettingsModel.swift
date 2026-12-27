@@ -116,7 +116,8 @@ final class SettingsModel {
                 Log.app.info("settings: a Talk setting changed")
             } catch {
                 talk = before
-                problem = error.saying(.changeSetting)
+                // The accounts it failed for are named, with more than one.
+                problem = error.sayingAsGiven(.changeSetting)
                 Log.app.error("settings: a Talk setting failed: \(error.localizedDescription, privacy: .public)")
             }
         }

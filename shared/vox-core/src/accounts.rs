@@ -390,6 +390,27 @@ pub fn starting_account(signed_in: &[AccountKey], filter: &crate::list_filter::A
     last_used.filter(|last| offered.contains(last)).or_else(|| offered.first().copied()).cloned()
 }
 
+/// Accounts named together: "Work", "Work and Home", "Work, Home and Lab".
+pub fn listed(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [first @ .., last] => {
+            // Translators: names listed together ("Ann, Ben and Cat"): {names} is all but the last, set apart by
+            // commas, and {last} the last.
+            fill(tr("{names} and {last}"), &[("names", &first.join(", ")), ("last", last)])
+        }
+    }
+}
+
+/// A failure of something done on every account, for the accounts it failed on: "On Work: Cannot set your status:
+/// the server cannot be reached." `accounts` is [`listed`].
+pub fn failed_on(accounts: &str, failure: &str) -> String {
+    // Translators: a failure of something done on every account (a status, a setting), for the accounts it failed
+    // on: {accounts} is their labels ("Work and Home"), {failure} the failure's sentence.
+    fill(tr("On {accounts}: {failure}"), &[("accounts", &accounts), ("failure", &failure)])
+}
+
 /// The sheet's "As" choice: "As: Work"; the account's name where its label is empty.
 pub fn as_account(label: &str, name: &str) -> String {
     let shown = if label.is_empty() { name } else { label };
@@ -400,6 +421,15 @@ pub fn as_account(label: &str, name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accounts_are_listed_together() {
+        let names = |list: &[&str]| listed(&list.iter().map(|name| name.to_string()).collect::<Vec<_>>());
+        assert_eq!((names(&[]).as_str(), names(&["Work"]).as_str()), ("", "Work"));
+        assert_eq!(names(&["Work", "Home"]), "Work and Home");
+        assert_eq!(names(&["Work", "Home", "Lab"]), "Work, Home and Lab");
+        assert_eq!(failed_on("Work", "Cannot set your status."), "On Work: Cannot set your status.");
+    }
     use crate::list_filter::Accounts;
 
     fn account(server: &str, user: &str, name: &str) -> Account {

@@ -913,7 +913,9 @@ What the store holds for it, so stage 1 does not paint it into a corner:
   locally; the host's by default), notifications and unread counted once, the other copy kept quietly for sending as
   the other identity. Built in round 5b (below).
 - **App-wide intents:** `SetStatus { scope: AllAccounts }` and settings for all fan out to each account's lane, with
-  one outcome listing the accounts it failed for; an account's lasting override is a local fact the fan-out skips.
+  one outcome listing the accounts it failed for (`FanOut`), which both apps say by their labels where it failed on
+  some and not all (`FanOut::say`: "On Work: Cannot set your status: …"; the Mac shows the bridge's sentence as given,
+  `sayingAsGiven`); an account's lasting override is a local fact the fan-out skips.
   A status set elsewhere is not fought: nothing writes on observing. **Built in round 5:** In a Call on Every Account
   (`store::in_call`, D33, D34): the call manager's join and leave start the other accounts' "In a call" and its
   undoing, as intents (`Action::SetWholeStatus`) of the consequence `InCallForAll`; the foot's line for all (D35).
@@ -1738,10 +1740,11 @@ user, as the analysis did.
     status skips accounts with a lasting override, without a session, or whose server has no statuses; a Talk
     setting skips servers that lack it (Unarchive on New Messages before Talk 25.0.6, read status and typing privacy
     where Talk has neither), and the attachments folder goes to one account only. The person's status on both apps and
-    the Talk settings in Settings go through it; Linux's first-archive question sets its own account's alone. An
-    agent's `set_status` stays on its own account. Nothing writes on observing, so a status set elsewhere stays until
-    the next one set here.
-- **Left:** see ROADMAP.md, "Left open by the accounts stage".
+    the Talk settings in Settings go through it; Linux's first-archive question sets its own account's alone, and
+    an agent's `set_status` goes to every account as the person's does. Nothing writes on observing, so a status set
+    elsewhere stays until the next one set here.
+- **Left:** nothing of this stage; what more than one account leaves is in ROADMAP.md, "Left open by the accounts UI
+  round".
 
 After the store, in ROADMAP.md's order: MCP's Read and Act on the intents (section 10), then more than one account
 (section 9), whose core is the accounts stage above.

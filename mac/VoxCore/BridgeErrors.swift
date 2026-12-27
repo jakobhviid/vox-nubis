@@ -18,6 +18,13 @@ extension Error {
         failureWords(attempt: attempt, error: asBridgeError)
     }
 
+    /// The bridge's own sentence where it gave one (something done on every account, naming those it failed for:
+    /// "On Work: Cannot set your status: ..."), else [`saying`].
+    public func sayingAsGiven(_ attempt: Attempt) -> String {
+        if case .Failed(let reason, _) = asBridgeError, !reason.isEmpty { return reason }
+        return saying(attempt)
+    }
+
     /// The core's sentence for `attempt` on something named, a file or a person: "Cannot save “a.pdf”: that folder
     /// cannot be written to. Choose another folder."
     public func saying(_ attempt: Attempt, on name: String) -> String {

@@ -26,7 +26,6 @@ use vox_core::sounds::SoundChoice;
 
 use crate::account::Account;
 use crate::details::ready_session;
-use crate::failure::worded;
 use crate::{cancellable, BridgeError};
 
 /// The app's settings, kept in the config folder and read by the bridge where it acts on them.
@@ -614,9 +613,14 @@ impl Account {
         ready_session(&self.driver).await?;
         self.settings.change(|settings| settings.talk.remember(&setting));
         let driver = self.driver.clone();
+        let labels = self.labels();
         cancellable(None, async move {
             let origin = vox_core::store::Origin::Person(vox_core::store::Gesture::Menu);
-            driver.app().set_talk_setting(origin, setting, None).await.result().map_err(|error| worded(vox_core::failure::Action::ChangePreference, error))?;
+            let outcome = driver.app().set_talk_setting(origin, setting, None).await;
+            // The accounts it failed for are named, with more than one (Swift shows the reason as given).
+            if let (Some(reason), Some((_, error))) = (outcome.say(vox_core::failure::Action::ChangePreference, &labels), outcome.failed.first()) {
+                return Err(BridgeError::Failed { kind: vox_core::failure::Kind::of(error).into(), reason });
+            }
             // The capabilities carry the setting: every account's fetched again, so the rows follow them.
             for (_, account) in driver.app().drivers() {
                 account.capabilities_now().await;
@@ -631,6 +635,11 @@ impl Account {
     fn own_kept(&self) -> Option<vox_core::account::Account> {
         let key = self.driver.account_key().map(|key| key.to_string()).or_else(|| self.kept_key.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone())?;
         self.files.accounts().into_iter().find(|account| account.key() == key)
+    }
+
+    /// Every account's label, as the core words them (`vox_core::accounts::labels`).
+    pub(crate) fn labels(&self) -> vox_core::accounts::Labels {
+        vox_core::accounts::labels(&self.files.accounts(), &self.settings.get().accounts)
     }
 
     /// Talk's settings for all, with each account by its label (else its name).

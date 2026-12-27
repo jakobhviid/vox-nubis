@@ -591,6 +591,11 @@ async fn set_status(request: &Request, arguments: &Value, driver: &AccountDriver
         }
         let outcome = driver.app().set_status(origin, status).await;
         if let Some((_, error)) = outcome.failed.first() {
+            // With more than one account, the ones it failed on, where it went to others.
+            if outcome.sent.len() > 1 && outcome.failed.len() < outcome.sent.len() {
+                let accounts = outcome.failed.iter().map(|(key, _)| key.to_string()).collect::<Vec<_>>().join(", ");
+                return Err(failed(&format!("Setting the status on {accounts}"), error));
+            }
             return Err(failed("Setting the status", error));
         }
         let allowed_words = if status == StatusType::Dnd { " The person allowed this agent Do Not Disturb for good, on the AI Agents page." } else { "" };

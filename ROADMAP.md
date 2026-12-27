@@ -221,9 +221,6 @@ s list poll stays with Client Push too.
     rename dialog open in it; the Mac's pane follows the role in place.
   - *No undo for a level or a rename:* the design's table names "the level before" as the undo; no app offers one,
     and the bell and the rename field are where it is changed back.
-- **Left open by the accounts stage** (`docs/store.md`, 11, the accounts stage's "As built"):
-  - *Fan-out outcomes:* the apps show the first failure's words as before; naming the accounts that failed waits for
-    a second account.
 - **Left open by the accounts UI round** (`docs/store.md`, 9, "As built in the accounts UI round"; SPEC.md, "More
   than one account"):
   - *One account's still:* the account menu's picture (D25).
