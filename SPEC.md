@@ -1154,7 +1154,8 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   those accounts' conversations, the Dock's count is theirs, and only they post banners, ring and post missed calls;
   the others stay connected, and what came meanwhile shows when the Focus ends. A filter chosen by hand on an account
   the Focus keeps stays; on one it hides, the Focus's accounts show, and the choice made by hand comes back when the
-  Focus ends. The list is titled with the Focus's accounts ("Work and School") with Show All, which shows every
+  Focus ends. A conversation open as a Focus starts stays open, though its row leaves the list (D60 in
+  docs/store.md). The list is titled with the Focus's accounts ("Work and School") with Show All, which shows every
   account until the Focus changes. New Conversation starts as an account the Focus keeps. Linux has no Focus.
 - **Starting something:** New Conversation starts as the filter's account where one is chosen, else the account last
   started from or opened (`lastAccount`), else the first (each among those a Focus filter keeps); with more than one account the dialog has an "As: Work"

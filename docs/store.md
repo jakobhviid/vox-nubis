@@ -1836,3 +1836,11 @@ reasoning.
 | D56 | The held call when the current one ends | (a) it stays held, its window back with On Hold and Resume; (b) it resumes by itself | (a): resuming by itself would unmute the person to others without their act (a write from watching state); FaceTime and Teams keep it held too |
 | D57 | The held call's devices | (a) the microphone, the speakers and the camera let go, opened again at Resume; (b) kept open, their frames dropped | (a): the microphone's and the camera's indicators would say Vox Nubis listens and looks while it does not, and open devices cost the battery; opening again takes a moment at Resume |
 | D58 | Joining the held call's conversation | (a) it is Resume; (b) a second call in the same conversation | (a): one call per conversation; the header's Join and a ring of it bring the held call back |
+
+**Made after 3.0.0 (2026-12-27),** for what rounds 5b and 6 and the accounts UI round left open; the maintainer may
+change any:
+
+| # | Decision | Options | Made |
+|---|---|---|---|
+| D59 | The label on a federated pair's quiet copy's notification | (a) the shown copy's, whose conversation it opens; (b) the telling copy's own | (a): which copy tells first is a race between two servers, so (b) would change from one message to the next, while the row, the header and what opens say the shown copy's account |
+| D60 | A conversation open as a Focus starts that hides its account | (a) it stays open, its row gone from the list; (b) it closes | (a): as with the filter chosen by hand; a Focus that starts on a schedule must not take away what the person is reading or writing, and its banners, rings and count are quieted all the same. What is opened next comes from the accounts shown |

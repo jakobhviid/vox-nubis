@@ -242,8 +242,6 @@ s list poll stays with Client Push too.
   - *Forwarding stays in one account* (Talk forwards within a server): the dialog lists the message's account's
     conversations, and a message dragged onto another account's row is not taken.
 - **Left open by round 5b** (`docs/store.md`, 9, "As built in round 5b"):
-  - *A conversation open as a Focus starts* stays open in its window, though its account is hidden, as with the
-    filter chosen by hand.
 - **Left open by round 6** (call waiting and Hold; docs/store.md, "Made in round 6"):
   - *The held conversation's call bar and header* offer Join, which resumes the held call (D58), rather than saying
     "On hold" with Resume.
