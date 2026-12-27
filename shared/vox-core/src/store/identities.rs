@@ -143,6 +143,13 @@ impl Own {
     }
 }
 
+/// Whether two cloud ids name one federated actor: compared as [`Own`] compares them, without the server's scheme or
+/// a trailing slash, and without case (the autocomplete answers what was typed, a participant has what the invitation
+/// named).
+pub fn same_cloud_id(one: &str, other: &str) -> bool {
+    comparable_cloud_id(one) == comparable_cloud_id(other)
+}
+
 /// A cloud id as compared: the user as it is but for case, the server without its scheme or a trailing slash.
 fn comparable_cloud_id(cloud_id: &str) -> (String, String) {
     match cloud_id.rsplit_once('@') {

@@ -827,7 +827,7 @@ impl Account {
             crate::app::Routed::There(account, token) => return Box::pin(account.people_picker(token)).await,
         };
         let session = ready_session(&self.driver).await?;
-        let own_user = session.account.user_id.clone();
+        let own = self.driver.own();
         let sources = vox_core::people::sources(&session.talk());
         let client = session.client.clone();
         let asked = token.clone();
@@ -836,7 +836,7 @@ impl Account {
         if sources.contains(&ParticipantSource::Phones) {
             picker.offer_phone_numbers();
         }
-        for (source, id) in core::already_in(&own_user, &participants) {
+        for (source, id) in core::already_in(&own, &participants) {
             picker.hide(source, id);
         }
         Ok(Arc::new(PeoplePicker { account: self.clone_for_picker(), token, sources, picker: Mutex::new(picker) }))

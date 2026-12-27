@@ -199,10 +199,12 @@ pub fn participant_line(participant: &Participant) -> String {
     details.join(" · ")
 }
 
-/// Who Add People leaves out: the account, and each participant by what the picker offers them as (an email guest by
-/// the address they were invited at, as their id is a hash).
-pub fn already_in<'a>(own_user: &'a str, participants: &'a [Participant]) -> Vec<(ParticipantSource, &'a str)> {
-    let mut hidden = vec![(ParticipantSource::Users, own_user)];
+/// Who Add People leaves out: the account (`store::identities`), and each participant by what the picker offers them
+/// as (an email guest by the address they were invited at, as their id is a hash; one's other account in a federated
+/// pair's conversation by its cloud id, as any federated participant). One's other account not yet in is offered:
+/// adding it is how a pair is made.
+pub fn already_in<'a>(own: &'a crate::store::identities::Own, participants: &'a [Participant]) -> Vec<(ParticipantSource, &'a str)> {
+    let mut hidden = vec![(ParticipantSource::Users, own.user_id.as_str())];
     for participant in participants {
         if let Some(source) = ParticipantSource::from_actor_type(&participant.actor_type) {
             let id = participant.invited_actor_id.as_deref().filter(|_| source == ParticipantSource::Emails).unwrap_or(&participant.actor_id);
@@ -338,6 +340,7 @@ mod tests {
     #[test]
     fn add_people_leaves_out_the_account_and_those_in() {
         let list = vec![participant(serde_json::json!({})), participant(serde_json::json!({"actorType": "emails", "actorId": "hash", "invitedActorId": "a@example.com"}))];
-        assert_eq!(already_in("me", &list), vec![(ParticipantSource::Users, "me"), (ParticipantSource::Users, "bob"), (ParticipantSource::Emails, "a@example.com")]);
+        let own = crate::store::identities::Own::user("me");
+        assert_eq!(already_in(&own, &list), vec![(ParticipantSource::Users, "me"), (ParticipantSource::Users, "bob"), (ParticipantSource::Emails, "a@example.com")]);
     }
 }

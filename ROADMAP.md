@@ -222,11 +222,6 @@ s list poll stays with Client Push too.
   - *No undo for a level or a rename:* the design's table names "the level before" as the undo; no app offers one,
     and the bell and the rename field are where it is changed back.
 - **Left open by the accounts stage** (`docs/store.md`, 11, the accounts stage's "As built"):
-  - *Account-scoped comparisons left as the account's user:* the mention list leaving oneself out
-    (`composer::mention_choices`), the participants one may add (`details::already_in`), Go To's people and its found
-    messages' actions (`palette::sources`, `palette::messages::actions`), and Linux's palette and call window, compare
-    with the account's user id. Right for one account; with federated pairs they go through `store::identities`
-    too.
   - *Fan-out outcomes:* the apps show the first failure's words as before; naming the accounts that failed waits for
     a second account.
 - **Left open by the accounts UI round** (`docs/store.md`, 9, "As built in the accounts UI round"; SPEC.md, "More
@@ -247,9 +242,6 @@ s list poll stays with Client Push too.
   - *Forwarding stays in one account* (Talk forwards within a server): the dialog lists the message's account's
     conversations, and a message dragged onto another account's row is not taken.
 - **Left open by round 5b** (`docs/store.md`, 9, "As built in round 5b"):
-  - *The pairs, account-scoped still:* the mention list offers one's other identity in a pair's conversation, and
-    the participants one may add and Go To's people compare with the account's user alone (above, "Left open by the
-    accounts stage").
   - *Linux's Read and Write As* is in the conversation menu as the view opens: a pair formed while it is open (an
     invitation accepted meanwhile) shows the choice once the conversation is opened again.
   - *A quiet copy's notification* shows its own account's label, though it opens the shown copy.

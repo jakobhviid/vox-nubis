@@ -55,9 +55,9 @@ pub fn mentions_of(parts: &[Part]) -> Vec<DraftMention> {
 }
 
 /// The mention list's people, oneself left out: Talk's autocomplete offers the asking user too, and one does not
-/// mention oneself.
-pub fn mention_choices(suggestions: Vec<talk_api::chat::MentionSuggestion>, own_user: &str) -> Vec<talk_api::chat::MentionSuggestion> {
-    suggestions.into_iter().filter(|suggestion| !(suggestion.source == "users" && suggestion.id == own_user)).collect()
+/// mention oneself, nor one's other account in a conversation both take part in (`store::identities`).
+pub fn mention_choices(suggestions: Vec<talk_api::chat::MentionSuggestion>, own: &crate::store::identities::Own) -> Vec<talk_api::chat::MentionSuggestion> {
+    suggestions.into_iter().filter(|suggestion| !own.is(&suggestion.source, &suggestion.id)).collect()
 }
 
 /// A mention's text for an id: `@id`, quoted where it has a space or a slash, as Talk requires.
@@ -514,9 +514,13 @@ mod tests {
         let suggestion = |id: &str, source: &str| -> talk_api::chat::MentionSuggestion {
             serde_json::from_value(serde_json::json!({ "id": id, "label": id, "source": source })).unwrap()
         };
-        let choices = mention_choices(vec![suggestion("alice", "users"), suggestion("bob", "users"), suggestion("alice", "guests"), suggestion("all", "calls")], "alice");
+        let choices = mention_choices(vec![suggestion("alice", "users"), suggestion("bob", "users"), suggestion("alice", "guests"), suggestion("all", "calls")], &crate::store::identities::Own::user("alice"));
         let ids: Vec<(String, String)> = choices.into_iter().map(|choice| (choice.id, choice.source)).collect();
         assert_eq!(ids, [("bob".into(), "users".into()), ("alice".into(), "guests".into()), ("all".into(), "calls".into())]);
+        // One's other account in a federated pair's conversation is left out too, a stranger of its server is not.
+        let own = crate::store::identities::Own { user_id: "alice".into(), cloud_id: "alice@work.example.com".into(), others: vec!["ali@home.example.org".into()] };
+        let choices = mention_choices(vec![suggestion("ali@http://home.example.org", "federated_users"), suggestion("bo@home.example.org", "federated_users")], &own);
+        assert_eq!(choices.into_iter().map(|choice| choice.id).collect::<Vec<_>>(), ["bo@home.example.org"]);
     }
 
     #[test]

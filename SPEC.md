@@ -1215,7 +1215,8 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   account, here or elsewhere): its row, its notifications, the search and AI agents treat it so whichever copy shows,
   and marking it sensitive, or not, marks every copy on its own server. AI agents are given the copy shown alone: a
   quiet copy is not listed, read, found or written to. Messages from one's other account are one's own, on the trailing
-  side, with that account's label (before the time on Linux, over the bubble on the Mac) and no read mark. Kept in
+  side, with that account's label (before the time on Linux, over the bubble on the Mac) and no read mark; the mention
+  list does not offer one's other account, as it does not offer oneself. Kept in
   `settings.json` (`pairs`), by the conversation's host and its token there.
 - **What stays one account's** for now (ROADMAP.md, "Left open by the accounts UI round"): the account menu's
   picture.

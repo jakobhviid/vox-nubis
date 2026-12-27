@@ -1176,7 +1176,9 @@ impl Details {
                 #[weak(rename_to = this)]
                 self,
                 move |_| {
-                    let page = add_people_page(&this.session, &this.token, &participants, glib::clone!(
+                    // Whose the account is, one's other accounts known (`store::identities`).
+                    let own = this.view.upgrade().map_or_else(|| vox_core::store::identities::Own::user(&this.session.account.user_id), |view| view.own());
+                    let page = add_people_page(&this.session, &own, &this.token, &participants, glib::clone!(
                         #[weak]
                         this,
                         move || {
@@ -2133,10 +2135,10 @@ impl Details {
 /// The Add People page: the people picker (`people_picker.rs`), each pick added at once and said in a toast on the
 /// page, which stays for the next; the account and those already in are not offered. `added` follows each addition
 /// (the participants shown again).
-fn add_people_page(session: &Session, token: &str, participants: &[Participant], added: impl Fn() + 'static) -> adw::NavigationPage {
+fn add_people_page(session: &Session, own: &vox_core::store::identities::Own, token: &str, participants: &[Participant], added: impl Fn() + 'static) -> adw::NavigationPage {
     let client = session.client.clone();
     let picker = PeoplePicker::new(client.clone(), &session.talk(), Options { item: token.to_string(), mode: Mode::AddAtOnce, suggest_when_empty: false, fill: false });
-    for (source, id) in vox_core::details::already_in(&session.account.user_id, participants) {
+    for (source, id) in vox_core::details::already_in(own, participants) {
         picker.hide_person(source, id);
     }
     let page = adw::PreferencesPage::new();

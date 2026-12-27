@@ -987,7 +987,13 @@ What the store holds for it, so stage 1 does not paint it into a corner:
     conversation sensitive. Why both rather than one: the person's act should reach every server, so other clients
     agree, and a copy marked before the pair was one (or elsewhere) must not leak before anyone acts.
   - *One's other identity* (D50): `Own` compares cloud ids without their scheme, and `Own::other_account` names the
-    account a federated actor is, whose label the apps draw with the message.
+    account a federated actor is, whose label the apps draw with the message. The mention list leaves it out
+    (`composer::mention_choices` takes the `Own`), and Add People hides every federated participant by its cloud id
+    compared so (`identities::same_cloud_id`, in `people::Picker`), as the autocomplete answers the cloud id as typed;
+    one's other account not yet in the conversation is offered, as adding it is how a pair is made. Go To's people are
+    the account's own server's users alone (its search asks for `users`, and the members it keeps are `users`), so one's
+    other account, a federated actor there, is never among them, and comparing with the account's user is the whole
+    rule.
   - *The choice in the apps* (D49): Read and Write As in the conversation's menu (Linux's header menu; the Mac's
     Conversation menu, `VoxApp::read_as_choices` and `read_as`), choosing a copy opening it in place.
   - *Tests:* `store::pairs` (the probe's fields, a choice, a filter, a third server's conversation, the scheme and

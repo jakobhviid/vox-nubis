@@ -3210,9 +3210,9 @@ impl ConversationView {
         };
         let client = self.session.client.clone();
         let token = self.token.clone();
-        let own_user = self.session.account.user_id.clone();
-        // Oneself left out (the core's rule).
-        tasks::run(async move { composer::mention_choices(client.mention_suggestions(&token, &query, 8).await.unwrap_or_default(), &own_user) }, glib::clone!(
+        let own = self.own();
+        // Oneself left out, one's other accounts too (the core's rule).
+        tasks::run(async move { composer::mention_choices(client.mention_suggestions(&token, &query, 8).await.unwrap_or_default(), &own) }, glib::clone!(
             #[weak(rename_to = this)]
             self,
             move |suggestions: Vec<MentionSuggestion>| {

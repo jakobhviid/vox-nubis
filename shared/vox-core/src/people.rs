@@ -31,6 +31,12 @@ use crate::i18n::{fill, tr};
 /// The longest name Talk takes for a conversation, in characters.
 pub const NAME_LIMIT: usize = 255;
 
+/// Whether two are one: by source and id, a federated user by its cloud id, the scheme and case aside
+/// (`store::identities::same_cloud_id`), as a participant has the invitation's and the autocomplete what was typed.
+fn same(source: ParticipantSource, id: &str, other_source: ParticipantSource, other: &str) -> bool {
+    source == other_source && (id == other || (source == ParticipantSource::FederatedUsers && crate::store::identities::same_cloud_id(id, other)))
+}
+
 /// Someone (or a group, a team, an address) who can be added.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Person {
@@ -106,7 +112,7 @@ impl Person {
     }
 
     fn is(&self, source: ParticipantSource, id: &str) -> bool {
-        self.source == source && self.id == id
+        same(self.source, &self.id, source, id)
     }
 }
 
@@ -170,7 +176,11 @@ impl Picker {
 
     /// Offers this one again: someone taken to add whom the server did not add (the next search finds them).
     pub fn unhide(&mut self, source: ParticipantSource, id: &str) {
-        self.hidden.remove(&(source, id.to_string()));
+        self.hidden.retain(|(hidden_source, hidden)| !same(*hidden_source, hidden, source, id));
+    }
+
+    fn is_hidden(&self, person: &Person) -> bool {
+        self.hidden.iter().any(|(source, id)| person.is(*source, id))
     }
 
     /// A new search, replacing any before it: their answers are dropped from now on.
@@ -195,7 +205,7 @@ impl Picker {
             .into_iter()
             .filter_map(Person::from_suggestion)
             .chain(self.phones.then(|| Person::phone_number(&self.term)).flatten())
-            .filter(|person| !self.hidden.contains(&(person.source, person.id.clone())))
+            .filter(|person| !self.is_hidden(person))
             .filter(|person| seen.insert((person.source, person.id.clone())))
             .collect();
         // Ranked as Go To ranks names (`quickpick`), so the same text finds people in the same order everywhere: the
@@ -426,6 +436,21 @@ mod tests {
         let search = picker.search("gr");
         assert!(picker.answer(search.number, vec![suggestion("users", "agnes", "Agnes Rask"), suggestion("users", "groe", "Grete Østergaard")]));
         assert_eq!(names(&picker.results()), ["users:groe", "users:agnes"], "the start of a name before initials elsewhere");
+    }
+
+    #[test]
+    fn a_federated_participant_is_hidden_whatever_scheme_the_search_names() {
+        // In the conversation as the invitation named them (with `http://`, the lab's); typed without it, the
+        // autocomplete answers what was typed.
+        let mut picker = Picker::new();
+        picker.hide(ParticipantSource::FederatedUsers, "ann@http://home.example.org");
+        let search = picker.search("ann@home");
+        assert!(picker.answer(search.number, vec![suggestion("remotes", "Ann@home.example.org/", "ann"), suggestion("remotes", "bo@home.example.org", "bo")]));
+        assert_eq!(names(&picker.results()), ["federated_users:bo@home.example.org"]);
+        picker.unhide(ParticipantSource::FederatedUsers, "ann@home.example.org");
+        let search = picker.search("ann@home");
+        assert!(picker.answer(search.number, vec![suggestion("remotes", "ann@home.example.org", "ann")]));
+        assert_eq!(names(&picker.results()), ["federated_users:ann@home.example.org"], "offered again");
     }
 
     #[test]

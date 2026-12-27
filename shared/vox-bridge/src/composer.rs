@@ -395,10 +395,10 @@ impl Conversation {
 
     /// The people `query` (the word after `@`) matches here, for the mention list, oneself left out.
     pub async fn mention_choices(&self, query: String) -> Result<Vec<MentionChoice>, BridgeError> {
-        let (client, token, own_user) = (self.inner.session.client.clone(), self.inner.token.clone(), self.inner.own.user_id.clone());
+        let (client, token, own) = (self.inner.session.client.clone(), self.inner.token.clone(), self.inner.account.own());
         cancellable(None, async move {
             let suggestions = client.mention_suggestions(&token, &query, 8).await?;
-            Ok(composer::mention_choices(suggestions, &own_user)
+            Ok(composer::mention_choices(suggestions, &own)
                 .into_iter()
                 .map(|suggestion| MentionChoice { text: suggestion.mention_text(), id: suggestion.id, name: suggestion.label, source: suggestion.source, details: suggestion.details })
                 .collect())
