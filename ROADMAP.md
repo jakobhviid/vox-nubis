@@ -44,8 +44,9 @@ the app gains, the size and the risk; each is an item below, under the area name
   tile as the person's letter on Linux (Calls); a caption on one file, and the emphasis keys toggling (Chat and the
   timeline); a command that waits reachable on the Mac (the sidebar, the details and Go To); the portal's call
   category tried on Plasma (Notifications); the shortcuts dialog's key names checked (Accessibility).
-- **Still with the maintainer:** a row's account label at a narrow width on the Mac, the default app icons, and
-  Quick Look for the videos AVKit does not play (Waiting for the maintainer).
+- **Also chosen:** a row's account label at a narrow width on the Mac cut no shorter than what tells accounts apart
+  (the sidebar, the details and Go To); the videos AVKit does not play opening in Quick Look (Chat and the timeline).
+- **Still with the maintainer:** the default app icons (Waiting for the maintainer).
 - **Lab checks to take along:** build 3.0.0 with two accounts on two servers, and an archived conversation coming back
   at once (In the GNOME VM; On the macOS test VM); the leftovers after 3.0.0 on both apps.
 
@@ -194,6 +195,10 @@ the app gains, the size and the risk; each is an item below, under the area name
   several files, or without `media-caption`, the text goes as its own message, as it does.
 - (both) **The emphasis keys toggle:** Ctrl+B (⌘B) on text already wrapped takes the markers away rather than adding
   a second pair, as every editor does; the same for italic, strikethrough and code.
+- (Mac) **Videos AVKit does not play open in Quick Look** (WebM, Matroska, Ogg), as every other file does and as
+  Space does in Finder: the Mac's own previewer or a Quick Look extension the person installed plays them, and where
+  neither can, Quick Look shows the file with its Open With, in place of the card's "Opens in another app". The
+  player stays AVKit's for what it plays, as it streams and Quick Look needs the whole file first.
 
 ### Threads
 
@@ -244,6 +249,11 @@ the app gains, the size and the risk; each is an item below, under the area name
   panel's width.
 - (Mac) **A command that waits stays reachable** (New Thread behind the lobby): highlighted and chosen as on Linux, its
   line saying why, so the arrows and VoiceOver reach the row that says why rather than skipping it.
+- (Mac) **A row's account label at a narrow width** is never cut shorter than the start that tells it from the other
+  accounts' labels (the core works it out beside `accounts::labels`; usually one or two letters, "W…" beside "P…"),
+  the conversation's name giving way first, and its colour, where it has one, kept at every width; a screen reader
+  says the whole label. A label cut to a first letter does not always tell accounts apart ("p3…" for two), and none
+  at all would leave the rows alike.
 
 ### Calls
 
@@ -809,23 +819,12 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
 
 ## Waiting for the maintainer
 
-- **A row's account label at the sidebar's default width** (the Mac, with more than one account): the time and its
-  dot are always whole, and the label takes the room the name leaves, cut at its end to as little as its first
-  letter ("Acme…", "A…"). A first letter does not always tell accounts apart ("p3…" for two). Recommended: the label
-  never cut shorter than the start that tells it from the other accounts' labels (the core works it out beside
-  `accounts::labels`; usually one or two letters, "W…" beside "P…"), the name giving way first, and its colour, where
-  it has one, kept at every width; a screen reader says the whole label.
 - **The default app icons:** Grey is the Mac's default by day, Sky the alternative; Linux shows the tile, by day and
   by night as the style turns. Recommended: on the Mac, as Messages does, a colour fill by day (Sky, the pale sky,
   rather than a saturated blue with a white cloud, which would read as Talk's own icon) and charcoal with the blue
   cloud by night, Sky becoming the bundle's icon so Finder matches; on Linux, as GNOME's own apps do, one icon in
   both styles, the cloud without the tile (GNOME's icons are shapes of their own, not plates), the tile and the night
   versions kept as choices.
-- **Videos AVKit does not play on the Mac** (WebM, Matroska, Ogg) say "Opens in another app" and offer Open With.
-  Recommended: they open in Quick Look, as every other file does and as Space does in Finder, so the Mac's own
-  previewer or a Quick Look extension the person installed plays them, and where neither can, Quick Look shows the
-  file with its Open With; the player stays AVKit's for what it plays, as it streams and Quick Look needs the whole
-  file first.
 
 ## Parked on purpose
 
