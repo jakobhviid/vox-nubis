@@ -35,11 +35,13 @@ Problems in Nextcloud or Talk themselves belong to Nextcloud: [its security poli
   the Manual order, the messages scheduled from this computer, and which thread replies were seen. In
   `$XDG_CACHE_HOME/vox-nubis/<account>/cache.sqlite3`: **a cache** of the conversation list (each conversation as Talk
   lists it, its last message with it: none for a sensitive one, which Talk leaves out), each conversation's messages last seen (at most three runs of 100) and the
-  place it was left at, and an index of those messages' words for searching without the server, for a fast start and
+  place it was left at, its participants as last fetched (names, user ids, roles) and its threads (titles, counts,
+  first and last messages), and an index of those messages' words for searching without the server, for a fast start and
   reading offline (only ever a copy of what the server has). A conversation you marked sensitive is kept out of the
   index; one not opened for 90 days loses its cached messages. On the Mac both are in the app's container. Both are
   readable only by you (0600, in folders 0700), SQLite's `-wal` and `-shm` beside them too; the cache is written with
-  `secure_delete`, so text freed while you are signed in is overwritten. Signing out deletes them. In a Flatpak
+  `secure_delete`, so text freed while you are signed in is overwritten. Beside the cache, the account's own
+  picture (`<account>/own-picture`), for the sidebar's foot at a start. Signing out deletes them. In a Flatpak
   these folders are under `~/.var/app/dev.hviid.VoxNubis/`.
 - **2.0's files, renamed:** the first start of 2.1 moves 2.0's drafts, unsent messages, call layouts and cache into
   the database and renames each file to `<name>.migrated`, same folders, same mode, kept through 3.x so 2.0 can

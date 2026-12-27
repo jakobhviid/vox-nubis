@@ -1051,8 +1051,10 @@ folders only they can open; on the Mac, in the app's container):
   which replies in each conversation's threads were seen, while one is not.
 - **What may go,** in the cache folder (`$XDG_CACHE_HOME/vox-nubis/<account>/cache.sqlite3`): the conversation list
   as the server last gave it (each conversation with its last message, as the list shows it; a sensitive one's only
-  where the server sends it), each conversation's cached runs of messages and where it was left, and the index Go
-  To's message mode searches without the server. A sensitive conversation's messages are not in the index. A
+  where the server sends it), each conversation's cached runs of messages and where it was left, its participants as
+  last fetched (names, user ids, roles) and its threads (titles, counts, first and last messages), and the index Go
+  To's message mode searches without the server; beside it, the account's own picture (`<account>/own-picture`), for
+  the sidebar's foot at a start. A sensitive conversation's messages are not in the index. A
   conversation not opened for 90 days loses its cached messages at the next start; the list keeps it. The system
   may empty the cache folder (the Mac's Caches): the next start is like a first sign-in's, with nothing typed lost.
 - **At a start** the list shows from the cache at once, the banner saying when the server cannot be reached, and
