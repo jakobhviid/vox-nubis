@@ -29,28 +29,20 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 |---|---|---|
 | Built | 288 | 304 |
 | Partly | 1 | 6 |
-| Not built | 12 | 11 |
-| N/A | 38 | 18 |
+| Not built | 11 | 11 |
+| N/A | 39 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
 | Of the built, unchecked | 5 | 14 |
 
 Of the 339 rows, 200 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-15 are **not yet** (a step brings it), 121 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
-words and last column. The 2 gap rows make the 2 items below.
+16 are **not yet** (a step brings it), 122 **on purpose**, no **gaps** and 1 **unclear**, counted from the rows' first
+words and last column.
 
 ### The gaps, with a recommendation
 
-Both apps:
-1. **Captions on files** (Talk's `media-caption`): both send the text as a message of its own. A design question
-   already in M2's Talk compatibility list. Recommend: the maintainer decides; fine to keep as is meanwhile.
-
-Linux only:
-2. **Conversation windows** (the Mac opens a conversation in a window of its own). Recommend: fine to differ;
-   record as on purpose (GNOME's chat apps keep one window).
-
-Mac only (open items or designed parts that no step owns):
-The rows behind each are marked **gap** in the tables below.
+None: captions on files go in the next release (ROADMAP.md), and conversation windows are the Mac's on purpose (GNOME's
+chat apps keep one window).
 
 ## Chat: the timeline
 
@@ -194,7 +186,7 @@ The rows behind each are marked **gap** in the tables below.
 | Format menu | N/A | Built | on purpose (the menu bar) |
 | Spell checking | Built (libspelling) [2] | Built (system's) [2] | |
 | Writing Tools, dictation, substitutions | N/A | Built (system's) | on purpose |
-| Captions sent with a file | Not built | Not built | gap |
+| Captions sent with a file | Not built | Not built | not yet (the next release) |
 | Placeholder names the account | N/A | Not built | not yet (M2, more than one account) |
 
 1. The composer's follow-ups (waiting to send, a file waiting offline, the draft line naming mentions, oneself left
@@ -311,7 +303,7 @@ The rows behind each are marked **gap** in the tables below.
 | Leave, with Archive Instead | Built | Built | |
 | Next and previous conversation, unread | Built (Alt+↑, Alt+↓) | Built (⌃Tab, ⌥⌘↓) [13] | on purpose (keys) |
 | Favourites by number (⌘1 to ⌘9) | N/A | Built | on purpose (Alt and a number are the areas on Linux) |
-| Conversation windows | Not built | Built | gap |
+| Conversation windows | N/A | Built | on purpose |
 | One page at a time when narrow | Built | N/A | on purpose |
 | Connection banner, Try Again | Built | Built | |
 | Header: name, status, people online | Built | Built (centred) [12] | on purpose |

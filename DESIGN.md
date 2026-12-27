@@ -182,7 +182,8 @@ half-screen window), the split view collapses to one page at a time, with the ba
   a tile's menu and drag are a row's, and a screen reader reads a tile as it reads the row. The grid and the headings
   are All Conversations' alone: under a filter (Favorites too) every conversation is a row. Each row: a 40 px picture, the
   rows 54 px apart (as GNOME's chat and mail sidebars), the name at body size and the last message a step smaller
-  (libadwaita's subtitle size, dimmed); the
+  (libadwaita's subtitle size, dimmed: libadwaita's own dim, about 3.1:1 on the sidebar in the light style, as in
+  GNOME's own sidebars, kept as the platform's, since its High Contrast raises it); the
   conversation's avatar (with the other person's presence dot in a one-to-one, "Presence and unread" above; none on
   a group's), its name (bold while it has unread
   messages) with a small crossed-out bell after it, dim, while its notifications are off (Adwaita's

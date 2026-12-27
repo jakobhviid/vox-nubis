@@ -131,7 +131,10 @@ what Enter will do, without remembering anything done earlier in the list?**
 2. **A row shows what Enter does.** No mark: Enter does it now ("Mark as Read", "Start Call", a conversation's name).
    A title ending in "…": Enter opens a window that asks for more ("New Group…", "Rename Conversation…"). A "›" at the
    row's end: Enter opens a list in the same place (a row's actions, "Conversations with Anna"). Its kind is dim at the
-   end, with its key. A screen reader hears the mark too: "Anna Berg, Person, opens actions".
+   end, with its key. A screen reader hears the mark too: "Anna Berg, Person, opens actions". Linux reads a page
+   pushed in place as the "›" case and marks it with GNOME's go-next, the platform's own mark for it, even where the
+   page asks for more (New Conversation's New Group Without People, which asks for a name); the Mac asks in a sheet,
+   "…".
 3. **An object with one act people want most acts on Enter;** one without opens its actions, marked "›". The question
    is asked of each kind of object in each app: a place goes there, a command does itself, a message found opens. An
    actions list shows at the top which one it is (the name and what tells it apart from others of that name), then

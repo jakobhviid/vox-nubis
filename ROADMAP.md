@@ -40,8 +40,12 @@ the app gains, the size and the risk; each is an item below, under the area name
 - **Housekeeping:** the credential file's old single entry (M6, Accounts and sign-in); `SHA256SUMS` with the disk
   image (Packaging); the two `eprintln!` lines to the `log` facade (AI agents); the website's screenshots from 3.0.0
   (Packaging); Linux's dates in the texts' language (Translations).
-- **Built as the maintainer chooses, then small:** a held call's tile as the letter on Linux, the account label whole
-  or not at all on the Mac, the emphasis keys toggling, captions on files (Waiting for the maintainer).
+- **Chosen by the maintainer, then small:** In a Call on Every Account given back after a crash, and a held call's
+  tile as the person's letter on Linux (Calls); a caption on one file, and the emphasis keys toggling (Chat and the
+  timeline); a command that waits reachable on the Mac (the sidebar, the details and Go To); the portal's call
+  category tried on Plasma (Notifications); the shortcuts dialog's key names checked (Accessibility).
+- **Still with the maintainer:** a row's account label at a narrow width on the Mac, the default app icons, and
+  Quick Look for the videos AVKit does not play (Waiting for the maintainer).
 - **Lab checks to take along:** build 3.0.0 with two accounts on two servers, and an archived conversation coming back
   at once (In the GNOME VM; On the macOS test VM); the leftovers after 3.0.0 on both apps.
 
@@ -185,6 +189,11 @@ the app gains, the size and the risk; each is an item below, under the area name
   `AVAssetExportSession` passthrough) would save that; small enough to leave until it matters.
 - (Mac) **The soft edge** Messages draws where the timeline runs under the toolbar: macOS 27's scroll edge effect does
   not reach the `NSScrollView` inside SwiftUI, and a mask with a gradient showed nothing.
+- (both) **A caption on a file:** text typed with one file goes as its caption where the server has `media-caption`
+  (`AttachmentMeta::caption`, wired in the core, filled by neither app), so the others see them together; with
+  several files, or without `media-caption`, the text goes as its own message, as it does.
+- (both) **The emphasis keys toggle:** Ctrl+B (⌘B) on text already wrapped takes the markers away rather than adding
+  a second pair, as every editor does; the same for italic, strikethrough and code.
 
 ### Threads
 
@@ -233,6 +242,8 @@ the app gains, the size and the risk; each is an item below, under the area name
   adding one).
 - (Linux) **The details panel's Add People page:** the search's placeholder and its toasts are cut short by the
   panel's width.
+- (Mac) **A command that waits stays reachable** (New Thread behind the lobby): highlighted and chosen as on Linux, its
+  line saying why, so the arrows and VoiceOver reach the row that says why rather than skipping it.
 
 ### Calls
 
@@ -266,6 +277,12 @@ the app gains, the size and the risk; each is an item below, under the area name
 - (Linux) **With Run in Background off,** closing the main window during a call leaves the open conversation's own
   session in the call until the app quits.
 - (Linux) **The Flatpak sends no H.264:** its runtime decodes it but has no encoder the probe takes (no OpenH264).
+- (both) **In a Call on Every Account after a crash or a kill** (D34, option (c), the maintainer's choice): the earlier
+  statuses kept on disk while a call is on, and at the next start each account still showing busy with Talk's "In a
+  call" message given its earlier status back, as the call's end does, so a crash mid-call does not leave the other
+  accounts busy.
+- (Linux) **A held call's tile shows the person's letter,** as the Mac's does and as a camera turned off shows, in
+  place of the last frame, which reads as a call that hung.
 
 ### Video efficiency
 
@@ -318,6 +335,12 @@ the app gains, the size and the risk; each is an item below, under the area name
   message newer than the list's last it reads up to the list's last only.
 - (Linux) **A "Vox Nubis is still running" notification** that GNOME keeps shows as a count on Dash to Dock while the
   launcher's count is 0 (Dash to Dock's rule).
+- (Linux, the Flatpak on Plasma) **Try the notification portal's own call category** before keeping the hole to
+  `org.freedesktop.Notifications`: the portal's version 2 has `category` (`call.incoming`) and `display-hint`
+  (`persistent`), which GLib does not send, and Plasma's backend may honour them where it shows `priority` `urgent`
+  as a normal popup (ARCHITECTURE.md, "Answering with the window closed"). If it does, the ring goes through the
+  portal and the Flatpak drops `--talk-name=org.freedesktop.Notifications`; if not, the hole stays, and an important
+  conversation's alert there (urgent) shows as a normal popup, said in the Flatpak's KDE note.
 
 ### Accounts and sign-in
 
@@ -338,6 +361,9 @@ the app gains, the size and the risk; each is an item below, under the area name
   window's line beyond mute (a share, the end) are not said or not checked.
 - (Linux) **Orca on opening a conversation** says its name and the composer; the place's message is heard only after F6
   into the timeline, at a message in view rather than the top one.
+- (Linux) **The shortcuts dialog's "BackSpace", "Page_Up" and "Page_Down":** check whether the accelerator strings
+  given to `AdwShortcutsItem` (`shortcuts.rs`) are what libadwaita wants, against a GNOME app's own shortcuts dialog
+  in the GNOME VM. If GNOME's apps show the same, it is libadwaita's and stays.
 
 ### Translations
 
@@ -783,133 +809,33 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
 
 ## Waiting for the maintainer
 
-- **In a Call on Every Account after a crash or a kill:** the earlier statuses are kept in memory (D34, option (a)),
-  so a crash during a call leaves the other accounts busy with "In a call" until the person changes it (quitting puts
-  them back within its few seconds). Choices: (a) as now; (b) D34's (c), the earlier statuses kept on disk while a
-  call is on, and at the next start each account still showing busy with Talk's "In a call" message given its
-  earlier status back, as the call's end does. Recommended: (b), as the rule "only if nothing changed it meanwhile"
-  holds across a start too (the server's status says it), and a person whose app crashed mid-call cannot know their
-  other accounts still say busy. Not built after 3.0.0, as it changes a decision of the design's.
-- **A held call's tile:** Linux keeps the last frame of a held call's video, the Mac shows the person's letter.
-  Recommended: the letter on both, as a frozen frame reads as a call that hung, and the letter is what a camera
-  turned off shows; a small change in Linux's call window.
-
 - **A row's account label at the sidebar's default width** (the Mac, with more than one account): the time and its
   dot are always whole, and the label takes the room the name leaves, cut at its end to as little as its first
-  letter ("Acme…", "A…"; three accounts at 290 points show "Home" whole beside short names, "Ac…" beside long ones).
-  Choices beyond that: (a) a larger minimum, four letters, which cuts the names to "L…" at 220 points; (b) the
-  label whole or not at all (`ViewThatFits`), so a cut one never shows; (c) the label on the preview's line; (d)
-  shorter labels, a person's to choose. Recommended: (b), since a label's first letters often do not tell accounts
-  apart ("p3…" for two), and the header, the composer's placeholder and the favourites name the account whole.
-- **File the libadwaita issue on its shortcut labels:** `AdwShortcutLabel` (Linux's shortcuts dialog) words a key
-  by its keysym name (`gdk_keyval_name` through the "keyboard label" context), so English shows "BackSpace",
-  "Page_Up" and "Page_Down" where GTK's own accelerator labels say "Backspace" and "Page Up". The app cannot change
-  it short of translating gtk40's domain for English.
-
-- **Go To's rules, matters of taste** (docs/palette.md, section 2), not built:
-  - *Linux's New Group Without People* (New Conversation, before anything is typed) ends in GNOME's go-next, as a
-    row that pushes a page does, though the page asks for a name, which rule 2 marks with "…" (the Mac's New Group…
-    has "…" and no chevron). Recommended: keep GNOME's go-next on Linux's navigation rows, the platform's own mark
-    for a page pushed in place, and say so beside rule 2 as Linux's reading of it.
-  - *A command that waits* (New Thread behind the lobby): dim with why as its line on both, but Linux lets it be
-    highlighted and chosen, and says why in a toast, while the Mac's arrows skip it. Recommended: Linux's way on the
-    Mac too, so the arrows and VoiceOver reach the row that says why.
-
-- **File the KDE bug on the notification portal.** Vox Nubis does not meet it for a ringing call, but its other
-  notifications go through the portal, and every GTK app in a Flatpak meets it with an urgent one. The report, as
-  drafted:
-
-  > **Title:** Notification portal: an "urgent" notification from a sandboxed app shows as a normal popup and times
-  > out
-  >
-  > **Product:** plasmashell, Notifications (the `plasmanotify` portal backend)
-  >
-  > **Versions:** Plasma 6.8.4 (plasma-workspace 6.8.4), xdg-desktop-portal 1.22.2, xdg-desktop-portal-kde 6.8.4,
-  > KDE Frameworks 6.33.0, Flatpak 1.18.6, Fedora Kinoite 45, Wayland.
-  >
-  > **What happens:** a notification a Flatpak app sends through `org.freedesktop.portal.Notification` with
-  > `priority` `urgent` shows as a normal popup: it has the timeout bar, no critical stripe, and hides after a few
-  > seconds into the history. The same notification sent outside a sandbox to `org.freedesktop.Notifications` with
-  > `urgency` 2 is critical and stays until it is answered. For an incoming call, the popup with Answer and Decline
-  > goes while the call still rings.
-  >
-  > **How to reproduce:** with any Flatpak app installed (here `dev.hviid.VoxNubis`, on the GNOME 51 runtime):
-  >
-  >     flatpak run --command=gdbus dev.hviid.VoxNubis call --session \
-  >       --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
-  >       --method org.freedesktop.portal.Notification.AddNotification urgent-test \
-  >       "{'title': <'Urgent portal notification'>, 'body': <'priority urgent'>, 'priority': <'urgent'>,
-  >         'buttons': <[{'label': <'Answer'>, 'action': <'app.answer'>}]>}"
-  >
-  > The popup hides after about 5 to 10 seconds. For comparison, outside a sandbox:
-  >
-  >     gdbus call --session --dest org.freedesktop.Notifications \
-  >       --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify \
-  >       "Critical test" 0 "" "Critical notification" "urgency 2" "[]" "{'urgency': <byte 2>}" "int32 -1"
-  >
-  > stays, with the critical stripe.
-  >
-  > **Expected:** the portal's `urgent` priority treated as `urgency` 2 (critical): the popup stays until it is acted
-  > on or withdrawn, as GNOME Shell does with an urgent portal notification. GLib's `GNotification` sends `urgent` for
-  > `G_NOTIFICATION_PRIORITY_URGENT`, so every GTK app in a Flatpak meets this.
-- **The Flathub manifest,** which Flathub's rules want the maintainer to write (Flathub mirrors the screenshots
-  itself).
-- **Captions on files:** Vox Nubis sends text with a file as a message of its own; Talk sends a caption on the file
-  (`media-caption`), which Vox shows. Whether to send them too; fine as is meanwhile.
-- **Reply on a message's notification** on Linux: the portal takes buttons only; whether its newer button purposes, or
-  Plasma's own field, could take text is unclear.
-- **Conversation windows stay the Mac's,** proposed as a difference on purpose (GNOME's chat apps keep one window).
-- **The emphasis keys only wrap** (Ctrl+B again adds a second pair), as the Mac's Format menu does; toggling is a small
-  change for both apps.
-- **Read rows' last message and the rows' time** are libadwaita's dimmed text, 3.1:1 on the sidebar in the light style
-  (AA asks 4.5:1; the same in GNOME's own sidebars).
-- **The Mac's light fill:** Grey is the default, Sky the alternative; the maintainer's to confirm.
-- **WebM, MKV and Ogg on the Mac** open in another app (option 1 built; recommended: keep it, no second media stack).
-- **A beta's notes are the commit subjects** (its GitHub pre-release and Sparkle's beta feed; a stable release's are
-  the approved `docs/releases/VERSION.md`), and some read as the developers' ("Every text of the app through tr()").
-  Recommend: `feat` and `fix` subjects held to AGENTS.md's rule (something a person notices), or a scope that keeps
-  the rest out.
-- **FaceTime's default ringtone:** the Mac rings with Opening (ToneLibrary's default); iPhones have rung with
-  Reflection since 2017.
-- **The OBS virtual camera on atlas** (`v4l2loopback`) is not offered: PipeWire lists its device but no source.
-  Offering V4L2 devices PipeWire does not list (`v4l2src` beside PipeWire's) would bring it back, and with it V4L2's
-  view of every camera PipeWire leaves out.
-- (both) **The Archived filter emptying** while its conversation stays open keeps the filter on Archived; Show All is
-  the way back. Left as is.
-- **Decisions taken in rounds, built as described, for the maintainer to confirm** (each recommended kept):
-  - Polls, threads and breakout rooms on Linux: New Thread is a page of the Threads dialog (Add's Thread…, the
-    dialog's plus, Go To); New Thread… is a core command for both apps; Most Choices is a combo row; the new poll dialog
-    stays open on a refusal; who voted is the names joined with commas; a dialog opened from a menu takes its focus
-    again so Orca says it; a participant's bar fetches the main conversation on each list while it has rooms.
-  - Linux follow-ups: a breakout room counts in its main conversation once, and New Messages opens that; the
-    launcher's count; one tooltip, "New Messages in N Conversations"; after End Poll the focus goes to the poll's
-    heading; one toast for a forward's outcome and failures; "Forward to N", the note row, Enter ticking the first row;
-    `send_each` in the core.
-  - The second Linux sweep: a room counts in its main conversation's row only where its messages alert; Search Messages
-    from Go To starts empty; Add People… opens the add page; Escape in a dialog's search field closes the dialog; the
-    deploy script mirrors the tarball.
-  - The third Linux sweep: Go To over the call window; a ring while typing waits for a 3 s pause; Escape in a people
-    picker on a pushed page goes back; a loopback push server not tried from another machine; new connections when the
-    network comes back and a 30 s retry while offline.
-  - The Mac's sheets: the core takes the platform's UTC offset rather than a time zone library; Forward's note goes
-    first as its own message; the hover bar has Forward; Scheduled Messages offered wherever one may write; the
-    picture's menu a pencil on the picture (other image types become PNG in Swift; recommended into the bridge's
-    `prepare_file`); a group may have one person; the bridge's `JoinableConversation`.
-  - The Mac's polls, threads and breakout rooms: "End Poll…" with an alert; who voted once a public poll ends; the
-    thread pane's field plain text; Reply in Thread opens the pane focused; the poll and breakout sheets read the server
-    every 10 seconds while open; a vote fetches the poll first; the breakout sheet's summary lines are Swift's
-    (recommended into the core when the rooms move there).
-  - Threads never missed: the thread view does not move Talk's read marker; a thread set to Off still shows its marks;
-    the Mac's count inside the toolbar button.
-  - Go To, decided while building: colliding aliases changed ("mute conversation", Start Call's "phone, dial");
-    alternatives share aliases; the shortcuts dialog drops a title's "…"; every place opened counts as use; the
-    matching details (`docs/palette.md`, "Ranking"); Home and End stay the field's; 8 rows before typing and 10 users
-    asked; Add People… opens the participants page; the window built once; message mode searches the open
-    conversation's loaded messages only; Conversations with asks up to 30 groups for their members;
-    Privacy always shows; message mode's keys.
+  letter ("Acme…", "A…"). A first letter does not always tell accounts apart ("p3…" for two). Recommended: the label
+  never cut shorter than the start that tells it from the other accounts' labels (the core works it out beside
+  `accounts::labels`; usually one or two letters, "W…" beside "P…"), the name giving way first, and its colour, where
+  it has one, kept at every width; a screen reader says the whole label.
+- **The default app icons:** Grey is the Mac's default by day, Sky the alternative; Linux shows the tile, by day and
+  by night as the style turns. Recommended: on the Mac, as Messages does, a colour fill by day (Sky, the pale sky,
+  rather than a saturated blue with a white cloud, which would read as Talk's own icon) and charcoal with the blue
+  cloud by night, Sky becoming the bundle's icon so Finder matches; on Linux, as GNOME's own apps do, one icon in
+  both styles, the cloud without the tile (GNOME's icons are shapes of their own, not plates), the tile and the night
+  versions kept as choices.
+- **Videos AVKit does not play on the Mac** (WebM, Matroska, Ogg) say "Opens in another app" and offer Open With.
+  Recommended: they open in Quick Look, as every other file does and as Space does in Finder, so the Mac's own
+  previewer or a Quick Look extension the person installed plays them, and where neither can, Quick Look shows the
+  file with its Open With; the player stays AVKit's for what it plays, as it streams and Quick Look needs the whole
+  file first.
 
 ## Parked on purpose
 
+- **Flathub:** later. Flathub's stance on AI-written code keeps changing, so the Flathub manifest (which its rules
+  want the maintainer to write) waits until it settles.
+- **Reply on a message's notification on Linux:** the notification portal takes buttons only, and Plasma's own reply
+  field cannot be reached from a Flatpak. Until the portal takes text.
+- **The OBS virtual camera** (`v4l2loopback`): PipeWire lists its device but no source, and offering V4L2 devices
+  beside PipeWire would work only outside a sandbox (the camera portal gives PipeWire alone). One thing to try on a
+  machine with OBS: its virtual camera started before Vox Nubis, which may give PipeWire a source.
 - **The iPhone and the iPad:** Talk's own iOS app is native already. Evaluated on 2026-12-25 against the Mac app at
   1.2.0 and Verso's iOS app; parked, to be weighed again after 3.0.0. What it would take:
   - **Carries over:** the Rust core and the bridge (no macOS-only code; HTTP, WebSockets and WebRTC are pure Rust).
