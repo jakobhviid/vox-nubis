@@ -2715,7 +2715,7 @@ msgstr "Søg i samtaler"
 #. what a screen reader says of Forward's search, where the conversations to forward to are chosen.
 #: linux/vox-nubis/src/forward_dialog.rs:63
 msgid "Forward to"
-msgstr ""
+msgstr "Videresend til"
 
 #. What VoiceOver calls the list of conversations to forward to.
 #. The sidebar's search: the heading over the conversations found.
@@ -4278,11 +4278,11 @@ msgstr "I Gå til"
 
 #: linux/vox-nubis/src/shortcuts.rs:54
 msgid "Do What the Selected Row Says"
-msgstr ""
+msgstr "Gør det, den valgte række siger"
 
 #: linux/vox-nubis/src/shortcuts.rs:55
 msgid "Back a Level, or Close"
-msgstr ""
+msgstr "Et niveau tilbage, eller luk"
 
 #: linux/vox-nubis/src/shortcuts.rs:56
 msgid "From Messages Back to Go To"
@@ -6784,17 +6784,17 @@ msgstr "Det venter i samtalen og sendes af sig selv, så snart serveren svarer."
 #. a row of Go To below the conversation or person found: calls them. {name} is theirs.
 #: shared/vox-core/src/palette/calls.rs:35
 msgid "Call {name}"
-msgstr ""
+msgstr "Ring til {name}"
 
 #. a row of Go To below the conversation or person found: calls them with video. {name} is theirs.
 #: shared/vox-core/src/palette/calls.rs:37
 msgid "Video Call {name}"
-msgstr ""
+msgstr "Videoopkald til {name}"
 
 #. a row of Go To below a conversation found while a call is on there: joins it. {name} is the conversation's.
 #: shared/vox-core/src/palette/calls.rs:40
 msgid "Join Call in {name}"
-msgstr ""
+msgstr "Deltag i opkald i {name}"
 
 #: shared/vox-core/src/palette/commands.rs:198
 msgctxt "keywords"
@@ -7067,13 +7067,13 @@ msgstr "Gå til detaljerne"
 #: shared/vox-core/src/palette/mod.rs:33
 #: mac/VoxNubis/Views/NewConversation.swift:162
 msgid "opens a list"
-msgstr ""
+msgstr "åbner en liste"
 
 #. the kind of a row in Go To, shown beside it: a row that starts or joins a call.
 #: shared/vox-core/src/palette/mod.rs:39
 msgctxt "kind"
 msgid "Call"
-msgstr ""
+msgstr "Opkald"
 
 #. Go To's Conversations with Anna when none is found among the conversations whose members the app has seen or asked for. {name} is the person's.
 #: shared/vox-core/src/palette/mod.rs:50
