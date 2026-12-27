@@ -1142,9 +1142,9 @@ With one account nothing of this shows.
   on another Space or covered (its occlusion), and a window shown without the focus a minute after it lost it
   (`vox_core::attention`).
 - **⌘Q quits,** as it means on the Mac: no more messages or calls until the app opens again (the maintainer's
-  decision). **During a call it asks first:** an alert, "Leave the call and quit?", with Quit (the default, so Return
-  confirms), Cancel, and "Don't ask again". The menu bar item's Quit asks the same way. Nothing else asks: unsent
-  messages wait in the outbox and go at the next launch.
+  decision). **During a call, or with one on hold, it asks first:** an alert, "Leave the call and quit?", with Quit
+  (the default, so Return confirms), Cancel, and "Don't ask again". The menu bar item's Quit asks the same way.
+  Nothing else asks: unsent messages wait in the outbox and go at the next launch.
 - **Stay in the Dock without a Window** (Settings, General; on): off, the app becomes a menu bar app while no window
   is open (`NSApp.setActivationPolicy(.accessory)`), and comes back to the Dock with a window, as Verso does. It can
   be off only while the menu bar item is shown, so a running app is never without a place to click.
@@ -1727,8 +1727,8 @@ Only what the maintainer still decides:
   into the container. Names from the files (`-EncoreInfinitum` dropped), in English: macOS's own translations of them
   are in a private table, not read.
 - **The oldest macOS is 26:** the design is 26's look and APIs; a second path for 15 would cost every view.
-- **⌘Q quits,** asking only during a call ("Leave the call and quit?", Quit the default, "Don't ask again"); the menu
-  bar item's Quit the same.
+- **⌘Q quits,** asking only during a call or with one on hold ("Leave the call and quit?", Quit the default, "Don't
+  ask again"); the menu bar item's Quit the same.
 - **One's own bubbles are the accent, solid, under white text,** as Messages draws them, each accent darkened until
   white reads at 4.5:1 (December 2026, after the first beta; it replaces the tint decided before, which Linux keeps).
 - **The chat is drawn as Messages' on macOS 27:** the favourites as a grid, rows with a dot and no count, the

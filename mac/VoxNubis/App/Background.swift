@@ -220,9 +220,9 @@ final class Background {
 
     // MARK: Quitting
 
-    /// Whether ⌘Q (or the menu bar item's Quit) should ask first: during a call, "Leave the call and quit?" (the
-    /// design, "Running in the background"), unless the person chose "Don't ask again".
-    var quitAsksFirst: Bool { CallModel.shared.active && !quitWithoutAsking }
+    /// Whether ⌘Q (or the menu bar item's Quit) should ask first: during a call, or with one on hold, "Leave the call
+    /// and quit?" (the design, "Running in the background"), unless the person chose "Don't ask again".
+    var quitAsksFirst: Bool { CallModel.shared.anyCall && !quitWithoutAsking }
 
     /// "Don't ask again" in ⌘Q's question during a call, kept in the app's own defaults.
     var quitWithoutAsking: Bool {
