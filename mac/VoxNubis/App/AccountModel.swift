@@ -337,10 +337,13 @@ final class AccountModel {
             Log.app.info("account: connected")
             // The Dock's badge and the notifications need leave to notify, asked once signed in.
             Background.shared.askToNotify()
-        case .signInNeeded where !isPrimary:
+        // The primary too, where another account is kept and the primary is known (SPEC.md, "More than one
+        // account"): the window, the other accounts' conversations, Spotlight and the share inbox stay, and
+        // Settings, Accounts says to sign in to it again.
+        case .signInNeeded where !isPrimary || (details != nil && !AppModel.shared.others.isEmpty):
             connected = false
             needsSignIn = true
-            Log.app.info("account: another account needs signing in")
+            Log.app.info("account: an account needs signing in, the others go on")
         case .signInNeeded:
             connected = false
             phase = .signIn
@@ -367,10 +370,13 @@ final class AccountModel {
             CallModel.shared.listUpdated()
             // The Focus as it is now, for the next list's rings.
             Notifier.shared.readFocus()
-        case .signedOutByServer where !isPrimary:
+        case .signedOutByServer where !isPrimary || !AppModel.shared.others.isEmpty:
             connected = false
             needsSignIn = true
-            Log.app.info("account: another account signed out by the server")
+            if isPrimary {
+                notice = tr("The server no longer accepts this sign-in: sign in again.", comment: "A notice on the sign-in page after the server revoked the app password.")
+            }
+            Log.app.info("account: an account signed out by the server, the others go on")
         case .signedOutByServer:
             afterSignOut()
             connected = false

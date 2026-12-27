@@ -867,6 +867,18 @@ impl Account {
         if let Err(error) = self.files.save_account(&account) {
             log::error!("the account could not be kept: {error}");
         }
+        // Signed in again to an account already in the app (Add Account with one that is there, signed in or not):
+        // its own account takes the new credential, so it keeps one driver (SPEC.md, "More than one account"). Swift
+        // drops the model that signed in (`AppModel.added`).
+        let key = vox_core::store::AccountKey::of(&account);
+        if let Some(existing) = self.app.account(&key).filter(|existing| !std::ptr::eq(existing.as_ref(), self)) {
+            locked(&self.trusted_signing_in).clear();
+            log::info!("signed in again to {}, an account already here", account.server);
+            let details = AccountDetails::from(&account);
+            existing.apply_status_override(&account.key());
+            existing.driver.signed_in(account, credentials);
+            return Ok(details);
+        }
         *locked(&self.kept_key) = Some(account.key());
         self.apply_status_override(&account.key());
         locked(&self.trusted_signing_in).clear();

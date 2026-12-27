@@ -91,6 +91,11 @@ final class AppModel {
     /// The account added has signed in: beside the others, its conversations in the list.
     func added(_ model: AccountModel) {
         if adding === model { adding = nil }
+        // An account already here, signed in again: its own model took the credential in the bridge, and this one goes.
+        if let key = model.details?.key, accounts.contains(where: { $0 !== model && ($0.details?.key == key || $0.keptKey == key) }) {
+            Log.app.info("accounts: signed in again to an account already here")
+            return
+        }
         if !others.contains(where: { $0 === model }) { others.append(model) }
         relabel()
         account.list.reload()

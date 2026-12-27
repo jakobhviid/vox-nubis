@@ -143,6 +143,9 @@ pub struct Window {
     /// Accounts added in this run that have not connected yet: as each connects it is given the app's values of
     /// Talk's settings (`vox_core::unified`), with a notice and Undo.
     just_added: RefCell<Vec<vox_core::store::AccountKey>>,
+    /// Accounts that need signing in again (their server signed them out, or no credential is kept), until they
+    /// connect: the first of them gives way to one that does not (`Window::first_signed_out`).
+    needs_sign_in: RefCell<Vec<vox_core::store::AccountKey>>,
     sign_in_cancel: gtk::Button,
     sign_in_entry: RefCell<Option<adw::EntryRow>>,
     /// The sign-in page's heading: the welcome, or Add an Account while one is added.
@@ -229,6 +232,7 @@ impl Window {
             leaving_section: gio::Menu::new(),
             adding: Cell::new(false),
             just_added: RefCell::default(),
+            needs_sign_in: RefCell::default(),
             sign_in_cancel: gtk::Button::builder().label(tr("Cancel")).visible(false).build(),
             sign_in_entry: RefCell::new(None),
             sign_in_status: RefCell::new(None),
@@ -2510,6 +2514,21 @@ impl Window {
     fn account_event(self: &Rc<Self>, driver: &AccountDriver, event: AccountEvent) {
         // An account added beside the first says what is its own, and leaves the window's sign-in to the first.
         let first = self.is_first(driver);
+        match &event {
+            AccountEvent::SignInNeeded | AccountEvent::SignedOutByServer => {
+                if let Some(key) = driver.account_key().filter(|key| !self.needs_sign_in.borrow().contains(key)) {
+                    self.needs_sign_in.borrow_mut().push(key);
+                }
+            }
+            AccountEvent::Connected => {
+                if let Some(key) = driver.account_key() {
+                    self.needs_sign_in.borrow_mut().retain(|kept| *kept != key);
+                }
+            }
+            _ => {}
+        }
+        // The first account signed out while another is in the window: it gives way, and says so as any other does.
+        let first = first && !(matches!(event, AccountEvent::SignInNeeded | AccountEvent::SignedOutByServer) && self.first_signed_out(driver));
         match event {
             AccountEvent::Connected => {
                 self.keep_server_name(driver);
@@ -2604,6 +2623,41 @@ impl Window {
         settings.change_account(key.as_str(), |own| own.server_name = Some(name));
         let _ = self.store.save_settings(&settings);
         self.relabel();
+    }
+
+    /// The first account needs signing in again (its server signed it out, or no credential is kept) while another
+    /// in the window does not (SPEC.md, "More than one account"): it goes after the others, so the next is the first
+    /// (the account at the sidebar's foot, its status, what is not about one conversation), and the window, the
+    /// other accounts' conversations and the desktop's search stay. Its own conversation open closes. The order in
+    /// the accounts' file stays as it was: at the next start it is first again. True where it gave way.
+    fn first_signed_out(self: &Rc<Self>, driver: &AccountDriver) -> bool {
+        let Some(key) = driver.account_key() else { return false };
+        {
+            let needs = self.needs_sign_in.borrow();
+            let mut accounts = self.accounts.borrow_mut();
+            let others = accounts.iter().skip(1).any(|entry| entry.driver.account_key().is_some_and(|other| !needs.contains(&other)));
+            if !others || !accounts.first().is_some_and(|entry| entry.driver.same(driver)) {
+                return false;
+            }
+            let entry = accounts.remove(0);
+            accounts.push(entry);
+        }
+        if self.open_key().is_some_and(|open| open.account == key) {
+            self.close_conversation();
+            self.forget_kept_conversation();
+        }
+        if let Some(account) = self.kept_account() {
+            self.show_account(&account);
+        }
+        if let Some(session) = self.session() {
+            self.load_account_avatar(&session);
+            self.stack.set_visible_child_name("main");
+        }
+        self.refresh_own_status();
+        self.relabel();
+        self.show_accounts_menu();
+        self.update_tray();
+        true
     }
 
     /// An account added beside the first needs signing in again (the server no longer takes its app password, or its
@@ -3243,8 +3297,12 @@ impl Window {
     }
 
     /// The account signed in, or kept for a start that has not connected yet (the cached list shows meanwhile).
+    /// The first account's, which is the accounts' file's first unless that one gave way (`Window::first_signed_out`).
     pub fn kept_account(&self) -> Option<vox_core::account::Account> {
-        self.session().map(|session| session.account).or_else(|| self.store.account())
+        self.session().map(|session| session.account).or_else(|| {
+            let first = self.driver().account_key();
+            self.store.accounts().into_iter().find(|account| first.as_ref().is_some_and(|key| key.as_str() == account.key())).or_else(|| self.store.account())
+        })
     }
 
     /// The key of [`Window::kept_account`].

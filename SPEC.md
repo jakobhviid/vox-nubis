@@ -1115,8 +1115,12 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
 - **Removing:** from the account's settings, after a confirmation every time (it cannot be undone, and it is rare):
   its app password is revoked on the server and deleted here, its files (its database, drafts, unsent messages) are
   deleted, and its conversations leave the list. The other accounts stay. Removing the last account is signing out.
-  An account the server signs out (its app password revoked elsewhere) leaves the list with a note to sign in to it
-  again; the others go on.
+  An account the server signs out (its app password revoked elsewhere), or whose app password is no longer kept,
+  leaves the list with a note to sign in to it again (Linux: a toast with Sign In; the Mac: Settings, Accounts, with
+  Sign In…); the others go on, the first account's too: while another account is signed in, the main window stays,
+  on Linux the next account takes the first's place at the sidebar's foot for this run (the order kept is not
+  changed), and the Mac's Spotlight items and share inbox of the other accounts stay. Only the last account signed
+  out shows the sign-in page.
 - **Labels** (`vox_core::accounts`): nothing while there is one account. With two or more, each has a short label,
   shown before a row's time ("Work · 12:57"), in the conversation's header line, the composer's placeholder ("Message
   Design review as Work"), notifications (after their title on Linux, "Design review · Work", which has no subtitle;

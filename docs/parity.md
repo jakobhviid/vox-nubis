@@ -27,16 +27,16 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 
 | State | Linux | Mac |
 |---|---|---|
-| Built | 286 | 302 |
+| Built | 287 | 303 |
 | Partly | 1 | 6 |
 | Not built | 12 | 11 |
 | N/A | 38 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 5 | 13 |
+| Of the built, unchecked | 6 | 14 |
 
-Of the 337 rows, 200 are the same on both apps (an empty last column, or only a later step named there); of the rest,
-15 are **not yet** (a step brings it), 119 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
+Of the 338 rows, 200 are the same on both apps (an empty last column, or only a later step named there); of the rest,
+15 are **not yet** (a step brings it), 120 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
 words and last column. The 2 gap rows make the 2 items below.
 
 ### The gaps, with a recommendation
@@ -733,6 +733,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Where the app password is kept | Built (keyring) | Built (Keychain) | on purpose |
 | Sign Out revokes the app password | Built | Built | |
 | Signed out by the server | Built | Built | |
+| One account signed out by its server, or without its credential, the first too: the others go on | Built (unchecked) | Built (unchecked) | on purpose: a toast with Sign In on GNOME, where the next account takes the sidebar's foot; Settings, Accounts, Sign In… on the Mac, whose primary stays at the foot |
 | Status | Built | Built [3] | |
 | Status message | Built | Built [2] | |
 | Presence heartbeat | Built | Built | |
