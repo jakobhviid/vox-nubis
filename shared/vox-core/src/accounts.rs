@@ -235,14 +235,34 @@ pub fn labels(accounts: &[Account], settings: &HashMap<String, AccountSettings>)
 
 /// Account `index`'s automatic label among `accounts`: the user's first name where another account is on the same
 /// server; else the server's own name from its theming, shortened, where it is not Nextcloud's stock name and no other
-/// server has it; else the server's host, shortened ("cloud.example.com" is "Example"). Two servers whose shortened
-/// labels are the same keep their hosts' whole names.
+/// server has it; else the server's host, shortened ("cloud.example.com" is "Example"). Two servers whose labels are
+/// the same are told apart by the first of these that differs between them: the name in the host, uncut
+/// ("Abcdefghijklmnop"); the host's whole name ("cloud.acme.com" beside "files.acme.org"); the host with its port
+/// and path ("127.0.0.1:8280" beside "127.0.0.1:8380").
 pub fn default_label(accounts: &[Account], index: usize, settings: &HashMap<String, AccountSettings>) -> String {
     let Some(account) = accounts.get(index) else { return String::new() };
     let mine = candidate(accounts, index, settings);
     let host = host_of(account);
-    let clash = accounts.iter().enumerate().any(|(other, kept)| other != index && host_of(kept) != host && candidate(accounts, other, settings) == mine);
-    if clash { host_label(&host) } else { mine }
+    let clashing: Vec<String> = accounts
+        .iter()
+        .enumerate()
+        .filter(|(other, kept)| *other != index && host_of(kept) != host && candidate(accounts, *other, settings) == mine)
+        .map(|(_, kept)| host_of(kept))
+        .collect();
+    if clashing.is_empty() {
+        return mine;
+    }
+    let ways: [fn(&str) -> String; 3] = [host_label, |host| host_name(host).to_string(), |host| host.to_string()];
+    ways.iter()
+        .map(|way| (way(&host), clashing.iter().map(|other| way(other)).collect::<Vec<_>>()))
+        .find(|(label, others)| !others.contains(label))
+        .map_or_else(|| host.clone(), |(label, _)| label)
+}
+
+/// The host's name alone, without its port and path ("127.0.0.1:8280/nc" is "127.0.0.1").
+fn host_name(host: &str) -> &str {
+    let host = host.split('/').next().unwrap_or(host);
+    host.rsplit_once(':').filter(|(_, port)| port.chars().all(|digit| digit.is_ascii_digit())).map_or(host, |(host, _)| host)
 }
 
 fn candidate(accounts: &[Account], index: usize, settings: &HashMap<String, AccountSettings>) -> String {
@@ -285,10 +305,13 @@ fn host_of(account: &Account) -> String {
 }
 
 /// The name in a host: its first part that says something ("cloud.example.com" and "nextcloud.example.com" are
-/// "example"), without the port and the top-level domain, capitalised where it is a plain word.
+/// "example"), without the port and the top-level domain, capitalised where it is a plain word; an IP address whole.
 fn host_label(host: &str) -> String {
-    let host = host.split('/').next().unwrap_or(host);
-    let host = host.rsplit_once(':').filter(|(_, port)| port.chars().all(|digit| digit.is_ascii_digit())).map_or(host, |(host, _)| host);
+    let host = host_name(host);
+    // An address's parts are not names: it is its own label.
+    if host.parse::<std::net::IpAddr>().is_ok() || host.starts_with('[') {
+        return host.to_string();
+    }
     let mut parts: Vec<&str> = host.split('.').filter(|part| !part.is_empty()).collect();
     if parts.len() > 1 && !host.chars().all(|character| character.is_ascii_digit() || character == '.') {
         parts.pop();
@@ -522,6 +545,33 @@ mod tests {
     }
 
     #[test]
+    fn servers_whose_labels_clash_are_told_apart_by_their_hosts() {
+        // One address, two ports: the host with its port.
+        let first = account("http://127.0.0.1:8280/", "ann", "Ann");
+        let second = account("http://127.0.0.1:8380/", "ann", "Ann");
+        let ports = labels(&[first.clone(), second.clone()], &HashMap::new());
+        assert_eq!(ports.text(&AccountKey::of(&first)), "127.0.0.1:8280");
+        assert_eq!(ports.text(&AccountKey::of(&second)), "127.0.0.1:8380");
+        // Two addresses on one network: each address.
+        let ten = account("http://192.168.1.10/", "ann", "Ann");
+        let eleven = account("http://192.168.1.11/", "ann", "Ann");
+        let network = labels(&[ten.clone(), eleven.clone()], &HashMap::new());
+        assert_eq!(network.text(&AccountKey::of(&ten)), "192.168.1.10");
+        assert_eq!(network.text(&AccountKey::of(&eleven)), "192.168.1.11");
+        // One name on two domains: the hosts' whole names.
+        let cloud = account("https://cloud.acme.com/", "ann", "Ann");
+        let files = account("https://files.acme.org/", "ann", "Ann");
+        let domains = labels(&[cloud.clone(), files.clone()], &HashMap::new());
+        assert_eq!(domains.text(&AccountKey::of(&cloud)), "cloud.acme.com");
+        assert_eq!(domains.text(&AccountKey::of(&files)), "files.acme.org");
+        // A third account that clashes with neither keeps its short label.
+        let home = account("https://home.example/", "ann", "Ann");
+        let three = labels(&[cloud.clone(), files.clone(), home.clone()], &HashMap::new());
+        assert_eq!(three.text(&AccountKey::of(&home)), "Home");
+        assert_eq!(three.text(&AccountKey::of(&cloud)), "cloud.acme.com");
+    }
+
+    #[test]
     fn a_chosen_label_wins_and_may_be_empty_and_a_colour_needs_text() {
         let work = account("https://cloud.acme.example/", "ann", "Ann");
         let home = account("https://home.example/", "ann", "Ann");
@@ -542,7 +592,8 @@ mod tests {
         assert_eq!(shorten("Big Co Cloud Services"), "Big Co Cloud");
         assert_eq!(shorten("Supercalifragilistic"), "Supercalifr…");
         assert_eq!(host_label("cloud.example.com"), "Example");
-        assert_eq!(host_label("192.168.1.5:8443"), "192");
+        assert_eq!(host_label("192.168.1.5:8443"), "192.168.1.5");
+        assert_eq!(host_label("[::1]:8443"), "[::1]");
         assert_eq!(host_label("localhost:8080"), "Localhost");
     }
 

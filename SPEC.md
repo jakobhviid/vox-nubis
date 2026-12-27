@@ -1147,8 +1147,10 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   readers ("Work, 12:57"). The first text is the server's own name from its theming, shortened to 12 characters at a
   word; where that is Nextcloud's default or another server has it, the server's host without its generic parts
   (`cloud.acme.example` is "Acme"; a host too long for a label, beside another starting alike, from where they
-  differ: `ind-vox-nc-release-1` beside `ind-vox-nc-1` is "release-1"); where two accounts share one server, the
-  user's first name. The person may change
+  differ: `ind-vox-nc-release-1` beside `ind-vox-nc-1` is "release-1"; an IP address whole, `192.168.1.10`); where
+  that still says the same as another server's, the host's name in full (`cloud.acme.com` beside `files.acme.org`),
+  then with its port (`127.0.0.1:8280` beside `127.0.0.1:8380`); where two accounts share one server, the user's first
+  name. The person may change
   it or leave it empty (the account they use most, unmarked). A colour is optional: turned on, the first colour no
   other account has is offered, and the label becomes a small tinted pill. Kept in `settings.json` by the account's
   key (`accounts`), with the server's name as last seen.
