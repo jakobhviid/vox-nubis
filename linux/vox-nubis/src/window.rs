@@ -2435,6 +2435,11 @@ impl Window {
         current.and_then(|account| self.entry(&account)).map_or_else(|| self.driver(), |entry| entry.driver)
     }
 
+    /// Whether the server signed account `key` out, so it needs signing in again.
+    pub fn needs_sign_in(&self, key: &vox_core::store::AccountKey) -> bool {
+        self.needs_sign_in.borrow().contains(key)
+    }
+
     /// Every account's label (`vox_core::accounts::labels`): none with one account.
     pub fn labels(&self) -> vox_core::accounts::Labels {
         self.labels.borrow().clone()

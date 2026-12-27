@@ -227,8 +227,6 @@ s list poll stays with Client Push too.
 - **Left open by the accounts UI round** (`docs/store.md`, 9, "As built in the accounts UI round"; SPEC.md, "More
   than one account"):
   - *One account's still:* the account menu's picture (D25).
-  - *An account that needs signing in again* is named at the foot and in Linux's account menu, but Linux's
-    Preferences, Account list does not mark it.
   - *In a Call on Every Account after a crash:* the earlier statuses are kept in memory (D34), so a crash or a kill
     during a call leaves the other accounts busy with "In a call" until the person changes it; quitting puts them back
     within its few seconds.
@@ -241,7 +239,6 @@ s list poll stays with Client Push too.
     stays where it was, with nothing said.
   - *Forwarding stays in one account* (Talk forwards within a server): the dialog lists the message's account's
     conversations, and a message dragged onto another account's row is not taken.
-- **Left open by round 5b** (`docs/store.md`, 9, "As built in round 5b"):
 - **Left open by round 6** (call waiting and Hold; docs/store.md, "Made in round 6"):
   - *The held conversation's call bar and header* offer Join, which resumes the held call (D58), rather than saying
     "On hold" with Resume.

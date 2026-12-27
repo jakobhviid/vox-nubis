@@ -1124,8 +1124,8 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   answer at a start, which is not tried again into Nextcloud's brute-force throttle; while running, the requests
   already on their way are refused too, two or three, and an open conversation's signaling sends nothing more, not
   even its leave), or whose app password is not
-  kept, leaves the list with a note to sign in to it again (Linux: a toast with Sign In, and Sign In to Work Again…
-  under it in the account menu; the Mac: Settings, Accounts, with Sign In…, its header saying "Needs signing in
+  kept, leaves the list with a note to sign in to it again (Linux: a toast with Sign In, Sign In to Work Again…
+  under it in the account menu, and "Needs signing in again" with Sign In… on its row in Preferences, Account; the Mac: Settings, Accounts, with Sign In…, its header saying "Needs signing in
   again"), and the line at the sidebar's foot names it ("Online · Work needs signing in again"); the others go on, even where it is the first: while another account is signed in, the main window stays,
   on Linux the next account takes the first's place at the sidebar's foot for this run (the order kept is not
   changed), and the Mac's Spotlight items and share inbox of the other accounts stay. Only the last account signed

@@ -404,7 +404,17 @@ fn account_page(window: &Rc<Window>) -> adw::PreferencesPage {
                 let Some(key) = entry.driver.account_key() else { continue };
                 let Some(kept) = kept.iter().find(|account| account.key() == key.as_str()) else { continue };
                 let label = window.label_of(&key);
-                let row = adw::ActionRow::builder().title(&kept.display_name).subtitle(&kept.server).activatable(true).build();
+                // An account the server signed out says so beneath its name, with the way back, as the account menu
+                // and the Mac's Settings do.
+                let needs_sign_in = window.needs_sign_in(&key);
+                let subtitle = if needs_sign_in { vox_core::statuses::Own::SignInNeeded.line() } else { kept.server.clone() };
+                let row = adw::ActionRow::builder().title(&kept.display_name).subtitle(&subtitle).activatable(true).build();
+                if needs_sign_in {
+                    // Translators: Preferences, Account: the button beside an account the server signed out, which
+                    // signs in to it again.
+                    let sign_in = gtk::Button::builder().label(tr("Sign In…")).valign(gtk::Align::Center).css_classes(["suggested-action"]).action_name("app.sign-in-again").action_target(&key.as_str().to_variant()).build();
+                    row.add_suffix(&sign_in);
+                }
                 let pill = crate::util::account_pill();
                 crate::util::show_account_pill(&pill, label.colour.map(|colour| (label.text.as_str(), colour)));
                 if label.colour.is_none() && !label.is_empty() {
