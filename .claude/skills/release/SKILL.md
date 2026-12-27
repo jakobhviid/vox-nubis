@@ -164,7 +164,8 @@ certificate expire together (2027-12-07): a release with an expired one stops at
   to create session key: disk quota exceeded` is Erebus's kernel keyring, full (stop lab instances of ours no longer
   in use); `127.0.0.1:PORT is taken` is a tunnel left running (`pgrep -af 'socat TCP-LISTEN'`).
 - **No `--version` on an older system:** the launcher answers first, with what the system lacks, and exits with 1.
-- **`/tmp` on the workstation fills:** `ci/release.sh` keeps its temporary files in `target/release-tmp` (`TMPDIR`).
+- **`/tmp` on the workstation fills:** `ci/release.sh` keeps its temporary files in `target/release-tmp` (`TMPDIR`),
+  which needs about 15 GB free: clear cargo's incremental folders in the slots and `target/release-cache` first.
 - **A bundle that does not agree with its tarball** stops the build: a file one of them lacks needs its place (the
   manifest, or `layout-check.py`'s lists), and a file that differs means the two were not built from the same tree.
 - **A version tagged on another commit** stops `build` (`--version` chooses another); a stable version already

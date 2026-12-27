@@ -1,7 +1,7 @@
 # The palette and keyboard areas: the design
 
 The design of the palette (⌘K / Ctrl+K), its message mode (⌘⇧K / Ctrl+Shift+K) and the window's keyboard areas, for
-both apps, December 2026. Being built, Linux first; ROADMAP.md says how far. It works out what the maintainer agreed
+both apps, December 2026. Built on both apps; ROADMAP.md lists what is left. It works out what the maintainer agreed
 in conversation on 2026-12-23
 (ROADMAP.md, M3, step 5b, "The palette and keyboard areas (both apps)"); those decisions are taken as given here, and
 where this document thinks one is wrong it says so in ROADMAP.md's "Waiting for the maintainer" list, not by changing it.
@@ -118,7 +118,7 @@ what a palette is for. It was built as briefed and reviewed against the brief, b
 palette is for in a way a review could check a picker against. These rules are that. They hold for the palette, for
 every picker on its engine and for every search field's suggestions, on both platforms, in every app built this way
 (Vox Nubis, Cera, Verso), and this document is their source. AGENTS.md makes them a hard rule. Where Vox's palette
-departs from them, ROADMAP.md says so ("Go To against its rules").
+departs from them, ROADMAP.md says so ("Go To's rules, matters of taste").
 
 **The test** every list, and every change to one, must pass: **from what is on the screen, can the person tell exactly
 what Enter will do, without remembering anything done earlier in the list?**
@@ -791,7 +791,8 @@ discourages. Linux keeps R in the call window.
 
 ## 8. The system's search
 
-Built on Linux for GNOME Shell and KRunner (DESIGN.md, "The desktop's search"); Spotlight is not built (ROADMAP.md).
+Built on Linux for GNOME Shell and KRunner (DESIGN.md, "The desktop's search"), and on the Mac for Spotlight (SPEC.md,
+"The Mac's own integration").
 
 - **What goes there:** conversations and people (places) only. Not commands (the app's own window is the place for
   them), not settings, not messages (server load, and message text in a system index is a privacy question of its

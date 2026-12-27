@@ -908,11 +908,11 @@ Both take what notifies from the core (`vox_core::notifications`).
 1. x86_64 alone since 2.0.0's builds: aarch64 went, as ARM desktops running Linux are few (ROADMAP.md, "On ARM").
 2. Sparkle installs from inside the sandbox (checked), from the feed on Vox Nubis's page, checked against Vox Nubis's
    own key. Sparkle's window and About show the version with the build number beside it ("2.0.0 (build
-   202612251530)"), checked on the test VM with Dev builds (whose version reads `2.0.0-dev`); the signed release
-   build waits for its profile (ROADMAP.md, "Now"). One build serves beta and stable, so the channel is
-   a setting, Settings, General, Get Beta Versions (ARCHITECTURE.md, "Releases"), on by default where the running
-   build is newer than the feed's newest stable item. Linux chooses by what it installs: `vox-nubis@beta` or the
-   stable cask, or a release's Flatpak.
+   202612251530)"), checked on the test VM with Dev builds (whose version reads `2.0.0-dev`) and with each signed
+   release's update through Sparkle there since 2.1.0 (the `mac-test-vm` skill, "An update through Sparkle"). One
+   build serves beta and stable, so the channel is a setting, Settings, General, Get Beta Versions (ARCHITECTURE.md,
+   "Releases"), on by default where the running build is newer than the feed's newest stable item. Linux chooses by
+   what it installs: `vox-nubis@beta` or the stable cask, or a release's Flatpak.
 3. Since 1.2.0-beta.1: the beta cask's `on_macos` part, and the disk image judged "Notarized Developer ID" on the
    test VM; the stable cask's comes with the first stable release with the Mac. Apple silicon alone.
 4. The running app restarts as the new version once an update is installed, at once or as the call ends, with its

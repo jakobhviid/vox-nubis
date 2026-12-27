@@ -242,7 +242,7 @@ impl AppStore {
 
     // App-wide intents.
 
-    /// The status for all (ROADMAP.md, "One status for all"): `SetStatus` in each account's lane, but those with a
+    /// The status for all (SPEC.md, "One status for all"): `SetStatus` in each account's lane, but those with a
     /// lasting override and those whose server has no statuses. One outcome, naming the accounts it failed for.
     pub async fn set_status(&self, origin: Origin, status: StatusType) -> FanOut {
         fan_out(self.status_targets().into_iter().map(|(key, driver)| (driver, Action::SetStatus { account: key, status })).collect(), origin).await
@@ -256,7 +256,7 @@ impl AppStore {
         self.drivers().into_iter().filter(|(key, driver)| !overrides.contains_key(key) && driver.session().is_some() && driver.statuses_offered()).collect()
     }
 
-    /// One of Talk's settings for all accounts (ROADMAP.md, "Settings unified as far as they can be"), in each
+    /// One of Talk's settings for all accounts (SPEC.md, "Settings unified"), in each
     /// account's lane, but those whose server lacks it. `only` gives it to one account: a path on one server (the
     /// attachments folder) is never for all, and goes to the first account where `only` names none.
     pub async fn set_talk_setting(&self, origin: Origin, setting: TalkSetting, only: Option<&AccountKey>) -> FanOut {

@@ -1,4 +1,4 @@
-//! Settings unified across accounts (ROADMAP.md, "Settings unified as far as they can be"; SPEC.md, "More than one
+//! Settings unified across accounts (SPEC.md, "Settings unified" and "More than one
 //! account"): the app's value is the preference, and a change made in Vox Nubis goes to every account whose server has
 //! the setting (`store::app::AppStore::set_talk_setting`). The app's settings in `settings.json` are one already; these
 //! are Talk's own settings, kept on each server: Share Read Status, Share When You Are Typing and Unarchive on New

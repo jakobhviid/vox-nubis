@@ -134,7 +134,7 @@ impl Show {
     }
 }
 
-/// Whose conversations the list shows: the filter's Accounts section (ROADMAP.md, "More than one account"), set by
+/// Whose conversations the list shows: the filter's Accounts section (SPEC.md, "More than one account"), set by
 /// hand on Linux and by a Focus filter on the Mac. The Dock's and the top bar's count and the summary follow it
 /// (`store::app::AppStore::summary`). With one account signed in, All and One are the same list.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]

@@ -1119,7 +1119,7 @@ as the new version on its own (`vox_core::update_restart`; ARCHITECTURE.md, "Res
 
 ### More than one account
 
-Several accounts signed in at once, their conversations in one list (ROADMAP.md, "More than one account", the design;
+Several accounts signed in at once, their conversations in one list (ARCHITECTURE.md, "The store", the design;
 `docs/store.md`, 9, the store). The first account is the one signed in first; the others are added beside it.
 - **Adding:** Add Account… (Linux: the account menu at the sidebar's foot and Preferences, Account; the Mac: Settings,
   Accounts, +, a sheet) signs in with Login Flow v2 as the first sign-in does, the main window staying as it is. Each account's
@@ -1233,7 +1233,7 @@ Several accounts signed in at once, their conversations in one list (ROADMAP.md,
   side, with that account's label (before the time on Linux, over the bubble on the Mac) and no read mark; the mention
   list does not offer one's other account, as it does not offer oneself. Kept in
   `settings.json` (`pairs`), by the conversation's host and its token there.
-- **What stays one account's** for now (ROADMAP.md, "Left open by the accounts UI round"): the account menu's
+- **What stays one account's** (D25, `docs/store.md`): the account menu's
   picture.
 
 ### Notifications

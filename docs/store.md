@@ -5,7 +5,7 @@ change the person makes as a typed intent, targeted refresh, one persistence lay
 changes; and what the second part, more than one account, needs from it. Written on 2026-12-25 from the code on
 `develop` (c528c89), Talk's server code (nextcloud/spreed `main`, 26.0.0-dev, read for behaviour only) and the lab's
 Nextcloud 35.0.4. Stage 0 is built (ARCHITECTURE.md, "The store"), with the refinements its section in 11 names;
-ROADMAP.md, "3.0.0", says how far the rest has got.
+the rest is built too (section 11), and ROADMAP.md, "Left open by 3.0.0", says what it left.
 
 The scope, the requirements and the order are ROADMAP.md's, agreed with the maintainer on 2026-12-25, and are taken
 as given. Where this document thinks one of them is wrong it says so in section 12 and the report to the
@@ -133,7 +133,7 @@ The ROADMAP's examples, all fixed in the 2.0.0 rounds but one, and what this rou
 | The Mac's Threads count missing for a conversation opened after the window drew | Fixed | The count lived in a Swift singleton (`ThreadCounts`) filled as a side effect of the timeline applying rows, not as state of the conversation | The count is a field of the conversation's row in the feed |
 | The ring's panel left after joining from the conversation | Fixed in `CallModel.swift:159` | The ring lived in two places: the core's `Ringer` and the Mac's panel; `begin_call` stopped the first without an event, so the second never heard | The ring is a store entity; the panel draws its state, so a ring stopped by any path goes from the screen |
 | A timeline snapshot unarchiving on the server (B1) | Fixed | A server write derived from watching state (the timeline's newest message was one's own) | Writes come only from intents; observing has no way to write (section 5) |
-| An archived conversation a new message brings back stays archived until the list's next refresh | **Open** (ROADMAP.md, "The sidebar") | The timeline hears the message at once through the chat's long poll, but the archive flag lives in the list, which only the 30 s poll refreshes; a group message without a mention makes no notification, so no Client Push either. Talk unarchives in the same request that posts the message **(lab)**: `GET /room/{token}` right after says `isArchived: false` | A message from someone else in an archived conversation marks it stale, and the planner fetches it (section 4) |
+| An archived conversation a new message brings back stays archived until the list's next refresh | Fixed in stage 1 (`store::refresh::arrival_marks_stale`) | The timeline hears the message at once through the chat's long poll, but the archive flag lives in the list, which only the 30 s poll refreshes; a group message without a mention makes no notification, so no Client Push either. Talk unarchives in the same request that posts the message **(lab)**: `GET /room/{token}` right after says `isArchived: false` | A message from someone else in an archived conversation marks it stale, and the planner fetches it (section 4) |
 | A thread's summary moving the read marker past unseen messages (S2) | Fixed | What is read was worked out from the rows on screen in two views, each with its rules | The read rules run once in the core on what the views report seen (section 2.4) |
 | The hover bar on two rows | Fixed | Each row kept its own hover: two owners of one fact | Not the store's: pointer state stays in the apps. The lesson (one owner per fact) holds inside a view too |
 
@@ -899,8 +899,8 @@ was in (the gate). Posted as an effect; dismissed when the conversation is opene
 - **This client's call** (today `CallControls` in the driver's state, `driver.rs:200`, and its unconfirmed leaves),
   keyed by `ConversationKey`, one at a time across accounts.
 - **Rings from every account** come to it; it decides how each shows: as a ring, or softly as call waiting during a
-  call, offering End & Answer, Hold & Answer and Decline (ROADMAP.md, "More than one account": designed once, needed
-  with one account too).
+  call, offering End & Answer, Hold & Answer and Decline (SPEC.md, "More than one account": designed once, needed with
+  one account too).
 - **Hold** is its state: the held call stays connected with the microphone and camera off, its sound muted, no video
   received (unsubscribed with the HPB, muted locally peer to peer); Resume brings it back. The call window draws
   "On hold: Design review".
@@ -1755,8 +1755,7 @@ user, as the analysis did.
     the Talk settings in Settings go through it; Linux's first-archive question sets its own account's alone, and
     an agent's `set_status` goes to every account as the person's does. Nothing writes on observing, so a status set
     elsewhere stays until the next one set here.
-- **Left:** nothing of this stage; what more than one account leaves is in ROADMAP.md, "Left open by the accounts UI
-  round".
+- **Left:** nothing of this stage; what more than one account leaves is in ROADMAP.md, "Left open by 3.0.0".
 
 After the store, in ROADMAP.md's order: MCP's Read and Act on the intents (section 10), then more than one account
 (section 9), whose core is the accounts stage above.
@@ -1789,7 +1788,7 @@ reasoning.
 |---|---|---|---|
 | D15 | Who owns an account's driver | (a) the platform, the `AppStore` holding weak handles; (b) the `AppStore` | (a): the driver holds the app store for the call manager and the identities, so a strong handle back would be a cycle; each app already owns its driver |
 | D16 | An account's lasting status override | (a) in memory in the `AppStore` until the settings page exists; (b) in `settings.json` from the start | (a): no interface sets it yet; it goes on disk with the per-account settings of the next round |
-| D17 | Talk's settings for all | (a) to every account whose server has the setting, the attachments folder to one; (b) to all, failing where a server lacks it | (a): ROADMAP.md, "Settings unified as far as they can be": a server without a setting shows less rather than failing |
+| D17 | Talk's settings for all | (a) to every account whose server has the setting, the attachments folder to one; (b) to all, failing where a server lacks it | (a): SPEC.md, "Settings unified": a server without a setting shows less rather than failing |
 | D18 | The merged list's order across accounts | (a) the order's comparison, then the accounts' join order; (b) one account after the other | (a): one list, as the design's merged view; Manual is per account, so it keeps each account's own order, accounts in join order |
 
 **Made in the accounts UI round (2026-12-26),** each where the design left it open; the maintainer may change any:

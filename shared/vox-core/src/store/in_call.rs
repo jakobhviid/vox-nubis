@@ -1,4 +1,4 @@
-//! In a call on every account (SPEC.md, "More than one account"; ROADMAP.md, "One status for all"): while this client
+//! In a call on every account (SPEC.md, "More than one account", "One status for all"): while this client
 //! is in a call on one account, the other accounts show "In a call" too, as Talk shows the call's own account (busy,
 //! with Talk's predefined message `call`), so work contacts see "busy" during a private call and nothing more. After
 //! the call each such account gets its earlier status back, but only where nothing changed it meanwhile: a status set

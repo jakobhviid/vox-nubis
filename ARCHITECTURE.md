@@ -2811,7 +2811,7 @@ list is in the core and shared with Linux, so the Mac renders and asks.
   read, which choices are offered and remembered, and the filters' words, as pure functions over the list
   (`list_filter::rows`, given the open row and the rows the filter showed last), so Linux's window and the Mac's
   sidebar list the same rows and keep nothing of the rule themselves. `ListFilter` is the filter's whole state, so
-  the store planned for 3.0.0 and an Accounts section (ROADMAP.md, "More than one account") sit on top of it without
+  the store and the Accounts section (SPEC.md, "More than one account") sit on top of it without
   changing what the apps call. One filter at a time, never combined (the maintainer's decision, 2026-12-25), as
   Messages and Mail show one list at a time; Talk web combines its filters. The search's text goes through Go To's engine (`quickpick`, "The palette's
   engine"), and while it is typed the sidebar shows the bridge's `Palette` rows for it ("Go To on the Mac"), so the

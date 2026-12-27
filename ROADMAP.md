@@ -5,7 +5,8 @@ comments. What is built is described in SPEC.md, ARCHITECTURE.md, DESIGN.md and 
 and checked is in git's history. An item goes from here once it is done.
 
 How it is organized:
-- **Now:** the way to the next release.
+- **Candidates for the next release:** the items below judged the best to take next, named, not repeated.
+- **Left open by 3.0.0:** what the store's stages and more than one account left, by stage.
 - **To build,** by area. Each item starts with where it applies: (both), (Linux), (Mac) or (lab).
 - **To check,** by what the check needs (a VM, real hardware, a screen reader, a person): built, not yet seen there.
 - **Watch for:** seen once or twice, not explained, not reproduced.
@@ -18,108 +19,46 @@ made ready for a second app, 3 sign-in, 4 the main window and the sidebar, 5 the
 macOS 27, 5b Go To and the keyboard areas, 6 the composer, 7 the menu bar, 8 the rest of the chat (details, sheets,
 polls, threads, breakout rooms), 9 the app icons and Settings, 10 running in the background, 11 notifications, 12
 calls, 13 what the Mac adds, 14 accessibility, 15 the release, 16 videos, 17 the first beta's review, 18 presence and
-unread. What is left of a step is below under its area.
+unread. 3.0.0 was the store (`docs/store.md`; ARCHITECTURE.md, "The store") and more than one account (SPEC.md, "More
+than one account"). What is left of a step is below under its area.
 
-## In flight, to resume
+## Candidates for the next release
 
-2.1.0 is out as stable. 3.0's seven rounds are merged up to round 6 and Go To's rules; round 7, the release pass, is
-under way:
-- **The adversarial review is done,** and its fixes and the lab checks before the beta (the review's fixes on the
-  Mac, a held call through both apps' update restarts, the share sheet with two accounts, round 6's Mac rows) are on
-  develop. Left of the review: below, under its items (M6, M9).
-- **The build 3.0.0-202612270303** (318c6df, `--version 3.0.0`) is made and checked: the gate, the disk image
-  notarized and accepted by Gatekeeper, the packaging matrix on its files (Fedora 44, Ubuntu 26.04 and Arch
-  installed and started, Ubuntu 24.04 refused with its reason, the Flatpak there), and both apps signed in to two
-  accounts with labels and messages both ways. **Next:** publish it to beta (`ci/release.sh publish 202612270303
-  beta`, waiting for the maintainer), then the beta's checks: Sparkle from 2.1.0 to it on the test VM and `brew
-  upgrade` of the beta cask on GNOME; stable with `docs/releases/3.0.0.md`.
-- **Left of rounds 5b and 6:** "Left open by the accounts UI round" and "Left open by round 6" below (round 5b's are
-  done, after 3.0.0); Move Here is not built (below, under its item).
-- **Left of Go To's rules:** the two matters of taste under "Waiting for the maintainer"; VoiceOver and Orca not
-  heard on the new rows ("opens a list", the call rows, Forward's highlight); Linux's shortcuts dialog's key names
-  (libadwaita's, under "Waiting for the maintainer").
-- **The lab, as the review's fixes left it:** the Talk servers' federation is off; "Federated review" (host
-  `jougsmda` on nc-1, proxy `zq3cja4g` on release-1) is the pair; the lab users sb-ann, sb-ben and sb-cat (nc-1) and
-  sb-ann (release-1) stay, passwords in `~/scratch/round-5b/creds.env` (0600).
-- (Lab) `lab/slot.sh start` linked `lab/mac-vm/.env.local` into slot a on 2026-12-26 (`link_env` links it where the
-  main checkout has the file); if a slot cannot reach test VM 2, look at whether the main checkout's file is there.
-- (Lab) A release build (`ci/release.sh build`) needs 15 GB free in `target/release-tmp`; the host's disk was full on
-  2026-12-26 (cargo's incremental folders in the slots and `target/release-cache` were cleared, 46 GB).
-- (Lab) Erebus `docs/traps.md`: record that a guest restart shows STOPPED and fails `wait_for`, once the file's
-  uncommitted edit by someone else is settled.
+The latest release is 3.0.0 (stable). Judged by what a person using the app gains, the size and the risk; each is an
+item below, under the area named:
+- **Small and seen by people:** the Mac's account foot with the kept picture before connecting (Left open by 3.0.0,
+  the threads stage); a pending reply drawn with its quote, and the thread pane showing its own pending reply (sends
+  as intents); Mark Unread from Here waiting offline as Mark Read does (stage 3); Linux's details panel keeping its
+  page on a role change (the threads stage); the Mac's voice message from the chosen microphone, and Linux's voice
+  message toast offering the codec installer (Chat and the timeline); a banner when Talk is off for the account, and
+  the outbox kept from before sent in its order (Core, the API and the lab).
+- **Larger, worth most:** a one-to-one's details showing the person, and a row's preview naming its thread (the
+  sidebar; Threads); a poll, Send Later and a forward as intents that wait offline and across a restart (sends as
+  intents); a conversation opened from the cache before the account connects (stage 2).
+- **Decided with the maintainer:** the bridge carrying the call manager's state, with a core "safe to restart" event
+  in place of the Mac's one-second re-check (Calls).
+- **Housekeeping:** the credential file's old single entry (M6, Accounts and sign-in); `SHA256SUMS` with the disk
+  image (Packaging); the two `eprintln!` lines to the `log` facade (AI agents); the website's screenshots from 3.0.0
+  (Packaging); Linux's dates in the texts' language (Translations).
+- **A nod from the maintainer first, then small:** a held call's tile as the letter on Linux, the account label whole
+  or not at all on the Mac, the emphasis keys toggling, captions on files (Waiting for the maintainer).
+- **Lab checks to take along:** build 3.0.0 with two accounts on two servers, and an archived conversation coming back
+  at once (In the GNOME VM; On the macOS test VM); the leftovers after 3.0.0 on both apps.
 
-## Now: after 2.0.0
+## Left open by 3.0.0
 
-2.0.0 is out (2026-12-25): build 202612252007, published to beta as `v2.0.0-build.202612252007` and then to stable as
-`v2.0.0` with the same files (digests identical), through `ci/release.sh`. Checked live: the files against the
-manifest, the packaging matrix on the published files, both casks moved, the appcast's item, GitHub Pages building
-from `gh-pages` on its own after a push, and Sparkle from 2.0.0-beta.2 to the build on the test VM (beta.2 predates the
-restart after an update, so that one hop took a click on "Install and Relaunch"). Left of the release flow:
-- (Mac) **Sparkle from 1.2.0 to 2.0.0** on the test VM, and the restart after an update with a signed build during a
-  call (tested with Dev builds and a local feed alone, with a window and in the background).
-- (Linux) **`brew upgrade` of both casks** on the GNOME VM, with the running app restarting as the new version.
-- A beta.2 install checks for updates on its own only from its second launch (Sparkle asks then), then every 24 hours.
-
-## 2.1: the Mac's group calls first
-
-Agreed with the maintainer on 2026-12-25, after 2.0.0, in this order:
-- (both) **The website** (a priority before the public release, the maintainer, 2026-12-23): the full page is built in
-  `site/` and checked locally (DESIGN.md, "The website"): the page, `style.css`, screenshots of both apps from the lab,
-  `llms.txt` and the social preview, built by `site/build.py` with the feed. Not done:
-  - **Publishing it**, with the release that carries what it describes (MCP's act switch, voice messages recorded in
-    the field and the rest of develop past 2.0.0): `ci/release.sh publish` for 2.1, or `ci/release.sh page` once 2.1
-    is out. `jakob.hviid.phd/vox-nubis` serves the first page until then.
-  - **Its place on `jakob.hviid.phd`** (the `jakobhviid.github.io` repository), beside Verso and Immich Mount: waiting
-    for the maintainer.
-  - **The Mac's screenshots from a 2.1 build** (they are of 2.0.0), and a Mac screenshot of an agent's message waiting
-    for Send beside Linux's.
-
-## 3.0.0: one state for each account in the core, and more than one account
-
-3.0.0 is these two (agreed with the maintainer on 2026-12-25), after 2.0.0: the store first, then more than one
-account on it.
-
-### One state for each account, in the core
-
-**The design is `docs/store.md`** (2026-12-25): today's state and its routes with file and line, the model, intents
-and the pending layer, refresh, the rule that only the person writes, SQLite as the one persistence layer, the bridge
-as a feed, calls and notifications, what more than one account and MCP need, the stages (0 groundwork; 1 the list
-and archive; 2 persistence; 3 read state and threads; 4a the apps' derived state; 4b rings, notifications and the
-call manager; 5 targeted refresh) each with its files, tests, lab checks and how to back out, and the decisions D1 to
-D14, **decided by the maintainer on 2026-12-25: all fourteen as the design recommends** (SQLite, compiled in, in
-a crate of its own; per account a data and a cache file; `settings.json` stays; offline state changes pending in
-memory up to 10 minutes; attendee changes shown at once; the feed as a wake and a take; no HPB room list events in
-3.0; sensitive conversations cached but out of search and agents; Linux's cached list built in stage 2 for both apps;
-the non-person writes as listed; rings from the call notification, Decline local; a federated pair's row chosen per
-pair; messages of a conversation unopened for 90 days dropped from the cache). Stages 0 (the groundwork), 1 (the
-list and archive state), 2 (one persistence layer) and 3 (read state and threads) are in (ARCHITECTURE.md, "The
-store"), and stages 4a (the apps' derived state) and 4b (rings, notifications, the call manager) as far as their
-"As built" says, stage 5 (targeted refresh), the threads stage (the Threads list and a thread's messages, renames
-and levels as intents) and the accounts stage (N accounts in the core, `docs/store.md`, 11), with what they left
-below. Where this section and the design differ,
-the design is the later word: Client Push names no conversation (only the notifications list's diff does), and the 30
-s list poll stays with Client Push too.
-- **Left open by stages 0 and 1, for the stages that follow:**
+- **Left open by stages 0 and 1:**
   - *A ticket can be made anywhere* (`IntentTicket::person`): the type makes each write say why, it does not prove
     who may write. The intent runner is the one place the list's writes get theirs, and `mac/check.py`'s `intents`
-    finds `act(` and the list's actions inside `onChange`, `didSet`, `.task` and observers; Linux's stays a review
-    item. The conversation's own settings (read-only, the lobby, the name) and the participants' changes are not
-    intents yet: they go in as the server answers them (`AccountDriver::answer`), held against older lists; the
-    design names only attendee-level changes for stage 1.
+    finds `act(` and the list's actions inside `onChange`, `didSet`, `.task` and observers; Linux has no such check,
+    so it stays a review item there.
   - *Tags:* the list's view has a tag filter and `SetTags` is an intent, with no UI (the Show menu is fixed at its
     five choices); a tag picker is a design question for later.
   - *Linux reads the list's view on each change* (`views::rows`) and keeps its widgets per row; the feed's diffs are
     the Mac's. Linux could take them too when its sidebar moves to a `GListModel`.
-  - *`observing_never_writes` covers the account's driver and, since stage 4a, an open conversation's* (the
-    replay opens and closes views, so the chat's pages, its stale conversation and its marker run under it); the
-    chat's typing and signaling events are not in the world. The HPB's WebSocket messages carry no ticket
-    (signaling, not `talk_api` writes).
-  - *Seen once in stage 1's Mac lab, not explained:* the first favourite change after the app restarted failed with
-    "the server cannot be reached" while the list kept loading; the same change a minute later went through. A pooled
-    connection the server had closed, through the lab's SSH forward, is the likely cause; an intent is not retried on
-    such an error. Watch for it on a real server before adding a retry.
-  - *Not checked in the Mac lab:* Unarchive on New Messages set to Mentions Only with the conversation open (the
-    default setting was, and comes back at once).
+  - *`observing_never_writes` covers the account's driver and an open conversation's* (the replay opens and closes
+    views, so the chat's pages, its stale conversation and its marker run under it); the chat's typing and signaling
+    events are not in the world. The HPB's WebSocket messages carry no ticket (signaling, not `talk_api` writes).
 - **Left open by stage 2** (`docs/store.md`, 11, stage 2's "As built"):
   - *2.0's renamed files* (`<name>.migrated` in the account's folders) and the manual order 2.0 kept (`settings.json`'s
     `manual_order` on Linux, `manualOrder.<account>` in the Mac's defaults) are kept through 3.x, so going back to
@@ -128,19 +67,17 @@ s list poll stays with Client Push too.
     may be lost (it is fetched again). Drafts, the outbox, places and layouts are written as they change.
   - *No list cursor is kept:* the first list after a start is a full one. Keeping the cursor would make it
     incremental, at the risk of trusting a stale one.
-  - *A table made for a later stage,* written by nothing yet: `agent_log` (MCP's log, kept in memory meanwhile).
   - *Drafts are written on the caller's thread,* as their files were (a small transaction); batching them with the
     list is open if it shows in a profile.
-  - *A conversation picked before the first connection* does not show its cached messages: Linux opens nothing until
-    connected (picked again then), the Mac opens it by itself once connected; the banner says the server cannot be
-    reached meanwhile. Reading the
-    cached runs before connecting is a later stage's.
+  - *A conversation picked before the first connection* does not open (both apps): a start offline lists the
+    conversations from the cache, with the waiting look where messages wait, but Linux ignores the click (picked again
+    once connected) and the Mac opens it by itself once connected, so its cached messages, its Threads list (the store
+    reads the kept one, `a_start_without_the_server_shows_the_threads_as_last_kept`) and the Mac's Threads button
+    (dimmed, the server's capabilities not known) wait for the connection. The banner says the server cannot be
+    reached meanwhile, and an agent's tools answer that no account can reach its server. Opening the cached runs
+    before connecting is open.
   - *The Mac's sidebar search asks the server only;* cached messages are found by Go To's message mode (⇧⌘K), as on
     Linux, where the search button opens Go To.
-  - *Back to 2.0.0 and forward twice:* a file 2.0.0 writes after going back is moved again at the next start, and
-    its `.migrated` copy replaces the earlier one (the database already held what that one had).
-  - *Not checked in the lab yet:* the Mac's message scheduled here and posted while the app was closed
-    (docs/parity.md).
 - **Left open by stage 3** (`docs/store.md`, 11, stage 3's "As built"):
   - *Mark Unread from Here offline fails at once,* the line put back and the error said, as it waits for the
     server's answer (D6).
@@ -150,40 +87,27 @@ s list poll stays with Client Push too.
 - **Left open by stage 4a** (`docs/store.md`, 11, stage 4a's "As built"):
   - *Offline (D5):* only messages wait across a restart (the outbox); a state intent made during a start without the
     server fails as signed out.
-  - *A change in the Mac's inspector shows from its answer,* not at once as an intent: the conversation's own
-    settings (name, description, the moderators' switches) are direct writes with the answer put into the store,
-    as on Linux.
 - **Left open by sends as intents** (`docs/store.md`, 3.6, "As built"):
   - *Still direct writes, shown after the answer:* starting a thread (its first message with a title), a poll, Send
-    Later, forwarding, and the Mac's details' own settings (`details.rs`, through `act_and_wait`). They do not wait
-    offline or across a restart; each could become an intent of the messages lane.
+    Later, forwarding, and the conversation's own settings in the details on both apps (the name, the description,
+    read-only, the lobby, the moderators' switches; written directly and the answer put into the store through
+    `AccountDriver::answer`, as `details.rs` does with `act_and_wait`). They do not wait offline or across a restart;
+    each could become an intent of the messages lane.
   - *The outcomes' feed is a queue of the account's* (`AccountDriver::take_outcomes`), not yet a field of 7.1's
     `Changes`, as there is no subscription yet. Archive (its Undo follows the answer), Leave, Delete and a new
     one-to-one still wait for their answer on both apps.
   - *A pending reply shows no quote* (both apps): the row waiting to send has the reply's text alone, and the quote
     of the message it answers shows once the server has it. The outbox keeps `reply_to`, so the row could draw it.
-  - *Before the account connects, nothing opens* (both apps, as before this change): a start offline lists the
-    conversations from the cache, with the waiting look where messages wait, but a conversation does not open
-    (Linux ignores the click, the Mac opens it once connected), and an agent's tools answer that no account can reach
-    its server.
-  - *Linux tries to connect again after 10, 20, 40, 80 and 160 s* (as before): back online, the window waited up to
-    that long unless the person pressed Retry.
-  - *Seen in the Mac's lab, not explained:* in the group conversation opened offline, synthetic typing (`vm.sh
-    type`) hid the window or went to the Dock after a letter or two, while the same typing in the one-to-one
-    worked; the refused send was then made by an agent instead. Likely the VM's input, not looked into.
-  - *The thread pane does not show its own pending reply:* the reply is in the outbox (the main timeline shows it
-    under the open thread), and the pane shows it once the server has it.
+  - *A start that failed to connect tries again after 10 s, doubling to 5 minutes* (`vox_core::connection`), and at
+    once when the network comes back: a server that comes back while the network stayed up is seen at the next try,
+    or at once with Retry.
+  - *The thread pane does not show its own pending reply* (both apps): a reply in a thread is a `Send` of the
+    messages lane, in the outbox (the main timeline shows it under the open thread); the pane fetches the thread's
+    newest page again once the server has it, rather than taking the message from the lane's answer, and shows it
+    only then.
   - *Not covered by a unit test:* a failure of the messages lane told to the conversation's open views rather than
     the feed, and its words taken back on Retry (the core's tests cover the feed's half; the lab rows cover the
     views').
-  - *Seen in stage 4a's lab on Linux, not explained:* a message the moderator pinned a second after posting it
-    showed the bar but no pin mark on its bubble, while one pinned later had it. The timeline's parent replacement
-    (`timeline::Change::Replace`, skipped for a message in the same batch) is the likely place. Not seen again in the
-    threads stage's lab (GNOME, 2026-12-26): a message pinned a second after posting had its mark at once and 40 s
-    later, and lost it with the unpin. Kept until it is seen again or explained.
-  - *The call's chat read-only on Linux is not seen:* Talk ends the call for everyone when a moderator locks the
-    conversation, and Linux's call window closes with the call, so only the main window shows the composer gone
-    (the Mac's call window stays with The Call Ended, and its chat drew read-only and back).
 - **Left open by stage 5** (`docs/store.md`, 11, stage 5's "As built"):
   - *D8, the HPB's room list events, not built* (kept at (a)): measure on the HPB lab (`up.sh --hpb`) what a
     signaling session per account costs over a day (its keepalives, reconnections, the wakeups on a laptop) against
@@ -195,147 +119,19 @@ s list poll stays with Client Push too.
     marks them again. Fetching each of them alone past the budget, or a full list for a burst of notifications gone,
     is open if it shows in use.
 - **Left open by the threads stage** (`docs/store.md`, 11, the threads stage's "As built"):
-  - *Not at a start without the server:* the store reads the kept list without it
-    (`a_start_without_the_server_shows_the_threads_as_last_kept`), but neither app opens a conversation before the
-    first connection (above, "A conversation picked before the first connection"), so the Threads list shows from the
-    cache only once connected, or with the server cut after it.
   - *A thread's pages are not kept on disk:* without the server a pane shows what the conversation's cached runs hold
     of the thread; the newest replies of a thread whose messages were never in the timeline are not there.
-  - *Followed threads* (Talk's `threads/followed`, across conversations) are not in the store; they go with "A
-    Threads view across conversations" (below, "Threads").
-  - *A reply in a thread is a `Send` of the messages lane:* the page fetches the thread's newest page again once the
-    server has it, rather than taking the message from the lane's answer (and shows no pending reply, above).
   - *The Mac's account foot before the first connection* has the kept name and "Connecting…" but the initials'
     placeholder, not the picture: Linux shows the picture kept from the last run (`AccountFiles::own_picture`), and
     the Mac could read the same through the bridge.
-  - *The Mac opens no conversation before the first connection,* so its Threads button is dimmed until then (the
-    server's capabilities are not known), as its timeline waits (above, "A conversation picked before the first
-    connection"). The lab rows ran with the server cut after the connection, on both apps.
-  - *A rings' rule for a conversation fetched alone* is covered by its unit test only
-    (`a_conversation_fetched_alone_runs_the_lists_rules`): the lab rows did not ring a call.
   - *A thread's new replies seen in the last run* show as new in the timeline's summaries after a restart until the
     timeline's newest page is in, while the Threads list does not mark them: the read state counts from the cached
     runs (stage 3's rules, not this stage's).
   - *Linux's details panel goes back to its first page on a role change* (it is rebuilt), closing a Threads page or a
     rename dialog open in it; the Mac's pane follows the role in place.
-  - *No undo for a level or a rename:* the design's table names "the level before" as the undo; no app offers one,
-    and the bell and the rename field are where it is changed back.
-- **Left open by the accounts UI round** (`docs/store.md`, 9, "As built in the accounts UI round"; SPEC.md, "More
-  than one account"):
-  - *One account's still:* the account menu's picture (D25), as decided: the menu speaks for the status for all.
-  - *In a Call on Every Account after a crash:* waiting for the maintainer (below, "Waiting for the maintainer").
-  - *Untried in the lab:* Spotlight's items of a second account (no Spotlight search was run on the test VM), and
-    Trusted Certificates per account (the lab has no HTTPS).
 - **Left open by round 6** (call waiting and Hold; docs/store.md, "Made in round 6"):
-  - *Untried on GNOME:* a third call while one is held (End & Join and Dismiss alone), and a hold across two
-    accounts; both were seen on the Mac and have Rust tests (`store::calls`, `driver::accounts`).
   - *The account's own status after a hang-up with a call held* showed Online on both apps until the next join: the
     "In a call" status is Talk's, which follows the last leave.
-  - *A held tile:* waiting for the maintainer (below).
-- **The rest of the plan, below, is the agreed scope the design follows.**
-
-Why: many of the bugs fixed in the
-2.0.0 rounds were state that went stale or was fought over, because state is derived in several places (the core,
-the bridge, the Mac's Swift models such as `ThreadCounts` and `TimelineModel`, Linux's widgets) and changes arrive by
-several routes (the person's actions, the list's poll, Client Push, signaling) with no one place deciding what is
-true. Examples: a thread's count lost on the Linux row after a newer message was read; the Mac's Threads count missing
-for a conversation opened after the window drew; the ring's panel left after joining from the conversation; a
-timeline snapshot unarchiving on the server (the review's B1); an archived conversation a new message brings back
-kept archived until the list's next refresh; a thread's summary moving the read marker past unseen messages (S2); the
-hover bar on two rows.
-- **One store per account in the core:** conversations, read state, threads and their counts, archive state, the
-  account's settings. The apps draw what it says and keep no derived copies; the bridge hands Swift the store's
-  changes rather than many separate answers. Both apps then agree by construction, and the rules are tested in Rust
-  once.
-- **Every change as a typed intent** (archive, mark read, send, a setting): applied at once to a layer of changes
-  waiting for the server, then sent; the server's answer replaces it, a failure undoes it and says so. A server answer
-  overrides a waiting field only when it was fetched after the intent finished: per field, for the list's attendee
-  fields since stage 1, and for every kind of state as the stages go on.
-- **Targeted refresh on events:** a message, a Client Push notice or a signaling change marks that one conversation
-  stale, and the core fetches it then, rather than at the next 30 s poll (Talk's own rules, such as unarchiving on a
-  new message, then show at once).
-- **Writes come from the person's actions alone,** never from watching state (B1's lesson); in ARCHITECTURE.md and
-  checked in reviews.
-- **What Talk cannot hold, kept locally and merged over the server's state:** a thread reply not yet seen past Talk's
-  one read marker (on disk since stage 3).
-- **Move Here** for a call the account is in on another device, Vox to Vox: a signaling message to the account's own
-  old session telling it to leave, after Join Here. Talk's phone and web clients cannot follow it, so they keep Join
-  Here alone (what 2.0.0 offers, as Talk does). Optional, and not built in round 6: it needs a message of Vox Nubis's
-  own over both signalings (the HPB's `message` to a session, the internal signaling's to a session id), which the
-  old session must trust as the same account's, handled in `vox_call` on both apps, and a check with two Vox Nubis
-  clients on one account; the round went to call waiting on both apps.
-- **Out of scope:** Talk's own limits (one read marker, no version per conversation, polling where Client Push does
-  not run), and decisions of what Vox Nubis may change on the server (the review's B2).
-- **Design requirements, decided with the store:**
-  - *More than one account* (below, the second part of 3.0.0): the store keyed by account, with the merged list a
-    view over them.
-  - *One persistence layer:* the core's state on disk is in separate places today (the outbox, a conversation's
-    cached runs, reading places, the settings file); the store persists through one (SQLite or files, decided in the
-    design), for a start from what is kept, reading and searching offline, and the outbox as the intents' queue.
-  - *The bridge as a feed of the store's changes,* in place of most of its many separate functions, so the Mac's
-    Swift draws what the core says (and an iPad or iPhone app, parked, would cost much less).
-- **In stages, each shippable, each through the gate and the lab:** the conversation list and archive state; read
-  state and threads; the apps' derived state moved into the core; targeted refresh.
-- **The order around it, after 2.0.0:**
-  1. CI on GitHub: green since 2026-12-25 (9334654 and 13cfcec made it run); it covers pull requests and the weekly
-     contract run. Each store stage goes through the local gate, the Mac's build and the lab's contract tests.
-  2. MCP's interface tools (below, "Vox Nubis for AI agents"): agents check both apps through what the app reports
-     (its state, a picture of its window) rather than synthetic clicks and screenshots alone, which makes the store's
-     stages much easier to verify.
-  3. The store, designed with the requirements above, built in its stages.
-  4. MCP's Act on the store's intents (agents as one more writer, through the same path as the person), and Read's
-     answers moved onto the store's queries (Read is built on Talk's API).
-  5. More than one account (below), on the store.
-
-### More than one account
-
-Decided with the maintainer on 2026-12-25. Several accounts signed in at once, mostly one person on several servers
-(work and private), their conversations in one list. One is signed in at a time today.
-- **Which account: a label.** Nothing while there is one account. With two or more, each account has a short label,
-  as iPhone's dual SIM labels conversations ("Work", "P"): plain text in the secondary colour beside the row's time
-  ("Work · 12:57"), the least added to a row and no new shape around the picture. A label may be empty, so the
-  account one mostly lives in can go unmarked and only the others show; when a second account is added both are
-  labelled. Its first text is the server's own name from its theming, shortened, or the user's name where both
-  accounts are on one server; changeable. A colour is optional: given to an account, its label becomes a small tinted
-  pill; colours offered are chosen automatically from a set that tells apart well, and changeable; none is forced.
-  The label shows in the row, the conversation's header, the composer's placeholder ("Message Design review as
-  Work"), notifications (as their subtitle), Go To and search, the desktop search providers and the call window.
-  Being text, screen readers have it.
-- **One list, a filter per account;** on the Mac, Focus filters (Work Focus hides Private), which take the Dock's
-  count and the banners with them, as Apple's Focus filters do. Linux has no Focus: the filter by hand, an Accounts
-  section in the list's filter menu beside Show and Sort By (`vox_core::list_filter::ListFilter` takes its choice).
-- **Starting something:** New Conversation (and Go To's new ones) takes the filter's account where one is on, else the
-  last used, with a small "As: Work" choice in the sheet.
-- **Two of one's accounts in one conversation** (federation): one row, not two. Two would notify each message
-  twice, count it unread twice, and reading one copy would not read the other. Talk tells enough to pair them (the
-  federated copy carries the host's server and token): one row shows the conversation from the account one chooses,
-  which is also whom one sends as; notifications and unread counted once; the other copy kept quietly; messages from
-  one's other identity drawn as one's own (trailing side, with its label). To probe before the design: the federation
-  fields across Talk versions, on two lab servers.
-- **One status for all:** set once, it goes to every account. An account may have a lasting override in its settings
-  (Always Away, say); no managing of each account's status in the main interface, and a status set elsewhere is not
-  fought: the next one set in Vox Nubis goes to all again. An account whose server has statuses off takes no part.
-  Being in a call on any account shows every account in a call (a setting, on by default, as it tells work contacts
-  "busy" during a private call and nothing more); the earlier status comes back after only if nothing changed it
-  meanwhile.
-- **One call at a time across accounts, and call waiting,** as Teams and FaceTime: a call from another conversation
-  (any account) rings softer during a call, offering End & Answer, Hold & Answer and Decline. Talk has no hold:
-  holding keeps the first call connected with the microphone and camera off and its sound muted (the others see one
-  muted), receiving no video (with the HPB unsubscribed; peer to peer, muted locally); the call window says "On hold:
-  Design review" with Resume. One account needs call waiting too: designed once, above the accounts. The rules are
-  built on both apps (store stage 4b's `store::calls::CallManager`, keyed by `ConversationKey`; docs/store.md, "Made
-  in round 6"); above, "Left open by round 6".
-- **Settings unified as far as they can be:** the app's value is the preference; changed in Vox Nubis it goes to every
-  account. An account added gets the app's values then (the person's action), with a notice listing what changed and
-  Undo. A value changed elsewhere is not fought. What cannot be one: a path on one server (the attachments folder),
-  and what a server lacks (an older Talk without threads or archiving): the interface asks per conversation what it
-  can do, so it shows less there rather than splitting. Notification levels and bells stay per conversation.
-- **What the store holds for it** is built (`docs/store.md`, 11, the accounts stage): everything keyed by account, the
-  merged list a view over them with the account filter as a parameter; the set of one's identities across accounts
-  (whose message is one's own); status and Talk's settings as app-wide intents that reach each account and answer for
-  each; one call manager above the accounts; capabilities per conversation; the pairs of one conversation seen from
-  two accounts (`store::pairs`, round 5b). What a person sees of it is built on both apps (SPEC.md, "More than one
-  account"); above, "Left open by the accounts UI round" and "Left open by round 5b".
 
 ## To build
 
@@ -394,7 +190,8 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 - (both) **A conversation row's preview names the thread** ("Carol in Release date: Friday works"). Design review
   1.6, after 2.0.0.
-- (both) **A Threads view across conversations** (followed threads, the API wrapped). Design review 2.4; large.
+- (both) **A Threads view across conversations** (followed threads, Talk's `threads/followed`, the API wrapped; not in
+  the store yet). Design review 2.4; large.
 - (both) **Thread replies said to the screen reader** like any other new message (`vox_core::arrivals`); as
   threads have a view of their own, a reply in a thread not shown could be left out.
 - (Mac) **The thread pane's field** has no mentions, files or Send Later (plain text, decided for now).
@@ -403,9 +200,6 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### The sidebar, the details and Go To
 
-- (both) **Go To against its rules** (docs/palette.md, "The rules every list on the engine follows"): built on both
-  apps, the GNOME and Mac rows of the audit on screen are "In flight, to resume". The matters of taste it found are
-  under "Waiting for the maintainer".
 - (Mac) **The title's pill hangs below the toolbar** (`TitleHang`, `ConversationTitle`): macOS 26's toolbar stays 52
   points high, so the 40-point picture fills it and the pill sits over the conversation's top, with a hidden copy
   there taking its clicks. It assumes the 52 points; a toolbar of another height (a later macOS, a compact toolbar)
@@ -443,6 +237,16 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 ### Calls
 
 - (both) **End-to-end encrypted calls** (`call-end-to-end-encryption`, Olm and frame keys), HPB only.
+- (both) **The bridge carries the call manager's state** (`store::calls::CallManager`: the calls, the one on hold, call
+  waiting) as a feed, as it carries the list's, and with it a core event that says when an update may restart (no
+  call on, on its way or on hold, `vox_core::update_restart`), in place of the Mac's own re-check a second after each
+  call change (`UpdateRestart.callChanged` in `mac/VoxNubis/App/Updates.swift`, which waits out the instant Hold &
+  Answer, Resume and End & Answer pass through no call). Decided with the maintainer.
+- (both) **Move Here** for a call the account is in on another device, Vox to Vox: a signaling message to the account's
+  own old session telling it to leave, after Join Here. Talk's phone and web clients cannot follow it, so they keep
+  Join Here alone (as Talk does). It needs a message of Vox Nubis's own over both signalings (the HPB's `message` to a
+  session, the internal signaling's to a session id), which the old session must trust as the same account's,
+  handled in `vox_call` on both apps, and a check with two Vox Nubis clients on one account. Optional.
 - (both) **A call following breakout rooms on the internal signaling** moves at the list's next refresh: on the Mac's
   test VM 20 to 60 s after the moderator opened or closed them (Client Push brings no change of the parent), on GNOME
   within 10 to 30 s. Talk's web client is no faster there (it offers a button). Asking for the parent while in a
@@ -522,11 +326,6 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
   (`keyring::load`), so a second account added there could send the first one's app password to its own server.
   Recommended: take `""` only for the account the 2.x file was for, once `keyring::load` is told which one that is.
   It waits because only the lab's file has such an entry; the keyring has no fallback (the 3.0 review's M6).
-- (both) **Going back to 2.x and signing out there** removes every 3.0 account's state: 2.x's Sign Out deletes the
-  whole cache and data folders, other accounts' unsent messages and drafts with them, and leaves `accounts.json`
-  listing them, so 3.0 then starts with those accounts (their keyring items kept) and nothing of theirs cached.
-  2.x is released as it is; recommended: a line in the 3.0 release notes, "to go back to 2.x, sign out of the other
-  accounts first" (the 3.0 review's M9).
 - (both) **Leaving a session an earlier run left in a call,** on the next start, would need the call's Nextcloud
   session cookie kept across runs, a secret where the credential is kept (recommended: not, while the driver's guard
   holds; ARCHITECTURE.md, "The account's driver").
@@ -542,7 +341,7 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### Translations
 
-- (both) **Comments for translators:** 406 texts have none (`po/i18n.py check` counts them); Verso fails its check on a
+- (both) **Comments for translators:** 398 texts have none (`po/i18n.py check` counts them); Verso fails its check on a
   text without one, Vox Nubis does not yet.
 - (Linux) **Dates** follow `LC_TIME`, not the texts' language, so a desktop in English with a Danish region writes
   Danish months in English sentences. Verso's way (`pure-rust-locales`, the texts' locale) would fix it.
@@ -553,7 +352,7 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 - (Mac) **Apple's ringtone names** come from their file names, in English, in every language; ToneLibrary keeps
   localized names in private tables, not read. The Ringtone menu (78 tones on macOS 27) scrolls; a sheet with a list,
   as iPhone's Sounds settings have, if it bothers.
-- (both) **The other eight languages** hold only Verso's glossary terms (22 of 1477 texts); they wait for translators
+- (both) **The other eight languages** hold only Verso's glossary terms (22 of 1721 texts); they wait for translators
   (a model's full translation only with the maintainer's say, then marked for review as Danish is). A translation
   platform (Weblate) is not set up.
 
@@ -568,6 +367,8 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### Packaging, releases and the website
 
+- (both) **The website's screenshots** (`site/screenshots/`) are of 2.0.0: take them again from 3.0.0, with account
+  labels, and add a Mac picture of an agent's message waiting for Send beside Linux's (`linux-agent.webp`).
 - (Mac) **A smoke test that signs the release in on the test VM,** as Verso's `vm.sh smoke`.
 - (Mac) **`SHA256SUMS`** holds Linux's files alone (the disk image is signed and notarized, its digest on the release).
 - (both) **Before Flathub or a package repository:** check Nextcloud's trademark guidelines for an app named "for
@@ -588,8 +389,9 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 - (both) **The outbox kept from before is read in behind what the queue holds** (`restore_outboxes`): a message
   queued in the first moments of a start, before that read, goes before the older unsent ones of its conversation.
   Nothing is lost; putting them in front, where no message of the lane left yet, would keep their order.
-- (both) **A conversation deleted elsewhere,** while another is open, waits for the full list (up to 5 minutes); only
-  the open one's and the window's return are sooner.
+- (both) **A conversation deleted elsewhere** where nothing marks it stale (no notification or event names it), while
+  another is open, waits for the full list (up to 5 minutes); one fetched alone on a stale mark (a 404 removes it),
+  the open one and the window's return are sooner.
 - (lab) **vox-linux's tests crash on Ubuntu 24.04** (SIGSEGV inside GStreamer, after the camera tests, with
   `gstreamer1.0-plugins-base` and `-good`; CI run 51806010012). CI checks vox-linux in Fedora 44 with the window
   instead, where they pass. To look into before Debian or Ubuntu packages: run `cargo test -p vox-linux` in an Ubuntu
@@ -600,31 +402,23 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### Vox Nubis for AI agents (MCP), both apps, after 2.0.0
 
-- (both) **A new Act action is sorted into one of the three kinds before it is built** (ARCHITECTURE.md, "Vox Nubis
-  for AI agents", Act): a file or a poll is the first kind (every time), muting or archiving the second (once per
-  agent, `act::ALLOWABLE`).
-
 Decided by the maintainer (2026-12-25): Vox Nubis gets MCP. The server, the `--mcp` bridge, the AI Agents page with its
 activity list, the Interface group, Read, Act (its own switch, off by default, each message confirmed) and Add and
 Remove per client are built on both apps
 (ARCHITECTURE.md, "Vox Nubis for AI agents"; SPEC.md, the same). Left:
 - **Read, what is left of it:**
-  - *On the store:* Read asks Talk's API each time. Once the store keeps runs and threads (docs/store.md, stages 2
-    and 3), its answers become the store's queries with an agent's audience (docs/store.md, 10), and search asks the
-    offline index first.
+  - *On the store:* Read asks Talk's API each time (`mcp::read`). The store keeps the list, the cached runs, the
+    threads and the offline index, so its answers can become the store's queries with an agent's audience
+    (docs/store.md, 10), and search can ask the offline index first.
   - *The limits are a first choice* (30 calls a minute, 1000 items in 10 minutes, for all agents together): to adjust
     once real agents use them.
-  - *Two log lines in `driver.rs`* still go to the standard error with `eprintln!` (kept out of the store's stage 1,
-    which works in that file): to the `log` facade once it is merged.
+  - *Two log lines in `driver.rs`* (an intent's failure, a status not read) still go to the standard error with
+    `eprintln!`: to the `log` facade, as the rest of the driver's.
 - **Act, what is left of it** (built on both apps, ARCHITECTURE.md, "Vox Nubis for AI agents", Act):
   - *The activity list on disk:* each act is in this run's list and the app's log; stage 2's database has an
     `agent_log` table that nothing writes yet (docs/store.md, 10), where a list kept across runs would go.
-  - *An agent's Mark Read leaves the desktop notifications:* the intent's answer (`Acted::withdraw`) names them, as
-    for the person's own Mark Read, but `mcp::act` drops it: the apps' tools should take them off the desktop.
   - *The limits are a first choice* (3 confirmations a minute and 20 an hour, 20 other acts a minute; 50 s to answer
     a confirmation): to adjust once real agents use them.
-  - *`set_setting`'s allowed list* (`mcp::act::SETTABLE`) grows only with settings whose apply path both apps have;
-    everything else is refused by default.
 - **Add and Remove per client, later:** Zed, Windsurf and LM Studio; VS Code's other profiles, VS Code Insiders and
   VSCodium; Codex's `CODEX_HOME` (a desktop app does not see a shell's environment). Install links (Cursor's, VS
   Code's `vscode:mcp/install`) or a Claude Desktop `.mcpb`, if the Flatpak's commands and file chooser turn out to be
@@ -651,24 +445,22 @@ Built, not yet seen where it matters.
 
 ### On real Mac hardware (the maintainer's Mac or the Mac mini)
 
-- A voice message recorded with a real microphone (the test VM's input is silent): the level moving, the sound sent
-  and played on Linux and in Talk's web client.
-- Calls (the maintainer checks them when they have someone to call, and reports what goes wrong; a camera was seen
-  in a call on their Mac): voice processing running and its echo cancellation, ducking of other apps, the muted-speech listener, ⌥Space
-  to talk (held keys cannot be sent to the VM); a device change during a call (USB or Bluetooth headset, AirPods'
-  microphone switching to its call profile); the microphone and speakers' menus with more than one device; a USB
-  camera, Continuity Camera and switching cameras; background blur, Video Effects… and Mic Mode… (the system's panels);
-  `docs/echo-test-plan.md`'s Mac part.
+- A voice message recorded with a real microphone (the test VM's input is silent): the level moving and the voice
+  heard where it is played (the file's sending and playing on Linux and in Talk's web client were seen from the VM).
+- Calls (the maintainer checks them when they have someone to call, and reports what goes wrong; a camera was seen in a
+  call on their Mac): voice processing running and its echo cancellation, ducking of other apps, the muted-speech
+  listener, ⌥Space to talk (held keys cannot be sent to the VM); a device change during a call (USB or Bluetooth
+  headset, AirPods' microphone switching to its call profile); the microphone and speakers' menus with more than one
+  device; a USB camera, Continuity Camera and switching cameras; background blur, Video Effects… and Mic Mode… (the
+  system's panels); `docs/echo-test-plan.md`'s Mac part.
 - A real two-finger swipe on a row and on a message (reply), and Reduce Motion's fades filmed.
-- The player: picture in picture, full screen, media keys, AirPlay, the microphone prompt the VM shows on first play;
-  a voice message's sound.
+- The player: picture in picture, full screen, media keys, AirPlay, the microphone prompt the VM shows on first play.
 - Settings: Play Test Sound heard; the ring on speakers other than the default (the microphone's meter and the camera
   preview were seen working by the maintainer).
-- The design's unverified points: CallKit's absence for native Mac apps in practice, a panel over full-screen apps, the
-  screen picker without the Screen Recording permission, what `INFocusStatusCenter` reports and whether it asks, the
-  Dock badge with System Settings' Badges switch, context menus' icons on macOS 27.
+- The design's unverified points: CallKit's absence for native Mac apps in practice, what `INFocusStatusCenter`
+  reports; a ring silenced by a Focus (the VM shares no Focus status with apps without an Apple account).
 - Text copied in another app (TextEdit, Safari) pasted into the composer with a real ⌘V (the VM's was synthetic,
-  through System Events and cliclick), and Edit's Copy and Cut with text selected there.
+  through System Events and cliclick).
 - "Describe an Emoji" in the Character Viewer (the VM, without Apple Intelligence, shows "Search").
 - Handoff continued on another device: Safari on an iPhone or iPad opening the conversation's link, and Vox Nubis on a
   second Mac opening it (the test VM has no Bluetooth and no Apple account, so it makes the activity current and
@@ -676,6 +468,14 @@ Built, not yet seen where it matters.
 
 ### On the macOS test VM
 
+- **Build 3.0.0 signed in to two accounts on two servers** whose labels clash (two ports of one address): each
+  labelled by its host (00a0d05), in the rows, the header and the composer's placeholder.
+- **An archived conversation a message from someone else brings back,** unarchived on screen at once rather than at the
+  list's next 30 s refresh (`store::refresh::arrival_marks_stale`, unit-tested; docs/store.md, 1.3).
+- A Spotlight search finding a second account's conversation (the other account's items were counted, never
+  searched); the Mac's message scheduled here and posted while the app was closed (docs/parity.md).
+- The design's points the VM can show: a panel over full-screen apps, the screen picker without the Screen Recording
+  permission, the Dock badge with System Settings' Badges switch, context menus' icons on macOS 27.
 - **The leftovers after 3.0.0, on the Mac** (built and through `mac/check.py`, not driven on the test VM): Mark as
   Read on the row of an invited server's copy (a federated pair's proxy chosen in Read and Write As); the mention
   list in a pair's conversation not offering one's other account; a row dragged among another account's rows in
@@ -683,22 +483,21 @@ Built, not yet seen where it matters.
   onto another account's row (the note in the conversation); a status for all failing on one account ("On Work:
   …", one server stopped).
 
-- The Mac design round of 2026-12-25 (the favourites' whole-tile selection, the title's pill, New Conversation over
-  the conversation, no sidebar button), not yet seen: dragging the divider to bring back a hidden sidebar; New
-  Conversation while writing to a person (`PersonComposer`); the white unread mark on a chosen favourite; Increase
-  Contrast. Seen there and not explained: the sidebar dragged to about 190 and 460 points, past its 220 to 400 limits
-  (at 190 the 56-point pictures touch); after ⌃⌘S hides and shows the sidebar, the search field sits about 8 points
-  higher; with the sidebar hidden, the filter joins New Conversation at the leading edge. Threads and Details hidden with
-  no conversation open (built and checked by `mac/check.py`, not yet looked at on the VM).
+- The Mac design round of 2026-12-25 (the favourites' whole-tile selection, the title's pill, New Conversation over the
+  conversation, no sidebar button), not yet seen: dragging the divider to bring back a hidden sidebar; New Conversation
+  while writing to a person (`PersonComposer`); the white unread mark on a chosen favourite; Increase Contrast. Seen
+  there and not explained: the sidebar dragged to about 460 points, past its 400-point limit (and to about 190 before
+  6a1b548 gave it its own 220-point minimum: to see again); after ⌃⌘S hides and shows the sidebar, the search field sits
+  about 8 points higher; with the sidebar hidden, the filter joins New Conversation at the leading edge. Threads and
+  Details hidden with no conversation open (built and checked by `mac/check.py`, not yet looked at on the VM).
 - `brew upgrade --cask --greedy vox-nubis@beta` quitting a running Vox Nubis and opening it again (`uninstall quit:`),
   and leaving one that was not running closed: the test VM has no Homebrew, and the build Mac takes no installs.
 - Built in the core before 1.2.0 and shipped, not seen on the Mac: a breakout room's unread messages counted in its main
-  conversation's row, the menu bar item and the Dock (`sidebar::row_unread`, `background`); Forward to several
-  (`forward::send_each`); one "You left the call" after a Quit during a call (`leave_through_call`); the sidebar's
+  conversation's row, the menu bar item and the Dock (`sidebar::row_unread`, `background`); one "You left the
+  call" after a Quit during a call (`leave_through_call`); the sidebar's
   selection in a breakout room; the network coming back with Client Push on; a session left in a call not stopping the
   next ring; the Shared tab asked while the account connects.
-- The problem bar cleared by `TimelineEvent::ProblemOver` once the server answers; a file waiting offline sent once the
-  connection is back (its security-scoped bookmark opened again at each try); a cut that answers nothing (packets
+- The problem bar cleared by `TimelineEvent::ProblemOver` once the server answers; a cut that answers nothing (packets
   dropped: each try waits the 10 s connect timeout).
 - A forward of a file its owner does not let be shared (withheld and said), against the lab.
 - The call window's Reactions submenu in the Call menu, and its controls held while Tab moves the focus through them
@@ -711,34 +510,27 @@ Built, not yet seen where it matters.
 - Drops on a row: several files at once, a picture or a link from Safari, a drop while signed out.
 - Background: the closed main window's view told it is not shown, so Talk notifies (`ConversationList.mainWindowShown`);
   the login item helper quitting when the app runs; the login item from a released build.
-- Agents on This Mac (checked with a Dev build on 2026-12-25 against fixture files only): a real client (Claude Code)
-  added with Add and started after; Add refused from a translocated copy (opened from Downloads, not moved); a
-  release signed with Developer ID and notarized with the 24 temporary exceptions (`mac/release.sh` checks the list,
-  not yet run for a release).
-- Notifications: a ring silenced by a Focus (the VM shares no Focus status with apps without an Apple account, so
-  this wants the maintainer's Mac), the Reply notice for a reply that could not go, a sensitive conversation's
-  notification, a guest sender.
+- Agents on This Mac (checked with a Dev build on 2026-12-25 against fixture files only; the releases since 2.1.0
+  pass `mac/release.sh`'s check of the 24 temporary exceptions): a real client (Claude Code) added with Add and
+  started after; Add refused from a translocated copy (opened from Downloads, not moved).
+- Notifications: the Reply notice for a reply that could not go, a guest sender.
 - The ring's panel answering a click: on the VM its Decline took no click sent by `cliclick` (three tries, with and
   without moving the pointer there first, the app in front or not), and `vm.sh press` does not reach the panel, so a
   decline from the panel is unseen there (the core's decline is the same as Linux's, checked there).
-- The same account in both apps at once, a call ringing in both and declined in one (checked with curl as the second
-  device: declining leaves the server ringing the others).
 - Calls: Show Mini Window from More; the window hidden rather than closed; Answer with Video on the ring's notification
-  and the ring in the background; the call commands from Go To; full screen, another Space and a window covered long
+  and the ring in the background; full screen, another Space and a window covered long
   enough for the mini window; resizing the mini window from its edges, Show When the Call Is Hidden off, its place
   across launches; Mark Unread and its Undo in the call's Chat inspector, seen in the main window (bridge tests only);
   whether the inspector lies over the stage or squeezes it in a narrow call window; the ring's banner without the panel
-  on screen.
-- Go To: ⇧⌘Y against the Stickies service's; the card over the pin bar's and the jump button's glass; the sidebar
-  field's People and Commands rows with the keyboard alone; Full Keyboard Access's Tab between the focus sections;
-  In: and From: from Search Messages Here and Messages from against the server's filter; Increase Contrast and Reduce Transparency over the
-  card; message hits paged by keyboard.
-- The composer and menus: the upload's progress bar, the Format menu's other marks, Option-Return, tokens copied out and
-  back in; ⇧⌘J in a long conversation, Remind Me reaching the server (also Next Monday), Pin for Everyone as a
-  moderator, Retry and Discard on a failed send, Use Selection for Find, Report an Issue… and Open Talk in Browser, a
+  on screen; Raise Hand's ⇧⌘Y against the Stickies service's.
+- Go To: the card over the pin bar's and the jump button's glass; the sidebar field's People and Commands rows with the
+  keyboard alone; In: and From: from Search Messages Here and Messages from against the server's filter; Increase
+  Contrast and Reduce Transparency over the card; message hits paged by keyboard.
+- The composer and menus: the Format menu's other marks, Option-Return, tokens copied out and
+  back in; ⇧⌘J in a long conversation, Remind Me reaching the server (also Next Monday), Discard on a failed
+  send, Use Selection for Find, Report an Issue… and Open Talk in Browser, a
   conversation window's menus, the hover bar below 520 points; the + menu without Photos and Files (`Here.attach`
-  false) and without Poll…; the draft kept while the composer is away; a failure's sentence on screen (offline, a
-  refusal).
+  false) and without Poll…; the draft kept while the composer is away; a failure's sentence on screen offline.
 - Sheets: the keys ⌘N, ⇧⌘N, ⇧⌘F and Escape (keys typed on the VM right after a focus move are lost); In an Hour and
   Tomorrow at 9:00 reaching the server; a scheduled message in a thread, silent or failed; a person who cannot be added
   to a group; phone numbers and email guests in the picker; a forward failing for one of its targets.
@@ -748,24 +540,23 @@ Built, not yet seen where it matters.
 - Polls, threads and breakout rooms: Free and Automatic modes, a room renamed, an anonymous poll, "Any number of
   choices" voted, ⇧⌘R, the hover bar's Reply in Thread, New Thread… from the popover and the Message menu, View >
   Threads, a reply in a read-only conversation's pane, the pane at narrow widths, the "In thread" line on screen; a
-  rename by a click outside the field, a rename refused, Send Later and a file as a private reply, a private reply from
+  rename by a click outside the field, Send Later and a file as a private reply, a private reply from
   a conversation window.
-- From a conversation in a window of its own: a message hit, a HEIC, Go To's Reply Privately, a voice message; tabbing
+- From a conversation in a window of its own: a message hit, a HEIC, a voice message; tabbing
   conversation windows; a conversation window in dark mode.
-- Settings: a trusted certificate listed and removed (an HTTPS account), Send Pictures Smaller on a HEIC, the Later
-  words on screen in the composer's menus, No Emoji in Set Status Message.
+- Settings: the Later words on screen in the composer's menus, No Emoji in Set Status Message.
 - The rest: a HEIC over 40 MB (a file card); the scheduled list's re-read while editing; the sidebar hiding below 760
   points; the main window growing after a first sign-in; a video's preview tile and a server without ranges (the lab
-  answers 206); Open With… on WebM with an app that plays it; Increase Contrast's outline on the solid bubbles; the
-  Dock and the App Icon tile in dark mode showing the dark rendition; Add People's dots, Go To's "@" and "99+", the
-  account's invisible and do not disturb dots; Unarchive on New Messages set to Mentions Only; the narrowest sidebar with the filter button,
-  the Threads pane at its narrowest; the Mac in Danish for the threads' marks; typing from another user, opening with
-  unread messages, and the text menu with a selection.
+  answers 206); Open With… on WebM with an app that plays it; Increase Contrast's outline on the solid bubbles; the Dock
+  and the App Icon tile in dark mode showing the dark rendition; Add People's dots, Go To's "@" and "99+", the account's
+  invisible and do not disturb dots; Unarchive on New Messages set to Mentions Only; the narrowest sidebar with the
+  filter button, the Threads pane at its narrowest; the Mac in Danish for the threads' marks; the text menu with a
+  selection.
 - With an HTTPS account: the certificate changed while signed in, Client Push's own certificate, the certificate's
-  browser half (Login Flow over TLS), the server revoking the app password while the app runs.
+  browser half (Login Flow over TLS), Trusted Certificates per account.
 - The Mac in Danish with the VM's language set to Danish: macOS's own questions (camera, microphone, Focus, local
-  network); and not yet opened in Danish: the threads pane, the breakout rooms sheet, the certificate sheet, Keyboard
-  Shortcuts, the player, the mini window, Scheduled Messages, the menu bar item's menu, VoiceOver's words.
+  network); and not yet opened in Danish: the threads pane, the certificate sheet, the player, the mini window, the
+  menu bar item's menu, VoiceOver's words.
 
 ### With VoiceOver (Mac)
 
@@ -773,13 +564,24 @@ Built, not yet seen where it matters.
 - Recording a voice message: the button's label as it turns into Stop and Send, "Recording" and the notices said,
   the recorder's Delete and Play; and the preview of one's own share in the mini window.
 - Drops (none has an accessible path but Forward…), the composer's tokens and the mention list, the sheets' tokens, the
-  rename field and Reply Privately, Go To's message actions, the filter button and its badge, the Threads pill and
+  rename field and Reply Privately, the filter button and its badge, the Threads pill and
   counts, the favourites grid and the centred title, the player and a voice message (Space on a focused one), the
   emoji picture sheet, Set Status Message's sheet.
 - In a call: reactions and others' raised hands said, the reactions popover's emoji and the grid's pager.
+- Go To's rows from its rules: "opens a list", the call rows, Forward's highlight.
 
 ### In the GNOME VM
 
+- **Build 3.0.0 signed in to two accounts on two servers** whose labels clash (two ports of one address): each
+  labelled by its host (00a0d05), in the rows, the header and the composer's placeholder.
+- **An archived conversation a message from someone else brings back,** unarchived on screen at once rather than at the
+  list's next 30 s refresh (`store::refresh::arrival_marks_stale`, unit-tested; docs/store.md, 1.3).
+- Call waiting: a third call while one is held (End & Join and Dismiss alone), and a hold across two accounts (seen on
+  the Mac, with Rust tests in `store::calls` and `driver::accounts`); a ring in a conversation fetched alone (its rule
+  unit-tested only, `a_conversation_fetched_alone_runs_the_lists_rules`).
+- Trusted Certificates per account (3a71348), once the lab has an HTTPS account.
+- A federated user added end to end in the people picker (the lab's two servers federate with `federation_enabled`
+  on: the `lab-nextcloud-server` skill, "Federation between two servers").
 - **The leftovers after 3.0.0, on Linux, not yet seen:** Read and Write As appearing in the menu of a conversation
   that becomes a pair while it is open; one's other account's label on its messages before that account connects; a
   message dragged onto another account's row (the toast); Preferences, Account marking an account that needs signing
@@ -787,8 +589,9 @@ Built, not yet seen where it matters.
   stopped). Seen: a proxy copy's Mark as Read, the mention list, the quiet copy's notification label and the Manual
   order toast.
 - An account signed out by its server signed in again from the account menu's Sign In to … Again… through Login
-  Flow in a browser (the VM had none: the menu was seen opening Add an Account with the server filled in), and the
-  first account signed out while a second is signed in.
+  Flow in a browser (Firefox installed in the VM, as the `lab-desktop-vm` skill says; the menu was seen opening Add an
+  Account with the server filled in), and the first account signed out while a second is signed in, with the foot
+  naming it and that menu item (its toast and the next account at the foot were seen).
 - Go To's Conversations with someone with two accounts: a person or a one-to-one of the second account lists that
   account's conversations with them (the core and the window are built and tested; the lab row was the Mac's).
 - AI agents: `vox-nubis --mcp` starting Vox Nubis when it is not running (checked on the Mac only; in the VM the
@@ -797,14 +600,14 @@ Built, not yet seen where it matters.
   client itself).
 - Threads: one renamed while open in place; going to a message on a server without `chat-get-context` (the place
   dropped, opening at the newest); a reply by someone else seen live in an open thread; a rename the server refuses
-  (403, 406); Linux's thread page in the panel as an overlay in a narrow window.
+  with 406 (a 403 was seen); Linux's thread page in the panel as an overlay in a narrow window.
 - The cache: a cached run refreshed against edits, deletions and expired messages on a live server; a history cleared
   while the app was closed.
 - A conversation's picture changed from the details panel; Camera Off and Open in Browser in Go To (the VM has neither
   camera nor browser); the sign-in page's Open Again; the list's filter with the sidebar collapsed.
 - Calls: hanging up offline without the HPB (the toast should say so); how long Talk keeps a vanished session without
   the HPB, and how Talk's clients show it; hiding the call bar where this client's unconfirmed session is all the call
-  holds; whether Talk says stop for a decline on another device with nothing in the chat; the call window's
+  holds; the call window's
   transcription state (the lab has no transcription service), and the controls with its button beside the chat panel
   in a window just over 880 points; the first page taking in a camera or a recent speaker; the strip at the side in a
   window just wide enough (the fallback) and right to left; a line in the floating controls' pill (transcription,
@@ -826,26 +629,27 @@ Built, not yet seen where it matters.
 - The rest: the details panel's dropdowns showing "…" (the case not found again); Preferences' sidebar icons without
   `adwaita-icon-theme-legacy`; the App Icon choice over a system package's entry; the bell, Send Later's Danish words,
   "Fjern {name}?" and the sweeps' other new texts in Danish on screen; Linux's Danish of the ringtones' texts; the
-  status message's emoji in colour (the VM has no colour emoji font); the pending clock on one's own newest message;
-  touch (long press, hover actions) on a touch screen; the tooltip of a disabled call button (the lab's pointer
+  status message's emoji in colour (the VM has a colour emoji font since e1ffdbe); the pending clock on one's own newest
+  message; touch (long press, hover actions) on a touch screen; the tooltip of a disabled call button (the lab's pointer
   brought none up); the person scrolling while a place's messages arrive; older messages loaded by scrolling up staying
-  unsaid to Orca; the same refusal twice in a row and a choice refused by the app itself said once; a guest, a
-  moderator deleting another's message, a 429, full storage, a file too large and a refused certificate (sentences
-  unit-tested only); Paste from Clipboard after a copy in Files itself (`x-special/gnome-copied-files`), dragging a
-  favourite tile and drops on it, the sidebar's foot right to left; drags from Firefox (they carry no data in the lab
-  VM); a dead key or an input method typed on a message (forwarded to the composer by the code), and a filter's empty
-  state as the sidebar's place for the keyboard areas.
-- A server older than Talk 25.0.6 (Unarchive on New Messages hidden); on Nextcloud 34: the HPB (`hpb_contract`, a call
-  through Janus), screen sharing, breakout rooms in the window, Talk Desktop, the Flatpak.
+  unsaid to Orca; the same refusal twice in a row and a choice refused by the app itself said once; a guest, a moderator
+  deleting another's message, a 429, full storage, a file too large and a refused certificate (sentences unit-tested
+  only); Paste from Clipboard after a copy in Files itself (`x-special/gnome-copied-files`), dragging a favourite tile
+  and drops on it, the sidebar's foot right to left; drags from Firefox (they carry no data in the lab VM); a dead key
+  or an input method typed on a message (forwarded to the composer by the code), and a filter's empty state as the
+  sidebar's place for the keyboard areas.
+- On Nextcloud 34 (docs/talk-compat.md): the HPB (`hpb_contract`, a call through Janus), screen sharing, breakout
+  rooms in the window, Talk Desktop, the Flatpak.
 
 ### With Orca
 
-- The window heard throughout (the rows, messages, chips and badges have names); the call's recording changes, the
-  call window's Chat panel (its header, the badge's description), the Compact View's line, the list's filter button
-  (its name with the Archived badge, the radio items, the title's Show All), the Threads pill and counts, the App Icon choice and Preferences, a favourite tile, the bell, the status
-  message dialog, the alert before removing a person, the words after the details panel closes, a poll's results after
-  Vote and End Poll, the Up step in the sidebar.
+- The window heard throughout (the rows, messages, chips and badges have names); the call's recording changes, the call
+  window's Chat panel (its header, the badge's description), the Compact View's line, the list's filter button (its name
+  with the Archived badge, the radio items, the title's Show All), the Threads pill and counts, the App Icon choice and
+  Preferences, a favourite tile, the bell, the status message dialog, the alert before removing a person, the words
+  after the details panel closes, a poll's results after Vote and End Poll, the Up step in the sidebar.
 - Orca started by hand rather than by GNOME's switch, with the controls over video (they should stay).
+- Go To's rows from its rules: "opens a list", the call rows, Forward's highlight.
 - Recording a voice message: the button's names (Record Voice Message, Stop Recording, Send Voice Message), "Recording"
   and the length said, the refusal in a call, the preview of one's own share in the Compact View.
 - Low priority announcements through a real voice. In the lab VM Orca stops answering after a few events (the speech
@@ -895,31 +699,25 @@ Built, not yet seen where it matters.
   portal (the log should say "no global mute key").
 - The launcher's count on Ubuntu's dock; spell checking on Ubuntu and Arch; the emphasis keys on a non-Latin keyboard
   layout.
-- The restart for an update on KDE Plasma and on Ubuntu (dbus-daemon, not dbus-broker), and from an app started at
-  login (an XDG autostart service): checked in the GNOME VM alone, where a start by the bus and by `systemd-run` (both
-  services) were the cases the systemd scope is for.
-
-### On ARM
-
-- No aarch64 Linux builds since 2.0.0's (above). Should they come back: aarch64's tarball and Flatpak never ran on an
-  ARM machine with a desktop, nor a call, and `lab/packaging/aarch64.sh` with libvpx and the audio module is untried
-  (its VM went down mid-run).
+- The restart for an update on KDE Plasma and on Ubuntu (dbus-daemon, not dbus-broker), the cask's and the Flatpak's
+  (the portal's `Spawn`), and from an app started at login (an XDG autostart service): checked in the GNOME VM alone,
+  where a start by the bus and by `systemd-run` (both services) were the cases the systemd scope is for.
 
 ### With the HPB lab
 
-- The HPB's `switchto` for breakout rooms, and breakout rooms moving people in a call (both apps); a ring's end over the HPB; the
-  call bar after hanging up while another call stays; `browser-peer.sh users --hpb`; the "You left the call" line with
-  the HPB's goodbye.
+- The HPB's `switchto` for breakout rooms, and breakout rooms moving people in a call (both apps); a ring's end over the
+  HPB; the call bar after hanging up while another call stays; `browser-peer.sh users --hpb`; the "You left the call"
+  line with the HPB's goodbye.
 - Simulcast layers traced to Vox Nubis's own `selectStream` requests; pausing a tile's video (`update-sdp`) for another
   page of the grid and resuming it.
 - A window shared through the HPB: its picture in Talk's web client (frames decoded, not looked at); and the web client
   in a mesh.
 - Talk's own clients: a larger file from Talk to Vox Nubis, Vox's screen to the web client after the fixes, Talk's
-  mobile apps (and Vox's voice messages played there), the hand toast and voice messages with Talk Desktop, who reacted with a guest
-  among them; editing or cancelling a scheduled message from the web client; a guest's permissions; H.264 playback;
-  Talk Desktop's rename and private quote against Vox Nubis; a one-to-one made by Reply Privately; a private reply
-  with a file, through Send Later (Talk's schedule takes no `replyToToken`, so the quote is lost), and in a federated
-  conversation (not told apart from a local one).
+  mobile apps (and Vox's voice messages played there), the hand toast and voice messages with Talk Desktop, who reacted
+  with a guest among them; editing or cancelling a scheduled message from the web client; a guest's permissions; H.264
+  playback; Talk Desktop's rename and private quote against Vox Nubis; a one-to-one made by Reply Privately; a private
+  reply with a file, through Send Later (Talk's schedule takes no `replyToToken`, so the quote is lost), and in a
+  federated conversation (not told apart from a local one).
 
 ### By a person, or on real hardware
 
@@ -935,7 +733,6 @@ Built, not yet seen where it matters.
 - **Hardware video:** H.264 encoders (`vah264enc`, `vah264lpenc`, `nvh264enc`; Fedora's drivers leave H.264 out), AMD
   and NVIDIA (`va` through Mesa, `nvcodec`, whose tuning is a guess), the low-power `lp` encoders.
 - **A touchpad's kinetic scrolling** over older pages, and a real touchscreen's pinch in the share window.
-- **A federated user added end to end** in the people picker (the lab's servers do not federate).
 
 ## Watch for
 
@@ -944,6 +741,16 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
 - **A ring missed once on the Mac:** a call started again in the conversation just hung up (another call held, then
   resumed) did not ring, though Talk made its call notification. The same steps rang in five runs after, on one
   account and across two.
+
+- (Mac) **The first favourite change after a restart failed** with "the server cannot be reached" while the list kept
+  loading, once in stage 1's lab; the same change a minute later went through. A pooled connection the server had
+  closed, through the lab's SSH forward, is the likely cause; an intent is not retried on such an error. Watch for it
+  on a real server before adding a retry.
+- (Linux) **A message the moderator pinned a second after posting it** showed the bar but no pin mark on its bubble,
+  once in stage 4a's lab, while one pinned later had it; not seen again in the threads stage's lab. The timeline's
+  parent replacement (`timeline::Change::Replace`, skipped for a message in the same batch) is the likely place.
+- (lab) **Synthetic typing on the macOS test VM** (`vm.sh type`) in a group conversation opened offline hid the window
+  or went to the Dock after a letter or two, while the same typing in a one-to-one worked. Likely the VM's input.
 
 - **`driver_contract`'s `sending_does_not_take_the_server_away`** failed once against the lab (2026-12-25) and passed
   on the rerun.
@@ -1058,8 +865,10 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
   (AA asks 4.5:1; the same in GNOME's own sidebars).
 - **The Mac's light fill:** Grey is the default, Sky the alternative; the maintainer's to confirm.
 - **WebM, MKV and Ogg on the Mac** open in another app (option 1 built; recommended: keep it, no second media stack).
-- **The release notes are the commit subjects,** and some read as the developers' ("Every text of the app through
-  tr()"). Recommend: subjects written for users where they reach the notes, or a scope that keeps them out.
+- **A beta's notes are the commit subjects** (its GitHub pre-release and Sparkle's beta feed; a stable release's are
+  the approved `docs/releases/VERSION.md`), and some read as the developers' ("Every text of the app through tr()").
+  Recommend: `feat` and `fix` subjects held to AGENTS.md's rule (something a person notices), or a scope that keeps
+  the rest out.
 - **FaceTime's default ringtone:** the Mac rings with Opening (ToneLibrary's default); iPhones have rung with
   Reflection since 2017.
 - **The OBS virtual camera on atlas** (`v4l2loopback`) is not offered: PipeWire lists its device but no source.
@@ -1102,17 +911,17 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
 ## Parked on purpose
 
 - **The iPhone and the iPad:** Talk's own iOS app is native already. Evaluated on 2026-12-25 against the Mac app at
-  1.2.0 and Verso's iOS app; parked, to be weighed again after 2.0.0. What it would take:
+  1.2.0 and Verso's iOS app; parked, to be weighed again after 3.0.0. What it would take:
   - **Carries over:** the Rust core and the bridge (no macOS-only code; HTTP, WebSockets and WebRTC are pure Rust).
     Verso's `mac/build-rust.sh --ios` builds the iPhone and Simulator targets into the xcframework; copy that. To find
     out: libvpx (VP8) cross-built for iOS; Opus and the VideoToolbox coders should go. About half of
     `mac/VoxNubis/App` (models, settings, pictures, keychain, notification content, VoiceOver) has no AppKit and
     joins an iOS target as sources, as Verso's `ios/project.yml` lists the Mac's AppKit-free files. Verso's App Store
     and TestFlight release (`ios/release.sh`, `appstore.py`) carries over.
-  - **Written anew:** the views (54 of the Mac's 82 Swift files use AppKit; the timeline is an `NSTableView`), menus
-    and commands, toolbar, inspector, mini window, Go To, Settings; Sparkle and the login item have no place. The iPad
-    reuses more (split view, inspector) than the iPhone. Calls: CallKit, AVAudioSession in place of the Mac's device
-    ids, background audio, picture in picture; a screen share needs a ReplayKit broadcast extension (left out at
+  - **Written anew:** the views (65 of the Mac's 98 Swift files use AppKit, at 3.0.0; the timeline is an `NSTableView`),
+    menus and commands, toolbar, inspector, mini window, Go To, Settings; Sparkle and the login item have no place. The
+    iPad reuses more (split view, inspector) than the iPhone. Calls: CallKit, AVAudioSession in place of the Mac's
+    device ids, background audio, picture in picture; a screen share needs a ReplayKit broadcast extension (left out at
     first). In Verso the iOS app's own Swift came out larger than the Mac's (55k lines against 47k).
   - **Push, the deciding part:** iOS suspends a backgrounded app within seconds, so Client Push's WebSocket stops; no
     message notifications or rings without APNs. Every server's notifications app already supports it for any app:
@@ -1134,6 +943,9 @@ Seen, not explained, not reproduced. Note the time when it shows and read the lo
     decide the proxy first, then chat on the iPad (most reuse), then the iPhone, calls, push.
 - **A Plasma interface:** a Kirigami frontend over the same core, if a maintainer who uses Plasma comes.
 - **Windows.**
+- **On ARM** (aarch64 Linux): no builds since 2.0.0 (ARCHITECTURE.md, "Releases"), as ARM desktops running Linux are
+  few. Should they come back: aarch64's tarball and Flatpak never ran on an ARM machine with a desktop, nor a call, and
+  `lab/packaging/aarch64.sh` with libvpx and the audio module is untried (its VM went down mid-run).
 - **Noise suppression on the NPU** (Intel's Core Ultra): RNNoise costs little on the CPU, and the NPU's runtimes
   (OpenVINO, Level Zero) would be a large dependency for it.
 - **Administration Talk's web client does well:** bots, Matterbridge, conversation presets, importing participants

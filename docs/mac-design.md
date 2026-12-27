@@ -1101,7 +1101,7 @@ for its own.
 
 ## More than one account
 
-Decided with Linux (SPEC.md, "More than one account"; ROADMAP.md, "More than one account"); as built in the accounts
+Decided with Linux (SPEC.md, "More than one account"; ARCHITECTURE.md, "The store"); as built in the accounts
 UI round:
 - **Settings, Accounts** lists every account, its label beside it (plain, or its pill), with + and − under the list,
   as Mail's. + opens a sheet, "Add an Account", with the server's address and Sign In…, which goes through Login Flow
