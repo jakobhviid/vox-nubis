@@ -22,21 +22,25 @@ unread. What is left of a step is below under its area.
 
 ## In flight, to resume
 
-2.1.0 is out as stable. Of 3.0's seven rounds, 1 to 5b are merged and 6 is waiting for review, and so is everything the Mac adds up to the share
-extension's pictures. Left from these:
-- **Round 6 (branch `round-6` in slot b, not pushed), done, waiting for review:** call waiting on both apps (End &
-  Answer, Hold & Answer, Decline, the soft sound), the held call's media (`Call::set_held`), the call window's "On
-  hold: ..." bar with Resume, and a held call through the one call manager across accounts (D54 to D58), each through
-  the gate, the Mac's checks and the lab rows on GNOME and the Mac's test VM, one account, through the HPB. Left:
-  "Left open by round 6" below; Move Here is not built (below, under its item). Then round 7, the release pass.
-- **Go To's rules (branch `goto-rules` in slot a, not pushed), done, waiting for review:** Enter the only key on a
-  row, the best match's calls, the open conversation's lists with "›", Forward as a token field and the pickers'
-  highlight, on both apps, through the gate, the Mac's checks and the lab rows on GNOME and the Mac's test VM. Left:
-  the two matters of taste under "Waiting for the maintainer"; VoiceOver and Orca not heard on the new rows ("opens a
-  list", the call rows, Forward's highlight); Linux's shortcuts dialog shows Backspace as "BackSpace".
-- **Round 5b:** left from it, "Left open by round 5b" and "Left open by the accounts UI round" below, and the GNOME
-  row of Conversations with (To check, "In the GNOME VM"). The Talk servers' federation is off; the lab users sb-ann,
-  sb-ben and sb-cat (nc-1) and sb-ann (release-1) stay, passwords in `~/scratch/round-5b/creds.env` (0600).
+2.1.0 is out as stable. 3.0's seven rounds are merged up to round 6 and Go To's rules; round 7, the release pass, is
+under way:
+- **The adversarial review is done,** and its fixes are in branch `fix-3.0` (slot b, not pushed), each through the
+  gate and the Mac's build and checks: sensitive conversations covered and hidden on every account and both copies of
+  a federated pair, the agents' tools across accounts, an update's restart and Quit with a call on hold, one account
+  signed out by its server (at a start too) leaving the others, signing in again to an account already there, In a
+  Call on Every Account's put-back, the confirmation naming the account, and the minors. Seen on GNOME: the covered
+  rows and the refused picture on a second account, a pair marked and unmarked on both servers from the app, the
+  confirmation "as release-1", and the first account revoked while running and at a start. Left of the review:
+  below, under its items (M6, M9 and the Mac's rows).
+- **Next:** merge `fix-3.0`, then a build (`ci/release.sh build`) and its beta, with the beta's checks.
+- **Left of rounds 5b and 6:** "Left open by round 5b", "Left open by the accounts UI round" and "Left open by round
+  6" below; Move Here is not built (below, under its item).
+- **Left of Go To's rules:** the two matters of taste under "Waiting for the maintainer"; VoiceOver and Orca not
+  heard on the new rows ("opens a list", the call rows, Forward's highlight); Linux's shortcuts dialog shows
+  Backspace as "BackSpace".
+- **The lab, as the review's fixes left it:** the Talk servers' federation is off; "Federated review" (host
+  `jougsmda` on nc-1, proxy `zq3cja4g` on release-1) is the pair; the lab users sb-ann, sb-ben and sb-cat (nc-1) and
+  sb-ann (release-1) stay, passwords in `~/scratch/round-5b/creds.env` (0600).
 - (Mac) **The share sheet with two accounts:** the pictures beside the list per account (merged by hand when the
   share's pictures were rebased on round 4) are not tried in the lab: two accounts signed in, both accounts'
   pictures in the sheet, light and dark, and removing one account removes its folder.
@@ -230,8 +234,9 @@ s list poll stays with Client Push too.
     a second account.
 - **Left open by the accounts UI round** (`docs/store.md`, 9, "As built in the accounts UI round"; SPEC.md, "More
   than one account"):
-  - *One account's still:* the account menu's picture (D25); the MCP confirmation's heading names no account ("Claude
-    Code wants to send to Design review", without "as Work").
+  - *One account's still:* the account menu's picture (D25).
+  - *An account that needs signing in again* is not marked in Linux's account menu (the toast's Sign In is the way
+    back), and on the Mac a primary signed out while others are signed in says so only in Settings, Accounts.
   - *In a Call on Every Account after a crash:* the earlier statuses are kept in memory (D34), so a crash or a kill
     during a call leaves the other accounts busy with "In a call" until the person changes it; quitting puts them back
     within its few seconds.
@@ -257,8 +262,6 @@ s list poll stays with Client Push too.
     taught a read to an unknown id.
   - *Linux, the other identity's label on a message drawn before its account connected* (the timeline opened from
     the cache at a start): the account's name shows in place of its label until the row is drawn again.
-  - *The MCP interface tool `list_conversations` on Linux* lists the first account's rows of the sidebar, without
-    their account; `list_all_conversations` (Read) has every account's.
   - *A conversation open as a Focus starts* stays open in its window, though its account is hidden, as with the
     filter chosen by hand.
 - **Left open by round 6** (call waiting and Hold; docs/store.md, "Made in round 6"):
@@ -266,7 +269,7 @@ s list poll stays with Client Push too.
     "On hold" with Resume.
   - *Untried in the lab:* a third call while one is held (End & Answer and Decline alone), and a hold across two
     accounts; both have Rust tests (`store::calls`, `driver::accounts`). On the Mac, Quit with a current and a held
-    call (Quit with a held call alone leaves it).
+    call, and with a held call alone (the bridge leaves both and waits up to 3 s for them, `hang_up_for_quit`).
   - *A ring missed once on the Mac:* a call started again in the conversation just hung up (another call held, then
     resumed) did not ring, though Talk made its call notification; the same steps rang twice after. To find.
   - *The account's own status after a hang-up with a call held* showed Online on both apps until the next join: the
@@ -557,6 +560,16 @@ Decided with the maintainer on 2026-12-25. Several accounts signed in at once, m
 
 ### Accounts and sign-in
 
+- (Linux, lab) **The credential file's old single entry** (`VOX_NUBIS_CREDENTIAL_FILE`, which only the lab and
+  setups without a keyring use): an account with no entry of its own is given the 2.x credential kept under `""`
+  (`keyring::load`), so a second account added there could send the first one's app password to its own server.
+  Recommended: take `""` only for the account the 2.x file was for, once `keyring::load` is told which one that is.
+  It waits because only the lab's file has such an entry; the keyring has no fallback (the 3.0 review's M6).
+- (both) **Going back to 2.x and signing out there** removes every 3.0 account's state: 2.x's Sign Out deletes the
+  whole cache and data folders, other accounts' unsent messages and drafts with them, and leaves `accounts.json`
+  listing them, so 3.0 then starts with those accounts (their keyring items kept) and nothing of theirs cached.
+  2.x is released as it is; recommended: a line in the 3.0 release notes, "to go back to 2.x, sign out of the other
+  accounts first" (the 3.0 review's M9).
 - (both) **Leaving a session an earlier run left in a call,** on the next start, would need the call's Nextcloud
   session cookie kept across runs, a secret where the credential is kept (recommended: not, while the driver's guard
   holds; ARCHITECTURE.md, "The account's driver").
@@ -704,6 +717,11 @@ Built, not yet seen where it matters.
 
 ### On the macOS test VM
 
+- The 3.0 review's fixes on the Mac (built and through `mac/check.py`, seen on GNOME only): the primary signed out by
+  its server (while running and at a start) with another account signed in, the window, Spotlight's items and the
+  share inbox staying; Add Account with an account already there (one driver, `AppModel.added`); a call on hold
+  through an update's restart (Sparkle's restart waits, and Hold & Answer, Resume and End & Answer do not count as a
+  call's end); ⌘Q with a call on hold alone asking first; Act's confirmation "as Work" in the sheet.
 - The Mac design round of 2026-12-25 (the favourites' whole-tile selection, the title's pill, New Conversation over
   the conversation, no sidebar button), not yet seen: dragging the divider to bring back a hidden sidebar; New
   Conversation while writing to a person (`PersonComposer`); the white unread mark on a chosen favourite; Increase
@@ -804,6 +822,8 @@ Built, not yet seen where it matters.
 
 ### In the GNOME VM
 
+- A call on hold through an update's restart (the release tarball's restart waits for `CallManager::any_call`; the
+  rule has Rust tests, `update_restart` and `store::calls`, and was not run with a held call in the lab).
 - Go To's Conversations with someone with two accounts: a person or a one-to-one of the second account lists that
   account's conversations with them (the core and the window are built and tested; the lab row was the Mac's).
 - AI agents: `vox-nubis --mcp` starting Vox Nubis when it is not running (checked on the Mac only; in the VM the

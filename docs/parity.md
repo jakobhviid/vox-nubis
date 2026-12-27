@@ -33,7 +33,7 @@ part of the release's checks (ROADMAP.md, M3, "A feature parity list").
 | N/A | 38 | 18 |
 | In work | 0 | 0 |
 | Unclear | 0 | 0 |
-| Of the built, unchecked | 6 | 14 |
+| Of the built, unchecked | 5 | 16 |
 
 Of the 338 rows, 200 are the same on both apps (an empty last column, or only a later step named there); of the rest,
 15 are **not yet** (a step brings it), 120 **on purpose**, 2 **gaps** and 1 **unclear**, counted from the rows' first
@@ -733,7 +733,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | Where the app password is kept | Built (keyring) | Built (Keychain) | on purpose |
 | Sign Out revokes the app password | Built | Built | |
 | Signed out by the server | Built | Built | |
-| One account signed out by its server, or without its credential, the first too: the others go on | Built (unchecked) | Built (unchecked) | on purpose: a toast with Sign In on GNOME, where the next account takes the sidebar's foot; Settings, Accounts, Sign In… on the Mac, whose primary stays at the foot |
+| One account signed out by its server, or without its credential, the first too: the others go on | Built | Built (unchecked) | on purpose: a toast with Sign In on GNOME, where the next account takes the sidebar's foot; Settings, Accounts, Sign In… on the Mac, whose primary stays at the foot |
 | Status | Built | Built [3] | |
 | Status message | Built | Built [2] | |
 | Presence heartbeat | Built | Built | |
@@ -751,7 +751,7 @@ Both take what notifies from the core (`vox_core::notifications`).
 | The MCP tools with every account (`account`, each answer naming it) | Built | Built | |
 | New Conversation "As" an account | Built | Built | |
 | Two of one's accounts in one conversation (federation): one row, unread and alerts once, read on both | Built | Built | |
-| Such a conversation sensitive where either copy is, marked on both | Built | Built | |
+| Such a conversation sensitive where either copy is, marked on both | Built | Built (unchecked) | |
 | Read and Write As, the copy of such a conversation | Built | Built | on purpose: the header's conversation menu on GNOME, the menu bar's Conversation menu on the Mac |
 | One's other account's messages as one's own, with its label | Built | Built | on purpose: the label before the time on GNOME, over the bubble on the Mac, whose bubbles show no time |
 | Focus filter per account | N/A | Built | on purpose: GNOME has no Focus |
@@ -979,7 +979,7 @@ holds the protocol, the tools' table and their answers, so both offer the same t
 | Titles, messages and names marked as untrusted content | Built | Built | |
 | Read: every conversation, a conversation's messages, search, threads, participants, shared items, without moving a read marker | Built | Built | |
 | Act: send, react, mark read and unread, set status, change some settings, each send and Do Not Disturb confirmed | Built [5] | Built [5] | on purpose |
-| Act's confirmation names the account a message goes as, with more than one signed in ("as Work") | Built | Built | |
+| Act's confirmation names the account a message goes as, with more than one signed in ("as Work") | Built | Built (unchecked) | |
 | Act's confirmation kinds: a message to others every time, Note to self never, Do Not Disturb once per agent (Allow Once, Always Allow, Don't Allow) | Built | Built | on purpose: a dialog on GNOME with the refusal as its default, a sheet on the Mac with Allow Once first, as macOS's prompts |
 | AI Agents: Allowed Without Asking, each allowance with Take Back | Built | Built | |
 | Add and Remove per client, the agents found with their state | Built [4] | Built [4] | |
