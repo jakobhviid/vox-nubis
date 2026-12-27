@@ -18,6 +18,11 @@ edition = "2021"
 license = "MIT"
 repository = "https://github.com/jakobhviid/vox-nubis"
 
+# Dependencies keep line tables alone in a debug build: a backtrace still names their files and lines, and the target
+# folders and links are far smaller.
+[profile.dev.package."*"]
+debug = "line-tables-only"
+
 # The palette's engine runs on every keystroke: optimized in a debug build too, so its speed test measures what the
 # app does (shared/quickpick/tests/speed.rs).
 [profile.dev.package.quickpick]
